@@ -278,6 +278,10 @@ export interface CityFiles {
   /** the tile's sky-view raster, shared with its terrain (the facades'
    *  ambient light) */
   svf?: string;
+  /** the buildings' feature table, which the tile's two contents share:
+   *  their packs name it themselves (lib/city/mesh-pack.ts `shared`), the
+   *  fetch reads it with them; here for whoever counts a tile's files */
+  table?: string;
 }
 
 export type CityExtras = CityContent & CityFiles;

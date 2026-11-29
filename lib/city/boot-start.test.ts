@@ -157,6 +157,16 @@ test("a tile's first contents are its children's, not their children's", () => {
     },
   };
   expect(firstContents(json, 1)).toEqual(["far1.glb.gz", "l1_1.glb"]);
+  // the table the buildings' pack names is asked for beside it
+  const shared = structuredClone(json);
+  Object.assign(shared.root.children[1].children[0], {
+    extras: { table: "city1.table.gz", svf: "svf1.png" },
+  });
+  expect(firstContents(shared, 1)).toEqual([
+    "far1.glb.gz",
+    "city1.table.gz",
+    "l1_1.glb",
+  ]);
   expect(firstContents(json, 2)).toEqual([]);
   expect(firstContents(json, -1)).toEqual([]);
   expect(firstContents({ root: {} }, 0)).toEqual([]);

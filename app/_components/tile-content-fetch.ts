@@ -1,10 +1,12 @@
 /** The renderer's requests through the viewer's one fetch. */
 import { TILE_FETCH_BUDGET_MS } from "@/lib/city/fetch-retry";
+import { isMeshPack, meshPackShared } from "@/lib/city/mesh-pack";
 import { abortError } from "@/lib/city/task-gate";
 import type { AheadRequest } from "./boot-ahead";
 import { eitherSignal, fetchBytes } from "./fetch-optional";
 import type { FetchedBytes } from "./fetch-optional";
 import { pageView } from "./page-view";
+import { unpackMeshOffThread } from "./wire-client";
 
 /** Rejects with the abort once `signal` fires, after `then`; `stop` ends
  *  the watch. */
@@ -39,9 +41,13 @@ function whenAborted(
  * network failure is retried while the page is visible, so a tile that hit
  * a blip stays loading (its coarse level shown, the boot waiting) instead
  * of failing; one that gives up is brought back later (tile-retry.ts). The
- * `.glb.gz` content is pre-gzipped (static hosts do not compress binary
+ * `.glbp.gz` content is pre-gzipped (static hosts do not compress binary
  * types) and inflated natively inside the retries — unless the host already
- * did (isGzipped). Content comes back as its bytes, which the renderer
+ * did (isGzipped). It is a mesh pack (lib/city/mesh-pack.ts), unpacked to
+ * the plain glb it stands for in the wire workers (wire-client.ts), off
+ * this thread; the file a pack shares with another (a tile's buildings,
+ * far and near: their feature table) is fetched beside it, once while
+ * either is on its way (`SHARED_KEPT`). Content comes back as its bytes, which the renderer
  * parses as they are (no Response to copy them through again); JSON as a
  * Response, which the renderer reads itself; a status no retry fixes as an
  * empty Response with that status, which the renderer reports.
@@ -50,8 +56,15 @@ function whenAborted(
  * tile's first contents) is taken from there, once each, instead of asked
  * again; one the network failed there is asked here, with its retries.
  */
+/** How many shared files stay at hand after their fetch: a tile's near
+ *  buildings follow its far ones, whose table is theirs (a megabyte or
+ *  two each; past these the browser's cache has them). */
+const SHARED_KEPT = 2;
+
 export class ContentFetchPlugin {
   name = "BRIDGE_CONTENT_FETCH";
+  /** the shared files asked for last, by URL, the newest last */
+  private readonly shared = new Map<string, Promise<Uint8Array>>();
   /** aborts every request in flight when the stream goes (dispose) */
   private readonly aborter = new AbortController();
   /** a request the boot already made for a URL, handed over once */
@@ -91,6 +104,61 @@ export class ContentFetchPlugin {
     return got;
   }
 
+  /**
+   * The file a pack at `url` shares (`name`, beside it), fetched as the
+   * contents are; asked once while it is kept. A fetch that fails is
+   * forgotten: the next pack that names it asks again.
+   */
+  private async sharedFile(url: string, name: string): Promise<Uint8Array> {
+    const { href } = new URL(name, new URL(url, pageView.href));
+    let file = this.shared.get(href);
+    this.shared.delete(href);
+    if (!file) {
+      // (the stream's signal alone: the tile that asks first may leave
+      // while the tile's other content still waits for the file)
+      const { signal } = this.aborter;
+      file = (async () => {
+        const got =
+          (await this.early(href, signal)) ??
+          (await fetchBytes(href, {
+            signal,
+            budgetMs: TILE_FETCH_BUDGET_MS,
+            gunzip: href.endsWith(".gz"),
+          }));
+        if (!got.ok) {
+          throw new Error(`Failed to fetch ${href}: HTTP ${got.status}`);
+        }
+        return got.bytes;
+      })();
+      file.catch(() => {
+        if (this.shared.get(href) === file) {
+          this.shared.delete(href);
+        }
+      });
+    }
+    this.shared.set(href, file);
+    for (const old of this.shared.keys()) {
+      if (this.shared.size <= SHARED_KEPT) {
+        break;
+      }
+      this.shared.delete(old);
+    }
+    return await file;
+  }
+
+  /** The plain glb of a mesh pack fetched from `url`. */
+  private async unpacked(
+    url: string,
+    pack: Uint8Array,
+    signal: AbortSignal
+  ): Promise<ArrayBuffer> {
+    const name = meshPackShared(pack);
+    const shared = name ? { shared: await this.sharedFile(url, name) } : {};
+    signal.throwIfAborted();
+    const glb = await unpackMeshOffThread(pack, { ...shared, signal });
+    return glb.buffer;
+  }
+
   async fetchData(
     url: string,
     options: RequestInit
@@ -109,8 +177,11 @@ export class ContentFetchPlugin {
       if (!got.ok) {
         return new Response(null, { status: got.status });
       }
-      return new URL(url, pageView.href).pathname.endsWith(".json")
-        ? new Response(got.bytes, { status: got.status })
+      if (new URL(url, pageView.href).pathname.endsWith(".json")) {
+        return new Response(got.bytes, { status: got.status });
+      }
+      return isMeshPack(got.bytes)
+        ? await this.unpacked(url, got.bytes, either.signal)
         : got.bytes.buffer;
     } finally {
       either.release();
@@ -118,6 +189,7 @@ export class ContentFetchPlugin {
   }
 
   dispose(): void {
+    this.shared.clear();
     this.aborter.abort();
   }
 }

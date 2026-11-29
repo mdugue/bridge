@@ -132,18 +132,32 @@ export function bootingPose(
  * tileset writes them in the order of its extras' tiles), and what it
  * shows first are its children's own contents — the far buildings and the
  * coarse terrain (lib/city/tileset.ts `tileNode`); their children refine
- * them later. Empty for a tileset of another shape.
+ * them later — and, with the buildings, the feature table their pack
+ * names (`CityFiles.table`: the fetch asks for it as soon as it has the
+ * pack, so the boot asks beside it). Empty for a tileset of another shape.
  */
 export function firstContents(json: unknown, index: number): string[] {
   const tile = (
     json as {
-      root?: { children?: { children?: { content?: { uri?: unknown } }[] }[] };
+      root?: {
+        children?: {
+          children?: {
+            content?: { uri?: unknown };
+            extras?: { table?: unknown };
+          }[];
+        }[];
+      };
     } | null
   )?.root?.children?.[index];
   if (!Array.isArray(tile?.children)) {
     return [];
   }
-  return tile.children.flatMap(({ content }) =>
-    typeof content?.uri === "string" ? [content.uri] : []
+  return tile.children.flatMap(({ content, extras }) =>
+    typeof content?.uri === "string"
+      ? [
+          content.uri,
+          ...(typeof extras?.table === "string" ? [extras.table] : []),
+        ]
+      : []
   );
 }

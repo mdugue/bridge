@@ -15,11 +15,13 @@ import type { WebGPURenderer } from "three/webgpu";
 import { OPTIONAL_FETCH_BUDGET_MS } from "@/lib/city/fetch-retry";
 import { decodeGreyPng } from "@/lib/city/png-raster";
 import type { GreyRaster } from "@/lib/city/png-raster";
+import { isRasterPack } from "@/lib/city/raster-pack";
 import { createTaskGate } from "@/lib/city/task-gate";
 import { fetchBytes, isAbortError } from "./fetch-optional";
 import type { DeviceTier } from "./scene-profile";
 import { streamTimings } from "./stream-timing";
 import { textureBytes, trackTexture } from "./three-utils";
+import { unpackRasterOffThread } from "./wire-client";
 
 /**
  * The streamed rasters' decode and upload, one at a time for the whole
@@ -259,7 +261,9 @@ async function loadBitmapTexture(blob: Blob): Promise<LoadedRaster> {
   return { texture: bitmapTexture, width: bitmap.width, height: bitmap.height };
 }
 
-/** The raster's texture from its PNG bytes (see `loadDataRaster`). */
+/** The raster's texture from its bytes as they travelled: a raster pack
+ *  (lib/city/raster-pack.ts), unpacked in the wire workers, or a PNG (see
+ *  `loadDataRaster`). */
 async function decodeRaster(
   bytes: Uint8Array<ArrayBuffer>,
   look: RasterLook,
@@ -267,9 +271,13 @@ async function decodeRaster(
 ): Promise<DecodedRaster | null> {
   let raster: GreyRaster;
   try {
-    raster = await decodeGreyPng(bytes);
+    raster = isRasterPack(bytes)
+      ? await unpackRasterOffThread(bytes, signal)
+      : await decodeGreyPng(bytes);
   } catch (error) {
-    if (!look.browserFallback) {
+    // (a pack is no picture: only a PNG has the browser's decoder to fall
+    // back on)
+    if (isAbortError(error) || isRasterPack(bytes) || !look.browserFallback) {
       throw error;
     }
     return await loadBitmapTexture(new Blob([bytes]));
