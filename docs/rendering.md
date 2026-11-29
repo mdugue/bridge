@@ -996,8 +996,11 @@ its 40 m error exceeds 16 px, at a distance of 40 m × H / (16 px × 2 tan
 27.5°) for a viewport H CSS px high and the 55° field of view — 2.6 km at
 1080 px, 2.1 km at an iPhone's 874; each governor step halves it.
 
-What one site tile costs (Dresden, as published; the `.glb.gz` are
-pre-gzipped glTF with meshopt compression and quantised positions):
+What one site tile costs (Dresden; the glTF figures are the baked
+`.glb.gz`, pre-gzipped glTF with meshopt compression and quantised
+positions — published, each is a mesh pack of 52–67 % of that and the
+rasters 56 % of their PNGs: ADR 0062, `docs/data-pipeline.md`, "Packs on
+the wire"):
 
 | Content | Wire size per tile | Triangles |
 |---|---|---|
@@ -1843,9 +1846,11 @@ rasters at once from `tile-rasters.ts` (`loadTerrainRasters` in
 `terrain-layer.ts` — a fine
 level names up to ten, which used to be ten round trips one after
 another on the spawn tile's critical path); only their decodes and
-uploads queue. A tile's meshopt buffers decode in the decoder's two
-workers (`MeshoptDecoder.useWorkers`), not inside the parse on the main
-thread (75 MB decoded for a dense building tile). three's async compiles
+uploads queue. A tile's content arrives as a mesh pack and is unpacked
+to its plain glb in the wire workers (`wire-client.ts`: two on a desktop,
+one on a phone, where meshopt's own decode workers stood), not inside the
+parse on the scene's thread (75 MB for a dense building tile); a raster
+pack is unpacked there too (ADR 0062). three's async compiles
 yield to the main thread between their steps with `scheduler.yield`, and
 without it — every WebKit browser, so every iPhone — with
 `requestAnimationFrame`: a node build waited nine frames whatever it

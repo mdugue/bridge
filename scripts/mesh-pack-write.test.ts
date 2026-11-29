@@ -48,11 +48,14 @@ function boxes(count: number) {
   const positions: number[] = [];
   const normals: number[] = [];
   const ids: number[] = [];
+  /** four numbers a vertex, the same over a face but for the first */
+  const facade: number[] = [];
   const quad = (c: number[][], n: number[], id: number) => {
     for (const k of [0, 1, 2, 0, 2, 3]) {
       positions.push(...c[k]);
       normals.push(...n);
       ids.push(id);
+      facade.push((k % 2) * 900 - 450, 1200 + (id % 5) * 40, -32_767, id % 3);
     }
   };
   for (let b = 0; b < count; b += 1) {
@@ -92,6 +95,9 @@ function boxes(count: number) {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
     attributes: { _FEATURE_ID_0: new Float32Array(ids) },
+    vectors: {
+      _FACADE: { array: new Int16Array(facade), type: "VEC4" as const },
+    },
   };
 }
 
@@ -154,9 +160,11 @@ describe("the mesh pack", () => {
     expect(isMeshPack(glb)).toBe(false);
     const { header } = meshPackHeader(pack);
     const kinds = header.steps.map((step) => step.kind);
-    // a corner is said once, a face's normal follows from its triangles
+    // a corner is said once, a face's normal follows from its triangles,
+    // a wall's numbers are said once for all its vertices
     expect(kinds).toContain("pool");
     expect(kinds).toContain("normals");
+    expect(kinds).toContain("tuples");
     expect(gzipped(pack)).toBeLessThan(gzipped(glb) * 0.8);
 
     const plain = unpackMesh(pack, decode);
@@ -180,7 +188,14 @@ describe("the mesh pack", () => {
       name: "terrain",
       extras: { kind: "terrain" },
       reorder: true,
-      children: [{ ...boxes(40), attributes: undefined, name: "walls" }],
+      children: [
+        {
+          ...boxes(40),
+          attributes: undefined,
+          vectors: undefined,
+          name: "walls",
+        },
+      ],
     });
     const pack = packMesh(glb);
     const { header } = meshPackHeader(pack);
@@ -228,6 +243,9 @@ describe("the mesh pack", () => {
       const { header } = meshPackHeader(pack);
       expect(header.shared).toBe(shared.name);
       expect(header.steps.some((step) => step.kind === "shared")).toBe(true);
+      // the far content's facade tuples are among the near one's: one pool
+      const tuples = header.steps.find((step) => step.kind === "tuples");
+      expect(tuples?.kind === "tuples" && tuples.shared).toBe(true);
       // without the file it names a pack does not unpack
       expect(() => unpackMesh(pack, decode)).toThrow("is not there");
       const want = views([near, far][i]);

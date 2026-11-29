@@ -5,8 +5,9 @@
  */
 import type { BitCoder } from "./range-coder";
 
-/** How a plane is coded (raster-pack.ts). */
-export type PlaneMode = "labels" | "soft";
+/** How a plane is coded (raster-pack.ts); `joined`: with the label plane
+ *  before it, as one texel of several bytes. */
+export type PlaneMode = "joined" | "labels" | "soft";
 
 export interface PlanePack {
   mode: PlaneMode;

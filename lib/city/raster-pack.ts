@@ -7,7 +7,8 @@
  *   cover's classes, the paving's ids and bearings). A texel is asked
  *   whether it is its western, northern, north-eastern or north-western
  *   neighbour, in that order; flat ground is a run length; anything else
- *   eight bits.
+ *   eight bits. Channels that change together are `joined` to one label
+ *   plane and asked as one texel.
  * - `soft`: fields (distances, angles, shares of sky). A texel is
  *   predicted from its neighbours as JPEG-LS predicts it (the median of
  *   west, north and their plane), corrected by what its context has been
@@ -44,10 +45,30 @@ export function isRasterPack(bytes: Uint8Array): boolean {
 
 // --- the container ------------------------------------------------------------
 
-const MODES: readonly PlaneMode[] = ["labels", "soft"];
+const MODES: readonly PlaneMode[] = ["labels", "soft", "joined"];
 
-function planeOf(p: Plane, pack: PlanePack): PlaneCoder {
-  return pack.mode === "soft" ? new SoftPlane(p, pack.near) : new LabelPlane(p);
+/** The coders of a raster's planes, in the channels' order: a soft plane
+ *  or a label plane a channel, a label plane taking the channels joined
+ *  to it along. */
+function coders(
+  planes: readonly PlanePack[],
+  plane: (channel: number) => Plane
+): PlaneCoder[] {
+  const out: PlaneCoder[] = [];
+  for (const [channel, pack] of planes.entries()) {
+    if (pack.mode === "soft") {
+      out.push(new SoftPlane(plane(channel), pack.near));
+    } else if (pack.mode === "labels") {
+      let span = 1;
+      while (planes[channel + span]?.mode === "joined") {
+        span += 1;
+      }
+      out.push(new LabelPlane(plane(channel), span));
+    } else if (channel === 0 || planes[channel - 1].mode === "soft") {
+      throw new Error("raster pack: a plane joined to no label plane");
+    }
+  }
+  return out;
 }
 
 /**
@@ -71,11 +92,15 @@ export function packRaster(
   }
   const io = new RangeEncoder();
   const data = new Uint8Array(source.length);
-  for (const [channel, pack] of planes.entries()) {
-    const plane = planeOf(
-      { io, data, source, width, height, channels, channel },
-      pack
-    );
+  for (const plane of coders(planes, (channel) => ({
+    io,
+    data,
+    source,
+    width,
+    height,
+    channels,
+    channel,
+  }))) {
     for (let y = 0; y < height; y += 1) {
       plane.row(y);
     }
@@ -146,8 +171,14 @@ export async function unpackRaster(
   const data = new Uint8Array(width * height * channels);
   const io = new RangeDecoder(bytes, HEADER + 2 * channels);
   const rows = Math.max(1, Math.floor(TEXELS_PER_SLICE / width));
-  for (const [channel, pack] of planes.entries()) {
-    const plane = planeOf({ io, data, width, height, channels, channel }, pack);
+  for (const plane of coders(planes, (channel) => ({
+    io,
+    data,
+    width,
+    height,
+    channels,
+    channel,
+  }))) {
     for (let y = 0; y < height; y += 1) {
       plane.row(y);
       if (sliced && (y + 1) % rows === 0) {

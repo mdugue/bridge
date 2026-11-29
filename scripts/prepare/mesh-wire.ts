@@ -11,7 +11,19 @@ import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { BAKE_ENTRIES } from "../bake-entries";
 import { packMesh, sharedViews } from "../mesh-pack-write";
 import type { SharedViews } from "../mesh-pack-write";
-import { cacheKey, cached, gz, publish } from "./context";
+import { cacheKey, cached, publish } from "./context";
+
+/**
+ * A pack gzipped at libdeflate's highest level: 4 % smaller than at the
+ * level the bake's own glbs are cached at (prepare/context.ts `gz`), for
+ * a few seconds a file that every visitor then downloads.
+ */
+function gz(bytes: Uint8Array): Uint8Array {
+  return Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>, {
+    level: 12,
+    library: "libdeflate",
+  });
+}
 
 /** The extension a gzipped mesh pack is published under, in place of the
  *  gzipped glb's `.glb.gz`. */

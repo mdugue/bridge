@@ -183,7 +183,14 @@ ADR 0041).
   (`tile-rasters.ts`). A new file takes a schema.
 - Nothing whose alpha or values carry data goes through an image resize or
   the browser's image decoder; class rasters are NEAREST and decoded by
-  `lib/city/png-raster.ts`.
+  `lib/city/png-raster.ts`, or `lib/city/raster-pack.ts` where they
+  travel as a pack.
+- A tile's glTF and rasters travel as packs (ADR 0062): the bake still
+  writes glTF and PNG, `mesh-wire.ts` and `side-bakes.ts` publish the
+  pack. A mesh pack unpacks to the glb's bytes, proven at the build;
+  a raster arrives exactly unless `RASTER_WIRE`
+  (`scripts/raster-wire.ts`) gives its kind a `near` — a look decision,
+  changed only with plates.
 - OSM only from the local extract, never Overpass; a bake reads the network
   only at fetch time (ADR 0012).
 - No per-site look switch: derive it from the city's data (ADR 0012).

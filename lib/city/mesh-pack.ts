@@ -20,9 +20,14 @@
  *   few faces hang together (the buildings) — mostly zeros. The prediction is integer sums
  *   and one square root a normal, the same on every engine.
  *
- * - **The feature table, twice.** A tile's buildings come as two contents
- *   (far off simplified, near as baked) with one table of their objects.
- *   The table travels once, as a file of its own both packs name
+ * - **Attributes that repeat.** A wall's vertices carry the same few
+ *   numbers (its length, its doors, its eave; a place along it per
+ *   column). The pack keeps each tuple once and per vertex which one it
+ *   is (`tuples`).
+ * - **What a tile's two contents both hold.** A tile's buildings come as
+ *   two contents (far off simplified, near as baked) with one table of
+ *   their objects, and the far content's facade tuples are among the
+ *   near one's. Both travel once, as a file of its own both packs name
  *   (`shared`): the far content brings it, the near one finds it fetched.
  *
  * Every other view keeps the stream the bake wrote (meshopt's, decoded
@@ -54,14 +59,20 @@ export type MeshoptDecode = (
   filter?: string
 ) => void;
 
-/** A run of bytes in the pack: as they are, or in meshopt's attribute
- *  codec (`count` elements of `stride` bytes). */
+/**
+ * A run of bytes in the pack: as they are, in meshopt's attribute codec
+ * (`vertex`: `count` elements of `stride` bytes), or column by column
+ * (`columns`: every element's first `unit` bytes, then every element's
+ * next — a table of int16 gzips smaller a column at a time).
+ */
 export interface PackStream {
   at: number;
-  codec: "raw" | "vertex";
+  codec: "columns" | "raw" | "vertex";
   count?: number;
   length: number;
   stride?: number;
+  /** the bytes of a column's entry (`columns`) */
+  unit?: number;
 }
 
 /** Where a primitive's triangles lie in the unpacked glb. */
@@ -88,6 +99,18 @@ export type PackStep =
   | { kind: "plain"; stream: PackStream; view: number }
   // (a stream of the file the pack shares, `PackHeader.shared`)
   | { kind: "shared"; stream: PackStream; view: number }
+  | {
+      kind: "tuples";
+      count: number;
+      /** the distinct tuples; in the file the pack shares where `shared` */
+      pool: PackStream;
+      /** per vertex: its tuple's place in the pool, as the difference
+       *  from the vertex before (zigzag, a varint) */
+      refs: PackStream;
+      shared?: true;
+      stride: number;
+      view: number;
+    }
   | {
       kind: "pool";
       count: number;
@@ -313,8 +336,57 @@ function streamBytes(
   const count = s.count ?? 0;
   const stride = s.stride ?? 0;
   const out = new Uint8Array(count * stride);
+  if (s.codec === "columns") {
+    const unit = s.unit ?? 1;
+    for (let c = 0; c * unit < stride; c += 1) {
+      for (let i = 0; i < count; i += 1) {
+        for (let b = 0; b < unit; b += 1) {
+          out[i * stride + c * unit + b] = raw[(c * count + i) * unit + b];
+        }
+      }
+    }
+    return out;
+  }
   u.decode(out, count, stride, raw, "ATTRIBUTES");
   return out;
+}
+
+/** The file the pack shares, or an error that names it. */
+function sharedBytes(u: Unpacking): Uint8Array {
+  if (!u.shared) {
+    throw new Error(
+      `mesh pack: the file it shares (${u.header.shared}) is not there`
+    );
+  }
+  return u.shared;
+}
+
+/** The pooled tuples back on their vertices. */
+function untuple(u: Unpacking, step: PackStep & { kind: "tuples" }): void {
+  const pool = streamBytes(
+    u,
+    step.pool,
+    step.shared ? sharedBytes(u) : undefined
+  );
+  const refs = streamBytes(u, step.refs);
+  const out = viewBytes(u, step.view);
+  const { stride } = step;
+  let tuple = 0;
+  let at = 0;
+  for (let v = 0; v < step.count; v += 1) {
+    let coded = 0;
+    let shift = 0;
+    let byte = 0;
+    do {
+      byte = refs[at];
+      at += 1;
+      coded |= (byte & 127) << shift;
+      shift += 7;
+    } while (byte >= 128);
+    // (zigzag: the sign in the lowest bit)
+    tuple += (coded >>> 1) ^ -(coded & 1);
+    out.set(pool.subarray(tuple * stride, (tuple + 1) * stride), v * stride);
+  }
 }
 
 /** The pooled positions back on their vertices (four int16 a vertex). */
@@ -429,12 +501,11 @@ function runStep(u: Unpacking, step: PackStep): void {
       return;
     }
     case "shared": {
-      if (!u.shared) {
-        throw new Error(
-          `mesh pack: the file it shares (${u.header.shared}) is not there`
-        );
-      }
-      viewBytes(u, step.view).set(streamBytes(u, step.stream, u.shared));
+      viewBytes(u, step.view).set(streamBytes(u, step.stream, sharedBytes(u)));
+      return;
+    }
+    case "tuples": {
+      untuple(u, step);
       return;
     }
     case "pool": {

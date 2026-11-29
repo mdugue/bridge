@@ -555,10 +555,16 @@ export interface BrowserReading {
   phone: { bytes: number; loaded: boolean; uri: string }[];
 }
 
-/** The named workers the first load waits for and counts. Not the BVH
- *  worker: it starts only when a building tile near the camera has no BVH
- *  yet, which at the spawn differs from read to read. */
-export const FIRST_LOAD_WORKERS = ["ground", "niches", "scene"] as const;
+/** The named workers the first load waits for and counts (`wire`: the
+ *  first tile's packs start it, app/_components/wire-client.ts). Not the
+ *  BVH worker: it starts only when a building tile near the camera has no
+ *  BVH yet, which at the spawn differs from read to read. */
+export const FIRST_LOAD_WORKERS = [
+  "ground",
+  "niches",
+  "scene",
+  "wire",
+] as const;
 
 interface JsWeight {
   files: number;

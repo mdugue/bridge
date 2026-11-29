@@ -46,6 +46,25 @@ const decode: MeshoptDecode = (target, count, stride, source, mode, filter) => {
   MeshoptDecoder.decodeGltfBuffer(target, count, stride, source, mode, filter);
 };
 
+/** `bytes` (elements of `stride`) with every element's first `unit`
+ *  bytes first, then every element's next. */
+function inColumns(
+  bytes: Uint8Array,
+  stride: number,
+  unit: number
+): Uint8Array {
+  const count = bytes.length / stride;
+  const out = new Uint8Array(bytes.length);
+  for (let c = 0; c * unit < stride; c += 1) {
+    for (let i = 0; i < count; i += 1) {
+      for (let b = 0; b < unit; b += 1) {
+        out[(c * count + i) * unit + b] = bytes[i * stride + c * unit + b];
+      }
+    }
+  }
+  return out;
+}
+
 /** The pack's streams as they are gathered. */
 class Streams {
   readonly parts: Uint8Array[] = [];
@@ -57,6 +76,18 @@ class Streams {
     this.parts.push(bytes);
     this.length += bytes.length;
     return { at, length: bytes.length, codec: "raw" };
+  }
+
+  /** `bytes` (elements of `stride`, each of entries of `unit` bytes)
+   *  column by column. */
+  columns(bytes: Uint8Array, stride: number, unit: number): PackStream {
+    return {
+      ...this.raw(inColumns(bytes, stride, unit)),
+      codec: "columns",
+      count: bytes.length / stride,
+      stride,
+      unit,
+    };
   }
 
   /** `bytes` (elements of `stride`) in meshopt's attribute codec where
@@ -315,7 +346,95 @@ function trianglesOf(
 export interface SharedViews {
   blob: Uint8Array<ArrayBuffer>;
   streams: ReadonlyMap<string, PackStream>;
+  /** per attribute (its glTF name): the pool of its distinct tuples in
+   *  the file, and each tuple's place in it */
+  tuples: ReadonlyMap<string, SharedTuples>;
 }
+
+interface SharedTuples {
+  places: ReadonlyMap<string, number>;
+  pool: PackStream;
+  stride: number;
+}
+
+/** The attributes worth pooling: every view one attribute other than the
+ *  positions and normals fills alone, by the attribute's name. */
+function attributeViews(json: PackGltf): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const mesh of json.meshes ?? []) {
+    for (const prim of mesh.primitives) {
+      for (const [name, accessor] of Object.entries(prim.attributes)) {
+        const view = json.accessors?.[accessor]?.bufferView;
+        const users = (json.accessors ?? []).filter(
+          (a) => a.bufferView === view
+        ).length;
+        if (
+          view !== undefined &&
+          users === 1 &&
+          name !== "POSITION" &&
+          name !== "NORMAL"
+        ) {
+          out.set(view, name);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+const tupleKey = (bytes: Uint8Array, at: number, stride: number): string =>
+  String.fromCodePoint(...bytes.subarray(at, at + stride));
+
+/** A zigzag varint of `value` onto `out`. */
+function pushSigned(out: number[], value: number): void {
+  let coded = ((value << 1) ^ (value >> 31)) >>> 0;
+  while (coded >= 128) {
+    out.push((coded & 127) | 128);
+    coded >>>= 7;
+  }
+  out.push(coded);
+}
+
+/**
+ * The distinct tuples of `bytes` (elements of `stride`) in the order of
+ * their first use, and per element its tuple's place as the difference
+ * from the element before. With `places`, the tuples are another pool's:
+ * none where one of them is not in it.
+ */
+function tupled(
+  bytes: Uint8Array,
+  stride: number,
+  places?: ReadonlyMap<string, number>
+): { places: Map<string, number>; pool: Uint8Array; refs: Uint8Array } | null {
+  const count = bytes.length / stride;
+  const own = new Map<string, number>(places);
+  const pool: number[] = [];
+  const refs: number[] = [];
+  let before = 0;
+  for (let i = 0; i < count; i += 1) {
+    const key = tupleKey(bytes, i * stride, stride);
+    let at = own.get(key);
+    if (at === undefined) {
+      if (places) {
+        return null;
+      }
+      at = own.size;
+      own.set(key, at);
+      pool.push(...bytes.subarray(i * stride, (i + 1) * stride));
+    }
+    pushSigned(refs, at - before);
+    before = at;
+  }
+  return {
+    places: own,
+    pool: Uint8Array.from(pool),
+    refs: Uint8Array.from(refs),
+  };
+}
+
+/** The entries a pooled attribute's columns are cut in: int16 where its
+ *  elements are a whole number of them. */
+const unitOf = (stride: number): number => (stride % 2 === 0 ? 2 : 1);
 
 const digest = (bytes: Uint8Array): string =>
   createHash("sha1").update(bytes).digest("hex");
@@ -339,7 +458,30 @@ export function sharedViews(glb: Uint8Array): SharedViews {
       streams.set(key, gathered.best(plain[i], 4));
     }
   }
-  return { blob: new Uint8Array(Buffer.concat(gathered.parts)), streams };
+  // an attribute whose tuples pool smaller than its own stream gzips:
+  // the pool here, for every pack whose tuples are among them
+  const tuples = new Map<string, SharedTuples>();
+  for (const [i, name] of attributeViews(json)) {
+    const stride = json.bufferViews?.[i]?.byteStride ?? 0;
+    const found = stride > 0 && !tuples.has(name) && tupled(plain[i], stride);
+    if (
+      found &&
+      gzipped(inColumns(found.pool, stride, unitOf(stride))) +
+        gzipped(found.refs) <
+        bakedCost({ json, bin, plain }, i)
+    ) {
+      tuples.set(name, {
+        places: found.places,
+        pool: gathered.columns(found.pool, stride, unitOf(stride)),
+        stride,
+      });
+    }
+  }
+  return {
+    blob: new Uint8Array(Buffer.concat(gathered.parts)),
+    streams,
+    tuples,
+  };
 }
 
 interface Packing {
@@ -348,6 +490,8 @@ interface Packing {
   plain: Uint8Array[];
   /** the views another file holds, by index, where the pack shares one */
   shared: Map<number, PackStream>;
+  /** the file the pack shares, where it shares one */
+  sharing?: SharedViews;
   steps: PackStep[];
   streams: Streams;
 }
@@ -368,6 +512,10 @@ function asBaked(p: Packing, i: number): PackStep {
   }
   const from = ext.byteOffset ?? 0;
   const baked = p.bin.subarray(from, from + ext.byteLength);
+  const asTuples = tupleStep(p, i);
+  if (asTuples) {
+    return asTuples;
+  }
   if (ext.mode === "ATTRIBUTES" && gzipped(p.plain[i]) < gzipped(baked)) {
     return { kind: "plain", view: i, stream: p.streams.raw(p.plain[i]) };
   }
@@ -382,8 +530,59 @@ function asBaked(p: Packing, i: number): PackStep {
   };
 }
 
+/**
+ * The attribute of view `i` as its distinct tuples and per vertex which
+ * one: against the pool of the file the pack shares where every tuple is
+ * in it, else against a pool of its own where that is smaller than the
+ * view's stream either way it could go.
+ */
+function tupleStep(p: Packing, i: number): PackStep | undefined {
+  const name = attributeViews(p.json).get(i);
+  const stride = p.json.bufferViews?.[i]?.byteStride ?? 0;
+  if (name === undefined || stride === 0) {
+    return undefined;
+  }
+  const count = p.plain[i].length / stride;
+  const elsewhere = p.sharing?.tuples.get(name);
+  const against =
+    elsewhere?.stride === stride
+      ? tupled(p.plain[i], stride, elsewhere.places)
+      : null;
+  if (elsewhere && against) {
+    return {
+      kind: "tuples",
+      view: i,
+      count,
+      stride,
+      pool: elsewhere.pool,
+      refs: p.streams.raw(against.refs),
+      shared: true,
+    };
+  }
+  const own = tupled(p.plain[i], stride);
+  if (!own) {
+    return undefined;
+  }
+  const unit = unitOf(stride);
+  const cost = gzipped(inColumns(own.pool, stride, unit)) + gzipped(own.refs);
+  if (cost >= Math.min(bakedCost(p, i), gzipped(p.plain[i]))) {
+    return undefined;
+  }
+  return {
+    kind: "tuples",
+    view: i,
+    count,
+    stride,
+    pool: p.streams.columns(own.pool, stride, unit),
+    refs: p.streams.raw(own.refs),
+  };
+}
+
 /** The bytes view `i` costs as the bake wrote it, gzipped. */
-function bakedCost(p: Packing, i: number): number {
+function bakedCost(
+  p: Pick<Packing, "bin" | "json" | "plain">,
+  i: number
+): number {
   const view = p.json.bufferViews?.[i];
   const ext = view && meshoptOf(view);
   if (!ext) {
@@ -520,6 +719,7 @@ export function packMesh(
     bin,
     plain,
     shared: elsewhere,
+    ...(shared ? { sharing: shared } : {}),
     steps: [],
     streams: new Streams(),
   };
@@ -543,9 +743,12 @@ export function packMesh(
       p.steps.push(pooledStep ?? asBaked(p, i));
     }
   }
+  const shares =
+    elsewhere.size > 0 ||
+    p.steps.some((step) => step.kind === "tuples" && step.shared);
   const header: PackHeader = {
     json: plainJson(json, plain),
-    ...(shared && elsewhere.size > 0 ? { shared: shared.name } : {}),
+    ...(shared && shares ? { shared: shared.name } : {}),
     steps: p.steps,
   };
   const pack = writeMeshPack(header, p.streams.parts);

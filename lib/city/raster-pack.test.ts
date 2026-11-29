@@ -104,6 +104,52 @@ describe("the raster pack", () => {
     }
   });
 
+  test("channels that change together cost less joined to one label plane", async () => {
+    const width = 96;
+    const height = 80;
+    // four channels with one outline: an id, and three codes of it
+    const id = patches(width, height);
+    const source = new Uint8Array(width * height * 4);
+    for (let i = 0; i < width * height; i += 1) {
+      source.set([id[i], (id[i] * 37) & 255, 255 - id[i], id[i] >> 1], 4 * i);
+    }
+    const joined: PlanePack = { mode: "joined", near: 0 };
+    const together = packRaster(source, width, height, [
+      EXACT_LABELS,
+      joined,
+      joined,
+      joined,
+    ]);
+    const apart = packRaster(source, width, height, [
+      EXACT_LABELS,
+      EXACT_LABELS,
+      EXACT_LABELS,
+      EXACT_LABELS,
+    ]);
+    expect(together.length).toBeLessThan(apart.length * 0.6);
+    for (const pack of [together, apart]) {
+      const back = await unpackRaster(pack);
+      expect(furthest(source, back.data)).toBe(0);
+    }
+    // a soft plane between two label groups keeps them apart
+    const mixed = packRaster(source, width, height, [
+      EXACT_LABELS,
+      joined,
+      { mode: "soft", near: 0 },
+      EXACT_LABELS,
+    ]);
+    const back = await unpackRaster(mixed);
+    expect(furthest(source, back.data)).toBe(0);
+    expect(() =>
+      packRaster(source, width, height, [
+        joined,
+        EXACT_LABELS,
+        EXACT_LABELS,
+        EXACT_LABELS,
+      ])
+    ).toThrow("joined to no label plane");
+  });
+
   test("flat ground costs next to nothing", () => {
     const flat = new Uint8Array(512 * 512).fill(7);
     for (const plane of [EXACT_LABELS, EXACT_SOFT]) {

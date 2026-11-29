@@ -25,13 +25,21 @@ export interface RasterWire {
 /**
  * How each raster kind travels. The soft ones, and what `near` costs:
  *
- * - `svf` (255 · the share of sky): 2 is 0.8 % of the sky, which the
+ * - `svf` (255 · the share of sky): 3 is 1.2 % of the sky, which the
  *   ground takes half of into its ambient light.
  * - `horizon` (angles: 0.18° a step in the far band, 0.35° in the near
- *   one): 2 is 0.35° and 0.7°, inside the ±0.8° band the shader fades a
- *   horizon's shadow over (lib/city/skyview.ts `HORIZON_SOFT_DEG`).
- * - `ndvi` (255 · the index): 2 is 0.8 % of the index.
- * - `edges` (5 cm a step): 1 is 5 cm at the kerb and the lawn's edge.
+ *   one): 3 is 0.5° and 1.1°. The shader fades a horizon's shadow over
+ *   ±0.8° (lib/city/skyview.ts `HORIZON_SOFT_DEG`), a texel is 8 m and an
+ *   azimuth 22.5° wide, and the near band counts only past the shadow
+ *   rings.
+ * - `ndvi` (255 · the index): 2 is 0.8 % of the index — the meadow's tint
+ *   follows it, and 3 showed as a step of its colour.
+ * - `edges` (5 cm a step): the road's edge within 1, 5 cm at the kerb and
+ *   the lanes drawn from it; the meadow's edge within 2, which a lawn's
+ *   soft border takes.
+ *
+ * Measured on the reference site's plates, not assumed: docs/data-pipeline.md,
+ * "Packs on the wire".
  */
 export const RASTER_WIRE: Partial<Record<TileArtifactKind, RasterWire>> = {
   landcover: { channels: 1 },
@@ -40,12 +48,12 @@ export const RASTER_WIRE: Partial<Record<TileArtifactKind, RasterWire>> = {
   ndvi: { channels: 1, near: [2] },
   surface: { channels: 4 },
   surfaceFar: { channels: 4 },
-  edges: { channels: 2, near: [1, 1] },
-  edgesFar: { channels: 2, near: [1, 1] },
+  edges: { channels: 2, near: [1, 2] },
+  edgesFar: { channels: 2, near: [1, 2] },
   sport: { channels: 4 },
   sportFar: { channels: 4 },
-  svf: { channels: 1, near: [2] },
-  horizon: { channels: 4, near: [2, 2, 2, 2] },
+  svf: { channels: 1, near: [3] },
+  horizon: { channels: 4, near: [3, 3, 3, 3] },
   markings: { channels: 4 },
   markingsLow: { channels: 4 },
   cultivatedRaster: { channels: 2 },
@@ -167,13 +175,29 @@ function planeOf(data: Uint8Array, channels: number, c: number): Uint8Array {
   return out;
 }
 
-/** The rows a plane's two modes are tried on: a band across its middle
- *  tells them apart as well as the whole of it, in a fraction of the
- *  time. */
+/** The rows the ways of coding a raster's planes are tried on: a band
+ *  across its middle tells them apart as well as the whole of it, in a
+ *  fraction of the time. */
 const TRIAL_ROWS = 512;
 
-/** How each plane is coded: a soft one as `near` says, an exact one the
- *  way that packs a band of it smaller alone. */
+const EXACT_LABELS: PlanePack = { mode: "labels", near: 0 };
+const JOINED: PlanePack = { mode: "joined", near: 0 };
+
+/** `planes` with every label plane that follows a label plane joined to
+ *  it: the channels asked as one texel. */
+const joinedRuns = (planes: readonly PlanePack[]): PlanePack[] =>
+  planes.map((plane, c) =>
+    plane.mode === "labels" && c > 0 && planes[c - 1].mode !== "soft"
+      ? JOINED
+      : plane
+  );
+
+/**
+ * How each plane is coded: a soft one as `near` says; the exact ones the
+ * way that packs a band of the raster smallest — each alone as labels or
+ * as a soft plane, the label planes among those joined, or all of them
+ * joined (a paving's id, bearing and offset change together).
+ */
 function planesFor(
   data: Uint8Array,
   width: number,
@@ -182,23 +206,39 @@ function planesFor(
 ): PlanePack[] {
   const rows = Math.min(height, TRIAL_ROWS);
   const from = Math.floor((height - rows) / 2) * width;
-  const planes: PlanePack[] = [];
+  const band = (c: number, of: number) =>
+    planeOf(data, of, c).subarray(from, from + rows * width);
+  const alone: PlanePack[] = [];
+  const allJoined: PlanePack[] = [];
   for (let c = 0; c < wire.channels; c += 1) {
     const near = wire.near?.[c] ?? 0;
     if (near > 0) {
-      planes.push({ mode: "soft", near });
+      alone.push({ mode: "soft", near });
+      allJoined.push({ mode: "soft", near });
       continue;
     }
-    const band = planeOf(data, wire.channels, c).subarray(
-      from,
-      from + rows * width
-    );
+    const plane = band(c, wire.channels);
     const sizes = (["labels", "soft"] as const).map(
-      (mode) => packRaster(band, width, rows, [{ mode, near: 0 }]).length
+      (mode) => packRaster(plane, width, rows, [{ mode, near: 0 }]).length
     );
-    planes.push({ mode: sizes[0] <= sizes[1] ? "labels" : "soft", near: 0 });
+    alone.push(sizes[0] <= sizes[1] ? EXACT_LABELS : { mode: "soft", near: 0 });
+    allJoined.push(EXACT_LABELS);
   }
-  return planes;
+  // the whole band, its channels interleaved as the raster's are
+  const whole = data.subarray(
+    from * wire.channels,
+    (from + rows * width) * wire.channels
+  );
+  let best = alone;
+  let least = Number.POSITIVE_INFINITY;
+  for (const planes of [alone, joinedRuns(alone), joinedRuns(allJoined)]) {
+    const size = packRaster(whole, width, rows, planes).length;
+    if (size < least) {
+      best = planes;
+      least = size;
+    }
+  }
+  return best;
 }
 
 /**
