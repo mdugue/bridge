@@ -52,10 +52,10 @@ import {
   fail,
   gz,
   parse,
-  publish,
   utf8,
 } from "./context";
 import { publishDressing } from "./dressing";
+import { publishMesh } from "./mesh-wire";
 import { shapedBy, siteShapes } from "./lines";
 import { colonyCrops, sideFiles } from "./side-files";
 import { offset } from "./frame";
@@ -276,7 +276,8 @@ export async function bakeTerrain(
     );
   });
   return {
-    file: publish(name, glb),
+    // as it travels (mesh-wire.ts): a mesh pack of the glb
+    file: await publishMesh(name, glb),
     files,
     ground: meta.ground,
     minZ: meta.minZ,

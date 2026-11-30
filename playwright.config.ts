@@ -1,10 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.PORT ?? 3000);
+// `bun run measure -- --url <origin>` (scripts/measure.ts) reads a site that
+// is served elsewhere — the deployed one, a PR's preview: nothing is built
+// or started here.
+const measured = process.env.MEASURE_URL;
 // `bun dev` serves HTTPS only (WebGPU on a phone over the LAN needs a secure
 // context), with a self-signed certificate; the production server is plain HTTP.
 const devServer = Boolean(process.env.E2E_DEV) && !process.env.CI;
-const baseURL = `${devServer ? "https" : "http"}://localhost:${PORT}`;
+const baseURL =
+  measured ?? `${devServer ? "https" : "http"}://localhost:${PORT}`;
 
 /**
  * The viewer specs run against a PRODUCTION build by default, locally as well
@@ -36,10 +41,12 @@ export default defineConfig({
   // The --headed snapshot harness renders every shots/*.json at the full
   // profile and overwrites the PNGs; it only runs when asked for (bun run shots).
   // (and the ledger's browser read only where it is handed a folder:
-  // bun run ledger -- --browser)
+  // bun run ledger -- --browser; the real-hardware read likewise:
+  // bun run measure)
   testIgnore: [
     ...(process.env.SHOTS ? [] : ["**/snapshot-shot.spec.ts"]),
     ...(process.env.LEDGER_OUT ? [] : ["**/ledger.spec.ts"]),
+    ...(process.env.MEASURE_OUT ? [] : ["**/measure.spec.ts"]),
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -86,14 +93,15 @@ export default defineConfig({
   ],
   // The compared plates serve each commit themselves, on a port of its
   // own (scripts/plates.ts sets PLATES_DIR and PORT).
-  webServer: process.env.PLATES_DIR
-    ? undefined
-    : {
-        command: serverCommand(),
-        url: baseURL,
-        ignoreHTTPSErrors: devServer,
-        reuseExistingServer: !process.env.CI,
-        // A cold local production build has to fit in here too.
-        timeout: 240_000,
-      },
+  webServer:
+    process.env.PLATES_DIR || measured
+      ? undefined
+      : {
+          command: serverCommand(),
+          url: baseURL,
+          ignoreHTTPSErrors: devServer,
+          reuseExistingServer: !process.env.CI,
+          // A cold local production build has to fit in here too.
+          timeout: 240_000,
+        },
 });
