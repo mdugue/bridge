@@ -104,6 +104,9 @@ interface Scenario {
  *   day (`night-street`'s pose at noon).
  * - `flight`: thirty seconds forward from 400 m up across the city
  *   (`across-400`): tiles stream in and out.
+ * - `low`: thirty seconds forward at 50 m over a park (`park-50`):
+ *   where the field's phones died (Sentry's "Page died in use": flying,
+ *   about 50 m up).
  * - `night`: the same walk as `walk` at 21:00: lamps, their light on the
  *   walls, no sun shadow.
  */
@@ -124,6 +127,10 @@ const SCENARIOS: Record<string, Scenario> = {
   },
   flight: {
     view: () => qaView("across-400"),
+    act: async (page) => await hold(page, "KeyW", 30_000),
+  },
+  low: {
+    view: () => qaView("park-50"),
     act: async (page) => await hold(page, "KeyW", 30_000),
   },
   night: {

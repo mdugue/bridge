@@ -2113,10 +2113,11 @@ drives the installed Chrome, headed, on the machine's own GPU — or
 Chrome on an Android phone over `adb` — against a deployed origin
 (`--url`), so a production build is what is read; it needs no debug
 hook. A scenario is a view link and a held key: `boot` (the whole load),
-`still` (twenty seconds without input), `walk`, `flight` and `night`
-(thirty seconds of `W` from a fixed pose). Each runs five times in a
-fresh browser context, and a figure is the runs' median beside their
-lowest and highest.
+`still` (twenty seconds without input), `walk`, `flight`, `low` and
+`night` (thirty seconds of `W` from a fixed pose; `low` flies at 50 m,
+where the phones of the "Page died in use" reports were). Each runs five
+times in a fresh browser context, and a figure is the runs' median
+beside their lowest and highest.
 
 It reads two things that do not come from each other. The page's own
 record is the crash trail's beats (above, "Reading the heartbeat"): the

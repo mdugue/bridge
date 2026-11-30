@@ -2,8 +2,8 @@
  * Measures what the viewer costs a real browser on real hardware: its
  * frame times, the GPU's, the bytes it holds and the CPU and memory the
  * system charges the browser's processes, over fixed scenarios (boot,
- * standing still, a walk, a flight, the night), several runs each. The
- * browser read is e2e/measure.spec.ts, the arithmetic
+ * standing still, a walk, a high and a low flight, the night), several
+ * runs each. The browser read is e2e/measure.spec.ts, the arithmetic
  * scripts/measure-stats.ts; this file is the door.
  *
  *   bun run measure -- --label main --url https://<the deployed site>
@@ -17,7 +17,8 @@
  *            android     Chrome on a phone: `adb forward tcp:9222
  *                        localabstract:chrome_devtools_remote` first
  *   --runs <n>           runs per scenario (default 5)
- *   --scenarios a,b      of boot, still, walk, flight, night (default all)
+ *   --scenarios a,b      of boot, still, walk, flight, low, night
+ *                        (default all)
  *   --trace              one more run per scenario under Chrome's tracing
  *                        (measure/<label>/<scenario>.trace.json.gz, for
  *                        ui.perfetto.dev); never part of the figures
