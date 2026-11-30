@@ -2106,6 +2106,44 @@ does a side that was not held still, a view that does not settle in
 three minutes, a pose that was not applied, a blank plate or two views
 with the same pixels.
 
+**What the viewer costs a machine is measured on that machine**
+(`bun run measure`, `scripts/measure.ts`). Neither tier above says what a
+frame costs: SwiftShader's times are a software rasteriser's. The script
+drives the installed Chrome, headed, on the machine's own GPU — or
+Chrome on an Android phone over `adb` — against a deployed origin
+(`--url`), so a production build is what is read; it needs no debug
+hook. A scenario is a view link and a held key: `boot` (the whole load),
+`still` (twenty seconds without input), `walk`, `flight` and `night`
+(thirty seconds of `W` from a fixed pose). Each runs five times in a
+fresh browser context, and a figure is the runs' median beside their
+lowest and highest.
+
+It reads two things that do not come from each other. The page's own
+record is the crash trail's beats (above, "Reading the heartbeat"): the
+scene's milliseconds a frame, the GPU's where the browser grants
+timestamp queries, the bytes held, the drawn megapixels. The system's
+count is DevTools' `SystemInfo.getProcessInfo` once a second — the core
+seconds each of the browser's processes was charged — and, on a desktop,
+`ps`' resident memory of the renderer, the GPU process and the browser
+together. The GPU's load is said as its milliseconds a frame times the
+frames a second, a share of each second; the frame time alone would call
+a throttled 30 fps scene as dear as a 60 fps one. `--trace` adds one run
+a scenario under Chrome's tracing (memory-infra dumps and the GPU's
+slices, for ui.perfetto.dev), kept out of the figures because tracing
+costs frames. An iPhone, which nothing drives, is read by hand:
+`--import` takes the trail copied out of Safari's Web Inspector as one
+run.
+
+`--compare <base> <head>` puts two measured folders beside each other.
+A change counts only where the two ranges of runs do not overlap;
+anything else is printed as within the spread. Folders measured on
+another adapter or screen are named as not comparable. A step of the
+memory governor or a lost device inside a run's window is listed beside
+the figures, since such a run measured another scene. The output
+is `measure/<label>/` (gitignored): every run's raw samples and
+`summary.{json,md}`. The arithmetic is `scripts/measure-stats.ts`, the
+browser read `e2e/measure.spec.ts` (run only by the script).
+
 **WebGPU's per-pipeline limits are counted** (plan 094). A pipeline with
 a ninth vertex buffer, a seventeenth attribute or more inter-stage
 variables than the device passes is invalid, and its mesh draws nothing

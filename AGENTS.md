@@ -44,6 +44,9 @@ bun run ledger          # qa/ledger.json: bytes, requests, the product's code
                         # lines (-- --check: CI; -- --browser: first-load JS, a
                         # phone's tile cache; -- --code: the code lines alone,
                         # no build; -- --against <ref>: them here and there)
+bun run measure -- --label <name> --url <origin>  # frame times, GPU, memory
+                        # and CPU on this machine's Chrome and GPU (--device
+                        # android; --compare <a> <b>; docs/rendering.md)
 bun run site <site>     # where a site stands (--all: every site)
 bun run fetch <site>    # downloads → data/_raw/<provider>/, sources → data/<site>/
 bun run bake <site>     # offline bakes [tile…] [--step X] [--jobs N] [--force]
