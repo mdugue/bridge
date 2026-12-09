@@ -1369,6 +1369,79 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     expectNoErrors(errors);
   });
 
+  test("the Detailansicht asks Frag die Stadt about what it shows and tells the answer back", async () => {
+    // concept 6: a chip on the card asks in the chat; the question carries
+    // the card's building (its gml:id) with the pose, and the answer comes
+    // back into the card, marked as a model's narration
+    await page.route(
+      "**/api/schluessel",
+      async (route) =>
+        await route.fulfill({
+          json: { ok: true, token: "", expires: Date.now() + 60_000 },
+        })
+    );
+    let sent: Record<string, unknown> | null = null;
+    await page.route("**/api/frag", async (route) => {
+      const header = route.request().headers()["x-frag-ort"];
+      sent = header
+        ? (JSON.parse(decodeURIComponent(header)) as Record<string, unknown>)
+        : null;
+      const events = [
+        { type: "RUN_STARTED", runId: "r1", threadId: "t" },
+        { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" },
+        {
+          type: "TEXT_MESSAGE_CONTENT",
+          messageId: "m1",
+          delta: "Ein Wohnhaus aus dem Stadtmodell, fünf Geschosse hoch.",
+        },
+        { type: "TEXT_MESSAGE_END", messageId: "m1" },
+        { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
+      ];
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""),
+      });
+    });
+    await aimAtBuilding(page);
+    const box = await page.locator("canvas[data-engine]").boundingBox();
+    await withFramesHeld(page, async () => {
+      await page.mouse.click(
+        (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        (box?.y ?? 0) + (box?.height ?? 0) / 2
+      );
+      const inquiry = page.getByTestId("inquiry-card");
+      await expect(inquiry).toBeVisible();
+      const chip = inquiry.getByTestId("card-ask-chip").first();
+      await expect(chip).toHaveText("Erzähl mir von diesem Gebäude.");
+      await chip.click();
+      // no key yet: the chat asks for one, and the question waits
+      const ask = page.getByTestId("ask-card");
+      await ask
+        .getByTestId("ask-key")
+        .fill("sk-ant-api03-0123456789abcdefghij");
+      await ask.getByRole("button", { name: "Prüfen und loslegen" }).click();
+      await expect(ask).toContainText("Erzähl mir von diesem Gebäude.");
+      await expect(ask).toContainText("fünf Geschosse");
+      const narration = inquiry.getByTestId("card-narration");
+      await expect(narration).toContainText(
+        "Erzählt von Claude Haiku 5.5 (KI)"
+      );
+      await expect(narration).toContainText("fünf Geschosse");
+      expect(sent).toMatchObject({
+        auswahl: { art: "Gebäude", id: expect.stringMatching(/^DESNAT/u) },
+      });
+      await ask
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+      await page.keyboard.press("Escape");
+      await expect(inquiry).toBeHidden();
+    });
+    await page.unroute("**/api/schluessel");
+    await page.unroute("**/api/frag");
+    await page.evaluate(() => sessionStorage.clear());
+    expectNoErrors(errors);
+  });
+
   test("the data layers switch on and off from the sidebar", async () => {
     // The live bicycle counts come from the city's WFS; the spec answers
     // for it (two counters on the spawn tile), so CI never waits on the

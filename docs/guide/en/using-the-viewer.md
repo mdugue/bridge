@@ -466,7 +466,12 @@ The button in the corner opens a panel with three tabs.
   buttons in the text itself that fly there. Once the answer is done,
   each sentence whose numbers, years or names stand in what it looked up
   carries its source in small type; a sentence with a number no source
-  holds is underlined with dots: the model said that on its own. The camera frames the places it names itself, mostly from
+  holds is underlined with dots: the model said that on its own. The
+  Detailansicht of a building, monument, tree or bridge offers two
+  questions about it ("Erzähl mir von diesem Gebäude.", "Was steht
+  daneben?"); a tap asks in the conversation, the model gets the
+  selection with its facts, and the answer appears, shortened, in the
+  card too, marked "Erzählt von … (KI)" (told by … (AI)). The camera frames the places it names itself, mostly from
   above at a slant, so they are seen whole; under the answer each place
   is a button (a click flies there, *Alle zeigen* shows them together
   while they lie close enough), "nearby" shows the reach it took with

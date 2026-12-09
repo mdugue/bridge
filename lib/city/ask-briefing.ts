@@ -14,6 +14,7 @@ import type { AskVisitor } from "./ask-city";
 import { factsOf, nearKnowledge } from "./ask-knowledge";
 import type { Knowledge, KnowledgeHit } from "./ask-knowledge";
 import { placeLabel } from "./ask-mentions";
+import type { AskSelection } from "./ask-selection";
 import { placesAround } from "./ask-starters";
 import { foldName } from "./stadtwissen";
 
@@ -48,6 +49,8 @@ export interface Briefing {
   in_der_naehe?: KnowledgeHit[];
   /** the landmarks the question names, with their facts */
   genannt?: Record<string, unknown>[];
+  /** what the Detailansicht shows, with its facts: "das", "davon" */
+  ausgewaehlt?: Record<string, unknown>;
 }
 
 const round = (n: number | undefined) =>
@@ -134,7 +137,60 @@ export function briefingFor(
   if (named.length > 0) {
     out.genannt = named;
   }
+  if (visitor?.auswahl) {
+    out.ausgewaehlt = selectionFacts(k, visitor.auswahl);
+  }
   return Object.keys(out).length > 0 ? out : null;
+}
+
+/** How near a thing the card names must stand to an entry of the
+ *  Stadtwissen to be it (m). */
+const SAME_PLACE_M = 12;
+
+/** The Stadtwissen's entry a selection is: by its id, else the nearest
+ *  entry at its place (a monument only among monuments). */
+function entryOf(k: Knowledge, s: AskSelection): string | null {
+  if (s.id && factsOf(k, s.id)) {
+    return s.id;
+  }
+  if (s.x === undefined || s.y === undefined) {
+    return null;
+  }
+  if (s.art === "Baum") {
+    return null;
+  }
+  const near = nearKnowledge(k, s.x, s.y, SAME_PLACE_M).find(
+    (hit) =>
+      (hit.abstand ?? 0) <= SAME_PLACE_M &&
+      (s.art !== "Denkmal" || hit.id.startsWith("m"))
+  );
+  return near?.id ?? null;
+}
+
+/**
+ * What the briefing says of the selection: the Stadtwissen's facts of
+ * it, with the landmark it belongs to; else what the card said of it,
+ * marked as all there is.
+ */
+export function selectionFacts(
+  k: Knowledge,
+  s: AskSelection
+): Record<string, unknown> {
+  const id = entryOf(k, s);
+  const facts = id ? factsOf(k, id) : null;
+  if (!facts) {
+    return {
+      ...s,
+      hinweis: "Im Stadtwissen steht dazu nichts; nur, was die Karte zeigt.",
+    };
+  }
+  const wd = typeof facts.wikidata === "string" ? facts.wikidata : null;
+  const landmark = wd && wd !== id ? factsOf(k, wd) : null;
+  return {
+    art: s.art,
+    ...facts,
+    ...(landmark ? { wahrzeichen: landmark } : {}),
+  };
 }
 
 /** The briefing as it stands under the question. */

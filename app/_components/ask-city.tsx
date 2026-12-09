@@ -43,6 +43,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { RefObject } from "react";
 import {
   ASK_KEY_HEADER,
   ASK_LIMITS,
@@ -108,6 +109,7 @@ import { useSite } from "./site-context";
 import { VoicePicker } from "./voice-picker";
 import { useOnce } from "./use-once";
 import { EvidenceLine, evidenceSources, Weighed } from "./ask-evidence";
+import type { CardAnswer, CardQuestion } from "./card-ask";
 import { useDictation, useSpeech } from "./ask-voice";
 import type { Dictation, Speech } from "./ask-voice";
 
@@ -133,13 +135,27 @@ const pressed =
   };
 
 interface Props {
+  /** a question the Detailansicht asks (card-ask.tsx) */
+  cardQuestion?: CardQuestion | null;
   coarse: boolean;
+  /** the answer to it, for the Detailansicht to tell back */
+  onCardAnswer?: (answer: CardAnswer) => void;
   onClose: () => void;
   scene: AskScene;
   site: string;
 }
 
-const AskCity = ({ coarse, onClose, scene, site }: Props) => {
+const AskCity = ({
+  cardQuestion = null,
+  coarse,
+  onCardAnswer,
+  onClose,
+  scene,
+  site,
+}: Props) => {
+  // the card's last question asked: a new conversation does not ask it
+  // again
+  const cardHandledRef = useRef(0);
   const [key, setKey] = useState<AskKey | null>(() => {
     const stored = readAskKey();
     // a key checked without a token (a server not yet set up, or a local
@@ -332,6 +348,9 @@ const AskCity = ({ coarse, onClose, scene, site }: Props) => {
           <div className={key && !checking ? "contents" : "hidden"}>
             <Conversation
               askKey={key ?? held}
+              cardHandledRef={cardHandledRef}
+              cardQuestion={cardQuestion}
+              onCardAnswer={onCardAnswer}
               dictation={dictation}
               hearing={hearing}
               key={`${held.provider}:${held.key}:${round}`}
@@ -695,6 +714,9 @@ const VoiceBar = ({
 
 const Conversation = ({
   askKey,
+  cardHandledRef,
+  cardQuestion,
+  onCardAnswer,
   dictation,
   hearing,
   onKeyProblem,
@@ -706,6 +728,9 @@ const Conversation = ({
   speech,
 }: {
   askKey: AskKey;
+  cardHandledRef: RefObject<number>;
+  cardQuestion: CardQuestion | null;
+  onCardAnswer: ((answer: CardAnswer) => void) | undefined;
   dictation: Dictation;
   hearing: boolean;
   onKeyProblem: () => void;
@@ -793,20 +818,69 @@ const Conversation = ({
       detach();
     };
   }, [session]);
+  // a question the Detailansicht asked, once nothing else loads; its
+  // number while its answer is written
+  const cardAsked = useRef<number | null>(null);
+  const modelName =
+    askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
+  useEffect(() => {
+    if (
+      !cardQuestion ||
+      cardHandledRef.current >= cardQuestion.n ||
+      chat.isLoading
+    ) {
+      return;
+    }
+    cardHandledRef.current = cardQuestion.n;
+    const q = capped(cardQuestion.text);
+    if (q && session.dispatch({ type: "typed", text: q }) === "sent") {
+      cardAsked.current = cardQuestion.n;
+    } else {
+      onCardAnswer?.({
+        n: cardQuestion.n,
+        text: "",
+        model: modelName,
+        failed: true,
+      });
+    }
+  }, [
+    cardQuestion,
+    cardHandledRef,
+    chat.isLoading,
+    session,
+    onCardAnswer,
+    modelName,
+  ]);
   // the chat's loading edges are the answer's start and end
   const wasLoading = useRef(false);
   useEffect(() => {
     if (chat.isLoading && !wasLoading.current) {
       session.dispatch({ type: "answerStarted" });
     } else if (!chat.isLoading && wasLoading.current) {
-      session.dispatch({
-        type: "answerEnded",
-        text: lastAnswer(chat.messages),
-        failed: chat.error !== undefined,
-      });
+      const text = lastAnswer(chat.messages);
+      const failed = chat.error !== undefined;
+      session.dispatch({ type: "answerEnded", text, failed });
+      // the card's question: told back once its answer has its text (a
+      // scene tool's request ends without)
+      if (cardAsked.current !== null && (text || failed)) {
+        onCardAnswer?.({
+          n: cardAsked.current,
+          text,
+          model: modelName,
+          failed,
+        });
+        cardAsked.current = null;
+      }
     }
     wasLoading.current = chat.isLoading;
-  }, [chat.isLoading, chat.messages, chat.error, session]);
+  }, [
+    chat.isLoading,
+    chat.messages,
+    chat.error,
+    session,
+    onCardAnswer,
+    modelName,
+  ]);
   useShownEffects(chat.messages, scene);
   const [text, setText] = useState("");
   const ask = (question: string) => {

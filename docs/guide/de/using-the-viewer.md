@@ -495,7 +495,12 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   Ist die Antwort fertig, steht hinter jedem Satz, dessen Zahlen, Jahre
   oder Namen im Nachgeschlagenen stehen, klein die Quelle; ein Satz mit
   einer Zahl, die keine Quelle hält, ist gepunktet unterstrichen: Das hat
-  das Modell aus sich heraus gesagt. Die Kamera rahmt die genannten Orte selbst, meist von
+  das Modell aus sich heraus gesagt. In der Detailansicht eines Gebäudes,
+  Denkmals, Baums oder einer Brücke stehen zwei Fragen dazu („Erzähl mir
+  von diesem Gebäude.“, „Was steht daneben?“); ein Tipp fragt im
+  Gespräch, das Modell bekommt das Ausgewählte mit seinen Fakten, und die
+  Antwort steht gekürzt auch in der Karte, als „Erzählt von … (KI)“
+  gekennzeichnet. Die Kamera rahmt die genannten Orte selbst, meist von
   schräg oben, so dass sie ganz zu sehen sind; darunter steht jeder Ort
   als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
   solange sie nah genug beieinander liegen), bei „in der Nähe“ der

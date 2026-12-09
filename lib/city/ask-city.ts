@@ -8,6 +8,8 @@
  * server's (`ask-prompt.ts`).
  */
 import { QUESTION_CHARS } from "./ask-failure";
+import { parseAskSelection } from "./ask-selection";
+import type { AskSelection } from "./ask-selection";
 import type { AskRefusalCode } from "./ask-failure";
 
 /** A provider the chat can run on, with the visitor's key. */
@@ -197,6 +199,8 @@ export interface AskVisitor {
   ebenen?: string[];
   /** the screen's width over its height: how `zeige` frames for it */
   seitenverhaeltnis?: number;
+  /** what the Detailansicht shows, if it is open (`ask-selection.ts`) */
+  auswahl?: AskSelection;
 }
 
 /** The most characters the visitor header may carry. */
@@ -256,6 +260,10 @@ export function parseAskVisitor(raw: string | null): AskVisitor | null {
   const aspect = v.seitenverhaeltnis;
   if (typeof aspect === "number" && aspect >= 0.2 && aspect <= 5) {
     out.seitenverhaeltnis = Math.round(aspect * 100) / 100;
+  }
+  const auswahl = parseAskSelection(v.auswahl);
+  if (auswahl) {
+    out.auswahl = auswahl;
   }
   if (Array.isArray(v.ebenen)) {
     out.ebenen = v.ebenen

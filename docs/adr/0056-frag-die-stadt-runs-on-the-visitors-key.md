@@ -43,7 +43,9 @@ load into the browser.
    without a centre searches round it. Before the first turn the server
    looks up what most questions start with — the pose, the landmark
    ahead and the ones the question names with their facts, the nearest
-   entries — and sets it under the question as a briefing
+   entries, and what the open Detailansicht shows (`ask-selection.ts`:
+   a building by its `gml:id`, else by its place) — and sets it under
+   the question as a briefing
    (`ask-briefing.ts`), so a model can answer in one turn. The stream
    hands it to the card (`frag:vorab`), which sends every question's
    back with each request: a resumed request and the next question read
@@ -127,4 +129,6 @@ load into the browser.
   twelve turns.
 - The privacy page names what is sent, to whom, and the storage key
   (ADR 0043). Generated answers show in their own card, marked
-  (ADR 0042).
+  (ADR 0042); the Detailansicht shows one only as the answer to a
+  question it asked, shortened and marked as a model's narration
+  (`card-ask.tsx`), never unasked.

@@ -103,6 +103,10 @@ import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
 import { useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
+import { CardAsk } from "./card-ask";
+import type { CardAnswer, CardNarration, CardQuestion } from "./card-ask";
+import { askSelection, sameSelection } from "@/lib/city/ask-selection";
+import type { AskSelection } from "@/lib/city/ask-selection";
 
 /**
  * *Frag die Stadt* (ADR 0056): the chat client, its tool schemas and the
@@ -814,7 +818,18 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   // Frag die Stadt (ask-city.tsx): its card in the walk card's place, so
   // one ends the other.
   const [asking, setAsking] = useState(false);
-  const askScene = useAskScene(handleRef, look, time, site, pace);
+  const selectedInquiry = useCallback(
+    () => sceneStatus.get("inquiry")?.inquiry ?? null,
+    [sceneStatus]
+  );
+  const askScene = useAskScene(
+    handleRef,
+    look,
+    time,
+    site,
+    pace,
+    selectedInquiry
+  );
   // the selection's *Alle zeigen*: one view from the air that holds every
   // pick, framed as an answer's places are (lib/city/ask-view.ts)
   const showAllPicks = useCallback(async () => {
@@ -838,6 +853,34 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
       endWalk();
     }
     setAsking((open) => !open);
+  };
+  // a question the Detailansicht asks, and its answer told back there
+  const [cardQuestion, setCardQuestion] = useState<CardQuestion | null>(null);
+  const [narration, setNarration] = useState<CardNarration | null>(null);
+  const askAbout = (text: string, about: AskSelection) => {
+    if (walking) {
+      endWalk();
+    }
+    setAsking(true);
+    setCardQuestion((last) => ({ about, n: (last?.n ?? 0) + 1, text }));
+    setNarration({
+      about,
+      failed: false,
+      model: "",
+      question: text,
+      text: "",
+    });
+  };
+  const handleCardAnswer = (answer: CardAnswer) => {
+    if (cardQuestion?.n === answer.n) {
+      setNarration({
+        about: cardQuestion.about,
+        failed: answer.failed,
+        model: answer.model,
+        question: cardQuestion.text,
+        text: answer.text,
+      });
+    }
   };
   const endWalk = () => {
     // ended on the way: the camera stays where it is, not flying on alone
@@ -1320,7 +1363,9 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
 
               {asking && (
                 <AskCity
+                  cardQuestion={cardQuestion}
                   coarse={coarse}
+                  onCardAnswer={handleCardAnswer}
                   onClose={() => setAsking(false)}
                   scene={askScene}
                   site={site.id}
@@ -1338,6 +1383,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
               )}
               <InquiryPanel
                 coarse={coarse}
+                narration={narration}
+                onAsk={askAbout}
                 onActivate={(i) => handleRef.current?.selectPick(i)}
                 onAdding={(on) => handleRef.current?.setAddingPicks(on)}
                 onClose={closeInquiry}
@@ -1499,6 +1546,8 @@ export default CityWalkWithTooltips;
  */
 const InquiryPanel = ({
   coarse,
+  narration,
+  onAsk,
   onActivate,
   onAdding,
   onClose,
@@ -1508,6 +1557,9 @@ const InquiryPanel = ({
   onShowAll,
 }: {
   coarse: boolean;
+  /** the answer to a question this card asked */
+  narration: CardNarration | null;
+  onAsk: (question: string, about: AskSelection) => void;
   onActivate: (index: number) => void;
   onAdding: (on: boolean) => void;
   onClose: () => void;
@@ -1547,8 +1599,20 @@ const InquiryPanel = ({
       sheet={coarse}
     />
   );
+  const shown = askSelection(inquiry);
   const card = (
     <InquiryCard
+      ask={
+        <CardAsk
+          inquiry={inquiry}
+          narration={
+            narration && shown && sameSelection(narration.about, shown)
+              ? narration
+              : null
+          }
+          onAsk={onAsk}
+        />
+      }
       inquiry={inquiry}
       onClose={onClose}
       provenanceUrl={provenanceUrl}

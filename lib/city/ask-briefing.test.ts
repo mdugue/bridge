@@ -46,6 +46,7 @@ const TILE: WissenTile = {
   buildings: [
     { id: "b1", addr: "Neumarkt 1", x: 1010, y: 1010, z: 110 },
     { id: "b2", x: 1020, y: 1000, z: 110 },
+    { id: "b3", name: "Kirche", x: 1000, y: 1200, z: 110, wd: "Q1" },
   ],
 };
 const K = knowledgeOf(INDEX, [TILE]);
@@ -152,5 +153,37 @@ describe("the briefing under the question", () => {
       null,
       null,
     ]);
+  });
+});
+
+describe("what the Detailansicht shows", () => {
+  test("a building by its id, with the landmark it belongs to", () => {
+    const b = briefingFor(K, "Erzähl mir davon.", "Dresden", {
+      x: 2000,
+      y: 2000,
+      auswahl: { art: "Gebäude", id: "b3", x: 1000, y: 1200 },
+    });
+    expect(b?.ausgewaehlt).toMatchObject({
+      art: "Gebäude",
+      id: "b3",
+      wahrzeichen: { id: "Q1", name: "Frauenkirche" },
+    });
+  });
+
+  test("an unknown id falls back to the place; a tree is only what the card says", () => {
+    expect(
+      briefingFor(K, "Was ist das?", "Dresden", {
+        x: 2000,
+        y: 2000,
+        auswahl: { art: "Gebäude", id: "nope", x: 1011, y: 1012 },
+      })?.ausgewaehlt
+    ).toMatchObject({ id: "b1" });
+    const tree = briefingFor(K, "Was ist das?", "Dresden", {
+      x: 2000,
+      y: 2000,
+      auswahl: { art: "Baum", x: 1010, y: 1010 },
+    })?.ausgewaehlt;
+    expect(tree).toMatchObject({ art: "Baum", x: 1010 });
+    expect(tree?.hinweis).toBeString();
   });
 });

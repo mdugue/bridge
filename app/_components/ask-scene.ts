@@ -11,6 +11,7 @@ import { ownLightNote } from "@/lib/city/render-style";
 import { SITE_ZONE, zonedTime } from "@/lib/city/bike-counts";
 import { cardCredits } from "@/lib/city/card-lines";
 import { activeDataLayers, siteDataLayers } from "@/lib/city/data-layers";
+import { askSelection } from "@/lib/city/ask-selection";
 import { inquiryCard } from "@/lib/city/inquiry";
 import type { Inquiry } from "@/lib/city/inquiry";
 import type { LookState } from "@/lib/city/look-state";
@@ -161,7 +162,9 @@ export function useAskScene(
   look: LookState,
   time: SceneTime,
   site: Site,
-  pace: ScenePace
+  pace: ScenePace,
+  /** what the Detailansicht shows now, if it is open */
+  selected: () => Inquiry | null
 ): AskScene {
   const { current, setInstant } = time;
   return useMemo(() => {
@@ -182,6 +185,8 @@ export function useAskScene(
         }
         const c = h.getCameraState();
         const values = look.get();
+        const open = selected();
+        const auswahl = open ? askSelection(open) : null;
         return {
           x: Math.round(c.epsg.x),
           y: Math.round(c.epsg.y),
@@ -192,6 +197,7 @@ export function useAskScene(
           zeit: WHEN.format(current()),
           stil: values.style,
           ebenen: activeDataLayers(values).map((d) => d.key),
+          ...(auswahl ? { auswahl } : {}),
         };
       },
       look: async (signal) => {
@@ -332,5 +338,5 @@ export function useAskScene(
         return true;
       },
     } satisfies AskScene;
-  }, [handleRef, look, current, setInstant, site, pace]);
+  }, [handleRef, look, current, setInstant, site, pace, selected]);
 }
