@@ -1242,11 +1242,12 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     const events = [
       { type: "RUN_STARTED", runId: "r1", threadId: "t" },
       // the server's briefing, which the card checks the answer against
+      // (question 1: the refused first ask keeps its row)
       {
         type: "CUSTOM",
         name: "frag:vorab",
         value: {
-          frage: 0,
+          frage: 1,
           vorab: {
             genannt: [
               {
