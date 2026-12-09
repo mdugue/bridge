@@ -30,6 +30,8 @@ export interface WeighedSentence {
 /** A value the data holds, and the source that says it. */
 interface Known {
   quelle: string;
+  /** a statement about an entry (Wikidata's `aussagen`), not its name */
+  said?: boolean;
   value: number | string;
 }
 
@@ -150,7 +152,7 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
       out.push({ value: v, quelle });
     } else if (typeof v === "string") {
       if (said || NAME_KEYS.has(key)) {
-        out.push(...v.split("; ").map((value) => ({ value, quelle })));
+        out.push(...v.split("; ").map((value) => ({ value, quelle, said })));
       }
       if (!v.includes("://")) {
         for (const m of v.matchAll(LONE_NUMBER)) {
@@ -227,20 +229,23 @@ function sourcesFor(claim: Claim, known: readonly Known[]): string[] {
   );
 }
 
-/** The sources of the known names a sentence states. */
+/** The sources of the known names a sentence states. A stated fact
+ *  ("George Bähr" as the architect) bears a sentence out before an
+ *  entry's mere name ("Frauenkirche" in a ranking): only when it states
+ *  none does the name's source count. */
 function namesIn(sentence: string, known: readonly Known[]): string[] {
   const text = fold(sentence);
-  return known.flatMap((k) => {
+  const hits = known.filter((k) => {
     if (typeof k.value !== "string") {
-      return [];
+      return false;
     }
     const name = fold(k.value);
-    return name.length >= NAME_MIN + 2 &&
-      /\p{L}/u.test(name) &&
-      text.includes(name)
-      ? [k.quelle]
-      : [];
+    return (
+      name.length >= NAME_MIN + 2 && /\p{L}/u.test(name) && text.includes(name)
+    );
   });
+  const facts = hits.filter((k) => k.said === true);
+  return (facts.length > 0 ? facts : hits).map((k) => k.quelle);
 }
 
 const unique = (xs: readonly string[]) => [...new Set(xs)];

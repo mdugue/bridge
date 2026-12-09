@@ -83,6 +83,31 @@ describe("weighAnswer", () => {
     expect(p?.map((s) => s.standing)).toEqual(["belegt", "frei", "frei"]);
   });
 
+  test("a stated fact names the sentence's source before an entry's mere name", () => {
+    const [p] = weighAnswer(
+      ["Die Frauenkirche baute George Bähr."],
+      [
+        {
+          label: "Stadtmodell",
+          data: { rangfolge: [{ name: "Frauenkirche", wert: 94.2 }] },
+        },
+        {
+          label: "Vorab",
+          data: {
+            genannt: [
+              {
+                name: "Frauenkirche",
+                quelle: "Wikidata",
+                aussagen: { Architekt: "George Bähr" },
+              },
+            ],
+          },
+        },
+      ]
+    );
+    expect(p?.[0]?.quellen).toEqual(["Wikidata"]);
+  });
+
   test("an entry without a source of its own takes the source's label; the count", () => {
     const weighed = weighAnswer(
       ["Du stehst 112 m über dem Meer. Das ist 300 m hoch."],
