@@ -170,10 +170,11 @@ test("each schema's list is the viewer's union, member for member", () => {
   expect(equal.every(Boolean)).toBe(true);
 });
 
-// zod is in no first-load chunk (ADR 0047): only the Frag-die-Stadt tools
-// and the schema modules import it, and the viewer takes their types only.
+// zod is in no first-load chunk (ADR 0047): only the Frag-die-Stadt tools,
+// the Prüfstand's verdict (its own chunk, behind `?pruefstand=1`) and the
+// schema modules import it, and the viewer takes their types only.
 const SCHEMA_MODULE = /^lib\/city\/(?:bake-file|[\w-]+-file)\.ts$/u;
-const ZOD_IMPORTERS = new Set(["lib/city/ask-tools.ts"]);
+const ZOD_IMPORTERS = new Set(["lib/city/ask-qa.ts", "lib/city/ask-tools.ts"]);
 
 function sourcesUnder(dir: string): string[] {
   return readdirSync(nodePath.join(ROOT, dir), {
@@ -205,4 +206,44 @@ test("the viewer imports zod and the schema modules by type only", () => {
     return [...zod, ...schemas];
   });
   expect(offending).toEqual([]);
+});
+
+/** The modules `entry` loads with itself: its static value imports,
+ *  followed; an `import()` is a chunk of its own. */
+function loadedWith(entry: string): string[] {
+  const seen = new Set<string>();
+  const queue = [entry];
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (file === undefined || seen.has(file)) {
+      continue;
+    }
+    seen.add(file);
+    const lazy = new Set(
+      new Bun.Transpiler({ loader: file.endsWith("x") ? "tsx" : "ts" })
+        .scanImports(readFileSync(nodePath.join(ROOT, file), "utf-8"))
+        .filter((i) => i.kind === "dynamic-import")
+        .map((i) => i.path.split("/").at(-1))
+    );
+    queue.push(
+      ...directImports(file, ROOT).filter(
+        (i) =>
+          /\.tsx?$/u.test(i) &&
+          !lazy.has(nodePath.basename(i).replace(/\.tsx?$/u, ""))
+      )
+    );
+  }
+  return [...seen];
+}
+
+test("the viewer's first chunk loads no module that imports zod", () => {
+  // a value import of a module that itself imports the tool schemas
+  // would pass the check above and still ship zod to every visitor
+  const loaded = loadedWith("app/_components/city-walk.tsx");
+  expect(loaded.length).toBeGreaterThan(50);
+  expect(loaded.filter((p) => ZOD_IMPORTERS.has(p))).toEqual([]);
+  // nor the chunks of their own: the selection's stack (it brings
+  // `motion`) and the voice's select
+  expect(loaded).not.toContain("app/_components/pick-stack.tsx");
+  expect(loaded).not.toContain("app/_components/voice-picker.tsx");
 });

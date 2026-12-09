@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   factsOf,
+  hitOf,
   knowledgeOf,
   nearKnowledge,
   searchKnowledge,
@@ -80,4 +81,27 @@ test("facts read Wikidata's statements with their sources", () => {
   expect(sourcesOf(K)).toEqual([
     { quelle: "OpenStreetMap", lizenz: "ODbL", vermerk: "© OSM" },
   ]);
+});
+
+test("a landmark's radius reaches its farthest building, a kilometre at most", () => {
+  const spread: WissenTile = {
+    ...TILE,
+    buildings: [
+      { id: "a", wd: "Q1", x: 100, y: 100, z: 110, r: 20 },
+      { id: "b", wd: "Q1", x: 140, y: 100, z: 110, r: 10 },
+    ],
+  };
+  expect(knowledgeOf(INDEX, [spread]).landmarkRadius.get("Q1")).toBe(50);
+  const park: WissenTile = {
+    ...TILE,
+    buildings: [{ id: "a", wd: "Q1", x: 2000, y: 100, z: 110, r: 30 }],
+  };
+  expect(knowledgeOf(INDEX, [park]).landmarkRadius.get("Q1")).toBe(1000);
+});
+
+test("an id names its entry as the tools return it", () => {
+  expect(hitOf(K, "Q1")?.name).toBe("Frauenkirche");
+  expect(hitOf(K, "m120_100")).toMatchObject({ name: "Luther", x: 120 });
+  expect(hitOf(K, "c")).toMatchObject({ name: "Neumarkt 1", h: 20 });
+  expect(hitOf(K, "nope")).toBeNull();
 });

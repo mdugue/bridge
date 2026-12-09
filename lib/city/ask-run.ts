@@ -5,10 +5,13 @@
  * provider, or the scripted model). The route (`app/api/frag/route.ts`)
  * only binds the turn's dependencies (`TurnDeps`): the adapters, the
  * Stadtwissen, the secret, the clock and the log. The Stadtwissen tools
- * run here, the scene tools are declared without a body, so the loop
- * hands them to the browser and resumes with the browser's result on the
- * next request. Free of the file system, the environment and the
- * providers, so a test drives a whole turn with a scripted adapter
+ * and `wo_bin_ich` run here (the visitor's pose comes with the request),
+ * the view-changing ones are acknowledged here and carried out by the
+ * card from the stream (ask-shown.ts), and only `was_ist_da` is declared
+ * without a body: the loop hands it to the browser and resumes with its
+ * result on the next request. Most answers so take two model turns in one
+ * request. Free of the file system, the environment and the providers,
+ * so a test drives a whole turn with a scripted adapter
  * (`@tanstack/ai/testing`).
  */
 import {
@@ -20,6 +23,7 @@ import {
   toServerSentEventsResponse,
 } from "@tanstack/ai";
 import type {
+  AgentLoopStrategy,
   AnyTextAdapter,
   ModelMessage,
   StreamChunk,
@@ -28,34 +32,53 @@ import type {
 import { scrubSecrets } from "@tanstack/ai/byok";
 import {
   ASK_LIMITS,
+  askReasoning,
   conversationProblem,
   lastQuestion,
   parseAskProps,
   plausibleKey,
 } from "./ask-city";
-import type { AskRequestProps } from "./ask-city";
+import type { AskRequestProps, AskVisitor } from "./ask-city";
 import { ASK_FAILURES, askRefusalStatus } from "./ask-failure";
 import type { AskFailureCode, AskRefusalCode } from "./ask-failure";
 import {
   factsOf,
   nearKnowledge,
+  nearReach,
   searchKnowledge,
   sourcesOf,
 } from "./ask-knowledge";
 import type { Knowledge } from "./ask-knowledge";
 import { askSystemPrompt } from "./ask-prompt";
 import type { AskPromptSite } from "./ask-prompt";
+import { layerAnswer, showAnswer, styleAnswer, timeAnswer } from "./ask-shown";
 import { verifyAskToken } from "./ask-token";
 import {
+  BROWSER_TOOLS,
   factsTool,
+  layerToolOf,
+  lookTool,
+  NEAR_RADIUS,
   nearTool,
-  sceneToolsFor,
   searchTool,
+  SHOWN_TOOLS,
+  showTool,
   sourcesTool,
+  styleTool,
+  suggestTool,
+  timeTool,
+  whereTool,
 } from "./ask-tools";
 
-/** The Stadtwissen tools, bound to one site's knowledge. */
-export function knowledgeTools(k: Knowledge) {
+/** The site as the tools read it. */
+type ToolSite = Pick<AskPromptSite, "holds" | "layers">;
+
+/** The Stadtwissen tools, bound to one site's knowledge and
+ *  the visitor's pose (null while the scene loads). */
+export function knowledgeTools(
+  k: Knowledge,
+  visitor: AskVisitor | null = null
+) {
   return [
     searchTool.server(({ anfrage }) => {
       const hits = searchKnowledge(k, anfrage);
@@ -63,12 +86,156 @@ export function knowledgeTools(k: Knowledge) {
         ? { treffer: hits }
         : { treffer: [], hinweis: "Nichts gefunden — anders schreiben?" };
     }),
-    nearTool.server(({ x, y, radius }) => ({
-      treffer: nearKnowledge(k, x, y, radius ?? 120),
-    })),
+    nearTool.server(({ x, y, radius }) => {
+      const given = x !== undefined && y !== undefined;
+      const at = given ? { x, y } : visitor;
+      if (!at) {
+        return {
+          fehler:
+            "Wo der Besucher steht, ist nicht bekannt (die Szene lädt noch): nenne x und y.",
+        };
+      }
+      // the centre and reach said, so the answer can say what it took for near
+      const reach = nearReach(radius ?? NEAR_RADIUS);
+      return {
+        mitte: { x: Math.round(at.x), y: Math.round(at.y) },
+        ...(given ? {} : { um_den_besucher: true }),
+        umkreis_m: reach.buildings,
+        wahrzeichen_bis_m: reach.landmarks,
+        treffer: nearKnowledge(k, at.x, at.y, reach.buildings),
+      };
+    }),
     factsTool.server(({ id }) => factsOf(k, id) ?? { fehler: "unbekannte id" }),
     sourcesTool.server(() => ({ quellen: sourcesOf(k) })),
+    whereTool.server(
+      () =>
+        visitor ?? {
+          fehler:
+            "Die Szene lädt noch: wo der Besucher steht, ist nicht bekannt.",
+        }
+    ),
+    // the chips are the card's: the server only takes them in
+    suggestTool.server(() => ({
+      ok: true,
+      hinweis:
+        "Die Knöpfe stehen. Steht deine Antwort noch nicht als Text da, schreib sie jetzt.",
+    })),
   ];
+}
+
+/** The view-changing tools, acknowledged at once: the card carries each
+ *  out when its result reaches the stream (app/_components/ask-effects.ts).
+ *  The layer tool offers the site's layers, and is left out where it has
+ *  none. The same for every request of a site, so the provider's prompt
+ *  cache holds. */
+function shownTools(site: ToolSite, visitor: AskVisitor | null = null) {
+  const keys = site.layers.map((d) => d.key);
+  return [
+    // framed for the visitor's screen, as the card will frame it
+    showTool.server((ask) =>
+      showAnswer(ask, visitor?.seitenverhaeltnis, site.holds)
+    ),
+    timeTool.server((ask) => timeAnswer(ask, visitor?.stil)),
+    styleTool.server(styleAnswer),
+    ...(keys.length > 0
+      ? [layerToolOf(site.layers).server((ask) => layerAnswer(keys, ask))]
+      : []),
+  ];
+}
+
+/** The tools that need nothing back but an ok: a turn of only these
+ *  ends the answer once it has its text. */
+const DONE = new Set<string>([
+  suggestTool.name,
+  ...SHOWN_TOOLS.map((t) => t.name),
+]);
+
+/** Whether an assistant message carries words of an answer. */
+function hasText(m: ModelMessage): boolean {
+  const c = m.content;
+  if (typeof c === "string") {
+    return c.trim() !== "";
+  }
+  return (
+    Array.isArray(c) &&
+    c.some((p) => p.type === "text" && p.content.trim() !== "")
+  );
+}
+
+/** Whether a tool's result, as the conversation carries it, says the
+ *  server refused the call. */
+function refused(result: unknown): boolean {
+  if (typeof result !== "string") {
+    return false;
+  }
+  try {
+    return (JSON.parse(result) as { ok?: unknown } | null)?.ok === false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The answer ends at a turn that only shows (`zeige`, `vorschlaege`, the
+ * scene's settings) once it has its text — written in that turn or after
+ * the last lookup — without another model turn to acknowledge them. A
+ * turn that shows but has written nothing yet goes on: chips and a
+ * camera flight without words are no answer (GPT-6 tended to stop there).
+ * So does a turn the server refused a call of (`ok: false`: a place off
+ * the tiles, a time no clock has): the model hears it and corrects it.
+ */
+export const endsWhenAnswered: AgentLoopStrategy = (state) =>
+  answerState(state.messages) !== "answered";
+
+/** Where an answer stands after its last turn: `answered` (a turn that
+ *  only shows, with its text), `refused` (the same, but the server
+ *  refused a call of it: worth another turn, yet an answer the visitor
+ *  can read) or `open`. */
+function answerState(
+  messages: readonly ModelMessage[]
+): "answered" | "open" | "refused" {
+  const asked = messages.findLastIndex((m) => m.role === "user");
+  const answer = messages.slice(asked + 1);
+  const turns = answer.filter((m) => m.role === "assistant");
+  const last = turns.at(-1);
+  const calls = last?.toolCalls ?? [];
+  if (calls.length === 0 || !calls.every((c) => DONE.has(c.function.name))) {
+    return "open";
+  }
+  const looked = turns.findLastIndex((t) =>
+    (t.toolCalls ?? []).some((c) => !DONE.has(c.function.name))
+  );
+  if (!turns.slice(looked + 1).some(hasText)) {
+    return "open";
+  }
+  const results = last ? answer.slice(answer.lastIndexOf(last) + 1) : [];
+  return results.some((m) => m.role === "tool" && refused(m.content))
+    ? "refused"
+    : "answered";
+}
+
+/**
+ * One answer's loop: `endsWhenAnswered` within the turns the request may
+ * take, and which of the two ended it — chat() marks the run its strategy
+ * stopped, not why, and `ended` must tell an answer that is done from one
+ * the cap cut.
+ */
+export class AnswerLoop {
+  /** the loop ended on an answer the visitor can read: complete, or at
+   *  the cap with only a refused show left to mend */
+  answered = false;
+  private readonly turns: number;
+
+  constructor(turns: number = ASK_LIMITS.iterations) {
+    this.turns = Math.min(ASK_LIMITS.iterations, turns);
+  }
+
+  readonly strategy: AgentLoopStrategy = (state) => {
+    const stands = answerState(state.messages);
+    const more = maxIterations(this.turns)(state);
+    this.answered = stands === "answered" || (stands === "refused" && !more);
+    return stands !== "answered" && more;
+  };
 }
 
 export interface AskRun {
@@ -77,17 +244,27 @@ export interface AskRun {
   knowledge: Knowledge;
   /** the conversation as the client sent it */
   messages: Parameters<typeof chat>[0]["messages"];
+  /** how hard the model thinks (`askReasoning`); the provider's default
+   *  without */
+  reasoning?: "low" | "off";
   /** the interrupted run a resume continues */
   parentRunId?: string;
-  /** the scene tools' results, when the browser resumes an interrupted run */
+  /** `was_ist_da`'s result, when the browser resumes an interrupted run */
   resume?: Parameters<typeof chat>[0]["resume"];
-  /** the model turns this request may still take (the answer's rest) */
-  turns?: number;
-  /** the client's run id: an interrupted run (a scene tool) resumes under it */
+  /** the answer's loop — the model turns this request may still take —
+   *  where the caller reads how it ended (`ended`); a whole answer's
+   *  without */
+  loop?: AnswerLoop;
+  /** the client's run id: an interrupted run (a browser tool) resumes under it */
   runId?: string;
   site: AskPromptSite;
   threadId: string;
   today: Date;
+  /** where the visitor stands, as the request's header said */
+  visitor?: AskVisitor | null;
+  /** answers `was_ist_da` on the server (the Prüfstand, which has no
+   *  browser); without, the browser does */
+  look?: () => Record<string, unknown>;
   /** the answers are read aloud */
   voice?: boolean;
 }
@@ -258,12 +435,15 @@ export function runAsk(run: AskRun) {
     ...(run.parentRunId ? { parentRunId: run.parentRunId } : {}),
     systemPrompts: [askSystemPrompt(run.site, run.today, run.voice)],
     tools: [
-      ...knowledgeTools(run.knowledge),
-      ...sceneToolsFor(run.site.layers),
+      ...knowledgeTools(run.knowledge, run.visitor ?? null),
+      ...shownTools(run.site, run.visitor ?? null),
+      ...(run.look ? [lookTool.server(run.look)] : BROWSER_TOOLS),
     ],
-    agentLoopStrategy: maxIterations(
-      Math.min(ASK_LIMITS.iterations, run.turns ?? ASK_LIMITS.iterations)
-    ),
+    agentLoopStrategy: (run.loop ?? new AnswerLoop()).strategy,
+    // no thinking summary streamed: the card shows the steps, not thoughts
+    ...(run.reasoning
+      ? { reasoning: { level: run.reasoning, summary: false } }
+      : {}),
     // the prompt and the tools are the same for every request of a site:
     // the provider's cache holds them (Anthropic's cache_control, OpenAI's
     // automatic prefix cache), the conversation's thread is the key
@@ -312,7 +492,8 @@ export async function* ended(
   signal: AbortSignal,
   onEnd: () => void = () => {
     // no hook given: nothing to tell when the stream is done
-  }
+  },
+  loop?: AnswerLoop
 ): AsyncIterable<StreamChunk> {
   let last: StreamChunk | undefined;
   try {
@@ -327,7 +508,9 @@ export async function* ended(
   } finally {
     onEnd();
   }
-  const why = stopText(runEnd(last), signal.reason === DEADLINE);
+  // a loop its answer ended (`endsWhenAnswered`) was not cut short
+  const end = loop?.answered ? "stop" : runEnd(last);
+  const why = stopText(end, signal.reason === DEADLINE);
   if (why) {
     yield runError(ASK_FAILURES[why].text, why);
   }
@@ -446,14 +629,21 @@ export interface TurnDeps {
   log: (line: string) => void;
 }
 
+/** What a key check and a refusal need from the host: the Prüfstand's
+ *  route binds these too (app/api/frag/pruefen/route.ts). */
+export type KeyGate = Pick<
+  TurnDeps,
+  "log" | "now" | "production" | "scripted" | "secret"
+>;
+
 /**
  * A refused request: its status and words from the table, its code in
  * the body and the log. A detail the code does not say (which prop, which
  * cap) goes into the log line only, scrubbed of the key — never the key,
  * the token or the conversation.
  */
-function refuse(
-  deps: TurnDeps,
+export function refuse(
+  deps: KeyGate,
   code: AskRefusalCode,
   key: string,
   detail = ""
@@ -489,7 +679,7 @@ function answerHistory(rows: Parameters<typeof withStoppedCallsAnswered>[0]): {
 
 /** A conversation past the caps. */
 function conversationRefusal(
-  deps: TurnDeps,
+  deps: KeyGate,
   key: string,
   messages: readonly unknown[]
 ): Response | null {
@@ -499,8 +689,8 @@ function conversationRefusal(
 
 /** A key the turn does not relay: none, no secret to check it with in
  *  production, or a token the key check did not give for it. */
-async function keyRefusal(
-  deps: TurnDeps,
+export async function keyRefusal(
+  deps: KeyGate,
   key: string,
   props: AskRequestProps
 ): Promise<Response | null> {
@@ -543,7 +733,13 @@ async function keyRefusal(
  * if a dependency throws; a provider's failure arrives in the stream.
  */
 export async function answerTurn(
-  request: { body: unknown; key: string; signal: AbortSignal },
+  request: {
+    body: unknown;
+    key: string;
+    signal: AbortSignal;
+    /** where the visitor stands, from the request's header */
+    visitor?: AskVisitor | null;
+  },
   deps: TurnDeps
 ): Promise<Response> {
   const { key } = request;
@@ -590,18 +786,21 @@ export async function answerTurn(
   if (request.signal.aborted) {
     return refuse(deps, "gone", key);
   }
+  const loop = new AnswerLoop(history.turns);
   const stream = runAsk({
     adapter: deps.adapterFor(props, key),
     abortController: runController,
+    loop,
     knowledge: known.knowledge,
     messages: history.messages,
+    reasoning: askReasoning(props.provider, props.model),
     ...(params.resume ? { resume: params.resume } : {}),
     ...(params.parentRunId ? { parentRunId: params.parentRunId } : {}),
     site: known.site,
     runId: params.runId,
     threadId: params.threadId,
     today: new Date(deps.now()),
-    turns: history.turns,
+    visitor: request.visitor ?? null,
     voice: props.voice,
   });
   // the host ends the function at its limit without a word: end the
@@ -611,8 +810,11 @@ export async function answerTurn(
     deps.deadlineMs
   );
   return toServerSentEventsResponse(
-    ended(scrubbed(stream, key), runController.signal, () =>
-      clearTimeout(deadline)
+    ended(
+      scrubbed(stream, key),
+      runController.signal,
+      () => clearTimeout(deadline),
+      loop
     ),
     {
       abortController,

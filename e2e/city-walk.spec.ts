@@ -1198,6 +1198,8 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       // animation, a frame or three, and a slow runner's SwiftShader
       // frames take seconds each (the default 5 s ran out mid-animation)
       await expect(view).toHaveCount(0, { timeout: slow(10_000) });
+      // the place the story names is a button that picks it
+      await expect(card.getByTestId("walk-mention").first()).toBeVisible();
       const first = await card.getByRole("heading").textContent();
       await card.getByTestId("walk-next").click();
       await expect(card).toContainText("Station 2 von 9");
@@ -1246,7 +1248,31 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
         delta: "Die Frauenkirche baute George Bähr (Quelle: Wikidata).",
       },
       { type: "TEXT_MESSAGE_END", messageId: "m1" },
+      // the follow-ups, a server tool: chips under the answer
+      {
+        type: "TOOL_CALL_START",
+        toolCallId: "c1",
+        toolCallName: "vorschlaege",
+      },
+      {
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "c1",
+        delta: '{"fragen":["Wann wurde sie geweiht?"]}',
+      },
+      {
+        type: "TOOL_CALL_END",
+        toolCallId: "c1",
+        input: { fragen: ["Wann wurde sie geweiht?"] },
+      },
       { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
+      {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m1",
+        toolCallId: "c1",
+        content: '{"ok":true}',
+        role: "tool",
+      },
+      { type: "RUN_FINISHED", runId: "r2", threadId: "t" },
     ];
     let asked = 0;
     await page.route("**/api/frag", async (route) => {
@@ -1274,6 +1300,10 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await card
         .getByTestId("ask-key")
         .fill("sk-ant-api03-0123456789abcdefghij");
+      // the key names its provider; the picker offers its fast model first
+      await expect(card.getByTestId("ask-model")).toContainText(
+        "Claude Haiku 5.5"
+      );
       await card.getByRole("button", { name: "Prüfen und loslegen" }).click();
       await expect(card.getByRole("alert")).toContainText("nicht an");
       // the refused check is the browser's logged 401, asked for above
@@ -1296,6 +1326,13 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       // (the refused answer keeps its empty, labelled row, as an
       // uncoded refusal did before: the answer's label is the last)
       await expect(card.getByText("KI", { exact: true }).last()).toBeVisible();
+      await expect(
+        card.getByRole("button", { name: "Wann wurde sie geweiht?" })
+      ).toBeVisible();
+      // a new conversation clears the card and draws new first questions
+      await card.getByTestId("ask-new").click();
+      await expect(card).not.toContainText("George Bähr");
+      await expect(card.getByTestId("ask-starter")).toHaveCount(4);
       await card
         .getByRole("button", { name: "Frag die Stadt schließen" })
         .click();
@@ -1579,6 +1616,32 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       );
       await page.keyboard.press("i");
       await expect(card).toBeVisible();
+      await expect(card).not.toContainText(centreId);
+      // Shift+click adds the centre's building: two picks, the new one's
+      // card open; its × takes it out again
+      const stack = page.getByTestId("pick-stack");
+      await page.keyboard.down("Shift");
+      await page.mouse.click(
+        (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        (box?.y ?? 0) + (box?.height ?? 0) / 2
+      );
+      await page.keyboard.up("Shift");
+      // the first pick waits behind the open card, a little turned
+      await expect(stack.getByTestId("pick-card")).toHaveCount(1);
+      await expect(stack.getByTestId("pick-count")).toHaveText("2 / 2");
+      await expect(card).toContainText(centreId);
+      // the arrows leaf through the deck, round it
+      await stack.getByTestId("pick-next").click();
+      await expect(stack.getByTestId("pick-count")).toHaveText("1 / 2");
+      await expect(card).not.toContainText(centreId);
+      await stack.getByTestId("pick-next").click();
+      await expect(card).toContainText(centreId);
+      // a click brings it to the front, the centre's building behind
+      await stack.getByTestId("pick-card").getByRole("button").first().click();
+      await expect(card).not.toContainText(centreId);
+      // × takes the centre's building out: one pick, no stack
+      await stack.getByRole("button", { name: /abwählen$/u }).click();
+      await expect(stack.getByTestId("pick-card")).toHaveCount(0);
       await expect(card).not.toContainText(centreId);
       await page.keyboard.press("Escape");
       await expect(card).toBeHidden();

@@ -73,7 +73,7 @@ die Szene steht.
 | `↑` `↓` / `←` `→` | vor und zurück gehen / nach links und rechts drehen |
 | `Shift` | sprinten |
 | `F` | zwischen Gehen und Fliegen wechseln (abheben / landen) |
-| `Leertaste` / `Shift` (oder `E` / `Q`) | hoch / runter im Flug |
+| `Leertaste` / `C` (oder `E` / `Q`) | hoch / runter im Flug |
 | `1` – `9` | zum ersten bis neunten Aussichtspunkt gleiten |
 | Mausrad (oder Zwei-Finger-Geste auf dem Trackpad, auch Aufziehen) | zu der Stelle unter dem Mauszeiger (im immersiven Modus: dem Fadenkreuz) hin oder von ihr weg: zu Fuß den Boden entlang, im Flug auf der Linie zu ihr, die Stelle bleibt unter dem Zeiger; jeder Schritt legt den Großteil des restlichen Wegs zurück, nie über sie hinaus, und über dem Himmel bleibt der Flug waagerecht |
 | `Alt` + Mausrad | zoomen (Blickwinkel enger oder weiter) |
@@ -339,6 +339,23 @@ Schätzung nach einem typischen Tagesgang. Eine **Radzählstelle** nennt
 die Räder der letzten vollen Stunde je Richtung und wann sie gezählt
 wurden. Beide Karten nennen ihre Quelle mit Lizenz.
 
+**Mehreres auf einmal auswählen:** `Shift`+Klick (oder `Shift`+`I`) fügt
+das Befragte der Auswahl hinzu, statt sie zu ersetzen; ein zweites
+`Shift`+Klick auf dasselbe nimmt es wieder heraus. Auf dem Touchscreen,
+der kein `Shift` hat, schaltet *Mehrere* über der Karte das um: Dann fügt
+jedes lange Drücken hinzu. Alles Ausgewählte trägt Schraffur und Umriss
+und liegt als Stapel leicht gedrehter, nummerierter Karten hinter der
+offenen (auf dem Telefon als kleine Karten über dem Blatt) — ein Klick
+holt eine nach vorn, das × nimmt sie heraus. Durch den Stapel blätterst
+du, indem du die vordere Karte zur Seite wischst oder schnippst (sie
+fliegt hinaus, die nächste rückt nach, immer rundherum), mit den Pfeilen
+neben der Zählung („2 / 5“) oder mit ← und →; auf dem Telefon wischt
+man quer über das Blatt. *Alle zeigen* stellt die
+Kamera so, dass alles Ausgewählte im Bild ist. Jede Karte behält ihr
+*Hier auch*. Bis zu acht Dinge passen in
+eine Auswahl; ein neuntes verdrängt das älteste. Die Orte, die eine
+Antwort von *Frag die Stadt* zeigt, sind auf dieselbe Weise ausgewählt.
+
 ## Das Feld
 
 Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
@@ -435,17 +452,25 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   stellt das heutige Datum zu der Stunde ein, in der sie am besten
   aussieht (eine Fassade im Abendlicht, ein Platz bei Nacht), und, wo
   die Station es will, einen Bildstil; aus dem Modell geht ein
-  Spaziergang einmal hinaus, denn erzählt wird, was man sieht. Die
-  Karte erzählt die Station schon während des Flugs dorthin; während des
-  Flugs kannst du dich umschauen, er landet trotzdem an der Station, und
-  das Licht wandert mit dem Flug zur Uhrzeit der nächsten Station. Sie
-  ergänzt, was heute oder in dieser Jahreszeit besonders ist, und nennt
-  ein Detail, das im Bild zu finden ist. Was das Modell nicht zeigt —
-  eine Statue, ein Relief, eine Inschrift, ein Innenraum —, zeigt ein Foto
-  von Wikimedia Commons in der Karte, mit Urheber und Lizenz: ein
-  Querformat oben über die ganze Breite, ein Hochformat neben dem Text
-  (auf dem Handy darüber); ein Klick zeigt es ganz. Es liegt auf dieser
-  Seite, nicht bei Wikimedia. *Belege* klappt jede Angabe der Station mit ihrer Quelle
+  Spaziergang einmal hinaus, denn erzählt wird, was man sieht. Der
+  Lautsprecher oben liest jede Station vor, schon während des Flugs
+  dorthin; während des Flugs kannst du dich umschauen, er landet trotzdem
+  an der Station, und das Licht wandert mit dem Flug zur Uhrzeit der
+  nächsten Station. Vorgelesen wird in Chrome mit Googles Online-Stimme
+  „Google Deutsch“, sonst mit der besten Stimme deines Geräts; daneben
+  lässt sich eine andere wählen, Online-Stimmen sind als solche markiert
+  ([Datenschutz](/datenschutz#frag-die-stadt)). Die Überschrift wird
+  langsamer gelesen, „Genauer hingesehen“ nach einer Pause abgesetzt. Die Karte
+  erzählt die Station, ergänzt, was heute oder in dieser Jahreszeit
+  besonders ist, und nennt ein Detail, das im Bild zu finden ist. Was das
+  Modell nicht zeigt — eine Statue, ein Relief, eine Inschrift, ein
+  Innenraum —, zeigt ein Foto von Wikimedia Commons in der Karte, mit
+  Urheber und Lizenz: ein Querformat oben über die ganze Breite, ein
+  Hochformat neben dem Text (auf dem Handy darüber); ein Klick zeigt es
+  ganz. Es liegt auf
+  dieser Seite, nicht bei Wikimedia. Nennt der Text ein Gebäude oder
+  Denkmal der Station, ist der Name ein Knopf, der es auswählt und seine
+  Karte öffnet; was der Text nur zeigt, steht darunter unter *Im Bild*. *Belege* klappt jede Angabe der Station mit ihrer Quelle
   auf — Wikipedia, die Seite einer Einrichtung, die Daten des
   Stadtmodells selbst; Legenden werden als Legenden erzählt. *Weiter*
   und *Zurück* gehen von Station zu Station, ✕ beendet den Spaziergang
@@ -456,14 +481,25 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   [walks.md](../../walks.md).
 - **Frag die Stadt** — Fragen zur Stadt in eigenen Worten („Wer hat
   die Frauenkirche gebaut?“, „Was steht hier vor mir?“, „Wie sieht es
-  hier am Abend aus?“). Ein Sprachmodell sucht im Wissen des
+  hier am Abend aus?“). Die vier ersten Vorschläge sind bei jedem neuen
+  Gespräch neu gezogen und lesen den Moment: das Wahrzeichen, auf das du
+  blickst, die eingestellte Uhrzeit, die Jahreszeit oder die
+  Datenebenen der Stadt; der Stift oben beginnt ein neues Gespräch. Ein Sprachmodell sucht im Wissen des
   Stadtmodells — Namen, Adressen, Nutzung und Höhe der Gebäude, die
   Wahrzeichen mit dem, was Wikidata über sie sagt —, fliegt die Ansicht
   zum Ort, stellt bei Bedarf Uhrzeit, Bildstil oder eine Datenebene ein
-  und antwortet in wenigen Sätzen mit ihrer Quelle. Unter jeder Antwort
-  steht, was es nachgeschlagen und getan hat; jede Antwort ist als *KI*
-  gekennzeichnet. Es läuft mit deinem eigenen Schlüssel eines Anbieters
-  (Anthropic, OpenAI, OpenRouter oder Vercel AI Gateway) und auf deine
+  und antwortet in wenigen Sätzen mit ihrer Quelle. Über jeder Antwort
+  steht in einer Zeile, was es nachgeschlagen und getan hat (ein Klick
+  listet jeden Schritt); jede Antwort ist als *KI* gekennzeichnet, und
+  die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen. Die Kamera rahmt die genannten Orte selbst, meist von
+  schräg oben, so dass sie ganz zu sehen sind; darunter steht jeder Ort
+  als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
+  solange sie nah genug beieinander liegen), bei „in der Nähe“ der
+  genommene Umkreis mit *enger* und *weiter*, und zwei oder drei
+  Folgefragen zum Antippen. Es läuft mit deinem eigenen Schlüssel eines Anbieters
+  (Anthropic, OpenAI, Google Gemini, OpenRouter oder Vercel AI Gateway;
+  die Auswahl nennt je Hersteller ein schnelles und ein gründliches
+  Modell) und auf deine
   Kosten, meist unter einem Cent je Frage; der Schlüssel bleibt in
   deinem Browser ([Datenschutz](/datenschutz#frag-die-stadt)). Auch über
   *Fragen* in der Werkzeugleiste. Als **Sprachführer**: *Sprechen* nimmt

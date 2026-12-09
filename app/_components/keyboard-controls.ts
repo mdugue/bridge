@@ -10,8 +10,9 @@ export interface KeyboardActions {
   cycleStyle: () => void;
   /** R — demolish the building under the pointer (the centre without one) */
   demolish: () => void;
-  /** I — asks what stands under the pointer, or at the centre ("Befragen", ADR 0042) */
-  inquire: () => void;
+  /** I — asks what stands under the pointer, or at the centre ("Befragen",
+   *  ADR 0042); Shift+I adds it to what is picked (`add`) */
+  inquire: (add?: boolean) => void;
   press: (code: string) => void;
   release: (code: string) => void;
   /** every held key is dropped: the window lost focus or was hidden */
@@ -97,14 +98,23 @@ export function attachKeyboardControls(
     if (e.metaKey) {
       return;
     }
+    // A Ctrl chord belongs to the browser, movement keys included: Ctrl+C
+    // copies a card's text, it does not sink the camera and end the glide
+    // an answer started.
+    if (e.ctrlKey) {
+      return;
+    }
     actions.press(e.code);
-    // A chord belongs to the browser: Cmd/Ctrl+V pastes, Cmd+F finds, Cmd+R
-    // reloads — none of them may also switch the style, fly or demolish.
-    if (e.ctrlKey || e.altKey) {
+    // Alt is the scene's own modifier (Alt + wheel zooms, Alt + drag
+    // turns): the keys still move under it, but a chord with it (as with
+    // Ctrl: +V pastes, +F finds, +R reloads) fires no one-shot.
+    if (e.altKey) {
       return;
     }
     const shot = ONE_SHOTS.get(e.code);
-    if (shot) {
+    if (shot === "inquire") {
+      actions.inquire(e.shiftKey);
+    } else if (shot) {
       actions[shot]();
     }
     const view = viewpointIndexOf(e.code);

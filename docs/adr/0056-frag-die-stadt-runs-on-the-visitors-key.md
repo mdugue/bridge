@@ -22,9 +22,10 @@ load into the browser.
    their order, the run, how it ends — is `answerTurn`
    (`lib/city/ask-run.ts`); the route (`app/api/frag/route.ts`) only
    binds it to the provider's adapter (TanStack AI: Anthropic, OpenAI,
-   OpenRouter, the Vercel AI Gateway) or the scripted one, the
-   Stadtwissen and the secret. It keeps no conversation, no key and no
-   log of either. `POST /api/schluessel` checks a key once without
+   Google Gemini, OpenRouter, the Vercel AI Gateway; the curated models
+   in `ask-city.ts`, a fast and a thorough one per maker) or the scripted
+   one, the Stadtwissen and the secret. It keeps no conversation, no key
+   and no log of either. `POST /api/schluessel` checks a key once without
    spending tokens and returns a token (an HMAC with the site's
    `FRAG_SECRET`, `lib/city/ask-token.ts`) the chat route requires.
    Every refusal, and every end the stream would not explain (the turn
@@ -37,8 +38,21 @@ load into the browser.
    city, this viewer; facts from the tools with their source; legends as
    legends; today's date). The Stadtwissen's tools run on the server
    (`ask-knowledge.ts`, over a copy the build keeps in `.stadtwissen/`),
-   the scene's in the browser (`app/_components/ask-scene.ts`): a scene
-   tool interrupts the run, the browser runs it and resumes. Only curated
+   and so does `wo_bin_ich`: the browser sends where the visitor stands
+   in the model with every question (`x-frag-ort`), and `in_der_naehe`
+   without a centre searches round it. The tools that change the view
+   (`zeige`, the time, the style, a layer)
+   are answered on the server at once (`ask-shown.ts`) and carried out
+   by the card when their result reaches the stream
+   (`app/_components/ask-effects.ts`); only `was_ist_da`, a ray through
+   the crosshair, interrupts the run for the browser. An answer is two
+   model turns in one request as a rule, and it ends at a turn that only
+   shows once it has its text (`endsWhenAnswered`) — unless the server
+   refused a call of it (`ok: false`: a place off the tiles), which the
+   model hears and corrects. The loop says whether the answer or the
+   turn cap ended it (`AnswerLoop`). A fast model is
+   asked not to think, the others to think a little (`askReasoning`):
+   the providers' default effort made every model slow. Only curated
    models are accepted, and a conversation keeps to caps (`ASK_LIMITS`).
    A call an earlier answer ended without a result (the visitor stopped
    it, or the run ended) gets a stand-in result, `abgebrochen`, before the
@@ -50,7 +64,27 @@ load into the browser.
    provider and scrubs it from any error it sends back.
 4. **The answer is marked.** The card (`app/_components/ask-city.tsx`, its
    own chunk) labels every answer *KI*, says it is generated and can be
-   wrong, and lists the tools the model used.
+   wrong, and lists the tools the model used (one line above the
+   answer, each step a click away).
+5. **The answer shows its places.** `zeige` takes every place an answer
+   is about (the rejected candidates too, the chosen one first) with the
+   Stadtwissen's height and footprint radius; the scene frames them
+   itself (`frameView`, run in the scene's worker where the loaded
+   buildings are; `frameTargets`, `lib/city/ask-view.ts`): from the air, the
+   nearest eye that fits them on screen, the best of twelve headings by
+   size, approach, sun, spread and the loaded buildings' sight lines;
+   places that need an eye more than 900 m off on the visitor's screen
+   are shown one at a time — the browser sends the screen's aspect with
+   the pose, so the server's answer to `zeige` says so by the same rule
+   (`fitsOneView`).
+   The model never computes a camera. Under the answer
+   (`app/_components/ask-chips.tsx`) each place is a chip, "nearby" says
+   its reach with a narrower and a wider one, and the follow-ups come
+   from `vorschlaege`, a server tool. What `zeige` shows
+   is selected as a Shift+click selects (ADR 0042): every place
+   together, the chosen one alone when the others were rejected. Where
+   the text names a place `zeige` took, the name is a link that flies
+   there (`lib/city/ask-mentions.ts`).
 
 ## Consequences
 
@@ -59,6 +93,13 @@ load into the browser.
 - Abuse is bounded by the token, the caps and the curated models; rate
   limits, bot protection and the spend limit are host and provider
   settings, not code.
+- The first questions are checked, not guessed: the Prüfstand
+  (`?pruefstand=1`, `lib/city/ask-qa.ts`, `/api/frag/pruefen`) asks every
+  question of `starterPool` at the city's most notable landmarks and far
+  from all of them, at every kind of hour, of every model the key reaches,
+  has a thorough model judge each answer, and reports per question keep,
+  change or replace and per model the time to the first word. It runs on
+  the visitor's key like any question.
 - `FRAG_SECRET` must be set on a production server, or the routes answer
   501; every refusal logs a status and reason code, never the key or the
   conversation. A new reason a turn is refused or ends with is a row in

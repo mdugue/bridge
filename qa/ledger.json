@@ -5,7 +5,7 @@
   "published": {
     "files": 670,
     "boot": {
-      "bytes": 39309,
+      "bytes": 39321,
       "files": 3
     },
     "tiles": {
@@ -13,11 +13,11 @@
       "files": 611
     },
     "site": {
-      "bytes": 3518669,
+      "bytes": 3519403,
       "files": 39
     },
     "server": {
-      "bytes": 3867449,
+      "bytes": 4043361,
       "files": 17
     },
     "kinds": {
@@ -28,7 +28,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 8873,
+        "bytes": 8882,
         "files": 1
       },
       "minimap": {
@@ -68,17 +68,17 @@
       },
       "stadtwissen": {
         "class": "server",
-        "bytes": 3867263,
+        "bytes": 4043175,
         "files": 16
       },
       "tileset": {
         "class": "boot",
-        "bytes": 9176,
+        "bytes": 9179,
         "files": 1
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2041,
+        "bytes": 2040,
         "files": 1
       },
       "trams": {
@@ -93,7 +93,7 @@
       },
       "walks": {
         "class": "site",
-        "bytes": 21454,
+        "bytes": 22189,
         "files": 1
       }
     }
@@ -395,22 +395,22 @@
   },
   "code": {
     "product": {
-      "total": 154161,
-      "app": 60866,
-      "lib": 41359,
-      "components": 3007,
-      "scripts": 13464,
+      "total": 158952,
+      "app": 63664,
+      "lib": 43135,
+      "components": 3199,
+      "scripts": 13489,
       "pipeline/bake": 35465
     }
   },
   "browser": {
     "readWith": "chromium 159.0.8154.6, google / swiftshader",
     "firstLoad": {
-      "files": 42,
-      "gzip": 1098934,
+      "files": 46,
+      "gzip": 1134608,
       "workerOnly": {
-        "files": 8,
-        "gzip": 34659
+        "files": 9,
+        "gzip": 38708
       }
     },
     "phoneLiteSpawnCache": {
