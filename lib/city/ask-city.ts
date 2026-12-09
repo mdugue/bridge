@@ -11,21 +11,33 @@ import { QUESTION_CHARS } from "./ask-failure";
 import type { AskRefusalCode } from "./ask-failure";
 
 /** A provider the chat can run on, with the visitor's key. */
-export type AskProviderId = "anthropic" | "gateway" | "openai" | "openrouter";
+export type AskProviderId =
+  | "anthropic"
+  | "gateway"
+  | "google"
+  | "openai"
+  | "openrouter";
+
+/** Who made a model: the picker's groups. */
+type AskMaker = "Anthropic" | "Google" | "OpenAI";
 
 export interface AskModel {
   id: string;
-  /** what the picker shows (German, like the HUD) */
+  /** its name as its maker writes it */
   label: string;
+  /** what it is good for, in a word (German, like the HUD) */
+  hint: string;
+  maker: AskMaker;
 }
 
 export interface AskProviderDef {
   /**
    * The request that proves a key, no tokens spent: the provider's list of
    * models, or its key's own record. `bearer` puts the key in an
-   * `Authorization` header, `anthropic` in Anthropic's `x-api-key`.
+   * `Authorization` header, `anthropic` in Anthropic's `x-api-key`,
+   * `google` in Google's `x-goog-api-key`.
    */
-  check: { auth: "anthropic" | "bearer"; url: string };
+  check: { auth: "anthropic" | "bearer" | "google"; url: string };
   id: AskProviderId;
   /** where a visitor makes a key */
   keysUrl: string;
@@ -36,6 +48,33 @@ export interface AskProviderDef {
   prefix: string;
 }
 
+// The curated models (October 2026): each maker's fast one first, then
+// its most thorough, every one with tool calls. A gateway names them
+// `maker/model`, with dots for Anthropic's dashes.
+const CLAUDE = [
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", hint: "schnell" },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", hint: "ausgewogen" },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5", hint: "gründlich" },
+].map((m) => ({ ...m, maker: "Anthropic" as const }));
+const GPT = [
+  { id: "gpt-6-luna", label: "GPT-6 Luna", hint: "schnell" },
+  { id: "gpt-6.1-sol", label: "GPT-6.1 Sol", hint: "gründlich" },
+].map((m) => ({ ...m, maker: "OpenAI" as const }));
+const GEMINI = [
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", hint: "schnell" },
+  { id: "gemini-4-argon", label: "Gemini 4 Argon", hint: "gründlich" },
+].map((m) => ({ ...m, maker: "Google" as const }));
+
+/** Every maker's models as a gateway names them. */
+const ROUTED: readonly AskModel[] = [
+  ...CLAUDE.map((m) => ({
+    ...m,
+    id: `anthropic/${m.id.replace(/-(?<major>\d+)-(?<minor>\d+)$/u, "-$<major>.$<minor>")}`,
+  })),
+  ...GPT.map((m) => ({ ...m, id: `openai/${m.id}` })),
+  ...GEMINI.map((m) => ({ ...m, id: `google/${m.id}` })),
+];
+
 /** In the order the picker lists them. */
 export const ASK_PROVIDERS: readonly AskProviderDef[] = [
   {
@@ -44,10 +83,7 @@ export const ASK_PROVIDERS: readonly AskProviderDef[] = [
     prefix: "sk-ant-",
     keysUrl: "https://console.anthropic.com/settings/keys",
     check: { auth: "anthropic", url: "https://api.anthropic.com/v1/models" },
-    models: [
-      { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 · schnell" },
-      { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 · gründlich" },
-    ],
+    models: CLAUDE,
   },
   {
     id: "openai",
@@ -55,10 +91,18 @@ export const ASK_PROVIDERS: readonly AskProviderDef[] = [
     prefix: "sk-",
     keysUrl: "https://platform.openai.com/api-keys",
     check: { auth: "bearer", url: "https://api.openai.com/v1/models" },
-    models: [
-      { id: "gpt-5.4-mini", label: "GPT-5.4 mini · schnell" },
-      { id: "gpt-5.5", label: "GPT-5.5 · gründlich" },
-    ],
+    models: GPT,
+  },
+  {
+    id: "google",
+    label: "Google Gemini",
+    prefix: "AIza",
+    keysUrl: "https://aistudio.google.com/apikey",
+    check: {
+      auth: "google",
+      url: "https://generativelanguage.googleapis.com/v1beta/models",
+    },
+    models: GEMINI,
   },
   {
     id: "openrouter",
@@ -66,14 +110,7 @@ export const ASK_PROVIDERS: readonly AskProviderDef[] = [
     prefix: "sk-or-",
     keysUrl: "https://openrouter.ai/settings/keys",
     check: { auth: "bearer", url: "https://openrouter.ai/api/v1/key" },
-    models: [
-      { id: "anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5 · schnell" },
-      {
-        id: "anthropic/claude-sonnet-5.5",
-        label: "Claude Sonnet 5.5 · gründlich",
-      },
-      { id: "openai/gpt-5.5", label: "GPT-5.5 · gründlich" },
-    ],
+    models: ROUTED,
   },
   {
     id: "gateway",
@@ -81,14 +118,7 @@ export const ASK_PROVIDERS: readonly AskProviderDef[] = [
     prefix: "vck_",
     keysUrl: "https://vercel.com/docs/ai-gateway/authentication",
     check: { auth: "bearer", url: "https://ai-gateway.vercel.sh/v1/credits" },
-    models: [
-      { id: "anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5 · schnell" },
-      {
-        id: "anthropic/claude-sonnet-5.5",
-        label: "Claude Sonnet 5.5 · gründlich",
-      },
-      { id: "openai/gpt-5.5", label: "GPT-5.5 · gründlich" },
-    ],
+    models: ROUTED,
   },
 ];
 
@@ -143,6 +173,132 @@ export function plausibleKey(key: string): boolean {
  */
 export const ASK_KEY_HEADER = "x-frag-key";
 
+/**
+ * The header that carries, with every question, where the visitor stands
+ * in the model — the camera's pose, mode, scene time, style and layers,
+ * never the device's location — as URI-encoded JSON. The server answers
+ * `wo_bin_ich` and a nearby search round the visitor from it, so neither
+ * costs a round trip through the browser and another model turn. A
+ * header, not a body field: the client library sends a resumed run's
+ * body without the request's own fields.
+ */
+export const ASK_VISITOR_HEADER = "x-frag-ort";
+
+/** Where the visitor stands, as the server takes it from the header. */
+export interface AskVisitor {
+  x: number;
+  y: number;
+  hoehe_ue_nn?: number;
+  blick_grad?: number;
+  neigung_grad?: number;
+  modus?: string;
+  zeit?: string;
+  stil?: string;
+  ebenen?: string[];
+  /** the screen's width over its height: how `zeige` frames for it */
+  seitenverhaeltnis?: number;
+}
+
+/** The most characters the visitor header may carry. */
+const VISITOR_CHARS = 1000;
+const VISITOR_NUMBERS = ["hoehe_ue_nn", "blick_grad", "neigung_grad"] as const;
+const VISITOR_WORDS = ["modus", "zeit", "stil"] as const;
+
+/** A number the visitor header may carry: finite, rounded to metres. */
+function visitorNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.round(value)
+    : undefined;
+}
+
+/** A word the visitor header may carry: a short line of text. */
+function visitorWord(value: unknown): string | undefined {
+  return typeof value === "string" &&
+    value.length <= 80 &&
+    !/[\n\r]/u.test(value)
+    ? value
+    : undefined;
+}
+
+/**
+ * The visitor header, checked: a position (x, y) and what else it names
+ * of the moment, each field typed and short; null for no header, a scene
+ * still loading or anything else.
+ */
+export function parseAskVisitor(raw: string | null): AskVisitor | null {
+  if (!raw || raw.length > VISITOR_CHARS) {
+    return null;
+  }
+  let v: Record<string, unknown>;
+  try {
+    v = JSON.parse(decodeURIComponent(raw)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const x = visitorNumber(v?.x);
+  const y = visitorNumber(v?.y);
+  if (x === undefined || y === undefined) {
+    return null;
+  }
+  const out: AskVisitor = { x, y };
+  for (const k of VISITOR_NUMBERS) {
+    const n = visitorNumber(v[k]);
+    if (n !== undefined) {
+      out[k] = n;
+    }
+  }
+  for (const k of VISITOR_WORDS) {
+    const w = visitorWord(v[k]);
+    if (w !== undefined) {
+      out[k] = w;
+    }
+  }
+  const aspect = v.seitenverhaeltnis;
+  if (typeof aspect === "number" && aspect >= 0.2 && aspect <= 5) {
+    out.seitenverhaeltnis = Math.round(aspect * 100) / 100;
+  }
+  if (Array.isArray(v.ebenen)) {
+    out.ebenen = v.ebenen
+      .filter(
+        (e): e is string => typeof e === "string" && /^[a-zA-Z]{1,24}$/u.test(e)
+      )
+      .slice(0, 16);
+  }
+  return out;
+}
+
+/** The visitor header's value for `pose` (the scene's `where()`), or
+ *  null while the scene has no pose. */
+export function askVisitorHeader(pose: Record<string, unknown>): string | null {
+  if (typeof pose.x !== "number" || typeof pose.y !== "number") {
+    return null;
+  }
+  const raw = encodeURIComponent(JSON.stringify(pose));
+  return raw.length <= VISITOR_CHARS ? raw : null;
+}
+
+/** A provider's model by its id, as the catalogue lists it. */
+export function askModel(
+  provider: AskProviderId,
+  model: string
+): AskModel | undefined {
+  return ASK_PROVIDER_BY_ID[provider].models.find((m) => m.id === model);
+}
+
+/**
+ * How hard a model thinks for an answer: not at all for a fast one (the
+ * provider's nearest level, where it cannot switch thinking off), a
+ * little for the others. A provider's default effort is often high, and
+ * a city guide's answer is a few lookups and five sentences: the default
+ * made even the fast models slow.
+ */
+export function askReasoning(
+  provider: AskProviderId,
+  model: string
+): "low" | "off" {
+  return askModel(provider, model)?.hint === "schnell" ? "off" : "low";
+}
+
 // --- caps ---------------------------------------------------------------------
 
 /**
@@ -153,8 +309,10 @@ export const ASK_KEY_HEADER = "x-frag-key";
 export const ASK_LIMITS = {
   /** characters of one question */
   questionChars: QUESTION_CHARS,
-  /** messages the server takes (questions, answers, tool results) */
-  messages: 40,
+  /** messages the server takes (questions, answers, tool results): an
+   *  answer with a search, a view and its follow-ups is seven of them;
+   *  the characters below are the cost's real bound */
+  messages: 48,
   /** characters of the whole conversation the server takes */
   conversationChars: 60_000,
   /** model turns of one request (each tool round is one) */

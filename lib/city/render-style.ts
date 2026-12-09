@@ -316,3 +316,16 @@ export function nextRenderStyle(current: RenderStyle): RenderStyle {
   const index = RENDER_STYLES.findIndex((def) => def.id === current);
   return RENDER_STYLES[(index + 1) % RENDER_STYLES.length]?.id ?? current;
 }
+
+/** Why the picture does not follow the time, where `style` keeps its own
+ *  light: said on either of *Frag die Stadt*'s tools (time, style), for
+ *  they come in either order. Here, not with the tools' answers
+ *  (ask-shown.ts), so the viewer's first chunk takes no tool schema
+ *  (ADR 0047). */
+export function ownLightNote(style: string | undefined): { hinweis?: string } {
+  const own =
+    style === undefined
+      ? null
+      : RENDER_STYLE_BY_ID[style as RenderStyle]?.ownLight;
+  return own ? { hinweis: own.note } : {};
+}

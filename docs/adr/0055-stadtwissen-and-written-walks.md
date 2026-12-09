@@ -16,10 +16,10 @@ memory and first load must not grow (ADR 0047).
 1. **The Stadtwissen is baked, not served.** `prepare-data.ts` publishes
    per tile a directory of every root Building that OSM names or
    addresses, that is listed or part of a landmark (gml:id, name,
-   address, decoded use and roof, height, storeys, position, Q-id) and
-   the tile's named monuments (name, kind, material, position, the
-   Wikidata item OSM links it to — `wd` — and the item its material
-   comes from — `materialWd`; `stadtwissen_<tile>.json`,
+   address, decoded use and roof, height, storeys, position, footprint
+   radius, Q-id) and the tile's named monuments (name, kind, material,
+   position, the Wikidata item OSM links it to — `wd` — and the item its
+   material comes from — `materialWd`; `stadtwissen_<tile>.json`,
    `scripts/prepare/stadtwissen.ts`), and a site
    index `stadtwissen.json`: the landmarks, an excerpt of Wikidata's
    statements about each in words, the sources with their licences. The
@@ -42,8 +42,9 @@ memory and first load must not grow (ADR 0047).
    a source states.
 4. **A walk is told on the way.** Each stop glides at 2.2× the usual
    pace, so the stop's story starts on the way, and the light glides to
-   the next stop's hour with it; a stop's text fits a phone screen (560
-   characters). A look from the air or the street does not stop the
+   the next stop's hour with it; the card can read the stop aloud from
+   the start of the glide (the browser's voice, as in ADR 0057); a stop's
+   text fits a phone screen (560 characters). A look from the air or the street does not stop the
    glide: the stop still lands. On a phone the card is a bottom sheet
    that starts folded, so the scene stays in view.
 5. **The text points only at what the model draws; a photo shows the

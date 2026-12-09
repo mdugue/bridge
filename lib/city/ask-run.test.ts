@@ -10,8 +10,10 @@ import { fakeText } from "@tanstack/ai/testing";
 import { knowledgeOf } from "./ask-knowledge";
 import type { AskPromptSite } from "./ask-prompt";
 import {
+  AnswerLoop,
   DEADLINE,
   ended,
+  endsWhenAnswered,
   roundsSinceQuestion,
   runAsk,
   withStoppedCallsAnswered,
@@ -102,7 +104,7 @@ async function offeredLayerTool(site: AskPromptSite) {
 }
 
 describe("runAsk", () => {
-  test("runs the Stadtwissen tools itself and hands the scene's to the browser", async () => {
+  test("runs the Stadtwissen tools and acknowledges the view's: one request, no browser round trip", async () => {
     const adapter = fakeText();
     adapter.setResponses([
       {
@@ -115,14 +117,21 @@ describe("runAsk", () => {
         const seen = JSON.stringify(request.messages);
         expect(seen).toContain("Q157229");
         return {
+          text: "Die Frauenkirche steht am Neumarkt.",
           toolCalls: [
             {
               name: "zeige",
-              input: { x: 411_803, y: 5_656_355, h: 94 },
+              input: {
+                ziele: [
+                  { name: "Frauenkirche", x: 411_803, y: 5_656_355, h: 94 },
+                ],
+              },
             },
+            { name: "vorschlaege", input: { fragen: ["Wer baute sie?"] } },
           ],
         };
       },
+      { text: "nie gefragt" },
     ]);
     const chunks = await collect(
       runAsk({
@@ -134,14 +143,207 @@ describe("runAsk", () => {
         today: new Date(2026, 9, 29),
       })
     );
-    const types = chunks.map((c) => c.type);
-    expect(types).toContain("TOOL_CALL_START");
-    // the loop stops at the browser's tool: no third model call
+    // the flight and the chips need no third turn
     expect(adapter.state.callCount).toBe(2);
-    const names = chunks
-      .filter((c) => c.type === "TOOL_CALL_START")
-      .map((c) => c.toolCallName ?? c.toolName);
-    expect(names).toEqual(["suche_stadt", "zeige"]);
+    const results = chunks.filter((c) => c.type === "TOOL_CALL_RESULT");
+    // every call answered on the server: none waits on the browser
+    expect(results).toHaveLength(3);
+    expect(JSON.stringify(results)).toContain("gezeigt");
+  });
+
+  test("a show the server refuses goes back to the model, which corrects it", async () => {
+    const adapter = fakeText();
+    const off = { ziele: [{ name: "Frauenkirche", x: 51, y: 13 }] };
+    adapter.setResponses([
+      {
+        text: "Ich zeige sie dir.",
+        toolCalls: [{ name: "zeige", input: off }],
+      },
+      ({ request }) => {
+        expect(JSON.stringify(request.messages)).toContain("ausserhalb");
+        return { text: "Jetzt." };
+      },
+      { text: "nie gefragt" },
+    ]);
+    await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Zeig mir die Frauenkirche" }],
+        site: { ...SITE, holds: () => false },
+        threadId: "t5",
+        today: new Date(2026, 9, 29),
+      })
+    );
+    expect(adapter.state.callCount).toBe(2);
+  });
+
+  test("an answer of chips and a flight without words goes on until it has its text", async () => {
+    const adapter = fakeText();
+    adapter.setResponses([
+      {
+        toolCalls: [
+          {
+            name: "zeige",
+            input: { ziele: [{ name: "Frauenkirche", x: 1, y: 2 }] },
+          },
+          { name: "vorschlaege", input: { fragen: ["Wer baute sie?"] } },
+        ],
+      },
+      { text: "Das ist die Frauenkirche." },
+      { text: "nie gefragt" },
+    ]);
+    await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Zeig mir die Frauenkirche" }],
+        site: SITE,
+        threadId: "t4",
+        today: new Date(2026, 9, 29),
+      })
+    );
+    expect(adapter.state.callCount).toBe(2);
+  });
+
+  test("words before a lookup are not the answer: a later turn of chips alone goes on", async () => {
+    const adapter = fakeText();
+    adapter.setResponses([
+      {
+        text: "Ich schaue nach.",
+        toolCalls: [
+          { name: "suche_stadt", input: { anfrage: "Frauenkirche" } },
+        ],
+      },
+      {
+        toolCalls: [
+          { name: "vorschlaege", input: { fragen: ["Wer baute sie?"] } },
+        ],
+      },
+      { text: "George Bähr baute sie." },
+    ]);
+    await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Wer baute die Frauenkirche?" }],
+        site: SITE,
+        threadId: "t5",
+        today: new Date(2026, 9, 29),
+      })
+    );
+    expect(adapter.state.callCount).toBe(3);
+  });
+
+  test("where the visitor stands comes with the request: here needs no question to the browser", async () => {
+    const adapter = fakeText();
+    adapter.setResponses([
+      {
+        toolCalls: [
+          { name: "wo_bin_ich", input: {} },
+          { name: "in_der_naehe", input: { radius: 50 } },
+        ],
+      },
+      ({ request }) => {
+        const seen = JSON.stringify(request.messages);
+        // the pose, and the neighbourhood round it
+        expect(seen).toContain("blick_grad");
+        expect(seen).toContain("um_den_besucher");
+        expect(seen).toContain("Frauenkirche");
+        return { text: "Vor dir steht die Frauenkirche." };
+      },
+    ]);
+    const chunks = await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Was steht hier?" }],
+        site: SITE,
+        threadId: "t6",
+        today: new Date(2026, 9, 29),
+        visitor: { x: 411_790, y: 5_656_340, blick_grad: 45 },
+      })
+    );
+    expect(adapter.state.callCount).toBe(2);
+    expect(chunks.map((c) => c.type)).not.toContain("RUN_ERROR");
+  });
+
+  test("only was_ist_da waits on the browser", async () => {
+    const adapter = fakeText();
+    adapter.setResponses([
+      { toolCalls: [{ name: "was_ist_da", input: {} }] },
+      { text: "nie gefragt" },
+    ]);
+    const chunks = await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Was ist das da vorne?" }],
+        site: SITE,
+        threadId: "t7",
+        today: new Date(2026, 9, 29),
+      })
+    );
+    expect(adapter.state.callCount).toBe(1);
+    expect(chunks.map((c) => c.type)).not.toContain("TOOL_CALL_RESULT");
+  });
+
+  test("a fast model is asked not to think", async () => {
+    const adapter = fakeText();
+    adapter.setResponses([
+      ({ request }) => {
+        expect(request.reasoning?.level).toBe("off");
+        expect(request.reasoning?.summary).toBe(false);
+        return { text: "Hallo." };
+      },
+    ]);
+    await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Hallo" }],
+        reasoning: "off",
+        site: SITE,
+        threadId: "t8",
+        today: new Date(2026, 9, 29),
+      })
+    );
+    expect(adapter.state.callCount).toBe(1);
+  });
+
+  test("an answer ends at its follow-ups, without a turn to acknowledge them", async () => {
+    const adapter = fakeText();
+    adapter.setResponses([
+      {
+        text: "Die Frauenkirche.",
+        toolCalls: [
+          { name: "vorschlaege", input: { fragen: ["Wer baute sie?"] } },
+        ],
+      },
+      { text: "nie gefragt" },
+    ]);
+    const loop = new AnswerLoop();
+    const chunks = await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        loop,
+        messages: [{ role: "user", content: "Was ist das?" }],
+        site: SITE,
+        threadId: "t3",
+        today: new Date(2026, 9, 29),
+      })
+    );
+    expect(adapter.state.callCount).toBe(1);
+    expect(chunks.map((c) => c.type)).toContain("TOOL_CALL_RESULT");
+    // and the end is no turn cap: the visitor sees no error
+    async function* again() {
+      yield* chunks as unknown as StreamChunk[];
+    }
+    const closed = await collect(
+      ended(again(), new AbortController().signal, undefined, loop)
+    );
+    expect(closed.map((c) => c.type)).not.toContain("RUN_ERROR");
   });
 
   test("the fixed prompt and tools reach the model, whatever the request", async () => {
@@ -160,6 +362,7 @@ describe("runAsk", () => {
             "setze_stil",
             "setze_zeit",
             "suche_stadt",
+            "vorschlaege",
             "was_ist_da",
             "wo_bin_ich",
             "zeige",
@@ -273,6 +476,57 @@ test("an answer's turns count across resumed requests, not its calls", () => {
   expect(roundsSinceQuestion([])).toBe(0);
 });
 
+const asks = { role: "user" as const, content: "Wo ist die Frauenkirche?" };
+const says = (content: string, ...names: string[]) => ({
+  role: "assistant" as const,
+  content,
+  toolCalls: names.map((name, i) => ({
+    id: `c${i}`,
+    type: "function" as const,
+    function: { name, arguments: "{}" },
+  })),
+});
+const toolResult = (output: unknown) => ({
+  role: "tool" as const,
+  toolCallId: "c0",
+  content: JSON.stringify(output),
+});
+const loopState = (messages: ModelMessage[]) => ({
+  messages,
+  iterationCount: 1,
+  finishReason: null,
+  toolCallCount: 1,
+  lastTurnToolCallCount: 1,
+});
+const goesOn = (...messages: ModelMessage[]) =>
+  endsWhenAnswered(loopState(messages));
+
+describe("where an answer ends", () => {
+  test("at a turn that only shows, once the answer has its text", () => {
+    expect(
+      goesOn(asks, says("Dort steht sie.", "zeige"), toolResult({ ok: true }))
+    ).toBe(false);
+    // chips and a flight without words are no answer
+    expect(goesOn(asks, says("", "zeige"), toolResult({ ok: true }))).toBe(
+      true
+    );
+    // a lookup's result wants the model's turn
+    expect(goesOn(asks, says("Moment.", "suche_stadt"), toolResult({}))).toBe(
+      true
+    );
+  });
+
+  test("not at a show the server refused: the model hears it", () => {
+    expect(
+      goesOn(
+        asks,
+        says("Ich zeige sie dir.", "zeige"),
+        toolResult({ ok: false, ausserhalb: true })
+      )
+    ).toBe(true);
+  });
+});
+
 const EVENT_TYPES = new Map<string, EventType>(
   Object.values(EventType).map((v) => [v, v])
 );
@@ -372,6 +626,49 @@ describe("an answer that stops says why", () => {
       )
     );
     expect(code).toBeUndefined();
+  });
+
+  test("a loop its answer ended is no cut; one the cap ended before that is", async () => {
+    // chat()'s mark on the run its loop strategy ended, whichever rule did
+    const stopped = {
+      ...chunk("RUN_FINISHED"),
+      metadata: { tanstack: { finishReason: "tool_calls", loopStopped: true } },
+    } as StreamChunk;
+    const run = async (loop: AnswerLoop) =>
+      await types(
+        ended(
+          list(chunk("TOOL_CALL_RESULT"), stopped),
+          new AbortController().signal,
+          undefined,
+          loop
+        )
+      );
+    const shown = [
+      asks,
+      says("Dort steht sie.", "zeige"),
+      toolResult({ ok: true }),
+    ];
+    const done = new AnswerLoop(1);
+    expect(done.strategy(loopState(shown))).toBe(false);
+    const answered = await run(done);
+    expect(answered.join(" ")).not.toContain("RUN_ERROR");
+    // the cap falls on a lookup: the answer never came
+    const looked = [asks, says("Moment.", "suche_stadt"), toolResult({})];
+    const capped = new AnswerLoop(1);
+    expect(capped.strategy(loopState(looked))).toBe(false);
+    const cut = await run(capped);
+    expect(cut.at(-1)).toContain("zu viele Schritte");
+    // within its turns a lookup goes on
+    expect(new AnswerLoop(4).strategy(loopState(looked))).toBe(true);
+    // a refused show is mended while a turn is left; at the cap the
+    // answer stands as it reads, without an error
+    const off = [asks, says("Dort.", "zeige"), toolResult({ ok: false })];
+    const mends = new AnswerLoop(4);
+    expect(mends.strategy(loopState(off))).toBe(true);
+    expect(mends.answered).toBe(false);
+    const last = new AnswerLoop(1);
+    expect(last.strategy(loopState(off))).toBe(false);
+    expect(last.answered).toBe(true);
   });
 
   test("a turn that spends its output before a word is cut, not capped", async () => {
@@ -476,6 +773,7 @@ describe("an answer that stops says why", () => {
   });
 });
 
+/** The chunk types `ended` passes on from `chunks`. */
 const stoppedCall = (id: string, output?: unknown) => ({
   type: "tool-call" as const,
   id,

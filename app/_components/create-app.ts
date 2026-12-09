@@ -82,6 +82,13 @@ import type { FeatureInquiry } from "@/lib/city/inquiry-features";
 import { createRegressionState, stepRegression } from "@/lib/city/regression";
 import { spawnViewpoint, tileExtentOf } from "@/lib/city/site";
 import type { Site, ViewpointGeometry } from "@/lib/city/site";
+import { boundsTarget, frameTargets, streetView } from "@/lib/city/ask-view";
+import type {
+  AskTarget,
+  FrameContext,
+  Framed,
+  SitePoint,
+} from "@/lib/city/ask-view";
 import { beyondExtents } from "@/lib/city/design-placement";
 import type { TerrainBounds } from "@/lib/city/terrain-geometry";
 import { tileTopsOf } from "@/lib/city/tileset";
@@ -119,7 +126,7 @@ import {
 } from "./city-layer";
 import type { CityLayer } from "./city-layer";
 import { createInquiryProbe } from "./inquiry-probe";
-import type { OutlineSubject } from "./inquiry-probe";
+import type { OutlineSubject, Picked } from "./inquiry-probe";
 import {
   bridgeShape,
   buildingShape,
@@ -270,6 +277,8 @@ const SKY_COLOR = 0x9f_b6_cc;
 const LENS_STEP_MAX_MS = 100;
 /** How often the crash trail takes a heartbeat (crash-trail.ts). */
 const TRAIL_BEAT_MS = 2000;
+/** How long a place *Frag die Stadt* named waits for its tile to be picked. */
+const PLACES_WAIT_MS = 20_000;
 /** How long a memory emergency keeps the shadow camera from streaming. */
 const EMERGENCY_SHADOW_HOLD_MS = 120_000;
 /** Allocation failures closer together than this are one emergency. */
@@ -540,9 +549,14 @@ export interface CityWalkOptions {
   /**
    * What was asked last ("Befragen", ADR 0042): a click, a long press or
    * `I` under the pointer, or a candidate chosen from the strip; null when
-   * nothing stands there. `along`: everything the question's ray met.
+   * nothing stands there. `along`: everything the question's ray met;
+   * `picked`: the whole selection, and whether every question adds to it.
    */
-  onInquiry?: (inquiry: Inquiry | null, along: InquiryAlong | null) => void;
+  onInquiry?: (
+    inquiry: Inquiry | null,
+    along: InquiryAlong | null,
+    picked: Picked & { adding: boolean }
+  ) => void;
   /** walk, fly or Modell (plan 055): at the start of a switch */
   onModeChange?: (mode: ViewMode) => void;
   /** the loaded design as the *Entwurf* panel shows it (ADR 0054), null
@@ -639,7 +653,8 @@ export type SceneKeys = Omit<
   "cycleStyle" | "demolish" | "inquire"
 > & {
   demolish: (ndc?: { x: number; y: number }) => void;
-  inquire: (ndc?: { x: number; y: number }) => void;
+  /** `add`: Shift held, it adds to what is picked */
+  inquire: (ndc?: { x: number; y: number }, add?: boolean) => void;
 };
 
 /**
@@ -669,7 +684,7 @@ export interface SceneApp {
    * Asks what stands at a screen point (NDC; the centre when omitted),
    * marks it and reports it through `onInquiry`; tests and QA call it.
    */
-  inquireAt: (ndc?: { x: number; y: number }) => Inquiry | null;
+  inquireAt: (ndc?: { x: number; y: number }, add?: boolean) => Inquiry | null;
   /** Where the view's subject stands (NDC) in Modell — the preset's
    *  pivot, where `flyToViewpoint` puts a place — or undefined: the centre. */
   focusNdc: () => { x: number; y: number } | undefined;
@@ -677,6 +692,22 @@ export interface SceneApp {
   viewMoving: () => boolean;
   /** Tiles or their dressing are still streaming in for the view. */
   streamBusy: () => boolean;
+  /** makes a pick of the selection the active one (its card) */
+  selectPick: (index: number) => void;
+  /** takes a pick out of the selection */
+  removePick: (index: number) => void;
+  /** every pick as a place to frame (site CRS; its foot, height and
+   *  footprint radius), in the selection's order */
+  pickTargets: () => AskTarget[];
+  /** the card's *Mehrere*: every question adds to the selection, as a
+   *  Shift+click does (a touch screen has no Shift) */
+  setAddingPicks: (on: boolean) => void;
+  /**
+   * Selects what stands at each place (EPSG): the places *Frag die Stadt*
+   * named. One whose tile is not loaded yet is picked when it arrives,
+   * for `PLACES_WAIT_MS`.
+   */
+  pickPlaces: (places: readonly { r?: number; x: number; y: number }[]) => void;
   /** A ring of the sun's shadow map still waits for its redraw. */
   shadowBusy: () => boolean;
   /** What the nameplate sets in the city and where (nameplate-layer.ts),
@@ -752,6 +783,22 @@ export interface SceneApp {
    * so restoring it is the same animated glide as any curated one.
    */
   captureViewpoint: () => ViewpointGeometry;
+  /**
+   * *Frag die Stadt*'s view of `places` (lib/city/ask-view.ts), framed
+   * here, where the loaded buildings and the canvas are: for the walk/fly
+   * camera's shape, with sight lines past the tiles whose BVH is built.
+   */
+  frameView: (
+    places: readonly AskTarget[],
+    from: { x: number; y: number } | null,
+    sun: FrameContext["sun"]
+  ) => Framed;
+  /** On foot: the walker before `place`, on the side of `from`, the
+   *  pitch over the terrain's slope (lib/city/ask-view.ts `streetView`). */
+  streetViewOf: (
+    place: AskTarget,
+    from: { x: number; y: number } | null
+  ) => ViewpointGeometry;
   /** Captures the full camera pose for a reproducible snapshot. */
   getCameraState: () => CameraState;
   /**
@@ -1478,6 +1525,37 @@ const signalTime = () => ({
   now: performance.now(),
   hidden: pageView.hidden,
 });
+
+/** An outline's body for its nameplate (`nameplateBody` of its
+ *  triangles), null for a flow or nothing. */
+const bodyOf = (shape: OutlineSelection | null): NameplateBody | null =>
+  shape && "positions" in shape ? nameplateBody(shape.positions) : null;
+
+/** Every pick's shape in one mask (a counted flow is drawn alone: its
+ *  program is the layer's, not the triangles'). */
+const outlineShapes = (
+  all: readonly (OutlineSelection | null)[]
+): OutlineSelection | null => {
+  const shapes = all.filter((o): o is OutlineSelection => o !== null);
+  const flow = shapes.find((o) => "flow" in o);
+  if (flow || shapes.length <= 1) {
+    return flow ?? shapes[0] ?? null;
+  }
+  const solid = shapes as { positions: Float32Array; reach: number }[];
+  let length = 0;
+  for (const o of solid) {
+    length += o.positions.length;
+  }
+  const positions = new Float32Array(length);
+  let at = 0;
+  for (const o of solid) {
+    positions.set(o.positions, at);
+    at += o.positions.length;
+  }
+  // the most lenient stand-in's depth: a building's own triangles
+  // still meet the scene's surface where they show
+  return { positions, reach: Math.max(...solid.map((o) => o.reach)) };
+};
 
 async function bootApp(
   opts: CityWalkOptions,
@@ -2530,28 +2608,40 @@ async function bootApp(
   // What the outline goes around (selection-shape.ts): a building's own
   // triangles, a bridge's out of its tile's bridge meshes, a tree's or a
   // monument's shape after its data.
-  // the asked thing's body (`nameplateBody` of its outline's triangles),
-  // as last outlined for a question (a hover's outline is a moment's: the
-  // nameplate stays with the question). The probe outlines before it
-  // answers, so a question reads it after `probe.ask`/`select`; a redraw
-  // of the same question (`probe.refresh`: another level of its tile
-  // shows) moves the plate with it. Only the body is kept, not the
-  // triangles (the outline holds its own copy).
-  let askedBody: NameplateBody | null = null;
+  // Each outlined subject's body (`nameplateBody` of its outline's
+  // triangles): the nameplate stands on the active pick's. Kept by the
+  // subject the probe outlined, so a hover's outline (another subject for
+  // a moment) never moves the plate, and a redraw (`probe.refresh`:
+  // another level of its tile shows) moves it with the new subject. Only
+  // the body is kept, not the triangles (the outline holds its own copy).
+  const bodies = new WeakMap<OutlineSubject, NameplateBody | null>();
+  /** The body of the pick at `index`, as last outlined. */
+  const pickBody = (index: number): NameplateBody | null => {
+    const subject = probe.subjects()[index];
+    if (!subject) {
+      return null;
+    }
+    if (!bodies.has(subject)) {
+      bodies.set(subject, bodyOf(outlineShape(subject)));
+    }
+    return bodies.get(subject) ?? null;
+  };
   const outline = (
-    subject: OutlineSubject | null,
+    subjects: readonly OutlineSubject[] | null,
     flash = true,
     redraw = false
   ) => {
-    const shape = outlineShape(subject);
-    if (flash) {
-      askedBody =
-        shape && "positions" in shape ? nameplateBody(shape.positions) : null;
-      if (redraw) {
-        plateAsk.reshape(askedBody);
+    const shapes = (subjects ?? []).map((subject) => {
+      const shape = outlineShape(subject);
+      if (!bodies.has(subject)) {
+        bodies.set(subject, bodyOf(shape));
       }
+      return shape;
+    });
+    if (redraw) {
+      plateAsk.reshape(pickBody(probe.picks().active));
     }
-    postStack.setSelection(shape, flash);
+    postStack.setSelection(outlineShapes(shapes), flash);
   };
   const outlineShape = (
     subject: OutlineSubject | null
@@ -2677,15 +2767,12 @@ async function bootApp(
     // the others carry all their card needs
     return asked;
   };
-  // the last question's candidates, with what the card needs of each
-  let along: InquiryAlong | null = null;
-  const inquireAt = (ndc?: { x: number; y: number }): Inquiry | null => {
-    const asked = probe.ask(ndc);
-    // its rays built the BVHs of what they reached, its outline a mesh
-    sceneCounted();
-    along = asked
+  /** The active pick's candidates (the strip), as the card reads each. */
+  const alongNow = (): InquiryAlong | null => {
+    const asked = probe.candidates();
+    return asked.candidates.length > 0
       ? {
-          at: ndc ?? null,
+          at: asked.at,
           candidates: asked.candidates.map((c) => ({
             ...c,
             inquiry: answered(c.inquiry) ?? c.inquiry,
@@ -2693,21 +2780,106 @@ async function bootApp(
           selected: asked.selected,
         }
       : null;
-    const inquiry = along?.candidates[along.selected]?.inquiry ?? null;
-    plateAsk.ask(inquiry, askedBody);
-    opts.onInquiry?.(inquiry, along);
+  };
+  // the card's *Mehrere*: every question adds, as Shift does
+  let addingPicks = false;
+  /** What the HUD shows of the selection: every pick as its card reads. */
+  const selection = (): Picked => {
+    const now = probe.picks();
+    return {
+      active: now.active,
+      picks: now.picks.map((p) => answered(p) ?? p),
+    };
+  };
+  /** Tells the page the selection; the active pick's inquiry, or null. */
+  const report = (): Inquiry | null => {
+    const now = selection();
+    if (now.picks.length === 0) {
+      // nothing picked: the next question starts a selection again
+      addingPicks = false;
+    }
+    const inquiry = now.picks[now.active] ?? null;
+    // the active pick named in the city beside it (nameplate-layer.ts)
+    plateAsk.ask(inquiry, inquiry ? pickBody(now.active) : null);
+    opts.onInquiry?.(inquiry, alongNow(), {
+      ...now,
+      adding: addingPicks,
+    });
     return inquiry;
   };
+  const inquireAt = (
+    ndc?: { x: number; y: number },
+    add = false
+  ): Inquiry | null => {
+    pendingPlaces = null;
+    probe.ask(ndc, add);
+    // its rays built the BVHs of what they reached, its outline a mesh
+    sceneCounted();
+    return report();
+  };
   const selectCandidate = (index: number): Inquiry | null => {
-    const chosen = along?.candidates[index];
-    if (!(along && chosen && probe.select(index))) {
+    const chosen = probe.select(index);
+    if (!chosen) {
       return null;
     }
     sceneCounted();
-    along = { ...along, selected: index };
-    plateAsk.ask(chosen.inquiry, askedBody);
-    opts.onInquiry?.(chosen.inquiry, along);
-    return chosen.inquiry;
+    // the active pick is the chosen candidate now
+    return report();
+  };
+  const selectPick = (index: number) => {
+    probe.activate(index);
+    report();
+  };
+  const pickTargets = (): AskTarget[] =>
+    probe.subjects().flatMap((subject) => {
+      const shape = outlineShape(subject);
+      const b =
+        shape && "positions" in shape ? boundsTarget(shape.positions) : null;
+      if (!b) {
+        return [];
+      }
+      const e = worldToEpsg(b.x, b.z, offset);
+      return [{ x: e.x, y: e.y, z: b.foot, h: b.h, r: b.r }];
+    });
+  const removePick = (index: number) => {
+    probe.remove(index);
+    report();
+  };
+  // Places *Frag die Stadt* named (site CRS): picked where their tiles are
+  // loaded, the rest again as the stream brings tiles — for a while.
+  let pendingPlaces: {
+    points: { r?: number; x: number; z: number }[];
+    until: number;
+  } | null = null;
+  const pickPending = (replace: boolean) => {
+    const pending = pendingPlaces;
+    if (!pending) {
+      return;
+    }
+    const { changed, missed } = probe.pickAt(pending.points, replace);
+    const left = missed.map((i) => pending.points[i]);
+    pendingPlaces =
+      left.length > 0 && performance.now() < pending.until
+        ? { ...pending, points: left }
+        : null;
+    // a place still missed is asked on every change of the tiles: only a
+    // selection that is another now is counted and reported
+    if (changed) {
+      sceneCounted();
+      report();
+    }
+  };
+  const pickPlaces = (
+    places: readonly { r?: number; x: number; y: number }[]
+  ) => {
+    pendingPlaces = {
+      points: places.map((p) => ({
+        ...epsgToWorld(p.x, p.y, offset),
+        r: p.r,
+      })),
+      until: performance.now() + PLACES_WAIT_MS,
+    };
+    pickPending(true);
   };
   /** Modell: centres the picture on the ground under a screen point. */
   const centreAt = (ndcX: number, ndcY: number) => {
@@ -2728,14 +2900,16 @@ async function bootApp(
   const touch: TouchControlsCallbacks = {
     // A click asks (a drag looks, a double click glides there); a finger's
     // tap does not — on glass a tap is too easily a missed drag.
-    onTap: (ndcX, ndcY, pointerType) => {
+    // Shift adds it to what is picked, or takes it out again.
+    onTap: (ndcX, ndcY, pointerType, shift) => {
       if (pointerType === "mouse") {
-        inquireAt({ x: ndcX, y: ndcY });
+        inquireAt({ x: ndcX, y: ndcY }, shift === true || addingPicks);
       }
     },
-    // A finger or a pen asks by holding still (the phone's way, ADR 0042).
+    // A finger or a pen asks by holding still (the phone's way, ADR 0042);
+    // with the card's *Mehrere* on, it adds.
     onLongPress: (ndcX, ndcY) => {
-      inquireAt({ x: ndcX, y: ndcY });
+      inquireAt({ x: ndcX, y: ndcY }, addingPicks);
     },
     // In Modell a drag grabs the ground; on foot and in the air it looks.
     onLook: (dx, dy) =>
@@ -3134,6 +3308,8 @@ async function bootApp(
     groundPlate?.showUnder(new Set(terrains.map((t) => t.tile)));
     // a tile whose other building level landed or took over keeps the mark
     probe.refresh();
+    // and a named place whose tile was missing may be there now
+    pickPending(false);
     groundVersion += 1;
     const cut = cuts.cutOut();
     if (cut) {
@@ -3209,8 +3385,8 @@ async function bootApp(
       modelRig.owns() ? modelRig.leave("fly") : pose.toggleMode(),
     toggleModel: () => (modelRig.owns() ? modelRig.leave() : modelRig.enter()),
     demolish: (ndc) => demolishAt(ndc),
-    inquire: (ndc) => {
-      inquireAt(ndc);
+    inquire: (ndc, add) => {
+      inquireAt(ndc, add === true || addingPicks);
     },
     viewpoint: (index) => {
       const view = opts.site.viewpoints[index];
@@ -3242,6 +3418,32 @@ async function bootApp(
     );
   };
 
+  // *Frag die Stadt*'s framing (lib/city/ask-view.ts): its sight lines
+  const sightRaycaster = new Raycaster();
+  sightRaycaster.firstHitOnly = true;
+  // the terrain's height at a point of the site (EPSG, m a.s.l.), or null
+  // where no ground is loaded: the framing's slopes
+  const siteHeightAt = (x: number, y: number): number | null =>
+    siteGround.heightAt(x, y) ?? groundPlate?.heightAt(x, y) ?? null;
+  // the first loaded building a sight line meets between two points of
+  // the site (EPSG, `z` m a.s.l.): of the tiles whose BVH is built only
+  const sightHit = (from3: SitePoint, point: SitePoint): SitePoint | null => {
+    const a = epsgToWorld(from3.x, from3.y, offset);
+    const b = epsgToWorld(point.x, point.y, offset);
+    const from = new Vector3(a.x, from3.z, a.z);
+    const to = new Vector3(b.x, point.z, b.z);
+    const length = from.distanceTo(to);
+    sightRaycaster.set(from, to.sub(from).normalize());
+    sightRaycaster.far = length;
+    // the tiles whose BVH is built: a sight line never builds one
+    const hit = nearestCityHit(sightRaycaster, stream.visibleCities(), false)
+      ?.hit.point;
+    if (!hit) {
+      return null;
+    }
+    const at = worldToEpsg(hit.x, hit.z, offset);
+    return { x: at.x, y: at.y, z: hit.y };
+  };
   // Crosshair autofocus for the photographic DoF (crosshair-focus.ts),
   // throttled like the pose (`tickFocus`).
   const focus = createCrosshairFocus({
@@ -3291,6 +3493,7 @@ async function bootApp(
         // an outline whose part the worker had is drawn now
         if (!disposed) {
           probe.refresh(next);
+          pickPending(false);
         }
       });
   };
@@ -4314,11 +4517,20 @@ async function bootApp(
       return setSun(date, preview);
     },
     clearInquiry: () => {
-      along = null;
+      pendingPlaces = null;
+      addingPicks = false;
       probe.clear();
       plateAsk.ask(null, null);
     },
     selectCandidate,
+    selectPick,
+    removePick,
+    pickTargets,
+    pickPlaces,
+    setAddingPicks: (on) => {
+      addingPicks = on;
+      report();
+    },
     previewCandidate: probe.preview,
     demolishAtCrosshair,
     design: {
@@ -4394,6 +4606,16 @@ async function bootApp(
       return pose.flyToViewpoint(view, glide);
     },
     captureViewpoint: pose.captureViewpoint,
+    frameView: (places, from, sun) =>
+      frameTargets(places, {
+        aspect: camera.aspect,
+        from,
+        sun,
+        sightHit,
+        groundAt: siteHeightAt,
+      }),
+    streetViewOf: (place, from) =>
+      streetView(place, from ?? place, siteHeightAt),
     placeAt: (view) =>
       toSpot(view.epsg.x, view.epsg.y, () => pose.placeAt(view)),
     teleportTo: (x, y) => toSpot(x, y, () => pose.teleportTo(x, y)),

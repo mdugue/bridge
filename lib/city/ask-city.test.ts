@@ -2,11 +2,14 @@ import { describe, expect, test } from "bun:test";
 import {
   ASK_LIMITS,
   ASK_PROVIDERS,
+  askReasoning,
+  askVisitorHeader,
   conversationProblem,
   isAskModel,
   lastQuestion,
   maskedKey,
   parseAskProps,
+  parseAskVisitor,
   plausibleKey,
   providerForKey,
 } from "./ask-city";
@@ -17,6 +20,7 @@ describe("providers", () => {
     expect(providerForKey("sk-or-v1-abc")).toBe("openrouter");
     expect(providerForKey("sk-proj-abc")).toBe("openai");
     expect(providerForKey("vck_abc")).toBe("gateway");
+    expect(providerForKey("AIzaSyA-abc")).toBe("google");
     expect(providerForKey("  sk-ant-x ")).toBe("anthropic");
     expect(providerForKey("hello")).toBeNull();
   });
@@ -28,6 +32,20 @@ describe("providers", () => {
       expect(p.check.url.startsWith("https://")).toBe(true);
     }
     expect(isAskModel("openai", "claude-haiku-5-5")).toBe(false);
+  });
+
+  test("a gateway offers every maker's models under its maker's name", () => {
+    const direct = ASK_PROVIDERS.filter((p) => !/gateway|router/u.test(p.id));
+    for (const p of ASK_PROVIDERS.filter((q) => !direct.includes(q))) {
+      expect(p.models.map((m) => m.label)).toEqual(
+        direct.flatMap((d) => d.models.map((m) => m.label))
+      );
+      for (const m of p.models) {
+        expect(m.id.startsWith(`${m.maker.toLowerCase()}/`)).toBe(true);
+      }
+    }
+    expect(isAskModel("gateway", "anthropic/claude-sonnet-5.5")).toBe(true);
+    expect(isAskModel("openrouter", "google/gemini-4-argon")).toBe(true);
   });
 
   test("only a plausible key goes anywhere", () => {
@@ -98,4 +116,53 @@ describe("requests", () => {
     ];
     expect(conversationProblem(huge, "kurz")).toBe("too-long");
   });
+});
+
+describe("the visitor header", () => {
+  test("carries the pose there and back, rounded, and nothing else", () => {
+    const raw = askVisitorHeader({
+      x: 411_803.4,
+      y: 5_656_354.6,
+      blick_grad: 271.6,
+      modus: "walk",
+      zeit: "Samstag, 31. Oktober 2026 um 12:00",
+      stil: "pastel",
+      ebenen: ["trees", "<script>"],
+      fremd: "nie",
+    });
+    expect(raw).not.toBeNull();
+    // a header value: no line break, nothing but URI characters
+    expect(raw).toMatch(/^[!-~]+$/u);
+    expect(parseAskVisitor(raw)).toEqual({
+      x: 411_803,
+      y: 5_656_355,
+      blick_grad: 272,
+      modus: "walk",
+      zeit: "Samstag, 31. Oktober 2026 um 12:00",
+      stil: "pastel",
+      ebenen: ["trees"],
+    });
+  });
+
+  test("without a position, or anything else, there is no visitor", () => {
+    expect(askVisitorHeader({ fehler: "Die Szene lädt noch." })).toBeNull();
+    expect(parseAskVisitor(null)).toBeNull();
+    expect(parseAskVisitor("%7B")).toBeNull();
+    expect(parseAskVisitor(encodeURIComponent('{"x":"1","y":2}'))).toBeNull();
+    expect(parseAskVisitor("x".repeat(2000))).toBeNull();
+    const line = encodeURIComponent(
+      JSON.stringify({ x: 1, y: 2, modus: "a\nb" })
+    );
+    expect(parseAskVisitor(line)).toEqual({ x: 1, y: 2 });
+  });
+});
+
+test("a fast model answers without thinking, the others think a little", () => {
+  for (const p of ASK_PROVIDERS) {
+    for (const m of p.models) {
+      expect(askReasoning(p.id, m.id)).toBe(
+        m.hint === "schnell" ? "off" : "low"
+      );
+    }
+  }
 });
