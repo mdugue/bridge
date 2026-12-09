@@ -43,9 +43,10 @@ there is nothing to say, and never merges, resolves or deletes.
   carry no name, named or addressed buildings ≥ 8 m without
   `building:levels` (not churches, halls, towers or a landmark's parts),
   listed buildings without name or address. Writes `osm-gaps/<site>/`.
-- `bun scripts/street-photos.ts <site> [--n N] [--seed S]` — the newest
-  usable Panoramax photo in each of N 400 m cells (a street, not
-  MapComplete's close-ups; flat, aimed, placed within 6 m; the cells in an
+- `bun scripts/street-photos.ts <site> [--n N] [--seed S] [--skip FILE]`
+  — the newest usable Panoramax photo in each of N 400 m cells (a street,
+  not MapComplete's close-ups; flat, aimed, placed within 6 m; none whose
+  id FILE's text names, the earlier reports; the cells in an
   order each ISO week draws anew; needs the site prepared) as a
   snapshot at its pose and the photo, `shots/foto-<site>-<n>.json` and
   `street-photos/<site>/`. `SHOTS_SMALL=1` makes the snapshot harness
