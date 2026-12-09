@@ -4,6 +4,7 @@ import {
   cellsInOrder,
   isoWeek,
   lonLatBox,
+  idsIn,
   newestIn,
   shuffled,
   usable,
@@ -68,6 +69,12 @@ test("the newest usable photo inside a cell, the cells in an order the seed fixe
     }),
   ];
   expect(newestIn(items, cell)?.id).toBe("new");
+  // a photo an earlier report names gives way to the next newest
+  const seen = idsIn(
+    "…/items/0B868AD4-0000-4000-8000-000000000001 und new, sonst nichts"
+  );
+  expect([...seen]).toEqual(["0b868ad4-0000-4000-8000-000000000001"]);
+  expect(newestIn(items, cell, new Set(["new"]))?.id).toBe("old");
   const cells = cellsInOrder([0, 0, CELL_M * 3, CELL_M * 2], "2026-W44");
   expect(cells).toHaveLength(6);
   expect(cellsInOrder([0, 0, CELL_M * 3, CELL_M * 2], "2026-W44")).toEqual(
