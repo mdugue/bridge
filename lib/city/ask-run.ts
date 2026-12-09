@@ -16,7 +16,6 @@
  */
 import {
   chat,
-  combineStrategies,
   chatParamsFromRequestBody,
   convertMessagesToModelMessages,
   EventType,
@@ -163,11 +162,11 @@ function hasText(m: ModelMessage): boolean {
   );
 }
 
-/** Whether a tool's result, as the stream or the conversation carries
- *  it, says the server refused the call. */
+/** Whether a tool's result, as the conversation carries it, says the
+ *  server refused the call. */
 function refused(result: unknown): boolean {
   if (typeof result !== "string") {
-    return (result as { ok?: unknown } | null)?.ok === false;
+    return false;
   }
   try {
     return (JSON.parse(result) as { ok?: unknown } | null)?.ok === false;
@@ -204,6 +203,27 @@ export const endsWhenAnswered: AgentLoopStrategy = ({ messages }) => {
   return !turns.slice(looked + 1).some(hasText);
 };
 
+/**
+ * One answer's loop: `endsWhenAnswered` within the turns the request may
+ * take, and which of the two ended it — chat() marks the run its strategy
+ * stopped, not why, and `ended` must tell an answer that is done from one
+ * the cap cut.
+ */
+export class AnswerLoop {
+  /** the loop ended because the answer was complete */
+  answered = false;
+  private readonly turns: number;
+
+  constructor(turns: number = ASK_LIMITS.iterations) {
+    this.turns = Math.min(ASK_LIMITS.iterations, turns);
+  }
+
+  readonly strategy: AgentLoopStrategy = (state) => {
+    this.answered = !endsWhenAnswered(state);
+    return !this.answered && maxIterations(this.turns)(state);
+  };
+}
+
 export interface AskRun {
   adapter: AnyTextAdapter;
   abortController?: AbortController;
@@ -217,8 +237,10 @@ export interface AskRun {
   parentRunId?: string;
   /** `was_ist_da`'s result, when the browser resumes an interrupted run */
   resume?: Parameters<typeof chat>[0]["resume"];
-  /** the model turns this request may still take (the answer's rest) */
-  turns?: number;
+  /** the answer's loop — the model turns this request may still take —
+   *  where the caller reads how it ended (`ended`); a whole answer's
+   *  without */
+  loop?: AnswerLoop;
   /** the client's run id: an interrupted run (a browser tool) resumes under it */
   runId?: string;
   site: AskPromptSite;
@@ -403,12 +425,7 @@ export function runAsk(run: AskRun) {
       ...shownTools(run.site, run.visitor ?? null),
       ...(run.look ? [lookTool.server(run.look)] : BROWSER_TOOLS),
     ],
-    agentLoopStrategy: combineStrategies([
-      maxIterations(
-        Math.min(ASK_LIMITS.iterations, run.turns ?? ASK_LIMITS.iterations)
-      ),
-      endsWhenAnswered,
-    ]),
+    agentLoopStrategy: (run.loop ?? new AnswerLoop()).strategy,
     // no thinking summary streamed: the card shows the steps, not thoughts
     ...(run.reasoning
       ? { reasoning: { level: run.reasoning, summary: false } }
@@ -461,10 +478,10 @@ export async function* ended(
   signal: AbortSignal,
   onEnd: () => void = () => {
     // no hook given: nothing to tell when the stream is done
-  }
+  },
+  loop?: AnswerLoop
 ): AsyncIterable<StreamChunk> {
   let last: StreamChunk | undefined;
-  const round = new LastRound();
   try {
     for await (const chunk of stream) {
       // the abort's own error would say less than the deadline's
@@ -472,72 +489,16 @@ export async function* ended(
         continue;
       }
       last = chunk;
-      round.see(chunk);
       yield chunk;
     }
   } finally {
     onEnd();
   }
-  let end = runEnd(last);
-  // a round that only shows ends an answer that has its text
-  // (`endsWhenAnswered`); one without text is still cut short
-  if (end === "cut" && round.endsAnswer()) {
-    end = "stop";
-  }
+  // a loop its answer ended (`endsWhenAnswered`) was not cut short
+  const end = loop?.answered ? "stop" : runEnd(last);
   const why = stopText(end, signal.reason === DEADLINE);
   if (why) {
     yield runError(ASK_FAILURES[why].text, why);
-  }
-}
-
-/** The tool names of the stream's last round of calls, whether the
- *  server refused one of them, and whether the stream carried words of
- *  an answer since its last lookup — `endsWhenAnswered`'s rule, read
- *  from the stream. */
-class LastRound {
-  private names: string[] = [];
-  private answered = false;
-  private refusedOne = false;
-  private texted = false;
-
-  see(chunk: StreamChunk): void {
-    if (chunk.type === EventType.TEXT_MESSAGE_CONTENT) {
-      const { delta } = chunk as { delta?: unknown };
-      this.texted ||= typeof delta === "string" && delta.trim() !== "";
-    } else if (chunk.type === EventType.TOOL_CALL_START) {
-      // the first call after a round's results opens the next round
-      if (this.answered) {
-        this.names = [];
-        this.answered = false;
-        this.refusedOne = false;
-      }
-      const c = chunk as { toolCallName?: unknown; toolName?: unknown };
-      const name =
-        typeof (c.toolCallName ?? c.toolName) === "string"
-          ? ((c.toolCallName ?? c.toolName) as string)
-          : "";
-      this.names.push(name);
-      // words before a lookup announce it: the answer comes after
-      if (!DONE.has(name)) {
-        this.texted = false;
-      }
-    } else if (chunk.type === EventType.TOOL_CALL_RESULT) {
-      this.answered = true;
-      const { content, result } = chunk as {
-        content?: unknown;
-        result?: unknown;
-      };
-      this.refusedOne ||= refused(content ?? result);
-    }
-  }
-
-  endsAnswer(): boolean {
-    return (
-      this.texted &&
-      !this.refusedOne &&
-      this.names.length > 0 &&
-      this.names.every((n) => DONE.has(n))
-    );
   }
 }
 
@@ -811,9 +772,11 @@ export async function answerTurn(
   if (request.signal.aborted) {
     return refuse(deps, "gone", key);
   }
+  const loop = new AnswerLoop(history.turns);
   const stream = runAsk({
     adapter: deps.adapterFor(props, key),
     abortController: runController,
+    loop,
     knowledge: known.knowledge,
     messages: history.messages,
     reasoning: askReasoning(props.provider, props.model),
@@ -823,7 +786,6 @@ export async function answerTurn(
     runId: params.runId,
     threadId: params.threadId,
     today: new Date(deps.now()),
-    turns: history.turns,
     visitor: request.visitor ?? null,
     voice: props.voice,
   });
@@ -834,8 +796,11 @@ export async function answerTurn(
     deps.deadlineMs
   );
   return toServerSentEventsResponse(
-    ended(scrubbed(stream, key), runController.signal, () =>
-      clearTimeout(deadline)
+    ended(
+      scrubbed(stream, key),
+      runController.signal,
+      () => clearTimeout(deadline),
+      loop
     ),
     {
       abortController,

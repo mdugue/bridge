@@ -10,6 +10,7 @@ import { fakeText } from "@tanstack/ai/testing";
 import { knowledgeOf } from "./ask-knowledge";
 import type { AskPromptSite } from "./ask-prompt";
 import {
+  AnswerLoop,
   DEADLINE,
   ended,
   endsWhenAnswered,
@@ -148,6 +149,33 @@ describe("runAsk", () => {
     // every call answered on the server: none waits on the browser
     expect(results).toHaveLength(3);
     expect(JSON.stringify(results)).toContain("gezeigt");
+  });
+
+  test("a show the server refuses goes back to the model, which corrects it", async () => {
+    const adapter = fakeText();
+    const off = { ziele: [{ name: "Frauenkirche", x: 51, y: 13 }] };
+    adapter.setResponses([
+      {
+        text: "Ich zeige sie dir.",
+        toolCalls: [{ name: "zeige", input: off }],
+      },
+      ({ request }) => {
+        expect(JSON.stringify(request.messages)).toContain("ausserhalb");
+        return { text: "Jetzt." };
+      },
+      { text: "nie gefragt" },
+    ]);
+    await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Zeig mir die Frauenkirche" }],
+        site: { ...SITE, holds: () => false },
+        threadId: "t5",
+        today: new Date(2026, 9, 29),
+      })
+    );
+    expect(adapter.state.callCount).toBe(2);
   });
 
   test("an answer of chips and a flight without words goes on until it has its text", async () => {
@@ -294,10 +322,12 @@ describe("runAsk", () => {
       },
       { text: "nie gefragt" },
     ]);
+    const loop = new AnswerLoop();
     const chunks = await collect(
       runAsk({
         adapter,
         knowledge: knowledgeOf(INDEX, [TILE]),
+        loop,
         messages: [{ role: "user", content: "Was ist das?" }],
         site: SITE,
         threadId: "t3",
@@ -310,7 +340,9 @@ describe("runAsk", () => {
     async function* again() {
       yield* chunks as unknown as StreamChunk[];
     }
-    const closed = await collect(ended(again(), new AbortController().signal));
+    const closed = await collect(
+      ended(again(), new AbortController().signal, undefined, loop)
+    );
     expect(closed.map((c) => c.type)).not.toContain("RUN_ERROR");
   });
 
@@ -459,14 +491,15 @@ const toolResult = (output: unknown) => ({
   toolCallId: "c0",
   content: JSON.stringify(output),
 });
+const loopState = (messages: ModelMessage[]) => ({
+  messages,
+  iterationCount: 1,
+  finishReason: null,
+  toolCallCount: 1,
+  lastTurnToolCallCount: 1,
+});
 const goesOn = (...messages: ModelMessage[]) =>
-  endsWhenAnswered({
-    messages,
-    iterationCount: 1,
-    finishReason: null,
-    toolCallCount: 1,
-    lastTurnToolCallCount: 1,
-  });
+  endsWhenAnswered(loopState(messages));
 
 describe("where an answer ends", () => {
   test("at a turn that only shows, once the answer has its text", () => {
@@ -595,41 +628,38 @@ describe("an answer that stops says why", () => {
     expect(code).toBeUndefined();
   });
 
-  test("a cut round that only shows ends an answer with words, not one without", async () => {
-    const show = { ...chunk("TOOL_CALL_START"), toolCallName: "zeige" };
-    const words = { ...chunk("TEXT_MESSAGE_CONTENT"), delta: "Dort." };
-    // chat()'s mark on the run its loop strategy ended
-    const capped = {
+  test("a loop its answer ended is no cut; one the cap ended before that is", async () => {
+    // chat()'s mark on the run its loop strategy ended, whichever rule did
+    const stopped = {
       ...chunk("RUN_FINISHED"),
       metadata: { tanstack: { finishReason: "tool_calls", loopStopped: true } },
     } as StreamChunk;
-    const said = await endedTypes(
-      words as StreamChunk,
-      show,
-      chunk("TOOL_CALL_RESULT"),
-      capped
-    );
-    expect(said.join(" ")).not.toContain("RUN_ERROR");
-    const mute = await endedTypes(show, chunk("TOOL_CALL_RESULT"), capped);
-    expect(mute.at(-1)).toContain("zu viele Schritte");
-    // words before a lookup only announce it
-    const lookup = { ...chunk("TOOL_CALL_START"), toolCallName: "suche_stadt" };
-    const announced = await endedTypes(
-      words as StreamChunk,
-      lookup,
-      chunk("TOOL_CALL_RESULT"),
-      show,
-      chunk("TOOL_CALL_RESULT"),
-      capped
-    );
-    expect(announced.at(-1)).toContain("zu viele Schritte");
-    // a show the server refused is no end either
-    const no = {
-      ...chunk("TOOL_CALL_RESULT"),
-      content: '{"ok":false}',
-    } as StreamChunk;
-    const refused = await endedTypes(words as StreamChunk, show, no, capped);
-    expect(refused.at(-1)).toContain("zu viele Schritte");
+    const run = async (loop: AnswerLoop) =>
+      await types(
+        ended(
+          list(chunk("TOOL_CALL_RESULT"), stopped),
+          new AbortController().signal,
+          undefined,
+          loop
+        )
+      );
+    const shown = [
+      asks,
+      says("Dort steht sie.", "zeige"),
+      toolResult({ ok: true }),
+    ];
+    const done = new AnswerLoop(1);
+    expect(done.strategy(loopState(shown))).toBe(false);
+    const whole = await run(done);
+    expect(whole.join(" ")).not.toContain("RUN_ERROR");
+    // the cap falls on a lookup: the answer never came
+    const looked = [asks, says("Moment.", "suche_stadt"), toolResult({})];
+    const capped = new AnswerLoop(1);
+    expect(capped.strategy(loopState(looked))).toBe(false);
+    const cut = await run(capped);
+    expect(cut.at(-1)).toContain("zu viele Schritte");
+    // within its turns a lookup goes on
+    expect(new AnswerLoop(4).strategy(loopState(looked))).toBe(true);
   });
 
   test("a turn that spends its output before a word is cut, not capped", async () => {
@@ -735,9 +765,6 @@ describe("an answer that stops says why", () => {
 });
 
 /** The chunk types `ended` passes on from `chunks`. */
-const endedTypes = async (...chunks: StreamChunk[]) =>
-  await types(ended(list(...chunks), new AbortController().signal));
-
 const stoppedCall = (id: string, output?: unknown) => ({
   type: "tool-call" as const,
   id,
