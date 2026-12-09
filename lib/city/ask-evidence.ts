@@ -94,7 +94,7 @@ export type Claim = { number: number } | { century: number };
 export function claimsOf(sentence: string): Claim[] {
   const claims: Claim[] = [];
   for (const m of sentence.matchAll(
-    /(?<!\p{L})(?<n>\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)(?<century>\.\s*Jahrhundert|\.\s*Jh\.?)?/gu
+    /(?<![\p{L}\d.,/])(?<n>\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)(?<century>\.\s*Jahrhundert|\.\s*Jh\.?)?(?![\p{L}\d])/gu
   )) {
     const n = germanNumber(m.groups?.n ?? "");
     const after = sentence.slice((m.index ?? 0) + m[0].length);
@@ -115,6 +115,27 @@ export function claimsOf(sentence: string): Claim[] {
  *  (Wikidata's statements) every value is one, "; " between several. */
 const NAME_KEYS = new Set(["name", "adresse", "teil_von", "label"]);
 
+/** Keys whose values are no fact about the city: ids, links, positions
+ *  in the scene's metres, a distance from the visitor, the view. A year
+ *  an answer invents must not fit one of them by chance. */
+const NOT_FACTS = new Set([
+  "id",
+  "wikidata",
+  "quellen",
+  "links",
+  "x",
+  "y",
+  "abstand",
+  "blick_grad",
+  "neigung_grad",
+  "gebaeudeteile",
+  "lizenz",
+  "vermerk",
+]);
+
+/** A number standing alone, not inside an id or a word ("Q1743", "B170"). */
+const LONE_NUMBER = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)?(?![\p{L}\d])/gu;
+
 /** Every number the data holds and every name it knows, each with the
  *  source the nearest entry names (its `quelle`), else the source's
  *  label. Numbers inside strings count ("1726–1743"). */
@@ -127,8 +148,10 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
       if (said || NAME_KEYS.has(key)) {
         out.push(...v.split("; ").map((value) => ({ value, quelle })));
       }
-      for (const m of v.matchAll(/\d+(?:[.,]\d+)?/gu)) {
-        out.push({ value: Number(m[0].replace(",", ".")), quelle });
+      if (!v.includes("://")) {
+        for (const m of v.matchAll(LONE_NUMBER)) {
+          out.push({ value: Number(m[0].replace(",", ".")), quelle });
+        }
       }
     } else if (Array.isArray(v)) {
       for (const x of v) {
@@ -138,7 +161,7 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
       const own = (v as { quelle?: unknown }).quelle;
       const here = typeof own === "string" ? own : quelle;
       for (const [k, x] of Object.entries(v)) {
-        if (k !== "quelle") {
+        if (k !== "quelle" && !NOT_FACTS.has(k)) {
           walk(x, here, k, said || key === "aussagen");
         }
       }
@@ -182,8 +205,13 @@ function fits(claim: Claim, known: number): boolean {
   return Math.abs(n - known) <= Math.max(0.5, known * MEASURE_SLACK);
 }
 
-/** A string folded for a match: lower case, single spaces. */
-const fold = (s: string) => s.toLowerCase().replaceAll(/\s+/gu, " ").trim();
+/** A string folded for a whole-word match: lower case, its words between
+ *  single spaces, a space at either end. */
+const fold = (s: string) =>
+  ` ${s
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `;
 
 /** The sources that hold a claim, none when nothing does. */
 function sourcesFor(claim: Claim, known: readonly Known[]): string[] {
@@ -194,13 +222,15 @@ function sourcesFor(claim: Claim, known: readonly Known[]): string[] {
 
 /** The sources of the known names a sentence states. */
 function namesIn(sentence: string, known: readonly Known[]): string[] {
-  const text = ` ${fold(sentence)} `;
+  const text = fold(sentence);
   return known.flatMap((k) => {
     if (typeof k.value !== "string") {
       return [];
     }
     const name = fold(k.value);
-    return name.length >= NAME_MIN && /\p{L}/u.test(name) && text.includes(name)
+    return name.length >= NAME_MIN + 2 &&
+      /\p{L}/u.test(name) &&
+      text.includes(name)
       ? [k.quelle]
       : [];
   });

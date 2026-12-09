@@ -18,6 +18,7 @@ import {
   runAsk,
   withStoppedCallsAnswered,
   scrubbed,
+  requestBriefings,
   withBriefingEvent,
 } from "./ask-run";
 import type { StadtwissenIndex, WissenTile } from "./stadtwissen";
@@ -1022,7 +1023,8 @@ async function* bareRun() {
 test("the briefing reaches the card as a custom event after the run's start, once", async () => {
   const chunks = await collect(
     withBriefingEvent(bareRun() as AsyncIterable<StreamChunk>, {
-      besucher: { x: 1 },
+      frage: 0,
+      vorab: { besucher: { x: 1 } },
     })
   );
   expect(chunks.map((c) => c.type)).toEqual([
@@ -1032,10 +1034,38 @@ test("the briefing reaches the card as a custom event after the run's start, onc
   ]);
   expect(chunks[1]).toMatchObject({
     name: "frag:vorab",
-    value: { besucher: { x: 1 } },
+    value: { frage: 0, vorab: { besucher: { x: 1 } } },
   });
   const none = await collect(
     withBriefingEvent(bareRun() as AsyncIterable<StreamChunk>, null)
   );
   expect(none.map((c) => c.type)).not.toContain("CUSTOM");
+});
+
+test("a question the card holds a briefing for keeps it; only a new one gets a fresh one", () => {
+  const run = {
+    knowledge: knowledgeOf(INDEX, [TILE]),
+    site: SITE,
+    visitor: { x: 411_790, y: 5_656_200, blick_grad: 5 },
+  };
+  const two = [
+    { role: "user" as const, content: "Was ist das?" },
+    { role: "assistant" as const, content: "Die Frauenkirche." },
+    { role: "user" as const, content: "Wer baute sie?" },
+  ];
+  // a new question: the earlier one's comes back, the new one is looked up
+  const asked = requestBriefings({ ...run, messages: two }, [
+    { voraus: { name: "x" } },
+  ]);
+  expect(asked.briefings[0]).toEqual({ voraus: { name: "x" } });
+  expect(asked.fresh?.frage).toBe(1);
+  expect(asked.briefings[1]).toBe(asked.fresh?.vorab ?? null);
+  // a resumed request: both come back, nothing is looked up again, and a
+  // card's junk is none
+  const resumed = requestBriefings({ ...run, messages: two }, [
+    "junk",
+    { besucher: { x: 2 } },
+  ]);
+  expect(resumed.fresh).toBeNull();
+  expect(resumed.briefings).toEqual([null, { besucher: { x: 2 } }]);
 });

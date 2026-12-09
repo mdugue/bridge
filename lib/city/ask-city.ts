@@ -335,6 +335,9 @@ export interface AskRequestProps {
   token: string;
   /** the answers are read aloud (the Sprachführer): the prompt says so */
   voice: boolean;
+  /** the briefings the card was handed, one per question, unchecked
+   *  (`parseBriefings`) */
+  vorab?: unknown;
 }
 
 /**
@@ -346,7 +349,7 @@ export interface AskRequestProps {
 export function parseAskProps(
   props: Record<string, unknown>
 ): AskRequestProps | string {
-  const { model, provider, site, token, voice } = props;
+  const { model, provider, site, token, voice, vorab } = props;
   if (!isAskProvider(provider)) {
     return "unbekannter Anbieter";
   }
@@ -362,6 +365,7 @@ export function parseAskProps(
     site,
     token: typeof token === "string" ? token : "",
     voice: voice === true,
+    ...(vorab === undefined ? {} : { vorab }),
   };
 }
 

@@ -5,7 +5,8 @@ import {
   briefingText,
   namedLandmarks,
   questionOnly,
-  withNoteOnQuestion,
+  parseBriefings,
+  withNotesOnQuestions,
 } from "./ask-briefing";
 import { knowledgeOf } from "./ask-knowledge";
 import type { StadtwissenIndex, WissenTile } from "./stadtwissen";
@@ -115,21 +116,21 @@ describe("the briefing under the question", () => {
     expect(questionOnly("Was ist das?")).toBe("Was ist das?");
   });
 
-  test("goes under the last question, whatever its shape, and nowhere else", () => {
+  test("goes under its own question, whatever its shape, and nowhere else", () => {
     const rows = [
       { role: "user", content: "Erste Frage" },
       { role: "assistant", content: "Antwort" },
       { role: "user", content: "Zweite Frage" },
       { role: "assistant", content: "", toolCalls: [] },
     ];
-    const out = withNoteOnQuestion(rows, note);
+    const out = withNotesOnQuestions(rows, [null, note]);
     expect(out[0]).toBe(rows[0]);
     expect(out[2]).toEqual({ role: "user", content: `Zweite Frage${note}` });
     expect(rows[2]?.content).toBe("Zweite Frage");
     expect(
-      withNoteOnQuestion(
+      withNotesOnQuestions(
         [{ role: "user", parts: [{ type: "text", content: "Frage" }] }],
-        note
+        [note]
       )[0]
     ).toEqual({
       role: "user",
@@ -138,8 +139,18 @@ describe("the briefing under the question", () => {
         { type: "text", content: note },
       ],
     });
-    expect(withNoteOnQuestion([{ role: "assistant" }], note)).toEqual([
+    expect(withNotesOnQuestions([{ role: "assistant" }], [note])).toEqual([
       { role: "assistant" },
+    ]);
+  });
+
+  test("the card's briefings: objects of a sane size, one per question", () => {
+    const long = { besucher: { text: "x".repeat(9000) } };
+    expect(parseBriefings("nope", 2)).toEqual([]);
+    expect(parseBriefings([{ voraus: {} }, [], long, { a: 1 }], 3)).toEqual([
+      { voraus: {} },
+      null,
+      null,
     ]);
   });
 });

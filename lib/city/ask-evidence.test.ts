@@ -91,4 +91,29 @@ describe("weighAnswer", () => {
     expect(weighed[0]?.[0]?.quellen).toEqual(["Szene"]);
     expect(evidenceCount(weighed)).toEqual({ belegt: 1, unbelegt: 1 });
   });
+
+  test("ids, links, positions and distances vouch for nothing; names match whole words", () => {
+    const near = {
+      label: "Stadtmodell",
+      data: {
+        besucher: { x: 1850, y: -1320 },
+        in_der_naehe: [
+          { id: "m1912_40", name: "Markt", abstand: 1790, x: 1888, y: 4 },
+        ],
+        quellen: ["https://www.wikidata.org/wiki/Q1743"],
+      },
+    };
+    const [p] = weighAnswer(
+      [
+        "Erbaut wurde sie 1850. Umgebaut 1912. Am Marktplatz steht ein Brunnen. Mehr: https://www.wikidata.org/wiki/Q41314.",
+      ],
+      [near]
+    );
+    expect(p?.map((s) => s.standing)).toEqual([
+      "unbelegt",
+      "unbelegt",
+      "frei",
+      "frei",
+    ]);
+  });
 });

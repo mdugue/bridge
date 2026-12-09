@@ -44,7 +44,11 @@ load into the browser.
    looks up what most questions start with — the pose, the landmark
    ahead and the ones the question names with their facts, the nearest
    entries — and sets it under the question as a briefing
-   (`ask-briefing.ts`), so a model can answer in one turn. The tools that change the view
+   (`ask-briefing.ts`), so a model can answer in one turn. The stream
+   hands it to the card (`frag:vorab`), which sends every question's
+   back with each request: a resumed request and the next question read
+   the earlier questions as their answers did, and the prompt cache
+   holds. The tools that change the view
    (`zeige`, the time, the style, a layer)
    are answered on the server at once (`ask-shown.ts`) and carried out
    by the card when their result reaches the stream
@@ -71,9 +75,9 @@ load into the browser.
    wrong, and lists the tools the model used (one line above the
    answer, each step a click away). A finished answer is checked
    sentence by sentence against what its tools returned and the
-   briefing, which the stream hands the card as a custom event
-   (`frag:vorab`): a sentence whose numbers, years or centuries the data
-   holds, or that names what the data names, carries its source as a
+   briefing: a sentence whose numbers, years or centuries the data
+   holds (not ids, links, positions or distances), or that names as a
+   whole word what the data names, carries its source as a
    small mark; one with a number no source holds is underlined with
    dots as the model's own (`lib/city/ask-evidence.ts`). A text match,
    no second model: a paraphrase of a year reads as unsourced, a

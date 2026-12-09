@@ -286,10 +286,14 @@ export interface QaAnswer {
   totalMs: number;
   /** the model turns it took */
   turns: number;
+  /** the briefing under the question, as the model read it */
+  vorab?: string;
 }
 
 /** The most of a tool's result the judge reads (characters). */
 export const RESULT_CHARS = 1500;
+/** The most of the briefing the judge reads (characters). */
+export const VORAB_CHARS = 4000;
 
 type Chunk = { type: string } & Record<string, unknown>;
 
@@ -404,7 +408,7 @@ export type QaVerdict = z.infer<typeof QA_VERDICT>;
 export const QA_JUDGE_PROMPT = [
   "Du prüfst die Startfragen von „Frag die Stadt“, einem KI-Stadtführer in einem digitalen 3D-Stadtmodell aus offenen Geodaten. Bevor ein Besucher selbst etwas fragt, bietet die Karte ihm vier Fragen zum Antippen an; sie sollen zum Ort, zur Uhrzeit und zu dem passen, was das Stadtmodell weiß, und sie sollen neugierig machen.",
   "Was das Stadtmodell weiß: zu Wahrzeichen Wikidatas Aussagen (Architekt, Baustil, Entstehung, Ereignisse, benannt nach …) und Höhe; zu Gebäuden Name, Adresse, Nutzung, Höhe, Dachform, Geschosse, Denkmalschutz, ob ein Laden darin ist — kein Baujahr; zu Denkmalen Name, Art, Material. Was es tun kann: die Ansicht hinfliegen, Uhrzeit und Datum stellen (Sonne, Schatten, Nacht), den Bildstil wechseln, Datenebenen zeigen.",
-  "Du bekommst eine Frage, den Ort, an dem sie angeboten wurde, die Werkzeuge, die das Modell aufgerufen hat, mit ihren Ergebnissen, und die Antwort. Sei streng: Eine Frage, die das Modell nur aus allgemeinem Wissen, nur ungefähr oder gar nicht beantworten kann, oder die an diesem Ort oder zu dieser Zeit keinen Sinn ergibt, wird angepasst oder ersetzt — mit einem konkreten Vorschlag, der dieselbe Neugier weckt und sich aus den Daten beantworten lässt. Eine gute Frage mit einer schwachen Antwort bleibt; sag dann in der Begründung, was an der Antwort fehlte.",
+  "Du bekommst eine Frage, den Ort, an dem sie angeboten wurde, was der Server vorab unter die Frage gelegt hat, die Werkzeuge, die das Modell aufgerufen hat, mit ihren Ergebnissen, und die Antwort. Was vorab unter der Frage stand, zählt wie ein Werkzeugergebnis als Daten. Sei streng: Eine Frage, die das Modell nur aus allgemeinem Wissen, nur ungefähr oder gar nicht beantworten kann, oder die an diesem Ort oder zu dieser Zeit keinen Sinn ergibt, wird angepasst oder ersetzt — mit einem konkreten Vorschlag, der dieselbe Neugier weckt und sich aus den Daten beantworten lässt. Eine gute Frage mit einer schwachen Antwort bleibt; sag dann in der Begründung, was an der Antwort fehlte.",
 ].join("\n\n");
 
 /** The judge's message for one answer. */
@@ -418,6 +422,11 @@ export function judgeMessage(c: QaCase, a: QaAnswer): string {
   return [
     `Frage: „${c.question}“ (Art: ${c.kind})`,
     `Ort: ${c.place.name} (x ${c.place.x}, y ${c.place.y}, Blick ${c.place.heading}°), Szenenzeit ${WHEN.format(new Date(c.at))}`,
+    ...(a.vorab
+      ? [
+          `Vorab vom Server unter die Frage gelegt (gilt als Quelle wie ein Werkzeugergebnis):${a.vorab}`,
+        ]
+      : []),
     `Werkzeuge:\n${calls || "- keine"}`,
     `Antwort (${a.turns} Modellschritte, ${Math.round(a.totalMs / 100) / 10} s):\n${a.text.trim() || "(kein Text)"}`,
     ...(a.error ? [`Fehler: ${a.error}`] : []),

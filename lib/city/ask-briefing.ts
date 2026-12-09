@@ -148,38 +148,79 @@ export function questionOnly(text: string): string {
   return at === -1 ? text : text.slice(0, at);
 }
 
+/** A note appended to one question row: to its text, or as a text part
+ *  after its parts. The row itself when its shape takes none. */
+function noted<T>(row: T, note: string): T {
+  const r = row as { content?: unknown; parts?: unknown } & Record<
+    string,
+    unknown
+  >;
+  if (typeof r.content === "string") {
+    return { ...r, content: r.content + note } as T;
+  }
+  if (Array.isArray(r.content)) {
+    return {
+      ...r,
+      content: [...(r.content as unknown[]), { type: "text", content: note }],
+    } as T;
+  }
+  if (Array.isArray(r.parts)) {
+    return {
+      ...r,
+      parts: [...(r.parts as unknown[]), { type: "text", content: note }],
+    } as T;
+  }
+  return row;
+}
+
 /**
- * The conversation with `note` under its last question: appended to a
- * question's text, or as a text part after its parts. Rows are the
- * request's own; the one it changes is copied. The same rows when there
- * is no question.
+ * The conversation with each question's note under it: the n-th
+ * question row takes `notes[n]`, none where that is null or missing.
+ * Rows are the request's own; the ones it changes are copied.
  */
-export function withNoteOnQuestion<T>(rows: readonly T[], note: string): T[] {
-  const at = rows.findLastIndex(
-    (r) => (r as { role?: unknown } | null)?.role === "user"
-  );
-  if (at === -1) {
-    return [...rows];
+export function withNotesOnQuestions<T>(
+  rows: readonly T[],
+  notes: readonly (string | null)[]
+): T[] {
+  let question = -1;
+  return rows.map((r) => {
+    if ((r as { role?: unknown } | null)?.role !== "user") {
+      return r;
+    }
+    question += 1;
+    const note = notes[question];
+    return note ? noted(r, note) : r;
+  });
+}
+
+/** The most of one briefing the card may send back (characters of its
+ *  JSON): what the server builds stays far below. */
+const BRIEFING_MAX_CHARS = 8000;
+
+/**
+ * The briefings the card sends back with a request, one per question in
+ * order (each as the server first built it, so every request of a
+ * conversation reads its questions as the first did and the provider's
+ * cache holds). An entry that is no object or too long is null.
+ */
+export function parseBriefings(
+  value: unknown,
+  questions: number
+): (Briefing | null)[] {
+  if (!Array.isArray(value)) {
+    return [];
   }
-  const row = rows[at] as {
-    content?: unknown;
-    parts?: unknown;
-  } & Record<string, unknown>;
-  let changed: Record<string, unknown>;
-  if (typeof row.content === "string") {
-    changed = { ...row, content: row.content + note };
-  } else if (Array.isArray(row.content)) {
-    changed = {
-      ...row,
-      content: [...(row.content as unknown[]), { type: "text", content: note }],
-    };
-  } else if (Array.isArray(row.parts)) {
-    changed = {
-      ...row,
-      parts: [...(row.parts as unknown[]), { type: "text", content: note }],
-    };
-  } else {
-    return [...rows];
-  }
-  return rows.map((r, i) => (i === at ? (changed as T) : r));
+  return value.slice(0, questions).map((b: unknown) => {
+    if (typeof b !== "object" || b === null || Array.isArray(b)) {
+      return null;
+    }
+    return JSON.stringify(b).length <= BRIEFING_MAX_CHARS ? b : null;
+  });
+}
+
+/** The briefing event's value: the question it belongs to, counted
+ *  from 0 among the conversation's questions, and the briefing. */
+export interface BriefingEventValue {
+  frage: number;
+  vorab: Briefing;
 }

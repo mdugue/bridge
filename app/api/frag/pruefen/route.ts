@@ -33,13 +33,22 @@ import {
   QA_JUDGE_PROMPT,
   QA_VERDICT,
   RESULT_CHARS,
+  VORAB_CHARS,
   qaCases,
   qaLook,
   qaPlaces,
   qaVisitor,
 } from "@/lib/city/ask-qa";
 import type { QaAnswer, QaCase } from "@/lib/city/ask-qa";
-import { keyRefusal, refuse, runAsk, scrubbed } from "@/lib/city/ask-run";
+import {
+  keyRefusal,
+  refuse,
+  runAsk,
+  runBriefing,
+  scrubbed,
+} from "@/lib/city/ask-run";
+import { briefingText } from "@/lib/city/ask-briefing";
+import type { Briefing } from "@/lib/city/ask-briefing";
 import type { KeyGate } from "@/lib/city/ask-run";
 import { siteById } from "@/sites";
 import { askAdapter, fakeAskAdapter, fakeJudgeAdapter } from "../adapters";
@@ -136,6 +145,9 @@ function parseAnswer(value: unknown): QaAnswer | null {
     text: a.text,
     totalMs: a.totalMs,
     turns: a.turns,
+    ...(typeof a.vorab === "string"
+      ? { vorab: a.vorab.slice(0, VORAB_CHARS) }
+      : {}),
     ...(typeof a.error === "string" ? { error: a.error.slice(0, 300) } : {}),
   };
 }
@@ -211,14 +223,24 @@ export async function POST(request: Request): Promise<Response> {
   }
   const record = answerRecorder();
   const start = Date.now();
+  const messages = [{ role: "user" as const, content: c.question }];
+  const briefing = runBriefing({
+    knowledge,
+    messages,
+    site: promptSite,
+    visitor: qaVisitor(c),
+  });
+  // the judge reads what the model had under the question too
+  Object.assign(record.answer, judgedBriefing(briefing));
   const stream = runAsk({
+    briefings: [briefing],
     adapter: fake
       ? fakeAskAdapter()
       : askAdapter(props.provider, props.model, key),
     abortController,
     knowledge,
     look: () => qaLook(knowledge, c.place),
-    messages: [{ role: "user", content: c.question }],
+    messages,
     reasoning: askReasoning(props.provider, props.model),
     site: promptSite,
     threadId: crypto.randomUUID(),
@@ -242,6 +264,13 @@ export async function POST(request: Request): Promise<Response> {
     record.answer.error = "Die Antwort brauchte zu lange.";
   }
   return Response.json({ antwort: record.answer }, { headers: NO_STORE });
+}
+
+/** The briefing as the judge reads it, none when there was none. */
+function judgedBriefing(briefing: Briefing | null): { vorab?: string } {
+  return briefing
+    ? { vorab: briefingText(briefing).slice(0, VORAB_CHARS) }
+    : {};
 }
 
 /** The verdict on one answer, or the judge's error, as JSON. */

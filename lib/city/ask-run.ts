@@ -39,13 +39,14 @@ import {
   plausibleKey,
 } from "./ask-city";
 import type { AskRequestProps, AskVisitor } from "./ask-city";
-import type { Briefing } from "./ask-briefing";
+import type { Briefing, BriefingEventValue } from "./ask-briefing";
 import {
   BRIEFING_EVENT,
   briefingFor,
   briefingText,
+  parseBriefings,
   questionOnly,
-  withNoteOnQuestion,
+  withNotesOnQuestions,
 } from "./ask-briefing";
 import { ASK_FAILURES, askRefusalStatus } from "./ask-failure";
 import type { AskFailureCode, AskRefusalCode } from "./ask-failure";
@@ -275,9 +276,9 @@ export interface AskRun {
   look?: () => Record<string, unknown>;
   /** the answers are read aloud */
   voice?: boolean;
-  /** the briefing under the question, when the caller looked it up
-   *  already; without, the run does */
-  briefing?: Briefing | null;
+  /** the briefing under each question, in order, when the caller has
+   *  them; without, the run looks one up for the last question */
+  briefings?: readonly (Briefing | null)[];
 }
 
 /**
@@ -448,15 +449,55 @@ export function runBriefing(
   );
 }
 
+/** How many questions a conversation's rows hold. */
+function questionCount(rows: readonly unknown[]): number {
+  return rows.filter((r) => (r as { role?: unknown } | null)?.role === "user")
+    .length;
+}
+
+/** The briefing as a note under its question; none for an empty one
+ *  (the server found nothing). */
+const noteOf = (b: Briefing | null | undefined) =>
+  b && Object.keys(b).length > 0 ? briefingText(b) : null;
+
 /**
- * The conversation with the briefing under its last question. Built the
- * same for every request of an answer, so a resumed one reads as the
- * first did.
+ * The conversation with each question's briefing under it. The card
+ * sends back the briefings it was handed, so a resumed request, and the
+ * next question's, read every earlier question as its answer read it.
  */
 function briefed(run: AskRun): AskRun["messages"] {
   const rows = run.messages ?? [];
-  const briefing = run.briefing === undefined ? runBriefing(run) : run.briefing;
-  return briefing ? withNoteOnQuestion(rows, briefingText(briefing)) : rows;
+  const questions = questionCount(rows);
+  const briefings =
+    run.briefings ??
+    Array.from({ length: questions }, (_, i) =>
+      i === questions - 1 ? runBriefing(run) : null
+    );
+  return withNotesOnQuestions(rows, briefings.map(noteOf));
+}
+
+/**
+ * The briefings of a request: the card's for every question it has one
+ * for, and a fresh one for the last question when it has none yet (the
+ * question is new). `fresh` is the one to hand the card.
+ */
+export function requestBriefings(
+  run: Pick<AskRun, "knowledge" | "messages" | "site" | "visitor">,
+  sent: unknown
+): { briefings: (Briefing | null)[]; fresh: BriefingEventValue | null } {
+  const rows = run.messages ?? [];
+  const questions = questionCount(rows);
+  const given = parseBriefings(sent, questions);
+  const last = questions - 1;
+  const known = given[last];
+  const fresh =
+    known || last < 0 ? null : { frage: last, vorab: runBriefing(run) ?? {} };
+  return {
+    briefings: Array.from({ length: questions }, (_, i) =>
+      i === last ? (known ?? fresh?.vorab ?? null) : (given[i] ?? null)
+    ),
+    fresh,
+  };
 }
 
 /**
@@ -466,7 +507,7 @@ function briefed(run: AskRun): AskRun["messages"] {
  */
 export async function* withBriefingEvent(
   stream: AsyncIterable<StreamChunk>,
-  briefing: Briefing | null
+  briefing: BriefingEventValue | null
 ): AsyncGenerator<StreamChunk> {
   let told = briefing === null;
   for await (const chunk of stream) {
@@ -847,14 +888,17 @@ export async function answerTurn(
   }
   const loop = new AnswerLoop(history.turns);
   const visitor = request.visitor ?? null;
-  const briefing = runBriefing({
-    knowledge: known.knowledge,
-    messages: history.messages,
-    site: known.site,
-    visitor,
-  });
+  const { briefings, fresh } = requestBriefings(
+    {
+      knowledge: known.knowledge,
+      messages: history.messages,
+      site: known.site,
+      visitor,
+    },
+    props.vorab
+  );
   const stream = runAsk({
-    briefing,
+    briefings,
     adapter: deps.adapterFor(props, key),
     abortController: runController,
     loop,
@@ -878,7 +922,7 @@ export async function answerTurn(
   );
   return toServerSentEventsResponse(
     ended(
-      scrubbed(withBriefingEvent(stream, briefing), key),
+      scrubbed(withBriefingEvent(stream, fresh), key),
       runController.signal,
       () => clearTimeout(deadline),
       loop

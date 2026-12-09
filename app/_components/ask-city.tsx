@@ -59,7 +59,9 @@ import {
 import type { AskModel, AskProviderId } from "@/lib/city/ask-city";
 import { nearReach } from "@/lib/city/ask-knowledge";
 import { BRIEFING_EVENT } from "@/lib/city/ask-briefing";
+import type { BriefingEventValue } from "@/lib/city/ask-briefing";
 import { evidenceCount, weighAnswer } from "@/lib/city/ask-evidence";
+import type { WeighedSentence } from "@/lib/city/ask-evidence";
 import { mentionRuns } from "@/lib/city/ask-mentions";
 import type { MentionRun } from "@/lib/city/ask-mentions";
 import { starterQuestions } from "@/lib/city/ask-starters";
@@ -716,6 +718,10 @@ const Conversation = ({
   speech: Speech;
 }) => {
   const tools = useMemo(() => sceneTools(scene), [scene]);
+  // the server's briefing for each question, in the conversation's
+  // order: the answer is checked against it (ask-evidence.ts), and every
+  // request sends them back so the questions read as they first did
+  const briefings = useOnce(questionBriefings);
   // the conversation remounts for another key (keyed by it): fixed here
   const secret = askKey.key;
   const connection = useMemo(
@@ -736,25 +742,23 @@ const Conversation = ({
           },
           // the route keeps no run to rejoin: a drop is the answer's end
           reconnect: { maxAttempts: 0 },
+          body: { vorab: briefings.all() },
         };
       }),
-    [secret, scene]
+    [secret, scene, briefings]
   );
   // one conversation per card: the provider's prompt cache is keyed by it
   const threadId = useOnce(() => crypto.randomUUID());
   // drawn once per conversation from the moment, not per render
   const starters = useOnce(() => starterQuestions(scene.moment()));
-  // the server's briefing for each question, by the question's id: the
-  // answer is checked against it too (ask-evidence.ts)
-  const briefings = useOnce(() => new Map<string, unknown>());
   const chat = useChat({
     threadId,
     connection,
     tools,
     onCustomEvent: (name, value) => {
-      const asked = chatRef.current.messages.findLast((m) => m.role === "user");
-      if (name === BRIEFING_EVENT && asked) {
-        briefings.set(asked.id, value);
+      const event = value as Partial<BriefingEventValue> | null;
+      if (name === BRIEFING_EVENT && typeof event?.frage === "number") {
+        briefings.set(event.frage, event.vorab);
       }
     },
     forwardedProps: {
@@ -765,7 +769,10 @@ const Conversation = ({
       voice: reading,
     },
   });
-  const handleClear = chat.clear;
+  const handleClear = () => {
+    briefings.clear();
+    chat.clear();
+  };
   // the session runs this conversation's answers while it is mounted;
   // its end stops the answer and the scene's waits (ask-session.ts)
   const chatRef = useRef(chat);
@@ -885,7 +892,12 @@ const Conversation = ({
                     {(t.answer.length > 0 || pending) && (
                       <Answer
                         briefing={
-                          t.question ? briefings.get(t.question.id) : undefined
+                          t.question
+                            ? briefings.get(
+                                turns.slice(0, k + 1).filter((u) => u.question)
+                                  .length - 1
+                              )
+                            : undefined
                         }
                         messages={t.answer}
                         onPlace={
@@ -1352,6 +1364,46 @@ const Question = ({ message }: { message: UIMessage }) => (
   </Message>
 );
 
+/** The server's briefings of a conversation's questions, by their order
+ *  among its questions. */
+function questionBriefings() {
+  const held: unknown[] = [];
+  return {
+    all: () => [...held],
+    clear: () => {
+      held.length = 0;
+    },
+    get: (question: number) => held[question],
+    set: (question: number, briefing: unknown) => {
+      held[question] = briefing;
+    },
+  };
+}
+
+/** A finished answer's weighing, by its last message: the conversation
+ *  renders every answer for each chunk of the newest. */
+const weighings = new WeakMap<
+  UIMessage,
+  { briefing: unknown; weighed: WeighedSentence[][] }
+>();
+
+function weighedOnce(
+  messages: readonly UIMessage[],
+  briefing: unknown,
+  weigh: () => WeighedSentence[][]
+): WeighedSentence[][] {
+  const last = messages.at(-1);
+  const kept = last ? weighings.get(last) : undefined;
+  if (kept && kept.briefing === briefing) {
+    return kept.weighed;
+  }
+  const weighed = weigh();
+  if (last) {
+    weighings.set(last, { briefing, weighed });
+  }
+  return weighed;
+}
+
 /** One answer: the label, its steps in one line, its text — once it is
  *  done, each sentence marked by what bears it out (ask-evidence.ts). */
 const Answer = ({
@@ -1385,7 +1437,9 @@ const Answer = ({
   // sentence
   const weighed = pending
     ? texts.map((text) => [{ text, standing: "frei" as const, quellen: [] }])
-    : weighAnswer(texts, evidenceSources(parts, briefing));
+    : weighedOnce(messages, briefing, () =>
+        weighAnswer(texts, evidenceSources(parts, briefing))
+      );
   const linked = new Set<number>();
   const count = evidenceCount(weighed);
   return (

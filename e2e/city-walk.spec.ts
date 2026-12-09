@@ -1246,13 +1246,16 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
         type: "CUSTOM",
         name: "frag:vorab",
         value: {
-          genannt: [
-            {
-              name: "Frauenkirche",
-              quelle: "Wikidata, LoD2",
-              aussagen: { Architekt: "George Bähr" },
-            },
-          ],
+          frage: 0,
+          vorab: {
+            genannt: [
+              {
+                name: "Frauenkirche",
+                quelle: "Wikidata, LoD2",
+                aussagen: { Architekt: "George Bähr" },
+              },
+            ],
+          },
         },
       },
       { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" },
