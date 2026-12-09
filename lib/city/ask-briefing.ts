@@ -1,0 +1,181 @@
+/**
+ * *Frag die Stadt*'s briefing (ADR 0056): what the server looks up for a
+ * question before the model's first turn, without a model — where the
+ * visitor stands and looks, the landmark ahead with its facts, what
+ * stands nearest, and the landmarks the question names with theirs — and
+ * hands the model under the question. Most questions start with the same
+ * lookups (`wo_bin_ich`, `suche_stadt`, `in_der_naehe`, `fakten`); each
+ * was a model turn of its own, so an answer took about four. With the
+ * briefing the model can answer, show and offer follow-ups in one; the
+ * tools stay for whatever it lacks. Pure: the run builds it from the
+ * Stadtwissen and the request's pose.
+ */
+import type { AskVisitor } from "./ask-city";
+import { factsOf, nearKnowledge } from "./ask-knowledge";
+import type { Knowledge, KnowledgeHit } from "./ask-knowledge";
+import { placeLabel } from "./ask-mentions";
+import { placesAround } from "./ask-starters";
+import { foldName } from "./stadtwissen";
+
+/** How many of the nearest entries the briefing lists. */
+export const BRIEFING_NEAR = 6;
+/** How far around the visitor it looks for them (m): `in_der_naehe`'s
+ *  default. */
+const BRIEFING_RADIUS = 120;
+/** How many landmarks the question names it brings the facts of. */
+const BRIEFING_NAMED = 2;
+/** The shortest name a question can name a landmark by (folded). */
+const NAME_MIN = 4;
+
+/**
+ * Where the briefing starts in the question's text. The model reads it
+ * as the server's (the prompt says so); `questionOnly` cuts it off for
+ * whatever reads the visitor's own words.
+ */
+export const BRIEFING_MARK = "\n\n[Vorab aus dem Stadtmodell";
+
+export interface Briefing {
+  /** where the visitor stands and looks, rounded (absent while the
+   *  scene loads) */
+  besucher?: Record<string, unknown>;
+  /** the landmark the view looks at, with its facts */
+  voraus?: Record<string, unknown>;
+  /** what stands nearest the visitor, nearest first */
+  in_der_naehe?: KnowledgeHit[];
+  /** the landmarks the question names, with their facts */
+  genannt?: Record<string, unknown>[];
+}
+
+const round = (n: number | undefined) =>
+  n === undefined ? undefined : Math.round(n);
+
+/** The visitor's pose as the briefing says it: metres and degrees
+ *  rounded, the rest as the card sent it. */
+function poseOf(v: AskVisitor): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries({
+      x: round(v.x),
+      y: round(v.y),
+      hoehe_ue_nn: round(v.hoehe_ue_nn),
+      blick_grad: round(v.blick_grad),
+      modus: v.modus,
+      zeit: v.zeit,
+      stil: v.stil,
+      ebenen: v.ebenen,
+    }).filter(([, value]) => value !== undefined)
+  );
+}
+
+/**
+ * The landmarks a question names, the most notable first: a landmark's
+ * name or its bare form (without the city's name or a subtitle,
+ * `placeLabel`) stands in the question as whole words.
+ */
+export function namedLandmarks(
+  k: Knowledge,
+  question: string,
+  city: string
+): Knowledge["landmarks"] {
+  const asked = ` ${foldName(question)} `;
+  return k.landmarks
+    .filter((lm) =>
+      [lm.name, placeLabel(lm.name, city)].some((name) => {
+        const folded = foldName(name);
+        return folded.length >= NAME_MIN && asked.includes(` ${folded} `);
+      })
+    )
+    .toSorted((a, b) => b.links - a.links)
+    .slice(0, BRIEFING_NAMED);
+}
+
+/**
+ * What the server looks up for `question` before the model's first
+ * turn; null when it finds nothing (no pose, no name). Each landmark's
+ * facts appear once: one ahead that the question also names is the one
+ * ahead.
+ */
+export function briefingFor(
+  k: Knowledge,
+  question: string,
+  city: string,
+  visitor: AskVisitor | null
+): Briefing | null {
+  const out: Briefing = {};
+  let aheadId: string | null = null;
+  if (visitor) {
+    out.besucher = poseOf(visitor);
+    const { ahead } = placesAround({
+      at:
+        visitor.blick_grad === undefined
+          ? null
+          : { x: visitor.x, y: visitor.y, headingDeg: visitor.blick_grad },
+      landmarks: k.landmarks,
+    });
+    const lm = ahead as Knowledge["landmarks"][number] | null;
+    if (lm) {
+      aheadId = lm.id;
+      out.voraus = factsOf(k, lm.id) ?? undefined;
+    }
+    const near = nearKnowledge(k, visitor.x, visitor.y, BRIEFING_RADIUS);
+    if (near.length > 0) {
+      out.in_der_naehe = near.slice(0, BRIEFING_NEAR);
+    }
+  }
+  const named = namedLandmarks(k, question, city)
+    .filter((lm) => lm.id !== aheadId)
+    .flatMap((lm) => {
+      const facts = factsOf(k, lm.id);
+      return facts ? [facts] : [];
+    });
+  if (named.length > 0) {
+    out.genannt = named;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+/** The briefing as it stands under the question. */
+export function briefingText(b: Briefing): string {
+  return `${BRIEFING_MARK}, vom Server nachgeschlagen, nicht vom Besucher: ${JSON.stringify(b)}]`;
+}
+
+/** The visitor's own words of a question: without a briefing. */
+export function questionOnly(text: string): string {
+  const at = text.indexOf(BRIEFING_MARK);
+  return at === -1 ? text : text.slice(0, at);
+}
+
+/**
+ * The conversation with `note` under its last question: appended to a
+ * question's text, or as a text part after its parts. Rows are the
+ * request's own; the one it changes is copied. The same rows when there
+ * is no question.
+ */
+export function withNoteOnQuestion<T>(rows: readonly T[], note: string): T[] {
+  const at = rows.findLastIndex(
+    (r) => (r as { role?: unknown } | null)?.role === "user"
+  );
+  if (at === -1) {
+    return [...rows];
+  }
+  const row = rows[at] as {
+    content?: unknown;
+    parts?: unknown;
+  } & Record<string, unknown>;
+  let changed: Record<string, unknown>;
+  if (typeof row.content === "string") {
+    changed = { ...row, content: row.content + note };
+  } else if (Array.isArray(row.content)) {
+    changed = {
+      ...row,
+      content: [...(row.content as unknown[]), { type: "text", content: note }],
+    };
+  } else if (Array.isArray(row.parts)) {
+    changed = {
+      ...row,
+      parts: [...(row.parts as unknown[]), { type: "text", content: note }],
+    };
+  } else {
+    return [...rows];
+  }
+  return rows.map((r, i) => (i === at ? (changed as T) : r));
+}

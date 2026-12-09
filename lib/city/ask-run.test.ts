@@ -268,6 +268,44 @@ describe("runAsk", () => {
     expect(chunks.map((c) => c.type)).not.toContain("RUN_ERROR");
   });
 
+  test("the briefing under the question lets one turn answer, show and offer follow-ups", async () => {
+    const adapter = fakeText();
+    adapter.setResponses([
+      ({ request }) => {
+        const seen = JSON.stringify(request.messages);
+        // the pose and the landmark ahead with its facts, looked up before
+        expect(seen).toContain("Vorab aus dem Stadtmodell");
+        expect(seen).toContain("George Bähr");
+        return {
+          text: "Vor dir steht die Frauenkirche von George Bähr (Wikidata).",
+          toolCalls: [
+            {
+              name: "zeige",
+              input: {
+                ziele: [{ name: "Frauenkirche", x: 411_803, y: 5_656_355 }],
+              },
+            },
+            { name: "vorschlaege", input: { fragen: ["Wie hoch ist sie?"] } },
+          ],
+        };
+      },
+      { text: "nie gefragt" },
+    ]);
+    const chunks = await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Was ist das?" }],
+        site: SITE,
+        threadId: "t6b",
+        today: new Date(2026, 9, 29),
+        visitor: { x: 411_790, y: 5_656_200, blick_grad: 5 },
+      })
+    );
+    expect(adapter.state.callCount).toBe(1);
+    expect(chunks.map((c) => c.type)).not.toContain("RUN_ERROR");
+  });
+
   test("only was_ist_da waits on the browser", async () => {
     const adapter = fakeText();
     adapter.setResponses([

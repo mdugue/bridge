@@ -39,6 +39,12 @@ import {
   plausibleKey,
 } from "./ask-city";
 import type { AskRequestProps, AskVisitor } from "./ask-city";
+import {
+  briefingFor,
+  briefingText,
+  questionOnly,
+  withNoteOnQuestion,
+} from "./ask-briefing";
 import { ASK_FAILURES, askRefusalStatus } from "./ask-failure";
 import type { AskFailureCode, AskRefusalCode } from "./ask-failure";
 import {
@@ -424,11 +430,31 @@ function isArgumentObject(text: string): boolean {
   }
 }
 
+/**
+ * The conversation with the briefing under its last question: what the
+ * server looked up for it before the model's first turn
+ * (`ask-briefing.ts`). Built the same for every request of an answer, so
+ * a resumed one reads as the first did.
+ */
+function briefed(run: AskRun): AskRun["messages"] {
+  const rows = run.messages ?? [];
+  const question = questionOnly(lastQuestion(rows));
+  const briefing = briefingFor(
+    run.knowledge,
+    question,
+    run.site.label,
+    run.visitor ?? null
+  );
+  return briefing
+    ? withNoteOnQuestion(rows, briefingText(briefing))
+    : run.messages;
+}
+
 /** The answer as a stream of AG-UI events, for an SSE response. */
 export function runAsk(run: AskRun) {
   return chat({
     adapter: run.adapter,
-    messages: run.messages,
+    messages: briefed(run),
     threadId: run.threadId,
     ...(run.runId ? { runId: run.runId } : {}),
     ...(run.resume ? { resume: run.resume } : {}),

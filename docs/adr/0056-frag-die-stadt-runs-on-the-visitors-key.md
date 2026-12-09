@@ -40,13 +40,17 @@ load into the browser.
    (`ask-knowledge.ts`, over a copy the build keeps in `.stadtwissen/`),
    and so does `wo_bin_ich`: the browser sends where the visitor stands
    in the model with every question (`x-frag-ort`), and `in_der_naehe`
-   without a centre searches round it. The tools that change the view
+   without a centre searches round it. Before the first turn the server
+   looks up what most questions start with — the pose, the landmark
+   ahead and the ones the question names with their facts, the nearest
+   entries — and sets it under the question as a briefing
+   (`ask-briefing.ts`), so a model can answer in one turn. The tools that change the view
    (`zeige`, the time, the style, a layer)
    are answered on the server at once (`ask-shown.ts`) and carried out
    by the card when their result reaches the stream
    (`app/_components/ask-effects.ts`); only `was_ist_da`, a ray through
-   the crosshair, interrupts the run for the browser. An answer is two
-   model turns in one request as a rule, and it ends at a turn that only
+   the crosshair, interrupts the run for the browser. An answer is one or
+   two model turns in one request as a rule, and it ends at a turn that only
    shows once it has its text (`endsWhenAnswered`) — unless the server
    refused a call of it (`ok: false`: a place off the tiles), which the
    model hears and corrects. The loop says whether the answer or the
