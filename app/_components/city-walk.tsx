@@ -12,6 +12,8 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -62,7 +64,7 @@ import type { HudTool } from "./hud-toolbar";
 import type { ExportContext } from "./image-export";
 import { InquiryCard } from "./inquiry-card";
 import { InquiryStrip, InquiryTapRing } from "./inquiry-strip";
-import { PickStack, PickSwipe } from "./pick-stack";
+import { PickSwipe } from "./pick-swipe-area";
 import { useLiveMode } from "./live-mode";
 import { LocateMessage, useHudMessage, useLocateMe } from "./locate-button";
 import type { Say } from "./locate-button";
@@ -109,6 +111,16 @@ import { TEARDOWN_WAIT_MS } from "./scene-protocol";
  * by it.)
  */
 const AskCity = dynamic(async () => await import("./ask-city"), { ssr: false });
+
+/**
+ * The selection's stack of cards: a chunk of its own, loaded with the
+ * first pick (it brings `motion`); the Detailansicht stands alone until
+ * it is there.
+ */
+const PickStack = lazy(async () => {
+  const { PickStack: stack } = await import("./pick-stack");
+  return { default: stack };
+});
 
 /** A walk's glides take this much longer than a jump to a place: the
  *  stop's story starts on the way. */
@@ -1511,19 +1523,21 @@ const InquiryPanel = ({
   }
   const { along, inquiry, picked } = asked;
   const stack = (card?: ReactNode) => (
-    <PickStack
-      active={picked.active}
-      adding={picked.adding}
-      onActivate={onActivate}
-      onAdding={onAdding}
-      onRemove={onRemove}
-      onShowAll={onShowAll}
-      overStrip={along !== null}
-      picks={picked.picks}
-      sheet={coarse}
-    >
-      {card}
-    </PickStack>
+    <Suspense fallback={card ?? null}>
+      <PickStack
+        active={picked.active}
+        adding={picked.adding}
+        onActivate={onActivate}
+        onAdding={onAdding}
+        onRemove={onRemove}
+        onShowAll={onShowAll}
+        overStrip={along !== null}
+        picks={picked.picks}
+        sheet={coarse}
+      >
+        {card}
+      </PickStack>
+    </Suspense>
   );
   const strip = along && (
     <InquiryStrip

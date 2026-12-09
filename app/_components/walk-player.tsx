@@ -15,6 +15,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { Newsreader } from "next/font/google";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -54,7 +55,18 @@ import { useSpeech } from "./ask-voice";
 import { useSceneStatus } from "./scene-status";
 import { useSite } from "./site-context";
 import { useOnce } from "./use-once";
-import { VoicePicker } from "./voice-picker";
+
+/**
+ * The choice of the reading voice: a chunk of its own (it brings the
+ * select), loaded when reading aloud is switched on.
+ */
+const VoicePicker = dynamic(
+  async () => {
+    const { VoicePicker: picker } = await import("./voice-picker");
+    return picker;
+  },
+  { ssr: false }
+);
 
 /**
  * Erzählte Spaziergänge in the viewer (lib/city/walks.ts, ADR 0055): the

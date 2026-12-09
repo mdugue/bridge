@@ -242,4 +242,8 @@ test("the viewer's first chunk loads no module that imports zod", () => {
   const loaded = loadedWith("app/_components/city-walk.tsx");
   expect(loaded.length).toBeGreaterThan(50);
   expect(loaded.filter((p) => ZOD_IMPORTERS.has(p))).toEqual([]);
+  // nor the chunks of their own: the selection's stack (it brings
+  // `motion`) and the voice's select
+  expect(loaded).not.toContain("app/_components/pick-stack.tsx");
+  expect(loaded).not.toContain("app/_components/voice-picker.tsx");
 });

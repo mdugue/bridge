@@ -395,8 +395,8 @@
   },
   "code": {
     "product": {
-      "total": 158933,
-      "app": 63645,
+      "total": 158905,
+      "app": 63617,
       "lib": 43135,
       "components": 3199,
       "scripts": 13489,

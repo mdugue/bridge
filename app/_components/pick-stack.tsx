@@ -4,8 +4,10 @@
  * The selection as a stack of cards (several things picked at once,
  * Shift+click or *Mehrere*): `PickStack` deals the Detailansichten as a
  * deck whose front card is leafed through, with *Mehrere* and *Alle
- * zeigen* over it; `PickSwipe` leafs the touch screen's sheet by a swipe.
- * The deck's arithmetic is lib/city/pick-swipe.ts.
+ * zeigen* over it. A chunk of its own, loaded with the first pick (it
+ * brings `motion`): the viewer shows the card alone until then. The
+ * touch screen's sheet is leafed by pick-swipe-area.tsx; the deck's
+ * arithmetic is lib/city/pick-swipe.ts.
  */
 import {
   ChevronLeftIcon,
@@ -68,59 +70,6 @@ function grabsText(event: PointerEvent): boolean {
 }
 
 /**
- * A swipe across `children` leafs through the picks (−1 back, +1 on) —
- * the touch screen's sheet, which is drawn apart from the stack, in a
- * portal: React's pointer events still bubble here through it, the
- * browser's do not. It adds no box of its own (`display: contents`) and
- * stays in place whether it listens or not, so the sheet is never
- * mounted anew.
- */
-export const PickSwipe = ({
-  children,
-  enabled,
-  onStep,
-}: {
-  children: ReactNode;
-  enabled: boolean;
-  onStep: (step: -1 | 1) => void;
-}) => {
-  const start = useRef<{ t: number; x: number; y: number } | null>(null);
-  return (
-    <div
-      className="contents"
-      onPointerCancel={() => {
-        start.current = null;
-      }}
-      onPointerDown={(event) => {
-        start.current =
-          enabled && event.isPrimary
-            ? { t: event.timeStamp, x: event.clientX, y: event.clientY }
-            : null;
-      }}
-      onPointerUp={(event) => {
-        const from = start.current;
-        start.current = null;
-        if (!from) {
-          return;
-        }
-        const dx = event.clientX - from.x;
-        const dy = event.clientY - from.y;
-        const seconds = Math.max((event.timeStamp - from.t) / 1000, 0.016);
-        // a mostly sideways swipe; a scroll or pull of the sheet is not one
-        if (Math.abs(dx) > Math.abs(dy) * 1.5) {
-          const by = swipeStep(dx, dx / seconds);
-          if (by !== 0) {
-            onStep(by);
-          }
-        }
-      }}
-    >
-      {children}
-    </div>
-  );
-};
-
-/**
  * The selection as a deck of cards: the open card in front, the next
  * picks behind it, each a little turned and peeking out above with its
  * number and title — a click brings one to the front, × takes it out. The
@@ -131,7 +80,8 @@ export const PickSwipe = ({
  * Shift+I do — the touch screen's way, which has no Shift) and, for
  * several picks, *Alle zeigen* (one view that holds them all).
  *
- * On a touch screen the sheet is the card (`PickSwipe` leafs it); the
+ * On a touch screen the sheet is the card (`PickSwipe`,
+ * pick-swipe-area.tsx, leafs it); the
  * others are small tilted cards in a row above it.
  */
 export const PickStack = ({
