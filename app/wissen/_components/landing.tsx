@@ -49,7 +49,7 @@ export const Landing = ({
             alt=""
             className="-z-20 object-cover object-[50%_68%]"
             fill
-            priority
+            preload
             sizes="100vw"
             src={hero.src}
           />
