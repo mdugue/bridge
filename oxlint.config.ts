@@ -38,6 +38,10 @@ export default defineConfig({
     // settled either way (`then(settle, settle)`) or a task's own reject.
     "promise/prefer-catch": "off",
 
+    // Forbids the swap `[a[i], a[j]] = [a[j], a[i]]` and a restore of two
+    // members from the pair that held them.
+    "unicorn/no-unreadable-array-destructuring": "off",
+
     // Takes `typedArray.slice()` for an array: its fix makes a plain one.
     "unicorn/prefer-spread": "off",
 
@@ -55,6 +59,7 @@ export default defineConfig({
     "no-bitwise": "off",
     "promise/avoid-new": "off",
     "typescript/no-unsafe-type-assertion": "off",
+    "typescript/no-unsafe-class-instance-assignment": "off",
     "typescript/strict-boolean-expressions": "off",
     "unicorn/no-array-reverse": "off",
     "unicorn/no-array-sort": "off",

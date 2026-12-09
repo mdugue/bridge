@@ -36,6 +36,12 @@ updates:
       types:
         patterns: ["@types/*"]
         exclude-patterns: ["@types/react*", "@types/three"]
+    ignore:
+      # three's Rhino3dmLoader (r187) calls a file's tables as functions
+      # (`doc.objects()`); rhino3dm 9 made them properties, and a .3dm no
+      # longer reads. Lift with a three whose loader reads them as such.
+      - dependency-name: rhino3dm
+        update-types: ["version-update:semver-major"]
 
   # Keep Actions fresh (the Bun version comes from package.json's
   # `packageManager` field, not from the setup-bun pin).
