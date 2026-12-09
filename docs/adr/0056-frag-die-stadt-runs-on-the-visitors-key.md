@@ -47,7 +47,10 @@ load into the browser.
    (`app/_components/ask-effects.ts`); only `was_ist_da`, a ray through
    the crosshair, interrupts the run for the browser. An answer is two
    model turns in one request as a rule, and it ends at a turn that only
-   shows once it has its text (`endsWhenAnswered`). A fast model is
+   shows once it has its text (`endsWhenAnswered`) — unless the server
+   refused a call of it (`ok: false`: a place off the tiles), which the
+   model hears and corrects. The loop says whether the answer or the
+   turn cap ended it (`AnswerLoop`). A fast model is
    asked not to think, the others to think a little (`askReasoning`):
    the providers' default effort made every model slow. Only curated
    models are accepted, and a conversation keeps to caps (`ASK_LIMITS`).
