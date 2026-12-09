@@ -5,7 +5,7 @@
   "published": {
     "files": 671,
     "boot": {
-      "bytes": 39358,
+      "bytes": 39362,
       "files": 3
     },
     "tiles": {
@@ -13,17 +13,17 @@
       "files": 611
     },
     "site": {
-      "bytes": 3521406,
+      "bytes": 3521426,
       "files": 40
     },
     "server": {
-      "bytes": 4043361,
+      "bytes": 6571929,
       "files": 17
     },
     "kinds": {
       "konserve": {
         "class": "site",
-        "bytes": 1985,
+        "bytes": 2006,
         "files": 1
       },
       "landmark-facts": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 8900,
+        "bytes": 8903,
         "files": 1
       },
       "minimap": {
@@ -73,17 +73,17 @@
       },
       "stadtwissen": {
         "class": "server",
-        "bytes": 4043175,
+        "bytes": 6571743,
         "files": 16
       },
       "tileset": {
         "class": "boot",
-        "bytes": 9198,
+        "bytes": 9199,
         "files": 1
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2058,
+        "bytes": 2057,
         "files": 1
       },
       "trams": {
@@ -412,7 +412,7 @@
     "readWith": "chromium 159.0.8154.6, google / swiftshader",
     "firstLoad": {
       "files": 46,
-      "gzip": 1137088,
+      "gzip": 1137094,
       "workerOnly": {
         "files": 9,
         "gzip": 38910
