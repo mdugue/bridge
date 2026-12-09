@@ -165,14 +165,17 @@ const AskQa = ({ askKey, city, site }: Props) => {
       totalMs: 0,
       turns: 0,
     };
-    const judgedBy = asked.body.antwort
-      ? await call(controller.signal, {
-          art: "urteil",
-          model: judge,
-          fall: c,
-          antwort: answer,
-        })
-      : null;
+    // an answer the provider failed (a rate limit, a timeout) says
+    // nothing of its question: it is listed, not judged
+    const judgedBy =
+      asked.body.antwort && !answer.error
+        ? await call(controller.signal, {
+            art: "urteil",
+            model: judge,
+            fall: c,
+            antwort: answer,
+          })
+        : null;
     setResults((r) => [
       ...r,
       { case: c, model, answer, verdict: judgedBy?.body.urteil ?? null },

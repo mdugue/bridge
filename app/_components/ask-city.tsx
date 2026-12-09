@@ -618,9 +618,6 @@ const KeyForm = ({
 
 // --- the conversation -------------------------------------------------------------
 
-/**
-}
-
 /** Read aloud, speak a question, the Hörmodus: where the browser can. */
 const VoiceBar = ({
   busy,

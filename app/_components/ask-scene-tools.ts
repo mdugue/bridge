@@ -8,6 +8,7 @@ import { clientTools } from "@tanstack/ai-client";
 import { placesShown, showAnswer } from "@/lib/city/ask-shown";
 import { lookTool } from "@/lib/city/ask-tools";
 import type { TimeChange } from "@/lib/city/ask-tools";
+import { AERIAL_REACH } from "@/lib/city/ask-view";
 import type { AskTarget, Framed } from "@/lib/city/ask-view";
 import type { DataLayerKey } from "@/lib/city/data-layers";
 import type { RenderStyle } from "@/lib/city/render-style";
@@ -111,11 +112,14 @@ export async function showPlaces(
     const street = await scene.streetView(first, from);
     return street && scene.show(street) ? answer : LOADING;
   }
-  const names = told ?? (answer.gezeigt as string[]);
-  const framed = await scene.frameView(
-    places.filter((p, i) => i === 0 || names.includes(p.name)),
-    from
-  );
+  // what is shown is the first places in order, never a namesake further on
+  const shown = (told ?? (answer.gezeigt as string[])).length;
+  let framed = await scene.frameView(places.slice(0, Math.max(shown, 1)), from);
+  // the server judged the fit on flat ground from no side; the scene's
+  // own frame (its sun, its sight lines) may stand off farther
+  if (framed && shown > 1 && framed.distance > AERIAL_REACH) {
+    framed = await scene.frameView([first], from);
+  }
   return framed && scene.show(framed.view, framed.ground)
     ? { ...answer, abstand_m: framed.distance }
     : LOADING;

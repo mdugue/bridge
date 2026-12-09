@@ -151,10 +151,11 @@ export async function POST(request: Request): Promise<Response> {
   const fake = fakeModel();
   const deps = gate(fake);
   const key = request.headers.get(ASK_KEY_HEADER)?.trim() ?? "";
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
+  const body = (await request.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  if (typeof body !== "object" || body === null) {
     return refuse(deps, "bad-request", key);
   }
   const site = siteById(typeof body.site === "string" ? body.site : "");

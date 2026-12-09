@@ -12,6 +12,7 @@ import type { AskPromptSite } from "./ask-prompt";
 import {
   DEADLINE,
   ended,
+  endsWhenAnswered,
   roundsSinceQuestion,
   runAsk,
   withStoppedCallsAnswered,
@@ -443,6 +444,56 @@ test("an answer's turns count across resumed requests, not its calls", () => {
   expect(roundsSinceQuestion([])).toBe(0);
 });
 
+const asks = { role: "user" as const, content: "Wo ist die Frauenkirche?" };
+const says = (content: string, ...names: string[]) => ({
+  role: "assistant" as const,
+  content,
+  toolCalls: names.map((name, i) => ({
+    id: `c${i}`,
+    type: "function" as const,
+    function: { name, arguments: "{}" },
+  })),
+});
+const toolResult = (output: unknown) => ({
+  role: "tool" as const,
+  toolCallId: "c0",
+  content: JSON.stringify(output),
+});
+const goesOn = (...messages: ModelMessage[]) =>
+  endsWhenAnswered({
+    messages,
+    iterationCount: 1,
+    finishReason: null,
+    toolCallCount: 1,
+    lastTurnToolCallCount: 1,
+  });
+
+describe("where an answer ends", () => {
+  test("at a turn that only shows, once the answer has its text", () => {
+    expect(
+      goesOn(asks, says("Dort steht sie.", "zeige"), toolResult({ ok: true }))
+    ).toBe(false);
+    // chips and a flight without words are no answer
+    expect(goesOn(asks, says("", "zeige"), toolResult({ ok: true }))).toBe(
+      true
+    );
+    // a lookup's result wants the model's turn
+    expect(goesOn(asks, says("Moment.", "suche_stadt"), toolResult({}))).toBe(
+      true
+    );
+  });
+
+  test("not at a show the server refused: the model hears it", () => {
+    expect(
+      goesOn(
+        asks,
+        says("Ich zeige sie dir.", "zeige"),
+        toolResult({ ok: false, ausserhalb: true })
+      )
+    ).toBe(true);
+  });
+});
+
 const EVENT_TYPES = new Map<string, EventType>(
   Object.values(EventType).map((v) => [v, v])
 );
@@ -561,6 +612,24 @@ describe("an answer that stops says why", () => {
     expect(said.join(" ")).not.toContain("RUN_ERROR");
     const mute = await endedTypes(show, chunk("TOOL_CALL_RESULT"), capped);
     expect(mute.at(-1)).toContain("zu viele Schritte");
+    // words before a lookup only announce it
+    const lookup = { ...chunk("TOOL_CALL_START"), toolCallName: "suche_stadt" };
+    const announced = await endedTypes(
+      words as StreamChunk,
+      lookup,
+      chunk("TOOL_CALL_RESULT"),
+      show,
+      chunk("TOOL_CALL_RESULT"),
+      capped
+    );
+    expect(announced.at(-1)).toContain("zu viele Schritte");
+    // a show the server refused is no end either
+    const no = {
+      ...chunk("TOOL_CALL_RESULT"),
+      content: '{"ok":false}',
+    } as StreamChunk;
+    const refused = await endedTypes(words as StreamChunk, show, no, capped);
+    expect(refused.at(-1)).toContain("zu viele Schritte");
   });
 
   test("a turn that spends its output before a word is cut, not capped", async () => {

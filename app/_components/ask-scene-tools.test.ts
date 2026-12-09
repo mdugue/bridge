@@ -69,6 +69,36 @@ test("zeige frames the places together, or the first alone when they lie too far
   expect(shown.slice(0, 3).every((v) => v.mode === "fly")).toBe(true);
 });
 
+test("zeige frames what the server said it shows: no namesake, and never beyond the aerial reach", async () => {
+  const framed: number[] = [];
+  const house = { name: "Wohnhaus", x: 0, y: 0, z: 110, h: 15, r: 10 };
+  const houses = [house, { ...house, x: 80 }, { ...house, x: 160 }];
+  const scene = {
+    ...STUB,
+    frameView: async (places: Parameters<AskScene["frameView"]>[0]) => {
+      framed.push(places.length);
+      return await STUB.frameView(places, null);
+    },
+  };
+  await showPlaces(scene, { ziele: houses, alle: false }, ["Wohnhaus"]);
+  expect(framed).toEqual([1]);
+  // the scene's own frame of them all stands off too far: the first alone
+  const wide = {
+    ...scene,
+    frameView: async (places: Parameters<AskScene["frameView"]>[0]) => {
+      framed.push(places.length);
+      const view = await STUB.frameView(places, null);
+      return view && places.length > 1
+        ? { ...view, distance: AERIAL_REACH + 1 }
+        : view;
+    },
+  };
+  framed.length = 0;
+  const shown = await showPlaces(wide, { ziele: houses });
+  expect(framed).toEqual([3, 1]);
+  expect(shown.abstand_m as number).toBeLessThanOrEqual(AERIAL_REACH);
+});
+
 test("zeige leaves out places off the city, refuses when none is on it, and waits for the scene", async () => {
   const place = { name: "Kreuzkirche", x: 0, y: 0, z: 110, h: 90, r: 30 };
   const off = { ...place, name: "Weit weg", x: 51, y: 13 };

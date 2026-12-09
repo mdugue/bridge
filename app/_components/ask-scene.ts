@@ -6,8 +6,8 @@
  */
 import { useMemo } from "react";
 import type { RefObject } from "react";
-import { ownLightNote } from "@/lib/city/ask-shown";
 import type { TimeChange } from "@/lib/city/ask-tools";
+import { ownLightNote } from "@/lib/city/render-style";
 import { SITE_ZONE, zonedTime } from "@/lib/city/bike-counts";
 import { cardCredits } from "@/lib/city/card-lines";
 import { activeDataLayers, siteDataLayers } from "@/lib/city/data-layers";

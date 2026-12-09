@@ -269,13 +269,3 @@ export const BROWSER_TOOLS = [lookTool] as const;
  * offers the layer tool with its city's layers (`layerToolOf`).
  */
 export const SHOWN_TOOLS = [showTool, timeTool, styleTool, layerTool] as const;
-
-/** The tools the server answers itself. */
-export const KNOWLEDGE_TOOLS = [
-  searchTool,
-  nearTool,
-  factsTool,
-  sourcesTool,
-  whereTool,
-  suggestTool,
-] as const;

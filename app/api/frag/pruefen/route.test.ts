@@ -121,3 +121,8 @@ test("refuses a model the provider does not offer, a broken case or answer", asy
   ).toBe(400);
   expect(await statusOf({ art: "plan", site: "atlantis" })).toBe(404);
 });
+
+test("a body that is no object is refused, not crashed on", async () => {
+  expect(await statusOf(null)).toBe(400);
+  expect(await statusOf("dresden")).toBe(400);
+});

@@ -38,7 +38,20 @@ test("the card carries out what the server said ok to, once each, in order", () 
   ] as UIMessage[];
   // a lookup is no view change, a refused one is not done, one not yet
   // answered waits
-  expect(shownCalls(messages).map((c) => c.id)).toEqual(["2", "5"]);
+  expect(shownCalls(messages).map((c) => c.id)).toEqual(["q/2", "q/5"]);
+});
+
+test("a call's id counts within its answer: a later answer's same id is another call", () => {
+  // some providers number an answer's calls afresh ("tool_0_zeige")
+  const show = call("tool_0", "zeige", { ziele: [] }, { ok: true });
+  const messages = [
+    question,
+    { id: "a", role: "assistant", parts: [show] },
+    { ...question, id: "q2" },
+    { id: "b", role: "assistant", parts: [show] },
+  ] as UIMessage[];
+  const ids = shownCalls(messages).map((c) => c.id);
+  expect(new Set(ids).size).toBe(2);
 });
 
 test("a time call sets the scene's clock, a layer call its layer", () => {

@@ -78,7 +78,6 @@ type ToolSite = Pick<AskPromptSite, "holds" | "layers">;
  *  the visitor's pose (null while the scene loads). */
 export function knowledgeTools(
   k: Knowledge,
-  site: ToolSite,
   visitor: AskVisitor | null = null
 ) {
   return [
@@ -164,19 +163,39 @@ function hasText(m: ModelMessage): boolean {
   );
 }
 
+/** Whether a tool's result, as the stream or the conversation carries
+ *  it, says the server refused the call. */
+function refused(result: unknown): boolean {
+  if (typeof result !== "string") {
+    return (result as { ok?: unknown } | null)?.ok === false;
+  }
+  try {
+    return (JSON.parse(result) as { ok?: unknown } | null)?.ok === false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The answer ends at a turn that only shows (`zeige`, `vorschlaege`, the
  * scene's settings) once it has its text — written in that turn or after
  * the last lookup — without another model turn to acknowledge them. A
  * turn that shows but has written nothing yet goes on: chips and a
  * camera flight without words are no answer (GPT-6 tended to stop there).
+ * So does a turn the server refused a call of (`ok: false`: a place off
+ * the tiles, a time no clock has): the model hears it and corrects it.
  */
 export const endsWhenAnswered: AgentLoopStrategy = ({ messages }) => {
   const asked = messages.findLastIndex((m) => m.role === "user");
-  const turns = messages.slice(asked + 1).filter((m) => m.role === "assistant");
+  const answer = messages.slice(asked + 1);
+  const turns = answer.filter((m) => m.role === "assistant");
   const last = turns.at(-1);
   const calls = last?.toolCalls ?? [];
   if (calls.length === 0 || !calls.every((c) => DONE.has(c.function.name))) {
+    return true;
+  }
+  const results = last ? answer.slice(answer.lastIndexOf(last) + 1) : [];
+  if (results.some((m) => m.role === "tool" && refused(m.content))) {
     return true;
   }
   const looked = turns.findLastIndex((t) =>
@@ -380,7 +399,7 @@ export function runAsk(run: AskRun) {
     ...(run.parentRunId ? { parentRunId: run.parentRunId } : {}),
     systemPrompts: [askSystemPrompt(run.site, run.today, run.voice)],
     tools: [
-      ...knowledgeTools(run.knowledge, run.site, run.visitor ?? null),
+      ...knowledgeTools(run.knowledge, run.visitor ?? null),
       ...shownTools(run.site, run.visitor ?? null),
       ...(run.look ? [lookTool.server(run.look)] : BROWSER_TOOLS),
     ],
@@ -471,11 +490,14 @@ export async function* ended(
   }
 }
 
-/** The tool names of the stream's last round of calls, and whether the
- *  stream carried words of an answer. */
+/** The tool names of the stream's last round of calls, whether the
+ *  server refused one of them, and whether the stream carried words of
+ *  an answer since its last lookup — `endsWhenAnswered`'s rule, read
+ *  from the stream. */
 class LastRound {
   private names: string[] = [];
   private answered = false;
+  private refusedOne = false;
   private texted = false;
 
   see(chunk: StreamChunk): void {
@@ -487,18 +509,32 @@ class LastRound {
       if (this.answered) {
         this.names = [];
         this.answered = false;
+        this.refusedOne = false;
       }
       const c = chunk as { toolCallName?: unknown; toolName?: unknown };
-      const name = c.toolCallName ?? c.toolName;
-      this.names.push(typeof name === "string" ? name : "");
+      const name =
+        typeof (c.toolCallName ?? c.toolName) === "string"
+          ? ((c.toolCallName ?? c.toolName) as string)
+          : "";
+      this.names.push(name);
+      // words before a lookup announce it: the answer comes after
+      if (!DONE.has(name)) {
+        this.texted = false;
+      }
     } else if (chunk.type === EventType.TOOL_CALL_RESULT) {
       this.answered = true;
+      const { content, result } = chunk as {
+        content?: unknown;
+        result?: unknown;
+      };
+      this.refusedOne ||= refused(content ?? result);
     }
   }
 
   endsAnswer(): boolean {
     return (
       this.texted &&
+      !this.refusedOne &&
       this.names.length > 0 &&
       this.names.every((n) => DONE.has(n))
     );

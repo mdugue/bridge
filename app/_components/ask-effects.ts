@@ -19,6 +19,8 @@ const SHOWN = new Set<string>(SHOWN_TOOLS.map((t) => t.name));
 
 /** A shown call the server answered ok, as the card reads it. */
 export interface ShownCall {
+  /** the call's id within its answer: some providers number their calls
+   *  afresh in each, so the question's id is part of it */
   id: string;
   input: Record<string, unknown>;
   name: string;
@@ -29,7 +31,11 @@ export interface ShownCall {
 /** The shown calls of `messages` the server has answered ok, in order. */
 export function shownCalls(messages: readonly UIMessage[]): ShownCall[] {
   const out: ShownCall[] = [];
+  let question = "";
   for (const m of messages) {
+    if (m.role === "user") {
+      question = m.id;
+    }
     if (m.role !== "assistant") {
       continue;
     }
@@ -37,7 +43,7 @@ export function shownCalls(messages: readonly UIMessage[]): ShownCall[] {
       const { output } = p as { output?: Record<string, unknown> };
       if (p.type === "tool-call" && SHOWN.has(p.name) && output?.ok === true) {
         out.push({
-          id: p.id,
+          id: `${question}/${p.id}`,
           input: (p.input ?? {}) as Record<string, unknown>,
           name: p.name,
           output,

@@ -11,8 +11,7 @@ import { SHOW_TARGETS, timeProblem } from "./ask-tools";
 import type { TimeChange } from "./ask-tools";
 import { AERIAL_REACH, frameTargets } from "./ask-view";
 import type { AskTarget } from "./ask-view";
-import { RENDER_STYLE_BY_ID } from "./render-style";
-import type { RenderStyle } from "./render-style";
+import { ownLightNote } from "./render-style";
 
 /** What the model gets back for a call. */
 export type ToolAnswer = Record<string, unknown>;
@@ -79,16 +78,6 @@ export function showAnswer(
         hinweis:
           "Die Orte liegen zu weit auseinander für eine Ansicht: gezeigt ist der erste, die anderen stehen als Knöpfe unter der Antwort.",
       };
-}
-
-/** Why the picture does not follow the time, where `style` keeps its own
- *  light: said on either tool, for they come in either order. */
-export function ownLightNote(style: string | undefined): { hinweis?: string } {
-  const own =
-    style === undefined
-      ? null
-      : RENDER_STYLE_BY_ID[style as RenderStyle]?.ownLight;
-  return own ? { hinweis: own.note } : {};
 }
 
 /** `setze_zeit`'s answer: refused for a time no clock or calendar has
