@@ -58,18 +58,18 @@ interface Alias {
   stem?: string;
 }
 
-/** The noun a two-word name may be called by and its adjective's stem
- *  ("Katholische Hofkirche" → Hofkirche, katholisch; `as written`:
- *  Katholisch), or null. */
+/** The noun of a two-word name and its adjective's stem ("Katholische
+ *  Hofkirche" → Hofkirche, katholisch; `written`: Katholisch), or null;
+ *  `alone` where the noun is long enough to stand for the whole name
+ *  ("diese Hofkirche", not "der Garten" for the Großer Garten). */
 function nounOf(
   label: string
-): { noun: string; stem: string; written: string } | null {
+): { alone: boolean; noun: string; stem: string; written: string } | null {
   const words = label.split(/\s+/u);
   const [adjective = "", noun = ""] = words;
-  return words.length === 2 &&
-    ADJECTIVE.test(adjective) &&
-    noun.length >= NOUN_MIN
+  return words.length === 2 && ADJECTIVE.test(adjective)
     ? {
+        alone: noun.length >= NOUN_MIN,
         noun,
         stem: stemOf(adjective),
         written: adjective.replace(DECLINED, ""),
@@ -96,7 +96,7 @@ function aliasesOf(name: string, city: string, shared: Set<string>): Alias[] {
         out.push({ text });
       }
     }
-    if (!shared.has(own.noun.toLowerCase())) {
+    if (own.alone && !shared.has(own.noun.toLowerCase())) {
       out.push({ text: own.noun, stem: own.stem });
     }
   }
@@ -117,7 +117,8 @@ function sharedNouns(
   );
   const shared = new Set<string>();
   for (const [i, label] of labels.entries()) {
-    const noun = nounOf(label)?.noun.toLowerCase();
+    const own = nounOf(label);
+    const noun = own?.alone ? own.noun.toLowerCase() : null;
     if (noun && words.some((w, j) => j !== i && w.has(noun))) {
       shared.add(noun);
     }
@@ -154,13 +155,10 @@ function nounFits(text: string, at: number, end: number, stem: string) {
   return !named || stemOf(before) === stem;
 }
 
-/** Where `alias` first stands in `text` as a whole word (a case ending
- *  allowed) and, for a noun, fits (`nounFits`): its start and end, or
- *  null. */
-function findWord(
-  text: string,
-  alias: Alias
-): { at: number; end: number } | null {
+/** Everywhere `alias` stands in `text` as a whole word (a case ending
+ *  allowed) and, for a noun, fits (`nounFits`): each start and end. */
+function findWords(text: string, alias: Alias): { at: number; end: number }[] {
+  const found: { at: number; end: number }[] = [];
   // a letter whose lower case is longer ("İ") would shift every index:
   // then only the name as written is found
   const folds = text.toLowerCase().length === text.length;
@@ -172,11 +170,11 @@ function findWord(
     if ((i === 0 || !WORD.test(text[i - 1])) && ending) {
       const end = i + a.length + ending[0].length;
       if (alias.stem === undefined || nounFits(text, i, end, alias.stem)) {
-        return { at: i, end };
+        found.push({ at: i, end });
       }
     }
   }
-  return null;
+  return found;
 }
 
 /** `text` split into runs, each place's first mention its own; the places
@@ -193,24 +191,21 @@ export function mentionRuns(
     if (linked.has(place)) {
       continue;
     }
-    // where the text first names it, by whichever of its names
-    let first: { at: number; end: number } | null = null;
+    // everywhere the text names it, by whichever of its names: its first
+    // may stand inside another place's longer name ("Altmarkt-Galerie")
     for (const alias of aliasesOf(p.name, city, shared)) {
-      const hit = findWord(text, alias);
-      if (hit && (first === null || hit.at < first.at)) {
-        first = hit;
+      for (const hit of findWords(text, alias)) {
+        hits.push({ ...hit, place });
       }
-    }
-    if (first) {
-      hits.push({ ...first, place });
     }
   }
   hits.sort((a, b) => a.at - b.at || b.end - a.end);
   const runs: MentionRun[] = [];
   let pos = 0;
   for (const h of hits) {
-    // one place's name inside another's mention stays text
-    if (h.at < pos) {
+    // one place's name inside another's mention stays text, and so does
+    // a place's second mention
+    if (h.at < pos || linked.has(h.place)) {
       continue;
     }
     if (h.at > pos) {

@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * The choice of the voice that reads *Frag die Stadt*'s answers and the
+ * walks aloud (ADR 0057): a select of the device's German voices, an
+ * online one marked as such.
+ */
 import { CloudIcon } from "lucide-react";
 import {
   Select,

@@ -127,3 +127,32 @@ test("a noun names no place another place or another name could mean", () => {
     ).find((r) => "place" in r)
   ).toEqual({ text: "Hofkirche", place: 0 });
 });
+
+test("a name first met inside another place's longer name is linked where it stands alone", () => {
+  const market = [{ name: "Altmarkt" }, { name: "Altmarkt-Galerie" }];
+  const runs = mentionRuns(
+    "Der Altmarkt-Galerie gegenüber liegt der Altmarkt.",
+    market,
+    "Dresden"
+  );
+  expect(
+    runs.flatMap((r) => ("place" in r ? [[r.text, r.place]] : []))
+  ).toEqual([
+    ["Altmarkt-Galerie", 1],
+    ["Altmarkt", 0],
+  ]);
+});
+
+test("a short noun's name is found declined, though the noun alone is not its name", () => {
+  const garden = [{ name: "Großer Garten" }];
+  const declined = mentionRuns(
+    "Im Großen Garten steht das Palais.",
+    garden,
+    "Dresden"
+  );
+  expect(declined.some((r) => "place" in r && r.text === "Großen Garten")).toBe(
+    true
+  );
+  const alone = mentionRuns("Der Garten ist groß.", garden, "Dresden");
+  expect(alone.some((r) => "place" in r)).toBe(false);
+});

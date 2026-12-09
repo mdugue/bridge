@@ -1,5 +1,12 @@
 "use client";
 
+/**
+ * The selection as a stack of cards (several things picked at once,
+ * Shift+click or *Mehrere*): `PickStack` deals the Detailansichten as a
+ * deck whose front card is leafed through, with *Mehrere* and *Alle
+ * zeigen* over it; `PickSwipe` leafs the touch screen's sheet by a swipe.
+ * The deck's arithmetic is lib/city/pick-swipe.ts.
+ */
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
