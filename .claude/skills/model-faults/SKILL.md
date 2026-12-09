@@ -19,7 +19,11 @@ places it would touch — not "make Hauptstraße 5 red".
 
 ```bash
 bun scripts/prepare-sites.ts dresden            # a fresh session has no public/data (≈ 9 min)
-bun scripts/street-photos.ts dresden --n 8      # the week's photos + snapshots
+# what earlier reports compared (<n> = the model-faults issue), then the
+# week's photos + snapshots without them
+mkdir -p street-photos
+gh api --paginate "repos/mdugue/bridge/issues/<n>/comments" --jq '.[].body' > street-photos/seen.txt
+bun scripts/street-photos.ts dresden --n 8 --skip street-photos/seen.txt
 NEXT_PUBLIC_POC_DEBUG=1 bunx next build && (bunx next start -p 3000 &)
 until curl -sf -o /dev/null localhost:3000/dresden; do sleep 2; done
 # a real GPU (headed):
@@ -32,7 +36,17 @@ PW_CHROMIUM=/opt/pw-browsers/chromium SHOTS=1 SHOTS_SMALL=1 SHOTS_AT=1 \
 
 With `SHOTS_SMALL=1` the harness launches Chromium with the flags in
 `e2e/swiftshader-webgpu.ts`: the scene draws WebGPU on SwiftShader's
-Vulkan, since it has no WebGL2 path to fall back to.
+Vulkan, since it has no WebGL2 path to fall back to. The container's
+Chromium is a wrapper that would drop one of those flags; the harness
+sets `CHROMIUM_KEEP_GL_SWITCHES=1` against that. A viewer that does not
+start there ("Die Grafik ist ausgefallen", `createBuffer`) is that wrapper
+again: read it (`head -80 /opt/pw-browsers/chromium`) before blaming the
+scene.
+
+`--skip` leaves out every photo whose Panoramax id an earlier report
+names, so a report links only the photos it compared: one that was
+picked but not rendered or not compared is named without its link, or
+the next run never looks at it.
 
 The first walks the site's 400 m cells in an order the ISO week draws
 (`--seed` to repeat one) and takes the newest usable Panoramax photo of
