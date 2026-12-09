@@ -1444,6 +1444,36 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     expectNoErrors(errors);
   });
 
+  test("Frag die Stadt answers ahead without a key", async () => {
+    // concept 1, the Konserve (data/dresden/frag/konserve.json): offered
+    // above the key form, played without a model, marked as told ahead
+    await withFramesHeld(page, async () => {
+      await openSidebar(page);
+      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await page.getByTestId("ask-open").click();
+      const card = page.getByTestId("ask-card");
+      const offered = card.getByTestId("ask-konserve-question");
+      await expect(offered).toHaveCount(4);
+      await offered.first().click();
+      const answer = card.getByTestId("ask-konserve-answer");
+      await expect(answer).toContainText(
+        "Vorab erzählt von Claude Opus 5.5 (KI)"
+      );
+      await expect(
+        answer.getByRole("link", { name: "Wikidata" })
+      ).toBeVisible();
+      await answer.getByRole("button", { name: "Andere Fragen" }).click();
+      await expect(offered.first()).toBeVisible();
+      await card
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+      await expect(card).toHaveCount(0);
+      // the answer's flight selected its place: its card goes with Escape
+      await page.keyboard.press("Escape");
+    });
+    expectNoErrors(errors);
+  });
+
   test("the data layers switch on and off from the sidebar", async () => {
     // The live bicycle counts come from the city's WFS; the spec answers
     // for it (two counters on the spawn tile), so CI never waits on the

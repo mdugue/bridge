@@ -505,7 +505,11 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
   solange sie nah genug beieinander liegen), bei „in der Nähe“ der
   genommene Umkreis mit *enger* und *weiter*, und zwei oder drei
-  Folgefragen zum Antippen. Es läuft mit deinem eigenen Schlüssel eines Anbieters
+  Folgefragen zum Antippen. Ohne Schlüssel stehen über dem
+  Schlüsselfeld einige Fragen, die vorab beantwortet sind (die zum
+  nächstgelegenen Wahrzeichen zuerst): Ein Tipp zeigt die Antwort mit
+  ihren Quellen und fliegt hin, als „Vorab erzählt von … (KI)“
+  gekennzeichnet; jeder Satz darin steht so bei Wikidata. Es läuft mit deinem eigenen Schlüssel eines Anbieters
   (Anthropic, OpenAI, Google Gemini, OpenRouter oder Vercel AI Gateway;
   die Auswahl nennt je Hersteller ein schnelles und ein gründliches
   Modell) und auf deine

@@ -134,6 +134,7 @@ const NOT_FACTS = new Set([
 ]);
 
 /** A number standing alone, not inside an id or a word ("Q1743", "B170"). */
+const DIGIT_RUN = /(?<![\p{L}\d])\d+(?![\p{L}\d])/gu;
 const LONE_NUMBER = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)?(?![\p{L}\d])/gu;
 
 /** Every number the data holds and every name it knows, each with the
@@ -151,6 +152,10 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
       if (!v.includes("://")) {
         for (const m of v.matchAll(LONE_NUMBER)) {
           out.push({ value: Number(m[0].replace(",", ".")), quelle });
+        }
+        // a date's parts too: the year of "15.2.1945"
+        for (const m of v.matchAll(DIGIT_RUN)) {
+          out.push({ value: Number(m[0]), quelle });
         }
       }
     } else if (Array.isArray(v)) {

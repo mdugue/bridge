@@ -43,6 +43,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ReactNode } from "react";
 import {
   ASK_KEY_HEADER,
   ASK_LIMITS,
@@ -108,6 +109,7 @@ import { useSite } from "./site-context";
 import { VoicePicker } from "./voice-picker";
 import { useOnce } from "./use-once";
 import { EvidenceLine, evidenceSources, Weighed } from "./ask-evidence";
+import { AskKonserve } from "./ask-konserve";
 import type { CardAnswer, CardQuestion } from "./card-ask";
 import { useDictation, useSpeech } from "./ask-voice";
 import type { Dictation, Speech } from "./ask-voice";
@@ -368,6 +370,8 @@ const AskCity = ({
         )}
         {!key && (
           <KeyForm
+            // no conversation yet: the answers told ahead come first
+            intro={<AskKonserve away={held !== null} scene={scene} />}
             // a forgotten key ends the conversation that runs on it
             onForget={() => {
               setHeld(null);
@@ -408,9 +412,12 @@ const ModelName = ({ model }: { model: AskModel | undefined }) =>
   ) : null;
 
 const KeyForm = ({
+  intro,
   onForget,
   onKey,
 }: {
+  /** what the card offers before a key (the Konserve) */
+  intro?: ReactNode;
   onForget: () => void;
   onKey: (key: AskKey) => void;
 }) => {
@@ -477,6 +484,7 @@ const KeyForm = ({
         void submit(e);
       }}
     >
+      {intro}
       <p className="leading-relaxed text-foreground/90">
         Frag nach Gebäuden, Plätzen und Geschichte — die Antwort zeigt dir den
         Ort im Modell. Das Sprachmodell läuft mit deinem eigenen Schlüssel und

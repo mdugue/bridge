@@ -71,7 +71,13 @@ load into the browser.
    either.
 3. **The key stays in the visitor's browser**, for the tab or, if asked,
    on the device (`frag-die-stadt`); the function forwards it to the
-   provider and scrubs it from any error it sends back.
+   provider and scrubs it from any error it sends back. Without a key,
+   the card offers the Konserve above the key form: a few questions per
+   city answered ahead, written like the walks, each sentence borne out
+   by its landmarks' Wikidata facts (`scripts/konserve.test.ts`),
+   published as `konserve.json` and played without a model, marked as
+   told ahead by its author ([konserve.md](../konserve.md)). The
+   operator pays for no answer.
 4. **The answer is marked.** The card (`app/_components/ask-city.tsx`, its
    own chunk) labels every answer *KI*, says it is generated and can be
    wrong, and lists the tools the model used (one line above the

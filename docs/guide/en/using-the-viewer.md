@@ -476,7 +476,11 @@ The button in the corner opens a panel with three tabs.
   is a button (a click flies there, *Alle zeigen* shows them together
   while they lie close enough), "nearby" shows the reach it took with
   *enger* (narrower) and *weiter* (wider), and two or three follow-up
-  questions wait to be tapped. It runs on your own key from a provider (Anthropic, OpenAI,
+  questions wait to be tapped. Without a key, a few questions answered
+  ahead stand above the key field (those about the nearest landmark
+  first): a tap shows the answer with its sources and flies there,
+  marked "Vorab erzählt von … (KI)" (told ahead by … (AI)); every
+  sentence in it stands so in Wikidata. It runs on your own key from a provider (Anthropic, OpenAI,
   Google Gemini, OpenRouter or the Vercel AI Gateway; the picker offers
   a fast and a thorough model per maker) and at your cost, mostly under a
   cent per question; the key stays in your browser
