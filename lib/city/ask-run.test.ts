@@ -547,13 +547,19 @@ describe("an answer that stops says why", () => {
   test("a cut round that only shows ends an answer with words, not one without", async () => {
     const show = { ...chunk("TOOL_CALL_START"), toolCallName: "zeige" };
     const words = { ...chunk("TEXT_MESSAGE_CONTENT"), delta: "Dort." };
+    // chat()'s mark on the run its loop strategy ended
+    const capped = {
+      ...chunk("RUN_FINISHED"),
+      metadata: { tanstack: { finishReason: "tool_calls", loopStopped: true } },
+    } as StreamChunk;
     const said = await endedTypes(
       words as StreamChunk,
       show,
-      chunk("TOOL_CALL_RESULT")
+      chunk("TOOL_CALL_RESULT"),
+      capped
     );
     expect(said.join(" ")).not.toContain("RUN_ERROR");
-    const mute = await endedTypes(show, chunk("TOOL_CALL_RESULT"));
+    const mute = await endedTypes(show, chunk("TOOL_CALL_RESULT"), capped);
     expect(mute.at(-1)).toContain("zu viele Schritte");
   });
 

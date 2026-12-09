@@ -7,6 +7,7 @@
  */
 import { ASK_LIMITS } from "./ask-city";
 import { SHOW_RADIUS } from "./ask-tools";
+import * as PMath from "./portable-math";
 import {
   matchesQuery,
   nearby,
@@ -47,7 +48,7 @@ export function knowledgeOf(
       // a landmark spread over a park or a whole quarter stays one place
       // `zeige` can take
       const reach = Math.min(
-        Math.hypot(b.x - lm.x, b.y - lm.y) + b.r,
+        PMath.hypot(b.x - lm.x, b.y - lm.y) + b.r,
         SHOW_RADIUS
       );
       landmarkRadius.set(
