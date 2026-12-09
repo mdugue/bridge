@@ -107,3 +107,33 @@ test("no question asks what the data cannot say", () => {
     expect(pool).not.toContain(gone);
   }
 });
+
+test("a name of several words takes no article: none to decline, none misled by a place's name", () => {
+  expect(withArticle("Altes Rathaus", "nom")).toBe("„Altes Rathaus“");
+  expect(withArticle("Schloss Moritzburg", "dat")).toBe("„Schloss Moritzburg“");
+  expect(withArticle("Altmarkt-Galerie", "nom")).toBe("die Altmarkt-Galerie");
+});
+
+test("the hour and the season are the city's, not the device's", () => {
+  // 21:30 UTC on 30 June is 23:30 in the city: night there
+  const pool = starterPool({
+    at: null,
+    now: new Date(Date.UTC(2026, 5, 30, 21, 30)),
+    landmarks: [],
+    layers: [],
+  })
+    .map((c) => c.question)
+    .join(" ");
+  expect(pool).toContain("Sonnenaufgang");
+  expect(pool).not.toContain("blauen Stunde");
+  // 23:30 UTC on 30 November is 1 December there
+  const winter = starterPool({
+    at: null,
+    now: new Date(Date.UTC(2026, 10, 30, 23, 30)),
+    landmarks: [],
+    layers: [],
+  })
+    .map((c) => c.question)
+    .join(" ");
+  expect(winter).toContain("Dezembernachmittag");
+});

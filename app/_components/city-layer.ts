@@ -799,6 +799,17 @@ export function cityObjectsOnRay(
   return out.sort((a, b) => a.distance - b.distance);
 }
 
+/** Whether a tile `ray` crosses cannot answer it yet (its BVH is still
+ *  built): what `cityObjectsOnRay` then says is not all that stands there. */
+export function cityRayWaits(
+  ray: Raycaster,
+  layers: readonly CityLayer[]
+): boolean {
+  return layersOnRay(ray.ray, ray.far, layers).some(
+    ({ layer }) => !layer.hasBvh()
+  );
+}
+
 /**
  * What a building is, across the site: its ensemble's group where it has
  * one (a building a tile edge cuts in two is one), else its tile's

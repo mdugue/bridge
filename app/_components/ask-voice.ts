@@ -133,16 +133,23 @@ const SPOKEN: [RegExp, string][] = [
   [/\bu\. ?a\./gu, "unter anderem"],
   [/\bv\. Chr\./gu, "vor Christus"],
   [/\bn\. Chr\./gu, "nach Christus"],
+  [/(?<n>\d)\s?km²/gu, "$<n> Quadratkilometer"],
+  [/(?<n>\d)\s?km\/h\b/gu, "$<n> Kilometer pro Stunde"],
   [/(?<n>\d)\s?km\b/gu, "$<n> Kilometer"],
   [/(?<n>\d)\s?%/gu, "$<n> Prozent"],
 ];
+
+/** Two years a dash joins ("1726–1743"): a span, said "bis". */
+const YEAR_SPAN =
+  /(?<![\w.,])(?<from>1[1-9]\d\d|20\d\d)\s?[–-]\s?(?<to>1[1-9]\d\d|20\d\d)(?!\d)(?![.,]\d)/gu;
 
 /** Words a year follows ("im Juni 1813", "seit 1990"). */
 const BEFORE_YEAR =
   /(?:^|[\s(])(?:im|seit|bis|von|um|ab|nach|vor|anno|Jahre?|zwischen|und|oder|Ende|Anfang|Mitte|Sommer|Herbst|Winter|Frühjahr|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s$/iu;
 
 /** A measure after a number: it counts, whatever stands before it. */
-const UNIT_AFTER = /^\s(?:Meter|Kilometer|Quadratmeter|Kubikmeter|Prozent)\b/u;
+const UNIT_AFTER =
+  /^\s(?:Meter|Kilometer|Quadratmeter|Quadratkilometer|Kubikmeter|Prozent)\b/u;
 
 /** "1800 Leute", "1200 Meter": a number before a noun counts something,
  *  unless the words before it make it a year ("im Mai 1945 Truppen");
@@ -158,7 +165,7 @@ function isCount(text: string, at: number): boolean {
 /**
  * Text as it should be heard: no web links (the card shows them; a
  * Markdown link keeps its words), no list marks or Markdown stars, "m" and
- * "m²" as words, years as German says them, shortenings spelled out, a
+ * "m²" as words, years as German says them (a span of two with "bis"), shortenings spelled out, a
  * dash or a bracket as the pause it is, quotation marks unspoken.
  */
 export function speakable(text: string): string {
@@ -181,9 +188,11 @@ export function speakable(text: string): string {
   }
   return (
     out
-      // a year alone (not 35.798, not a span's 1,5): as German says it
+      .replaceAll(YEAR_SPAN, "$<from> bis $<to>")
+      // a year alone (not 35.798, not 12000, not a span's 1,5): as German
+      // says it
       .replaceAll(
-        /(?<![\w.,])(?<year>1[1-9]\d\d|20\d\d)(?![\d.,]\d)/gu,
+        /(?<![\w.,])(?<year>1[1-9]\d\d|20\d\d)(?!\d)(?![.,]\d)/gu,
         (y: string, _: string, at: number, all: string) =>
           isCount(all, at) ? y : yearWords(Number(y))
       )

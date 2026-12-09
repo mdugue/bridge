@@ -6,6 +6,7 @@
  * Every question is one the tools can answer where it is offered; the Prüfstand
  * (ask-qa.ts) asks them all and says which to keep.
  */
+import { SITE_ZONE } from "./bike-counts";
 
 /** A landmark as the tileset lists it (site CRS). */
 export interface StarterLandmark {
@@ -130,9 +131,11 @@ const ARTICLE: Record<Case, Record<Gender, string>> = {
 };
 
 /** "die Frauenkirche", "dem Zwinger" — or the name in quotes where its
- *  gender cannot be told. */
+ *  gender cannot be told, or where it is more than one word: an
+ *  adjective would want declining ("das Alte Rathaus") and a last word
+ *  is often a place's name ("Schloss Moritzburg"). */
 export function withArticle(name: string, c: Case): string {
-  const g = genderOf(name);
+  const g = /\s/u.test(name.trim()) ? null : genderOf(name);
   return g ? `${ARTICLE[c][g]} ${name}` : `„${name}“`;
 }
 
@@ -177,9 +180,25 @@ const HOURS: Record<"morning" | "day" | "evening" | "night", string[]> = {
   ],
 };
 
-/** The hour's kind, by the scene's local hour. */
+const CITY_CLOCK = new Intl.DateTimeFormat("en-US", {
+  day: "numeric",
+  hour: "numeric",
+  hourCycle: "h23",
+  month: "numeric",
+  timeZone: SITE_ZONE,
+});
+
+/** The month, day and hour of `now` on the city's clock, which the
+ *  scene shows — not the visitor's device's. */
+function cityClock(now: Date): { d: number; h: number; m: number } {
+  const part = (type: string) =>
+    Number(CITY_CLOCK.formatToParts(now).find((p) => p.type === type)?.value);
+  return { d: part("day"), h: part("hour"), m: part("month") };
+}
+
+/** The hour's kind, by the scene's hour in the city. */
 function hourKind(now: Date): keyof typeof HOURS {
-  const h = now.getHours();
+  const { h } = cityClock(now);
   if (h >= 5 && h < 10) {
     return "morning";
   }
@@ -191,8 +210,7 @@ function hourKind(now: Date): keyof typeof HOURS {
 
 /** A question for the day or the season; a special day wins. */
 function seasonQuestions(now: Date): string[] {
-  const m = now.getMonth() + 1;
-  const d = now.getDate();
+  const { d, m } = cityClock(now);
   if ((m === 12 && d >= 18) || (m === 1 && d <= 2)) {
     return [
       "Wie lang ist der Schatten hier am kürzesten Tag?",

@@ -5,6 +5,7 @@ import {
   mergeCandidates,
   nextPicks,
   ringOffsets,
+  standingAt,
 } from "./inquiry-probe";
 import type { PickSample } from "./inquiry-probe";
 
@@ -89,4 +90,27 @@ test("a plain pick stands alone, Shift adds it, toggles it out and drops the old
   const full = nextPicks(three.picks, p("d"), true, 3);
   expect(full.picks.map((x) => x.key)).toEqual(["b", "c", "d"]);
   expect(full.active).toBe(2);
+});
+
+/** What stands above a place: `centre` at its point, `ring` elsewhere. */
+const standsAt =
+  (centre: PickSample<string>[] | null, ring: PickSample<string>[] | null) =>
+  (x: number, z: number) =>
+    x === 0 && z === 0 ? centre : ring;
+
+test("a named place is what stands under its point, or what most of its ring stands on", () => {
+  const house = s("house", 20);
+  const tree = s("tree", 12, true);
+  const place = { r: 60, x: 0, z: 0 };
+  expect(standingAt(place, standsAt([tree, house], []))?.key).toBe("house");
+  // a courtyard with a tree in its middle: the house around it
+  expect(standingAt(place, standsAt([tree], [house]))?.key).toBe("house");
+  expect(standingAt(place, standsAt([], [house]))?.key).toBe("house");
+  // nothing around either: the tree after all
+  expect(standingAt(place, standsAt([tree], []))?.key).toBe("tree");
+  // a park's ring is far from it: its point alone
+  expect(standingAt({ ...place, r: 600 }, standsAt([], [house]))).toBeNull();
+  // a tile that cannot answer yet: no stand-in, the place is tried again
+  expect(standingAt(place, standsAt(null, [house]))).toBeNull();
+  expect(standingAt(place, standsAt([], null))).toBeNull();
 });

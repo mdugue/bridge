@@ -160,3 +160,16 @@ test("a year after a capital, before a measure, in an id, and a sentence it star
     "Kuppel: siebzehnhundertdreiundvierzig",
   ]);
 });
+
+test("a count of five digits is no year, a span of years is said with bis, km² and km/h as words", () => {
+  expect(speakable("Die Stadt hat 12000 Einwohner.")).toBe(
+    "Die Stadt hat 12000 Einwohner."
+  );
+  expect(speakable("20500 Besucher")).toBe("20500 Besucher");
+  expect(speakable("Erbaut 1726–1743.")).toBe(
+    "Erbaut siebzehnhundertsechsundzwanzig bis siebzehnhundertdreiundvierzig."
+  );
+  expect(speakable("1,8 km² groß, 50 km/h schnell")).toBe(
+    "1,8 Quadratkilometer groß, 50 Kilometer pro Stunde schnell"
+  );
+});

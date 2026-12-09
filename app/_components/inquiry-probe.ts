@@ -14,6 +14,7 @@ import {
   buildingKey,
   cityObjectsAlong,
   cityObjectsOnRay,
+  cityRayWaits,
   groupObjects,
 } from "./city-layer";
 import type { CityLayer } from "./city-layer";
@@ -272,6 +273,44 @@ const RING_STEPS = [
   [-1, 0],
   [0, -1],
 ] as const;
+/** The widest place (its `r`, m) whose ring is tried: half-way out on a
+ *  wider one stands whatever, not the place. */
+const RING_MAX_R = 300;
+
+/**
+ * What stands at a place: the solid thing under its point, or — a
+ * courtyard, a cloister, where nothing or only a tree's crown is there —
+ * what most of its footprint's ring halfway out (`r`) stands on. Null
+ * where nothing does, or while `above` cannot say yet (null: the place is
+ * tried again as it can). A place too wide for its ring to mean it (a
+ * park) is its point alone.
+ */
+export function standingAt<T>(
+  p: { r?: number; x: number; z: number },
+  above: (x: number, z: number) => PickSample<T>[] | null
+): PickSample<T> | null {
+  const under = above(p.x, p.z);
+  if (!under) {
+    return null;
+  }
+  const centre = firstSolid(under);
+  if ((centre && !centre.porous) || !p.r || p.r > RING_MAX_R) {
+    return centre;
+  }
+  const d = p.r / 2;
+  const ring: PickSample<T>[] = [];
+  for (const [dx, dz] of RING_STEPS) {
+    const hits = above(p.x + dx * d, p.z + dz * d);
+    if (!hits) {
+      return null;
+    }
+    const hit = firstSolid(hits);
+    if (hit && !hit.porous) {
+      ring.push(hit);
+    }
+  }
+  return chooseSample(ring) ?? centre;
+}
 
 /** One object of a city layer as the inquiry carries it. */
 const inquiryObject = (from: CityLayer, i: number): InquiryObject => ({
@@ -422,14 +461,18 @@ export function createInquiryProbe(deps: {
     return met(buildings, reach, ground);
   };
 
-  /** A ray straight down onto a world point: what stands there. */
-  const fromAbove = (x: number, z: number): PickSample<ProbeHit>[] => {
+  /** A ray straight down onto a world point: what stands there — null
+   *  while a tile under it cannot say (its BVH is with the worker): the
+   *  ground or a tree there would stand in for the house. */
+  const fromAbove = (x: number, z: number): PickSample<ProbeHit>[] | null => {
     ray.set(new Vector3(x, ABOVE, z), DOWN);
     ray.far = ABOVE + DEPTH;
     const ground = deps.groundAlong(ray, ray.far);
     ray.far = ground ?? ray.far;
     const buildings = cityObjectsOnRay(ray, deps.cities());
-    return met(buildings, ray.far, ground);
+    return cityRayWaits(ray, deps.cities())
+      ? null
+      : met(buildings, ray.far, ground);
   };
   /** A building's live ensemble (its tree, or the trees that are one
    *  building — in this tile and, by its group, in the others on screen):
@@ -673,27 +716,6 @@ export function createInquiryProbe(deps: {
     mark(false);
   };
 
-  /** What stands at a place: under its point, or — a courtyard, a
-   *  cloister — under its footprint's ring halfway out (`r`). */
-  const standingAt = (p: {
-    r?: number;
-    x: number;
-    z: number;
-  }): PickSample<ProbeHit> | null => {
-    const centre = firstSolid(fromAbove(p.x, p.z));
-    if (centre || !p.r) {
-      return centre;
-    }
-    const d = p.r / 2;
-    for (const [dx, dz] of RING_STEPS) {
-      const hit = firstSolid(fromAbove(p.x + dx * d, p.z + dz * d));
-      if (hit) {
-        return hit;
-      }
-    }
-    return null;
-  };
-
   const pickAt = (
     points: readonly { r?: number; x: number; z: number }[],
     replace: boolean
@@ -701,7 +723,7 @@ export function createInquiryProbe(deps: {
     const missed: number[] = [];
     const found: PickSample<ProbeHit>[] = [];
     for (const [i, p] of points.entries()) {
-      const hit = standingAt(p);
+      const hit = standingAt(p, fromAbove);
       if (!hit) {
         missed.push(i);
       } else if (!found.some((f) => f.key === hit.key)) {

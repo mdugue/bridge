@@ -102,6 +102,13 @@ test("a browser chord (Cmd/Ctrl+V, +F, +R) fires no one-shot", () => {
   expect(calls.filter((c) => !c.startsWith("press:"))).toEqual([]);
 });
 
+test("Ctrl+C copies: it presses no movement key (C sinks, a press ends a glide)", () => {
+  const { fire, calls } = harness();
+  fire("keydown", { code: "KeyC", ctrlKey: true });
+  fire("keydown", { code: "KeyS", ctrlKey: true });
+  expect(calls).toEqual([]);
+});
+
 test("a ⌘ chord never holds a movement key (macOS sends it no keyup)", () => {
   const { fire, calls } = harness();
   fire("keydown", { code: "KeyA", metaKey: true });

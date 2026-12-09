@@ -98,12 +98,14 @@ export function attachKeyboardControls(
     if (e.metaKey) {
       return;
     }
-    actions.press(e.code);
     // A chord belongs to the browser: Cmd/Ctrl+V pastes, Cmd+F finds, Cmd+R
-    // reloads — none of them may also switch the style, fly or demolish.
+    // reloads — none of them may also switch the style, fly or demolish,
+    // nor move: Ctrl+C copies a card's text, it does not sink the camera
+    // and end the glide an answer started.
     if (e.ctrlKey || e.altKey) {
       return;
     }
+    actions.press(e.code);
     const shot = ONE_SHOTS.get(e.code);
     if (shot === "inquire") {
       actions.inquire(e.shiftKey);
