@@ -124,12 +124,15 @@ disposes with the tile. Every tile change re-renders the shadow map. The layers:
   alpha (water coverage), animated normal wobble.
 - `vegetation-layer.ts` — instanced trees (`Instances`; rows + DOM1 canopy + the
   laser-scan extra trees + the cadastre's trunks and broadleaf crowns, passed
-  in as precomputed `TreeInstance`s), chunked for culling.
+  in as precomputed `TreeInstance`s), chunked for culling. The build
+  places every tree (`scripts/bake-trees.ts`, the register's veto and the
+  ground under each included) and ships a record of what was measured
+  (`lib/city/tree-table.ts`, one file a level); the viewer reads no
+  ground, raster or GeoJSON for a tree.
   Lives in the **Y-up frame** (a tile's content root), never inside the
   rotated `world` group itself. `tree-inventory-layer.ts` draws only the
-  cadastre's reshaped silhouettes (flame / cone / dome) and vetoes canopy
-  trees inside its crowns (not in forest/copse); `tile-stream.ts`
-  (`buildTileVegetation`) joins both into the tile's one vegetation
+  cadastre's reshaped silhouettes (flame / cone / dome); `tile-stream.ts`
+  (`tileVegetationSteps`) joins both into the tile's one vegetation
   control. `low-vegetation-layer.ts` draws every hedge (OSM's and the
   DLM's), its lumps pushed out by a world-space noise so pieces agree.
   The trunk's foot bulges into roots and turns to earth
@@ -280,8 +283,9 @@ disposes with the tile. Every tile change re-renders the shadow map. The layers:
   `figure`; the ground's `paperGroundOn` = 1, 2, 3).
   Each terrain level carries its trees, in every mode: the fine one
   all of them, the coarse one a fixed third (`drawnCoarse`, a hash of
-  where each stands), √3 wider, baked by the build from the fine level's
-  placement (`crowns_<t>.crw.gz`, `coarse-crowns-layer.ts`) — the coarse
+  where each stands), √3 wider, from the build's own placement of every
+  tree (`scripts/bake-trees.ts`: that third is the coarse level's tree
+  file, `coarse-crowns-layer.ts`) — the coarse
   level shows past 2.5 m/px and wherever the memory governor or a load
   leaves the fine one out, at any scale, so never tie a layer's trees to
   Modell's scale; anything else on the fine level vanishes there at
@@ -406,14 +410,24 @@ and therefore what keeps builds out of frames:
   rides in the windows' snorm16 `_FACADE` (−1 in its third,
   `lib/city/windows.ts` `FACADE_ROOF`).
   3-component snorm8/16 positions and normals are fine (three pads them).
+  A plain attribute of 8- or 16-bit integers that is **not normalized**
+  is widened to 32 bits on upload (r187, `WebGPUAttributeUtils`): two or
+  four times its bytes. An interleaved buffer is uploaded as it is, has
+  ONE typed array, and every view of it takes its format from that
+  array (plan 090's *Findings*).
 - **Eight vertex buffers a draw on WebGPU** (the device's default limit;
   three requests no more). Each non-interleaved attribute is one buffer,
   `position` and `normal` included (an interleaved instance matrix is
   one). A ninth invalidates the pipeline and the mesh silently draws
   nothing, on a real GPU and in the headless e2e alike (WebGPU on
   SwiftShader's Vulkan): the traffic flows vanished that way with ten
-  single-float attributes. Pack scalars into vec4s and test the
-  count.
+  single-float attributes. Pack scalars into vec4s. The e2e "limits"
+  test counts the buffers of every build the lite scene draws with
+  (`handle.getPipelineBudget()`, pipeline-budget.ts: the attributes
+  three's vertex stage names, by the geometry's distinct buffers); a
+  layer the lite scene does not draw — traffic, the very one that
+  vanished, the data layers, the designs — tests its own count
+  (`traffic-layer.test.ts`).
 - **Points are 1 px on WebGPU**, whatever their size. The lamp halos are
   billboard quads: an `Instances` set under a `PointsNodeMaterial`.
 - **No tone mapping.** The output node is `renderOutput(…, NoToneMapping,
@@ -443,7 +457,21 @@ More traps, each found the hard way:
   clip distances one on the vertex side), and the clay passes thirteen
   of the other fifteen. A new value per building or per vertex rides in
   a varying it already passes; past fifteen the buildings vanish, in the
-  headless e2e too (ADR 0010).
+  headless e2e too (ADR 0010). Counted, not remembered: the e2e
+  "limits" test reads three's own WGSL for every build
+  (`renderer.debug.getShaderAsync`, counted by
+  `lib/city/wgsl-budget.ts` after the WebGPU specification's rules) and
+  holds the clay to its spare variables as a number in the spec
+  (`CLAY_SPARE_VARIABLES`: 2, and 3 under Modell's parallel camera,
+  whose direction to the eye needs no varying). A change that takes one
+  edits that number and says so in its PR; run the test at every bump
+  of three, whose lighting and fog pass variables too. It reads the
+  main pass's build of each drawable's own material, under the walk/fly
+  camera and in Modell (the Schnitt's `clay|double` too). Not read:
+  under a held Ausschnitt (so the clip distances' one is not counted),
+  a picture style's override (Papier, Strich, Schwarzplan), the shadow
+  pass, and what is drawn outside the scene (the nameplate, the
+  outline's mask) — `docs/rendering.md`, "Verifying a change".
 - **A TSL `select` is an if/else in the shader.** three builds each arm in
   its own scope: what an arm builds first is built again where it is used
   outside, and a derivative or texture read first built in an arm runs in
@@ -467,7 +495,7 @@ and their node graphs construct without a GPU under `bun test`.
 Data is ETRS89/UTM, Z-up — EPSG:25833 (zone 33) for Saxony and Berlin,
 EPSG:25832 (zone 32) for Hamburg, Bavaria and NRW; the provider sets it
 (`sites/providers.ts`, `Provider.epsg`) and every path takes it from the
-site. `world` is rotated −90° about X so data-Z (elevation) → scene-Y. Conversions (`lib/city/ground-clamp.ts`):
+site. `world` is rotated −90° about X so data-Z (elevation) → scene-Y. Conversions (`lib/city/frames.ts`: `epsgToWorld`, `worldToEpsg`, `epsgToData`; `ground-clamp.ts` re-exports the first two). They return values branded with their frame (`EpsgX`/`EpsgY`, `DataX`/`DataY`, `SceneX`/`SceneZ`), which pass as `number` anywhere else; a new conversion is a function there, not `offset.cx` arithmetic at the call:
 
 ```
 world.x = epsgX − cx       world.z = −(epsgY − cy)       world.y = elevation
@@ -1051,7 +1079,7 @@ bun run bake dresden 33412_5656_2_sn   # one tile, all steps
 bun run bake dresden --step canopy     # one step; the order is STEPS in pipeline/bake/__main__.py,
                                        # each entry's comment says what it must follow;
                                        # `transit` runs once for the site (SITE_STEPS)
-bun run test:pipeline                  # pytest + ruff
+bun run test:pipeline                  # pytest + ruff + types (typecheck.py)
 ```
 
 Missing DOM1 or DOP skips the canopy, NDVI and roof-colour steps (the

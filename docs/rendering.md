@@ -80,7 +80,10 @@ thing whatever their `renderOrder`.
 `x = epsgX − cx`, `z = −(epsgY − cy)`, `y = elevation`, with `(cx, cy)` the
 recenter offset captured from the spawn tile's CityJSON at bake time, carried
 in the tileset's root `extras` (`lib/city/tileset.ts`) and shared by every
-tile (`lib/city/recenter.ts`, `lib/city/ground-clamp.ts`).
+tile (`lib/city/recenter.ts`). The conversions between the projected, the
+data and the scene frame live in `lib/city/frames.ts`, whose types brand each
+coordinate with its frame (`EpsgX`, `DataY`, `SceneZ`, …; erased at runtime);
+`lib/city/ground-clamp.ts` re-exports the two older ones.
 
 **Materials derive data-frame positions from world space.** The streamed
 glTF positions are quantised (the dequantisation sits on the node), so
@@ -173,7 +176,7 @@ is the codebook.
 | Crown silhouette | every tree its own crown: the shared geometry pushed in and out by three broad waves over the direction from the crown's centre, their phases from where the tree stands, and its top leaned a little; every tree leans up to 0.7 m and its trunk crooks, the crown carried along (`treeGrowth`), and the trunk forks into three limbs inside the crown (`trunkLimbs`; the register's own trunks stay unforked, a set of their own in a cell that has both) — in the vertex stage, the cast shadow too; no build added; darker and cooler underneath and in the troughs between lobes (`crownOcclusion`, a colour factor per vertex, not while printed) | where the tree stands | `vegetation-layer.ts` `crownShape`, `crownOcclusion` |
 | Crown detail | three tiers per 250 m chunk, decided over the whole site on the 10 Hz pose tick (and in the frame the tiles in view change, or the eye jumps more than 25 m), the cadastre's own silhouettes (flame, cone, pine, dome) in the same plan, their cheap crown standing for mid and far: rich multi-tuft crown near (in 220 m / out 300 m) while the site's rich trees fit a budget of 2 500 (nearest chunks first), mid crown + trunk, far crown (80 tris, no trunk, dense chunks thinned to every other tree drawn 1.35× wider) past 650 m / back at 550 m | — | `lib/city/vegetation-lod.ts`, `createVegetationLod` (no switch: the rich crown is always allowed, since 2026-11-06) |
 | Conifer crown | a canopy evergreen (`l: "e"`) or a register conifer → a three-tier lathe cone in the lobed crown's box; a canopy evergreen read as a pine (`pine: 1`) or a register pine → the pine's high, flat-topped crown (the lobed crown reshaped, starting at 0.55 h; a chunk set of its own, the same node build); a yew → the lobed crown down to the ground (on the same trunk; the coarse level a six-sided cone of one skirt), its own chunk set sharing the broad crowns' node build, an evergreen in the blue-green (`evergreenColor`), no season (a register larch keeps its leaf type's year); asked, outlined as its cone | Basis-DLM forest kind (`VEG`) / OSM `leaf_type`, DOP (leaf-off), cadastre | `conifer-crown.ts`, `vegetation-layer.ts`, `tree-inventory-layer.ts`, `coarse-crowns-layer.ts` |
-| Coarse-level trees | a fixed third of the fine level's trees (a hash of where each stands), as tall, crowns √3 wider, in their colours and season, no trunks; conifers (a register cone or a canopy evergreen) as a six-sided cone, cones and pines as their own sets (`coarseForm`), each crown from its own base — wherever the tile renderer shows the coarse terrain: far off, from the air, in Modell past 2.5 m/px or wherever a coarsened stream or a load leaves the fine level out, at any scale; the fine level draws every tree | where each tree stands (`drawnCoarse`) | `coarse-crowns-layer.ts`, `lib/city/coarse-crowns.ts`, `scripts/coarse-crowns.ts`, `crowns_<t>.crw.gz` |
+| Coarse-level trees | a fixed third of the fine level's trees (a hash of where each stands), as tall, crowns √3 wider, in their colours and season, no trunks; conifers (a register cone or a canopy evergreen) as a six-sided cone, cones and pines as their own sets (`coarseForm`), each crown from its own base — wherever the tile renderer shows the coarse terrain: far off, from the air, in Modell past 2.5 m/px or wherever a coarsened stream or a load leaves the fine level out, at any scale; the fine level draws every tree | where each tree stands (`drawnCoarse`) | `coarse-crowns-layer.ts`, `lib/city/coarse-crowns.ts`, `scripts/bake-trees.ts`, `dressing_<t>.c.drs.gz` |
 | Inventory tree | surveyed position, height `h`, crown diameter `d` → non-uniform instance scale; genus/cultivar → archetype (clear stem + crown shape: broadleaf / flame / tiered cone / pine / weeping dome; a yew a bush down to the ground); Hamburg's heights from genus and trunk (its register has none); leaf type + `Blut-`/gold cultivars → crown colour; trunk diameter `t` → trunk girth (fitted to the drawn trunk's radius at 1.3 m, flared foot included, × 1.3; else from the height); drops row/canopy trees inside its crown, except in DLM forest/copse (`f`); trunks + broadleaf crowns drawn in the canopy's chunk meshes; OSM `natural=tree` (`s: "osm"`) fills in where the register has no tree within max(3 m, its crown's radius); a city without a register shows all its OSM trees, as tall as DOM1 measures | Stadtbaumkataster Dresden, OSM | `tree-inventory-layer.ts`, `lib/city/tree-inventory.ts` |
 | Tree family | genus `gn` → family (`lib/city/tree-family.ts`): a lean of the summer green (HSL offsets on the NDVI colour, not on cultivars or evergreens), bark colour as the trunk's per-instance tint (`TreeInstance.bark`); eight genera flower (`Phenology.bloom`: cherries pink in April, pears/apples/hawthorn white, …), the crown mixed toward the blossom and kept full while in flower | Stadtbaumkataster (genus) | `tree-family.ts`, `tree-inventory-layer.ts` `inventoryColor`/`barkTint`, `crown-season.ts` `bloomTargets` |
 | Tree age | planting year `y` → age (`lib/city/tree-age.ts`): under 15 years (unmeasured) a thinner trunk, under 5 years three stakes and two rails (`tree-stakes.ts`), past 80 years (unmeasured) a thicker trunk; the crown lighter when young, deeper when old (fine level); height and crown size as measured | Stadtbaumkataster (age / planting year) | `tree-age.ts`, `tree-inventory-layer.ts`, `tree-stakes.ts` |
@@ -899,8 +902,9 @@ set each frame with the lens. Nothing is built for Modell.
   above — and below it too wherever the memory governor has raised the
   error target (×4: from ≈ 1 : 2 400) or the fine tiles are still on
   their way. Each level carries its own trees: the fine one every tree,
-  the coarse one a fixed third of them, √3 wider, baked by the build
-  from the same placement (`crowns_<t>.crw.gz`). So whichever level the
+  the coarse one a fixed third of them, √3 wider, from the build's own
+  placement (that third is the coarse level's tree file,
+  `dressing_<t>.c.drs.gz`). So whichever level the
   renderer shows has its trees, and Modell has no tree rule of its own.
   The bridges ride on both levels as well (the coarse one draws its
   decks too), so no river crossing goes with the level.
@@ -1241,7 +1245,8 @@ stays their measure; the tile cache counts true bytes.
   Rasters decode **in a site-wide turn** (`tile-rasters.ts` hands a
   content root its rasters by kind; `raster-upload.ts` `loadDataRaster`
   decodes and uploads them in the turn, `lib/city/task-gate.ts`,
-  `setRasterTier`; the crowns' NDVI sampler decodes in it too). A phone
+  `setRasterTier`; the build samples the crowns' NDVI, not the viewer).
+  A phone
   decodes **one at a time** and puts each on the GPU at once (`renderer.initTexture`), its
   bytes dropped at the upload — at most one decoded raster (16 MiB)
   waits, where a fine level held ~48 MiB of them until its compile, times
@@ -2038,8 +2043,108 @@ heal calls `resetFailedTiles()` alone. Not reported yet.
 
 Headless CI runs the lite profile under SwiftShader and asserts *presence*
 (a per-layer scene census on `__poc.stats.layerStats`, frame counts,
-shadow re-render counts), never looks. Anything visual is judged on a real
-GPU with the snapshot harness: drop a Snapshot JSON into `shots/` and run
-`bun run shots`. Judge from oblique angles. The streaming tuning (error
-thresholds, cache budget, tile seams, the painted shoreline) is still
-waiting for that look: [plan 019](./plans/019-gpu-verification.md).
+shadow re-render counts), never looks. Whether a picture is good is judged
+on a real GPU with the snapshot harness: drop a Snapshot JSON into
+`shots/` and run `bun run shots`. Judge from oblique angles. The streaming
+tuning (error thresholds, cache budget, tile seams, the painted shoreline)
+is still waiting for that look:
+[plan 019](./plans/019-gpu-verification.md).
+
+Whether a picture *changed* is compared by a machine
+([ADR 0018](./adr/0018-lite-profile-for-headless-tests-real-gpu-for-visuals.md),
+[plan 087](./plans/087-rewrite-measuring-stick.md)): `bun run plates`
+(`scripts/plates.ts`) builds the base commit in a worktree under the
+gitignored `plates/`, serves base and head each on a port of its own,
+renders the QA views of both with the head's harness
+(`e2e/snapshot-shot.spec.ts`, every view from one booted page) and diffs
+each pair (`lib/city/plate-diff.ts`: per pixel the largest channel
+difference; a pixel differs above a level, a view above a share). No
+reference image is stored. Two tiers share that code:
+
+| | Tier 1 | Tier 2 |
+|---|---|---|
+| Where | CI, on a pull request that carries the label `plates`, or by hand (`.github/workflows/plates.yml`); `SHOTS_SMALL=1 bun run plates` locally | a machine with a GPU: `bun run plates` (headed) — not in CI; where it runs is the maintainer's choice |
+| Renderer | WebGPU on SwiftShader's Vulkan, 800 × 500, `?scene=lite` (the spawn tile alone) | the browser's own adapter, the full profile, 1600 × 1000 @2× |
+| Views | eight that stand on the spawn tile (`TIER1_VIEWS`): 25–55 s each there | all of `qa/views/` |
+| Says | *changed*, as a tripwire — never *good* | *changed*, in the light a visitor sees |
+| Tolerance | `TIER1_TOLERANCE`: a pixel differs above 3 of 255; a view above 4 such pixels, or 0.1 of 255 on average. The floor: ten same-commit pairs moved no pixel, two builds of one commit 3 pixels by one step | its own floor, still to measure |
+
+In a view it renders, tier 1's numbers let through a change of 4 pixels
+or fewer at any contrast, a step of 3 of 255 or less over less than
+about 3 % of the frame, and one step over less than 10 %. A run that
+flakes is re-run by hand or answered by naming the view; nothing
+retries. The plates were built as the rewrite series' scaffolding
+(plan 087) and are kept until the maintainer decides otherwise.
+
+Tier 1 draws at `lite`'s pixel ratio of 0.5: a plate is 400 × 250 drawn
+pixels shown twice as large. It never sees the other 42 views, any tile
+but the spawn's, the full profile's shadows, AO and resolution, the data
+layers, a view's page query, or late parts landing after the scene
+reports itself settled; and it runs only where it is asked for.
+
+A frame repeats because the harness holds it. `__poc.still` lets no time
+pass in what animates: the scene's phase clock (water, crowns, flags,
+fountains, the lamps' reflections) and three's TSL `time` (the clouds,
+the film grain, Sin City's rain) read one instant, while the loop's own
+clock runs on, at `__poc.frameMs` a frame, so the lens, the regression
+and the eye still settle (`poc-scene.ts`). Without it two renders of one
+build differed in five of nine views — the clouds over 6–7 % of a plate,
+the crowns' sway along their edges. Both probes exist only in a build
+with `NEXT_PUBLIC_POC_DEBUG`. The harness applies a view, waits for the
+scene to have heard it (`handle.sync()`), and takes the plate once the
+stream, the shadow rings and the lens have been quiet for three frames
+on end and the camera stands where the snapshot says.
+
+A differing view fails the run and its report names it: the PR's
+`## Snapshots` says whether it was meant (the `pr-snapshots` skill). So
+does a side that was not held still, a view that does not settle in
+three minutes, a pose that was not applied, a blank plate or two views
+with the same pixels.
+
+**WebGPU's per-pipeline limits are counted** (plan 094). A pipeline with
+a ninth vertex buffer, a seventeenth attribute or more inter-stage
+variables than the device passes is invalid, and its mesh draws nothing
+without an error a spec sees. The e2e "limits" test
+(`e2e/city-walk.spec.ts`) asks the scene for a row a build
+(`handle.getPipelineBudget()`, `pipeline-budget.ts`): for each
+representative of a material, draw kind and layout
+(`compileRepresentatives`) the WGSL three built, through its public
+`renderer.debug.getShaderAsync` in the compiles' turn
+(`PostStack.shadersOf`), counted by `lib/city/wgsl-budget.ts` after the
+WebGPU specification's validation of inter-stage interfaces — sixteen
+variables, of which each of the fragment stage's `front_facing`,
+`sample_index`, `sample_mask` and `primitive_index` takes one, and every
+four clip distances one on the vertex side — and the distinct buffers the
+vertex stage's attributes come from on the geometry. The test holds
+every row to the device's limits and the clay to its budget, a number in
+the spec: 2 spare variables under the walk/fly camera (13 passed, one to
+`front_facing`), 3 under Modell's parallel one, 4 vertex buffers. It
+reads the lite scene at the spawn, from far off (the far building level)
+and in Modell, with the Schnitt's two-sided clay.
+
+What the test does **not** read, so that nobody takes it for more than
+it is:
+
+- what the lite scene does not draw: the traffic bodies (the layer that
+  once vanished past eight buffers: `traffic-layer.test.ts` counts its
+  attributes), tram cars, the data layers, a visitor's design, and
+  whatever only another tile of the site has. Plan 094's census read
+  those once, over a flight of every site with its data layers on and a
+  design loaded (its *Findings*);
+- the clay under a held Ausschnitt: three's hook looks a drawable up
+  outside its `ClippingGroup`, so the probe answers nothing while a cut
+  is held, and the clip distances' variable on the vertex side is not
+  counted;
+- a picture style's swap (Papier, Strich, Schwarzplan:
+  `scene.overrideMaterial`, `paper-scene.ts`): three's hook reads the
+  override once its compile has resolved, the swap holds it for a
+  compile's synchronous half only, and holding it longer would let a
+  frame draw as paper;
+- the shadow pass's builds (the hook reads the main pass's);
+- what is drawn outside the scene: the nameplate's overlay, the
+  outline's mask and blur, the post passes.
+
+The rows are what a compile would walk (`compileRepresentatives`), drawn
+or not: a drawable hidden for good is a row too, and the probe compiles
+it to read it.
+
