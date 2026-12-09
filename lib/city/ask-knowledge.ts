@@ -28,7 +28,14 @@ import type {
 /** What counting, ranking and measuring read (lib/city/ask-measure.ts
  *  `countedOf`): every tile's columns as one list per kind. */
 export interface Counted {
-  bauten: readonly { h: number; use: string | null; x: number; y: number }[];
+  bauten: readonly {
+    /** the directory's entry, where it names the building */
+    entry: WissenBuilding | null;
+    h: number;
+    use: string | null;
+    x: number;
+    y: number;
+  }[];
   bridges: readonly WissenBridge[];
   stops: readonly WissenStop[];
   trees: readonly {

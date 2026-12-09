@@ -129,6 +129,8 @@ test("every Building counts, named or not, as columns; nothing to count is empty
     h: [912, 140, 30],
     x: [120, 5, 51],
     y: [230, 5, 51],
+    // the church is in the directory as a landmark's, the others unnamed
+    dir: [-1, -1, -1],
   });
   expect(tile.trees).toEqual({
     arten: [],
@@ -192,6 +194,11 @@ test("trees take their species from the facts' rows; bridges their middle and le
           geometry: { type: "Point", coordinates: [5, 5] },
           properties: { k: "pole" },
         },
+        // another stop of the name, far off: a stop of its own
+        {
+          geometry: { type: "Point", coordinates: [2000, 0] },
+          properties: { k: "stop", name: "Sachsenallee" },
+        },
       ],
     },
   });
@@ -214,7 +221,10 @@ test("trees take their species from the facts' rows; bridges their middle and le
       wd: "Q9",
     },
   ]);
-  expect(tile.stops).toEqual([{ name: "Sachsenallee", x: 10, y: 5 }]);
+  expect(tile.stops).toEqual([
+    { name: "Sachsenallee", x: 10, y: 5 },
+    { name: "Sachsenallee", x: 2000, y: 0 },
+  ]);
 });
 
 test("without a geographicalExtent the box comes from its and its parts' vertices", () => {

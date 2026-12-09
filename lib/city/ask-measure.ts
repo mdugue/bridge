@@ -33,7 +33,8 @@ export type CountArea = { r: number; x: number; y: number } | null;
 
 /** How many parts of a count's breakdown a result lists. */
 const BREAKDOWN = 8;
-/** Two stops of one name within this distance are one stop (m). */
+/** Two stops of one name within this distance are one stop (m), as the
+ *  bake groups a tile's signs. */
 const SAME_STOP_M = 400;
 /** Walking pace for a straight line (m per minute, ~4.8 km/h). */
 const WALK_M_PER_MIN = 80;
@@ -57,18 +58,38 @@ const BRIDGE_KINDS: Record<string, string> = {
 /** An AdV use that says nothing (ALKIS's "not to be specified"). */
 const NO_USE = /nicht zu spezifizieren/iu;
 
-/** The bridges of all tiles, one per bridge: a bridge across two tiles
- *  is the longer of its pieces. */
-function bridgesOf(tiles: readonly WissenTile[]): WissenBridge[] {
-  const byKey = new Map<string, WissenBridge>();
-  for (const b of tiles.flatMap((t) => t.bridges ?? [])) {
-    const key = b.wd ?? b.name ?? `${Math.round(b.x)}_${Math.round(b.y)}`;
-    const had = byKey.get(key);
-    if (!had || b.length > had.length) {
-      byKey.set(key, b);
-    }
+/** Two pieces of a bridge's name within this distance are one bridge,
+ *  where Wikidata does not tell them apart (m). */
+const SAME_BRIDGE_M = 1000;
+
+/** Whether two bridge pieces are one bridge: the same Wikidata item, or
+ *  the same name near each other where no two items differ. */
+function sameBridge(a: WissenBridge, b: WissenBridge): boolean {
+  if (a.wd && b.wd) {
+    return a.wd === b.wd;
   }
-  return [...byKey.values()];
+  return (
+    a.name !== undefined &&
+    a.name === b.name &&
+    Math.hypot(a.x - b.x, a.y - b.y) < SAME_BRIDGE_M
+  );
+}
+
+/** The bridges of all tiles, one per bridge: a bridge across two tiles
+ *  is the longer of its pieces, with the Wikidata item either has. */
+function bridgesOf(tiles: readonly WissenTile[]): WissenBridge[] {
+  const out: WissenBridge[] = [];
+  for (const b of tiles.flatMap((t) => t.bridges ?? [])) {
+    const i = out.findIndex((o) => sameBridge(o, b));
+    if (i === -1) {
+      out.push(b);
+      continue;
+    }
+    const had = out[i];
+    const wd = had.wd ?? b.wd;
+    out[i] = { ...(b.length > had.length ? b : had), ...(wd ? { wd } : {}) };
+  }
+  return out;
 }
 
 /** The stops of all tiles, one per stop: one name near itself is one. */
@@ -88,13 +109,15 @@ function stopsOf(tiles: readonly WissenTile[]): WissenStop[] {
 /** Every root Building of the tiles. */
 function bautenOf(tiles: readonly WissenTile[]): Counted["bauten"][number][] {
   const out: Counted["bauten"][number][] = [];
-  for (const b of tiles.flatMap((t) => (t.bauten ? [t.bauten] : []))) {
-    for (const [i, x] of b.x.entries()) {
-      const use = b.nutzungen[b.nutzung[i]] ?? null;
+  for (const t of tiles) {
+    const b = t.bauten;
+    for (const [i, x] of (b?.x ?? []).entries()) {
+      const use = b?.nutzungen[b.nutzung[i]] ?? null;
       out.push({
+        entry: t.buildings[b?.dir[i] ?? -1] ?? null,
         x,
-        y: b.y[i],
-        h: b.h[i] / 10,
+        y: b?.y[i] ?? 0,
+        h: (b?.h[i] ?? 0) / 10,
         use: use && !NO_USE.test(use) ? use : null,
       });
     }
@@ -171,14 +194,11 @@ function treeEntries(c: Counted): Entry[] {
  *  buildings that draw a landmark are that landmark, once, as tall as
  *  the taller of its drawn and its Wikidata height. */
 function buildingEntries(k: Knowledge, c: Counted): Entry[] {
-  const directory = new Map(
-    k.buildings.map((b) => [`${Math.round(b.x)}_${Math.round(b.y)}`, b])
-  );
   const landmarks = new Map(k.landmarks.map((lm) => [lm.id, lm]));
   const seen = new Map<string, Entry>();
   const out: Entry[] = [];
   for (const b of c.bauten) {
-    const known = directory.get(`${b.x}_${b.y}`);
+    const known = b.entry;
     const lm = known?.wd === undefined ? undefined : landmarks.get(known.wd);
     if (lm) {
       const had = seen.get(lm.id);
@@ -486,16 +506,23 @@ function named(k: Knowledge, name: string): Resolved | null {
 function resolve(
   k: Knowledge,
   p: MeasurePoint | undefined,
-  visitor: { hoehe_ue_nn?: number; x: number; y: number } | null
+  visitor: { x: number; y: number } | null
 ): Resolved | string {
   if (p?.id) {
-    return hitOf(k, p.id) ?? `unbekannte id ${p.id}`;
+    const bridge = k.counted?.bridges.find((b) => b.wd === p.id);
+    const bridgeAt = bridge
+      ? { name: bridge.name ?? p.id, x: bridge.x, y: bridge.y }
+      : `unbekannte id ${p.id}`;
+    return hitOf(k, p.id) ?? bridgeAt;
   }
   if (p?.name) {
     return named(k, p.name) ?? `„${p.name}“ kennt das Stadtmodell nicht`;
   }
   if (p?.x !== undefined && p.y !== undefined) {
     return { name: "Punkt", x: p.x, y: p.y };
+  }
+  if (p && (p.x !== undefined || p.y !== undefined)) {
+    return "Ein Ort braucht x und y, nicht nur eins davon.";
   }
   if (!visitor) {
     return "Wo der Besucher steht, ist nicht bekannt: nenne einen Punkt.";

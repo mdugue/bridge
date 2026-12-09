@@ -157,6 +157,13 @@ const measurePoint = z
     x: coordinate.optional(),
     y: coordinate.optional(),
   })
+  .refine(
+    (p) =>
+      p.id !== undefined ||
+      p.name !== undefined ||
+      (p.x !== undefined && p.y !== undefined),
+    { message: "ein Ort braucht id, name oder x und y" }
+  )
   .describe("ein Ort: id, Name oder x und y");
 
 export const measureTool = toolDefinition({

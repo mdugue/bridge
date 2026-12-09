@@ -331,18 +331,30 @@ export function stadtwissenTile(input: {
     tile: input.tile,
     buildings,
     monuments: monumentsOf(input.monuments),
-    bauten: bautenOf(input.city),
+    bauten: bautenOf(input.city, buildings),
     trees: treesOf(input.trees, input.treeFacts),
     bridges: bridgesOf(input.bridges),
     stops: stopsOf(input.tram),
   };
 }
 
-/** Every root Building of the tile as columns, in the file's order. */
-export function bautenOf(city: CityFile): WissenBauten {
-  const out: WissenBauten = { nutzungen: [], nutzung: [], h: [], x: [], y: [] };
+/** Every root Building of the tile as columns, in the file's order, each
+ *  with its row in the tile's directory where it has one. */
+export function bautenOf(
+  city: CityFile,
+  directory: readonly Pick<WissenBuilding, "id">[] = []
+): WissenBauten {
+  const out: WissenBauten = {
+    nutzungen: [],
+    nutzung: [],
+    h: [],
+    x: [],
+    y: [],
+    dir: [],
+  };
+  const row = new Map(directory.map((b, i) => [b.id, i]));
   const uses = new Map<string, number>();
-  for (const obj of Object.values(city.CityObjects)) {
+  for (const [id, obj] of Object.entries(city.CityObjects)) {
     const ext = obj.type === "Building" ? extentOf(obj, city) : undefined;
     if (!ext) {
       continue;
@@ -357,6 +369,7 @@ export function bautenOf(city: CityFile): WissenBauten {
     out.h.push(Math.round((heightOf(obj, city.CityObjects, ext) ?? 0) * 10));
     out.x.push(Math.round((ext[0] + ext[3]) / 2));
     out.y.push(Math.round((ext[1] + ext[4]) / 2));
+    out.dir.push(row.get(id) ?? -1);
   }
   out.nutzungen = [...uses.keys()];
   return out;
@@ -443,25 +456,44 @@ export function bridgesOf(
   return out;
 }
 
-/** The tile's tram stops by name: the middle of their signs. */
+/** Two signs of one name within this distance are one stop (m). */
+export const SAME_STOP_M = 400;
+
+/** The tile's tram stops: the signs of one name near each other, at
+ *  their middle. */
 export function stopsOf(
   file: { features: readonly TramFeature[] } | undefined
 ): WissenStop[] {
-  const signs = new Map<string, [number, number][]>();
+  const groups: { name: string; signs: [number, number][] }[] = [];
   for (const f of file?.features ?? []) {
     const name = f.properties?.name;
-    if (f.properties?.k === "stop" && name && f.geometry.type === "Point") {
-      const [x, y] = f.geometry.coordinates;
-      signs.set(name, [...(signs.get(name) ?? []), [x, y]]);
+    if (f.properties?.k !== "stop" || !name || f.geometry.type !== "Point") {
+      continue;
+    }
+    const [x, y] = f.geometry.coordinates;
+    const near = groups.find(
+      (g) =>
+        g.name === name &&
+        PMath.hypot(g.signs[0][0] - x, g.signs[0][1] - y) < SAME_STOP_M
+    );
+    if (near) {
+      near.signs.push([x, y]);
+    } else {
+      groups.push({ name, signs: [[x, y]] });
     }
   }
-  return [...signs]
-    .map(([name, at]) => ({
+  return groups
+    .map(({ name, signs }) => ({
       name,
-      x: round1(at.reduce((a, p) => a + p[0], 0) / at.length),
-      y: round1(at.reduce((a, p) => a + p[1], 0) / at.length),
+      x: round1(signs.reduce((a, p) => a + p[0], 0) / signs.length),
+      y: round1(signs.reduce((a, p) => a + p[1], 0) / signs.length),
     }))
-    .sort((a, b) => (a.name < b.name ? -1 : Number(a.name > b.name)));
+    .sort(
+      (a, b) =>
+        (a.name < b.name ? -1 : Number(a.name > b.name)) ||
+        a.x - b.x ||
+        a.y - b.y
+    );
 }
 
 /** The site's index: its landmarks with Wikidata's facts, its sources. */

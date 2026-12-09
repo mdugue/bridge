@@ -96,6 +96,9 @@ function countArea(
   if (ask.ganze_stadt) {
     return null;
   }
+  if ((ask.x === undefined) !== (ask.y === undefined)) {
+    return "Eine Mitte braucht x und y, nicht nur eins davon.";
+  }
   const at = ask.x !== undefined && ask.y !== undefined ? ask : visitor;
   if (at?.x === undefined || at.y === undefined) {
     return "Wo der Besucher steht, ist nicht bekannt (die Szene lädt noch): nenne x und y oder ganze_stadt.";

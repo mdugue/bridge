@@ -84,6 +84,8 @@ export interface WissenMonument {
  * facts. Columns aligned by index.
  */
 export interface WissenBauten {
+  /** its row in the tile's `buildings` (-1 = none names it) */
+  dir: number[];
   /** measured height above its base (dm; 0 = none) */
   h: number[];
   /** its use, an index into `nutzungen` (-1 = none said) */

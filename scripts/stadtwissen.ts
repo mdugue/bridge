@@ -99,6 +99,9 @@ function countArgs(words: readonly string[]): {
   const head = cut === -1 ? words : words.slice(0, cut);
   const filter = cut === -1 ? undefined : words.slice(cut + 1).join(" ");
   const [x, y, r = 240] = head.map(Number);
+  if (head.some((w) => !Number.isFinite(Number(w))) || head.length === 1) {
+    throw new Error("Mitte als x y [r] in Metern; ein Filter nach --");
+  }
   return {
     area: head.length >= 2 ? { x, y, r } : null,
     ...(filter ? { filter } : {}),

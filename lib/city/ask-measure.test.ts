@@ -41,6 +41,8 @@ const TILE: WissenTile = {
     nutzungen: ["Kirche", "Wohngebäude"],
     // the church drawn in two buildings, the house, a shed far off
     nutzung: [0, 0, 1, -1],
+    // rows in `buildings`: the church's two, the house
+    dir: [0, 1, 2, -1],
     h: [910, 400, 200, 30],
     x: [100, 101, 150, 2000],
     y: [100, 100, 100, 2000],
@@ -67,7 +69,11 @@ const NEXT: WissenTile = {
   monuments: [],
   buildings: [],
   bridges: [
-    { name: "Albertbrücke", kind: "road", length: 120, wd: "Q9", x: 400, y: 0 },
+    // a piece without its item, near: the same bridge
+    { name: "Albertbrücke", kind: "road", length: 120, x: 400, y: 0 },
+    // another bridge of a common name, far off: one of its own
+    { name: "Eisenbahnbrücke", kind: "rail", length: 80, x: 5000, y: 0 },
+    { name: "Eisenbahnbrücke", kind: "rail", length: 90, x: 9000, y: 0 },
   ],
   stops: [{ name: "Neumarkt", x: 170, y: 110 }],
 };
@@ -79,8 +85,12 @@ const K = {
 const AROUND = { x: 120, y: 100, r: 100 };
 
 test("a bridge or a stop across two tiles is counted once", () => {
-  expect(K.counted.bridges).toHaveLength(1);
-  expect(K.counted.bridges[0].length).toBe(200);
+  expect(K.counted.bridges.map((b) => b.name)).toEqual([
+    "Albertbrücke",
+    "Eisenbahnbrücke",
+    "Eisenbahnbrücke",
+  ]);
+  expect(K.counted.bridges[0]).toMatchObject({ length: 200, wd: "Q9" });
   expect(K.counted.stops).toHaveLength(1);
 });
 
