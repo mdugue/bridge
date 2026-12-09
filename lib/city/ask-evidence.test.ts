@@ -116,4 +116,12 @@ describe("weighAnswer", () => {
       "frei",
     ]);
   });
+
+  test("a dotted date vouches for its year, a decimal never for its fraction", () => {
+    const [p] = weighAnswer(
+      ["Zerstört wurde sie 1945. Das Wasser stand 24 m hoch."],
+      [{ label: "Wikidata", data: { zerstoert: "15.2.1945", pegel: "91,24" } }]
+    );
+    expect(p?.map((s) => s.standing)).toEqual(["belegt", "unbelegt"]);
+  });
 });

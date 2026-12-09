@@ -18,7 +18,11 @@ import { useSceneStatus } from "./scene-status";
 /** How many answers the card offers at first. */
 const OFFERED = 4;
 
-const DAY = new Intl.DateTimeFormat("de-DE", { dateStyle: "long" });
+// "YYYY-MM-DD" parses as midnight UTC: told in UTC, it is that day anywhere
+const DAY = new Intl.DateTimeFormat("de-DE", {
+  dateStyle: "long",
+  timeZone: "UTC",
+});
 
 /** The site's Konserve, fetched once the card shows it; null until then
  *  or where the site has none. */
@@ -91,8 +95,9 @@ export const AskKonserve = ({
         <span className="text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
           KI · vorab
         </span>
-        {open.text.map((p) => (
-          <p className="leading-relaxed text-foreground/90" key={p}>
+        {open.text.map((p, i) => (
+          // a static list: two paragraphs may read alike
+          <p className="leading-relaxed text-foreground/90" key={i}>
             {p}
           </p>
         ))}
@@ -101,7 +106,7 @@ export const AskKonserve = ({
           {DAY.format(new Date(konserve.written))}; jeder Satz steht so in den
           Quellen:{" "}
           {open.quellen.map((q, i) => (
-            <span key={q.url}>
+            <span key={i}>
               {i > 0 && ", "}
               <a
                 className="underline underline-offset-2"

@@ -79,7 +79,7 @@ const isText = (v: unknown, max = 200) =>
 function answerProblems(a: KonserveAnswer, seen: Set<string>): string[] {
   const at = `${a.id}:`;
   const out: string[] = [];
-  if (!ID.test(a.id) || seen.has(a.id)) {
+  if (typeof a.id !== "string" || !ID.test(a.id) || seen.has(a.id)) {
     out.push(`${at} id must be unique, lower-case words joined by "-"`);
   }
   seen.add(a.id);
@@ -95,36 +95,53 @@ function answerProblems(a: KonserveAnswer, seen: Set<string>): string[] {
   }
   if (!Array.isArray(a.orte) || a.orte.length === 0) {
     out.push(`${at} orte must name the landmark it is about`);
-  } else if (a.orte.some((id) => !QID.test(id))) {
+  } else if (a.orte.some((id) => typeof id !== "string" || !QID.test(id))) {
     out.push(`${at} orte are Wikidata ids (Q…)`);
   }
   if (
     !Array.isArray(a.quellen) ||
     a.quellen.length === 0 ||
-    a.quellen.some((q) => !isText(q.label) || !q.url.startsWith("https://"))
+    a.quellen.some(
+      (q) =>
+        !isText(q?.label) ||
+        typeof q.url !== "string" ||
+        !q.url.startsWith("https://")
+    )
   ) {
     out.push(`${at} quellen must each have a label and an https URL`);
   }
-  if (a.folgefragen?.some((q) => !isText(q))) {
+  if (
+    a.folgefragen !== undefined &&
+    (!Array.isArray(a.folgefragen) || a.folgefragen.some((q) => !isText(q)))
+  ) {
     out.push(`${at} folgefragen must be short questions`);
   }
   return out;
 }
 
-/** What is wrong with a Konserve as written, each problem a line. */
+/** What is wrong with a Konserve as written, each problem a line. Read
+ *  straight from JSON: every field is checked for its type too. Written
+ *  by hand like the walks, not by a bake, so this is its schema. */
 export function konserveProblems(file: KonserveFile): string[] {
   const out: string[] = [];
   if (!isText(file.site, 24) || !isText(file.by, 60)) {
     out.push("site and by must be set");
   }
-  if (!DAY.test(file.written)) {
+  if (typeof file.written !== "string" || !DAY.test(file.written)) {
     out.push("written must be YYYY-MM-DD");
   }
   if (!Array.isArray(file.antworten) || file.antworten.length === 0) {
     return [...out, "antworten must hold at least one answer"];
   }
   const seen = new Set<string>();
-  return [...out, ...file.antworten.flatMap((a) => answerProblems(a, seen))];
+  return [
+    ...out,
+    ...file.antworten.flatMap((a, i) =>
+      typeof a === "object" && a !== null
+        ? answerProblems(a, seen)
+        : [`answer ${i + 1} must be an object`]
+    ),
+  ];
 }
 
 /** Whether a fetched file is a published Konserve (the viewer's check). */
@@ -135,6 +152,7 @@ export function isKonserve(v: unknown): v is KonserveFile {
     f !== null &&
     typeof f.by === "string" &&
     typeof f.written === "string" &&
+    DAY.test(f.written) &&
     Array.isArray(f.antworten) &&
     f.antworten.every(
       (a) =>

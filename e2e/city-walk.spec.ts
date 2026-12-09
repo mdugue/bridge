@@ -1447,6 +1447,10 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
   test("Frag die Stadt answers ahead without a key", async () => {
     // concept 1, the Konserve (data/dresden/frag/konserve.json): offered
     // above the key form, played without a model, marked as told ahead
+    const home = await page.evaluate(
+      () => window.__poc?.handle?.getCameraState() ?? null
+    );
+    expect(home).not.toBeNull();
     await withFramesHeld(page, async () => {
       await openSidebar(page);
       await page.getByRole("tab", { name: "Erkunden" }).click();
@@ -1470,7 +1474,15 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await expect(card).toHaveCount(0);
       // the answer's flight selected its place: its card goes with Escape
       await page.keyboard.press("Escape");
+      await expect(page.getByTestId("inquiry-card")).toHaveCount(0);
     });
+    // back where the flight set out, for the tests after
+    await page.evaluate((state) => {
+      if (state) {
+        window.__poc?.handle?.applyCameraState(state);
+      }
+    }, home);
+    await waitForFrames(page, 2);
     expectNoErrors(errors);
   });
 

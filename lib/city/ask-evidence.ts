@@ -133,9 +133,12 @@ const NOT_FACTS = new Set([
   "vermerk",
 ]);
 
-/** A number standing alone, not inside an id or a word ("Q1743", "B170"). */
-const DIGIT_RUN = /(?<![\p{L}\d])\d+(?![\p{L}\d])/gu;
+/** A number standing alone, not inside an id or a word ("Q1743", "B170"),
+ *  a decimal whole ("91,24"). */
 const LONE_NUMBER = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)?(?![\p{L}\d])/gu;
+/** A German date's year ("15.2.1945" holds 1945), which `LONE_NUMBER`
+ *  cannot take apart from the day. */
+const DATE_YEAR = /(?<![\d.])\d{1,2}\.\d{1,2}\.(?<year>\d{4})(?!\d)/gu;
 
 /** Every number the data holds and every name it knows, each with the
  *  source the nearest entry names (its `quelle`), else the source's
@@ -153,9 +156,8 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
         for (const m of v.matchAll(LONE_NUMBER)) {
           out.push({ value: Number(m[0].replace(",", ".")), quelle });
         }
-        // a date's parts too: the year of "15.2.1945"
-        for (const m of v.matchAll(DIGIT_RUN)) {
-          out.push({ value: Number(m[0]), quelle });
+        for (const m of v.matchAll(DATE_YEAR)) {
+          out.push({ value: Number(m.groups?.year), quelle });
         }
       }
     } else if (Array.isArray(v)) {
