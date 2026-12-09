@@ -12,13 +12,15 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import type { CSSProperties, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -62,6 +64,7 @@ import type { HudTool } from "./hud-toolbar";
 import type { ExportContext } from "./image-export";
 import { InquiryCard } from "./inquiry-card";
 import { InquiryStrip, InquiryTapRing } from "./inquiry-strip";
+import { PickSwipe } from "./pick-swipe-area";
 import { useLiveMode } from "./live-mode";
 import { LocateMessage, useHudMessage, useLocateMe } from "./locate-button";
 import type { Say } from "./locate-button";
@@ -79,6 +82,7 @@ import {
 import { SceneSidebar } from "./scene-sidebar";
 import { WalkCard } from "./walk-player";
 import { useAskScene } from "./ask-scene";
+import { stepped } from "@/lib/city/pick-swipe";
 import { SidebarPace } from "./sidebar-pace";
 import { whenVisible } from "./page-visible";
 import {
@@ -107,6 +111,16 @@ import { TEARDOWN_WAIT_MS } from "./scene-protocol";
  * by it.)
  */
 const AskCity = dynamic(async () => await import("./ask-city"), { ssr: false });
+
+/**
+ * The selection's stack of cards: a chunk of its own, loaded with the
+ * first pick (it brings `motion`); the Detailansicht stands alone until
+ * it is there.
+ */
+const PickStack = lazy(async () => {
+  const { PickStack: stack } = await import("./pick-stack");
+  return { default: stack };
+});
 
 /** A walk's glides take this much longer than a jump to a place: the
  *  stop's story starts on the way. */
@@ -758,7 +772,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   /**
    * Shows a walk's stop: a slow glide to its view (the card can be read,
    * or heard, on the way) — a jump only out of Modell, which no glide
-   * leaves —, today at the stop's hour, in its picture style.
+   * leaves —, today at the stop's hour, the light turning to it over the
+   * glide, in its picture style.
    */
   const showStop = (walk: Walk, index: number) => {
     const stop = walk.stops[index];
@@ -800,6 +815,24 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   // one ends the other.
   const [asking, setAsking] = useState(false);
   const askScene = useAskScene(handleRef, look, time, site, pace);
+  // the selection's *Alle zeigen*: one view from the air that holds every
+  // pick, framed as an answer's places are (lib/city/ask-view.ts)
+  const showAllPicks = useCallback(async () => {
+    const targets = (await handleRef.current?.pickTargets()) ?? [];
+    const framed =
+      targets.length > 0
+        ? await askScene.frameView(targets, askScene.from())
+        : null;
+    if (framed) {
+      // the eye over the ground its height was framed on; the visitor's
+      // own glide, not an answer's (`askScene.show`): the chat's stop
+      // button leaves it
+      handleRef.current?.flyToViewpoint(
+        framed.view,
+        framed.ground === undefined ? {} : { ground: framed.ground }
+      );
+    }
+  }, [askScene]);
   const toggleAsk = () => {
     if (!asking && walking) {
       endWalk();
@@ -1299,15 +1332,24 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   index={walking.index}
                   onClose={endWalk}
                   onIndex={(i) => showStop(walking.walk, i)}
+                  onPlace={(place) => handleRef.current?.pickPlaces([place])}
                   walk={walking.walk}
                 />
               )}
               <InquiryPanel
                 coarse={coarse}
+                onActivate={(i) => handleRef.current?.selectPick(i)}
+                onAdding={(on) => handleRef.current?.setAddingPicks(on)}
                 onClose={closeInquiry}
                 onPreview={(i) => handleRef.current?.previewCandidate(i)}
+                onRemove={(i) => {
+                  handleRef.current?.removePick(i);
+                }}
                 onSelect={(i) => {
                   settle(handleRef.current?.selectCandidate(i));
+                }}
+                onShowAll={() => {
+                  void showAllPicks();
                 }}
               />
               {/* a phone's walk sheet owns the bottom: the stick and the
@@ -1450,27 +1492,53 @@ const CityWalkWithTooltips = (props: Props) => (
 export default CityWalkWithTooltips;
 
 /**
- * The asked thing's card and what else the ray met: on a desktop one
- * column at the left, the card over the list; on a touch screen the sheet
- * with the chips above it. The tap's ring either way.
+ * The asked thing's card, what else the ray met and the selection: on a
+ * desktop one column at the left, the selection over the card over the
+ * list; on a touch screen the sheet with the chips and the selection
+ * above it. The tap's ring either way.
  */
 const InquiryPanel = ({
   coarse,
+  onActivate,
+  onAdding,
   onClose,
   onPreview,
+  onRemove,
   onSelect,
+  onShowAll,
 }: {
   coarse: boolean;
+  onActivate: (index: number) => void;
+  onAdding: (on: boolean) => void;
   onClose: () => void;
   onPreview: (index: number | null) => void;
+  onRemove: (index: number) => void;
   onSelect: (index: number) => void;
+  onShowAll: () => void;
 }) => {
   const asked = useSceneStatus("inquiry");
   const provenanceUrl = useSceneStatus("site")?.provenanceUrl ?? null;
   if (!asked) {
     return null;
   }
-  const { along, inquiry } = asked;
+  const { along, inquiry, picked } = asked;
+  const stack = (card?: ReactNode) => (
+    <Suspense fallback={card ?? null}>
+      <PickStack
+        active={picked.active}
+        adding={picked.adding}
+        onActivate={onActivate}
+        onAdding={onAdding}
+        onRemove={onRemove}
+        onShowAll={onShowAll}
+        overStrip={along !== null}
+        picks={picked.picks}
+        sheet={coarse}
+      >
+        {card}
+      </PickStack>
+    </Suspense>
+  );
   const strip = along && (
     <InquiryStrip
       along={along}
@@ -1492,12 +1560,21 @@ const InquiryPanel = ({
       {along && <InquiryTapRing along={along} />}
       {coarse ? (
         <>
+          {stack()}
           {strip}
-          {card}
+          {/* a sideways swipe across the sheet leafs through the picks */}
+          <PickSwipe
+            enabled={picked.picks.length > 1}
+            onStep={(by) =>
+              onActivate(stepped(picked.active, by, picked.picks.length))
+            }
+          >
+            {card}
+          </PickSwipe>
         </>
       ) : (
         <div className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-[min(22rem,calc(100%-2rem))] lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem] flex-col items-stretch gap-2">
-          {card}
+          {stack(card)}
           {strip}
         </div>
       )}

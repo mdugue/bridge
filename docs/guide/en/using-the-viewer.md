@@ -70,7 +70,7 @@ wait until the scene is up.
 | `↑` `↓` / `←` `→` | walk forward and back / turn left and right |
 | `Shift` | sprint |
 | `F` | switch between walking and flying (take off / land) |
-| `Space` / `Shift` (or `E` / `Q`) | up / down while flying |
+| `Space` / `C` (or `E` / `Q`) | up / down while flying |
 | `1` – `9` | glide to the first to ninth viewpoint |
 | Mouse wheel (or a two-finger trackpad gesture, or pinching on it) | move towards the spot under the pointer (the crosshair in immersive mode), or back from it: on foot along the ground, flying along the line to that spot, which stays under the pointer; each step covers most of the way left, never past it, and over the sky the flight stays level |
 | `Alt` + mouse wheel | zoom (narrows or widens the field of view) |
@@ -319,6 +319,22 @@ as one, from a typical daily curve. A **bicycle counter** says the
 bicycles of the last full hour per direction and when they were counted.
 Both cards name their source and licence.
 
+**Selecting several things at once:** `Shift`+click (or `Shift`+`I`)
+adds what you ask to the selection instead of replacing it; a second
+`Shift`+click on the same thing takes it out again. On a touch screen,
+which has no `Shift`, *Mehrere* above the card switches this on: every
+long press then adds. Everything selected carries the hatch and the
+outline, and lies as a stack of slightly turned, numbered cards behind
+the open one (on a phone as small cards above the sheet) — a click
+brings one to the front, the × takes it out. You leaf through the
+stack by swiping or flicking the front card aside (it flies off and the
+next moves up, round and round), with the arrows beside the count
+("2 / 5") or with ← and →; on a phone, swipe across the sheet. *Alle
+zeigen* ("show all") sets the camera so that everything selected is in view. Each card
+keeps its *Hier auch* ("here too"). A selection holds up to eight
+things; a ninth pushes out the oldest. The places an answer of *Frag
+die Stadt* shows are selected the same way.
+
 ## The panel
 
 The button in the corner opens a panel with three tabs.
@@ -410,15 +426,23 @@ The button in the corner opens a panel with three tabs.
   scene: each stop glides slowly to its view, sets today's date at the
   hour the stop is best seen (a facade in evening light, a square at
   night) and, where the stop asks, a picture style; a walk leaves Modell
-  once, since it tells what you see. The card tells the stop already
-  during the glide there; you can look around during the glide, it still
-  lands at the stop, and the light moves with it to the next stop's hour.
-  It adds what is special about today or this season and names one detail
-  to find in the picture. What the model does not show — a statue, a
+  once, since it tells what you see. The speaker at the top reads each
+  stop aloud, already during the glide there; you can look around during
+  the glide and it still lands on the stop, and the light travels with
+  the glide to the next stop's hour. In Chrome Google's online voice
+  "Google Deutsch" reads, elsewhere the device's best voice; another
+  can be chosen, online voices marked as such
+  ([privacy](/datenschutz#frag-die-stadt)). The title is read slower,
+  "Genauer hingesehen" set off by a pause. The card tells the stop, adds
+  what is special about today or this season, and names one detail to
+  find in the picture. What the model does not show — a statue, a
   relief, an inscription, an interior — a Wikimedia Commons photo in the
-  card shows, with its author and licence: a landscape one across the top,
-  a portrait one beside the text (above it on a phone); a click shows it
-  whole. It is served by this site, not by Wikimedia. *Belege* ("sources") folds out every claim the stop makes
+  card shows, with its author and licence: a wide one across the top, a
+  tall one beside the text (above it on a phone); a click shows it
+  whole. It is served by this
+  site, not by Wikimedia. Where the text names a building or monument of
+  the stop, the name is a button that picks it and opens its card; what
+  the text only points at is listed below it under *Im Bild*. *Belege* ("sources") folds out every claim the stop makes
   with the source it comes from — Wikipedia, an institution's page, the
   city model's own data; legends are told as legends. *Weiter* and
   *Zurück* move between the stops, × ends the walk and gives the picture
@@ -428,14 +452,25 @@ The button in the corner opens a panel with three tabs.
   walk runs. How they are written: [walks.md](../../walks.md).
 - **Frag die Stadt** (ask the city) — questions about the city in your
   own words ("Who built the Frauenkirche?", "What is in front of me?",
-  "What does this look like in the evening?"). A language model searches
+  "What does this look like in the evening?"). The four first
+  suggestions are drawn anew for each conversation and read the moment:
+  the landmark you look at, the time set, the season or the city's
+  data layers; the pen at the top starts a new conversation. A
+  language model searches
   what the city model knows — the buildings' names, addresses, use and
   height, the landmarks with what Wikidata says of them —, flies the view
   to the place, sets the time, picture style or a data layer where it
-  helps, and answers in a few sentences with its source. Under each
-  answer it lists what it looked up and did; every answer is marked *KI*
-  (AI). It runs on your own key from a provider (Anthropic, OpenAI,
-  OpenRouter or the Vercel AI Gateway) and at your cost, mostly under a
+  helps, and answers in a few sentences with its source. Above each
+  answer one line says what it looked up and did (a click lists every
+  step); every answer is marked *KI* (AI), and the places it shows are
+  buttons in the text itself that fly there. The camera frames the places it names itself, mostly from
+  above at a slant, so they are seen whole; under the answer each place
+  is a button (a click flies there, *Alle zeigen* shows them together
+  while they lie close enough), "nearby" shows the reach it took with
+  *enger* (narrower) and *weiter* (wider), and two or three follow-up
+  questions wait to be tapped. It runs on your own key from a provider (Anthropic, OpenAI,
+  Google Gemini, OpenRouter or the Vercel AI Gateway; the picker offers
+  a fast and a thorough model per maker) and at your cost, mostly under a
   cent per question; the key stays in your browser
   ([privacy](/datenschutz#frag-die-stadt)). Also from *Fragen* in the
   toolbar. As a **voice guide**: *Sprechen* takes a question by

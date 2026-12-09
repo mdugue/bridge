@@ -7,6 +7,7 @@
 import { useMemo } from "react";
 import type { RefObject } from "react";
 import type { TimeChange } from "@/lib/city/ask-tools";
+import { ownLightNote } from "@/lib/city/render-style";
 import { SITE_ZONE, zonedTime } from "@/lib/city/bike-counts";
 import { cardCredits } from "@/lib/city/card-lines";
 import { activeDataLayers, siteDataLayers } from "@/lib/city/data-layers";
@@ -16,8 +17,7 @@ import type { LookState } from "@/lib/city/look-state";
 import { siteHoldsPoint } from "@/lib/city/geolocation";
 import type { LandmarkFactsIndex } from "@/lib/city/landmark-facts";
 import { METHODS } from "@/lib/city/methods";
-import { RENDER_STYLE_BY_ID } from "@/lib/city/render-style";
-import type { RenderStyle } from "@/lib/city/render-style";
+import { sunDirectionEnu } from "@/lib/city/sun";
 import type { Site } from "@/lib/city/site";
 import type { AskScene } from "./ask-scene-tools";
 import type { CityWalkHandle, ScenePace } from "./scene-client";
@@ -154,13 +154,6 @@ const MOVING = {
   hinweis: "Die Ansicht ist noch unterwegs. Frag gleich noch einmal.",
 };
 
-/** Why the picture does not follow the time, where the style keeps its own
- *  light: said on either tool, for they come in either order. */
-function ownLightNote(style: RenderStyle): { hinweis?: string } {
-  const own = RENDER_STYLE_BY_ID[style].ownLight;
-  return own ? { hinweis: own.note } : {};
-}
-
 const LOADING = { gefunden: false, hinweis: "Die Szene lädt noch." };
 
 export function useAskScene(
@@ -268,6 +261,16 @@ export function useAskScene(
           quellen: card.sources.map((s) => s.text),
         };
       },
+      moment: () => {
+        const h = handleRef.current;
+        const c = h?.getCameraState();
+        return {
+          at: c ? { x: c.epsg.x, y: c.epsg.y, headingDeg: c.headingDeg } : null,
+          now: current(),
+          landmarks: h?.landmarks ?? [],
+          layers: [...offered],
+        };
+      },
       setListening: (on) => pace.setListening(on),
       haltAnswerGlide: () => {
         // only the answer's own glide: one the visitor started since goes on
@@ -276,7 +279,7 @@ export function useAskScene(
           handleRef.current?.stopGlide();
         }
       },
-      show: (view) => {
+      show: (view, ground) => {
         const h = handleRef.current;
         if (!h) {
           return false;
@@ -284,6 +287,7 @@ export function useAskScene(
         const mine = {};
         glides.answer = mine;
         h.flyToViewpoint(view, {
+          ...(ground === undefined ? {} : { ground }),
           onProgress: (t) => {
             if (t >= 1 && glides.answer === mine) {
               glides.answer = null;
@@ -292,7 +296,25 @@ export function useAskScene(
         });
         return true;
       },
+      // before the scene there is nothing to frame: a wide screen's guess
+      aspect: () => handleRef.current?.viewAspect() ?? 16 / 9,
       within: (x, y) => siteHoldsPoint(site, x, y),
+      select: (places) => handleRef.current?.pickPlaces(places),
+      streetView: async (place, from) =>
+        (await handleRef.current?.streetViewOf(place, from)) ?? null,
+      frameView: async (places, from) => {
+        const h = handleRef.current;
+        if (!h) {
+          return null;
+        }
+        const sun = sunDirectionEnu(current(), h.latLng.lat, h.latLng.lng);
+        // framed in the scene, where the buildings' sight lines are
+        return await h.frameView(
+          places,
+          from,
+          sun.up > 0 ? { east: sun.east, north: sun.north } : null
+        );
+      },
       setTime: (change) => {
         const at = instantAt(current(), change);
         setInstant(at);
