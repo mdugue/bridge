@@ -78,11 +78,76 @@ export interface WissenMonument {
   y: number;
 }
 
+/**
+ * Every root Building of a tile as columns, named or not: what counting
+ * and ranking need (`lib/city/ask-measure.ts`), without the directory's
+ * facts. Columns aligned by index.
+ */
+export interface WissenBauten {
+  /** measured height above its base (dm; 0 = none) */
+  h: number[];
+  /** its use, an index into `nutzungen` (-1 = none said) */
+  nutzung: number[];
+  /** the uses `nutzung` indexes: AdV Gebäudefunktion in words */
+  nutzungen: string[];
+  /** centre of its footprint, site CRS (m, whole) */
+  x: number[];
+  y: number[];
+}
+
+/** A tile's surveyed trees (the street-tree register's and OSM's,
+ *  pipeline/bake/trees.py) as columns aligned by index. */
+export interface WissenTrees {
+  /** the species, an index into `arten` (-1 = unknown) */
+  art: number[];
+  /** the names `art` indexes: German, botanical */
+  arten: [string, string][];
+  /** its height (dm) */
+  h: number[];
+  /** its planting year (0 = unknown) */
+  jahr: number[];
+  /** site CRS (m, whole) */
+  x: number[];
+  y: number[];
+}
+
+/** A bridge of the Basis-DLM, as pipeline/bake/bridge.py matched it. */
+export interface WissenBridge {
+  /** road, path, rail, other */
+  kind: string;
+  /** the deck's length along its axis (m) */
+  length: number;
+  name?: string;
+  /** its main span (m, Wikidata) */
+  span?: number;
+  /** OSM's or Wikidata's structure ("arch", "suspension") */
+  structure?: string;
+  /** how much of it crosses water (m) */
+  water?: number;
+  wd?: string;
+  /** the middle of its axis, site CRS (m) */
+  x: number;
+  y: number;
+}
+
+/** A tram stop (OSM, pipeline/bake/tram.py): its signs' middle. */
+export interface WissenStop {
+  name: string;
+  x: number;
+  y: number;
+}
+
 /** One tile's directory (`stadtwissen_<tile>.json`). */
 export interface WissenTile {
+  /** what counting reads (the bake writes them all; a reader takes a
+   *  tile without them as one where there is nothing to count) */
+  bauten?: WissenBauten;
+  bridges?: WissenBridge[];
   buildings: WissenBuilding[];
   monuments: WissenMonument[];
+  stops?: WissenStop[];
   tile: string;
+  trees?: WissenTrees;
 }
 
 /** A value of a Wikidata statement: the text, and the item it names. */

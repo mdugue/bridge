@@ -505,7 +505,13 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
   solange sie nah genug beieinander liegen), bei „in der Nähe“ der
   genommene Umkreis mit *enger* und *weiter*, und zwei oder drei
-  Folgefragen zum Antippen. Ohne Schlüssel stehen über dem
+  Folgefragen zum Antippen. Fragen nach Anzahl, Rang und Abstand („Wie
+  viele Linden stehen hier?“, „Welches ist das höchste Gebäude?“, „Wie
+  weit ist es zur Kreuzkirche?“) beantwortet es, indem es im
+  Stadtmodell zählt, ordnet und misst — jedes LoD2-Gebäude, die Bäume
+  des Baumkatasters, die Brücken, die Straßenbahnhaltestellen; eine
+  Rangfolge steht unter der Antwort als Balken, jeder ein Knopf, der
+  hinfliegt. Ohne Schlüssel stehen über dem
   Schlüsselfeld einige Fragen, die vorab beantwortet sind (die zum
   nächstgelegenen Wahrzeichen zuerst): Ein Tipp zeigt die Antwort mit
   ihren Quellen und fliegt hin, als „Vorab erzählt von … (KI)“

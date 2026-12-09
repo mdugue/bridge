@@ -331,6 +331,8 @@ export const ASK_LIMITS = {
   results: 12,
   /** the radius the neighbourhood tool reaches (m) */
   radius: 400,
+  /** the radius a count or a ranking reaches round a point (m) */
+  countRadius: 3000,
   /** how long a checked key's token lasts (ms) */
   tokenMs: 12 * 3600 * 1000,
 } as const;

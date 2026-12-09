@@ -73,6 +73,102 @@ export const factsTool = toolDefinition({
   }),
 });
 
+/** Where a count or a ranking looks (the shared part of their input). */
+const countArea = {
+  x: coordinate
+    .optional()
+    .describe("Rechtswert der Mitte (m); ohne x und y: um den Besucher"),
+  y: coordinate.optional().describe("Hochwert der Mitte (m)"),
+  radius: z
+    .number()
+    .min(10)
+    .max(ASK_LIMITS.countRadius)
+    .default(NEAR_RADIUS * 2)
+    .describe("Umkreis in Metern"),
+  ganze_stadt: z
+    .boolean()
+    .optional()
+    .describe("true: im ganzen Stadtmodell statt im Umkreis"),
+  filter: z
+    .string()
+    .min(2)
+    .max(60)
+    .optional()
+    .describe(
+      "Nur, was so heißt oder so ist: eine Baumart („Linde“), eine Nutzung („Kirche“, „Schule“), eine Denkmalart („Brunnen“), ein Name"
+    ),
+};
+
+const countKinds = z.enum([
+  "baeume",
+  "gebaeude",
+  "denkmale",
+  "bruecken",
+  "haltestellen",
+  "wahrzeichen",
+]);
+
+export const countTool = toolDefinition({
+  name: "zaehle",
+  description:
+    "Zählt im Stadtmodell: Bäume (Baumkataster, mit Arten), Gebäude (jedes des LoD2-Modells, mit Nutzung), Denkmale und Brunnen, Brücken, Straßenbahnhaltestellen oder Wahrzeichen — um einen Punkt oder im ganzen Modell, auf Wunsch nur eine Art oder nur, was höher ist als ein Wert. Liefert die Anzahl und wovon wie viele. Für „Wie viele …?“. Zahlen nie schätzen: zählen.",
+  inputSchema: z.object({
+    was: countKinds,
+    ...countArea,
+    hoeher_als: z
+      .number()
+      .min(0)
+      .max(400)
+      .optional()
+      .describe("nur, was höher ist als so viele Meter"),
+  }),
+});
+
+export const rankTool = toolDefinition({
+  name: "rangfolge",
+  description:
+    "Die ersten Plätze nach einem Maß, mit Wert und Lage: Bäume nach Höhe oder Alter (Pflanzjahr), Gebäude nach Höhe, Wahrzeichen nach Höhe oder Alter (Entstehung), Brücken nach Länge — um einen Punkt oder im ganzen Modell. Für „das höchste …“, „die ältesten …“, „die längste …“. Die Plätze kannst du danach mit zeige zeigen; die Karte zeigt sie als Balken.",
+  inputSchema: z.object({
+    was: countKinds,
+    nach: z.enum(["hoehe", "alter", "laenge"]),
+    ...countArea,
+    anzahl: z.number().int().min(1).max(10).default(5),
+    umgekehrt: z
+      .boolean()
+      .optional()
+      .describe("true: das andere Ende (die niedrigsten, jüngsten, kürzesten)"),
+  }),
+});
+
+const measurePoint = z
+  .object({
+    id: z
+      .string()
+      .min(2)
+      .max(80)
+      .optional()
+      .describe("eine id aus den anderen Werkzeugen"),
+    name: z
+      .string()
+      .min(2)
+      .max(80)
+      .optional()
+      .describe("ein Name, den das Stadtmodell kennt"),
+    x: coordinate.optional(),
+    y: coordinate.optional(),
+  })
+  .describe("ein Ort: id, Name oder x und y");
+
+export const measureTool = toolDefinition({
+  name: "miss",
+  description:
+    "Misst zwischen zwei Orten: Abstand (Luftlinie, m), Richtung (Grad und Himmelsrichtung), Gehzeit auf der Luftlinie, und wo das Modell sie kennt den Höhenunterschied des Bodens und der Spitzen. Ohne von: vom Besucher aus. Für „Wie weit ist es zu …?“, „Wie viel höher ist … als …?“.",
+  inputSchema: z.object({
+    von: measurePoint.optional(),
+    nach: measurePoint,
+  }),
+});
+
 export const sourcesTool = toolDefinition({
   name: "quellen",
   description:

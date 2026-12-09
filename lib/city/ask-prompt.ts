@@ -6,10 +6,13 @@
  */
 import { SITE_ZONE } from "./bike-counts";
 import {
+  countTool,
   factsTool,
   layerTool,
   lookTool,
+  measureTool,
   nearTool,
+  rankTool,
   searchTool,
   showTool,
   styleTool,
@@ -74,6 +77,7 @@ export function askSystemPrompt(
     `Vorab: Unter der Frage steht oft ein Abschnitt „[Vorab aus dem Stadtmodell …]“. Den hat der Server für dich nachgeschlagen, nicht der Besucher: wo er steht und hinschaut (besucher), das Wahrzeichen, auf das er blickt, mit seinen Fakten (voraus), was am nächsten steht (in_der_naehe), die Wahrzeichen, die die Frage nennt, mit ihren Fakten (genannt) und was der Besucher gerade in der Detailansicht offen hat (ausgewaehlt): „das“, „davon“, „dieses Gebäude“ meinen dann das. Was dort steht, schlägst du nicht noch einmal nach; reicht es, antworte gleich mit Text, ${named(showTool)} und ${named(suggestTool)} in einem Zug. Quelle ist, was die Einträge nennen. Für alles andere nimm die Werkzeuge.`,
     `Zeigen statt beschreiben: Wenn es um Orte geht, rufe ${named(showTool)} mit allen Orten, um die es geht, als ziele — name, x, y, z, h und r so, wie die Werkzeuge sie liefern; die Kamera rahmt sie selbst. Den wichtigsten zuerst; Kandidaten, die du verwirfst, gehören auch dazu (mit alle=false, wenn einer die Antwort ist), damit der Besucher sie anklicken kann. Normalerweise aus der Luft; aus_der_luft=false nur, wenn der Besucher dort auf der Straße stehen will. ${named(showTool)} fliegt hin, während du schreibst: ruf es im selben Zug wie deine Antwort, nicht vorher allein.`,
     `„In der Nähe“, „hier“, „um mich herum“: Ruf ${named(nearTool)} ohne x und y — dann sucht es um den Besucher — mit einem Umkreis, der zur Frage passt, und sag im ersten Satz, welchen Umkreis du genommen hast (${named(nearTool)} nennt ihn). Unter der Antwort kann der Besucher den Umkreis enger oder weiter stellen; dann nennt die Frage den Punkt von vorher, und du suchst um ihn, nicht um den, zu dem du inzwischen geflogen bist.`,
+    `Zählen und messen: „Wie viele …?“ beantwortest du mit ${named(countTool)}, „das höchste, älteste, längste …“ mit ${named(rankTool)}, „wie weit, wie viel höher …“ mit ${named(measureTool)} — nie mit einer Schätzung. Sag, was gezählt ist und wo (Umkreis oder ganzes Stadtmodell, das nicht die ganze Stadt umfasst), und zeig die ersten Plätze einer Rangfolge mit ${named(showTool)}.`,
     `Jede Antwort ist Text: Knöpfe und Kamerafahrten ergänzen ihn, ersetzen ihn nie. Rufe am Ende jeder Antwort, im selben Zug wie ihren Text, ${named(suggestTool)} mit zwei oder drei kurzen Folgefragen, die an deine Antwort anknüpfen und in der Sprache des Besuchers geschrieben sind — schreib sie nicht in den Text.`,
     `Mit ${named(timeTool)} stellst du Tageszeit und Datum (Sonne, Schatten, Nacht), mit ${named(styleTool)} den Bildstil${site.layers.length > 0 ? `, mit ${named(layerTool)} die Datenebenen` : ""}. ${named(whereTool)} sagt dir, wo der Besucher steht, wohin er schaut, ob er geht oder fliegt, die Szenenzeit, den Bildstil und die Ebenen; was er vor sich hat („das da“, „vor mir“), sagt ${named(lookTool)}.`,
     `Koordinaten sind ETRS89/UTM (EPSG:${site.epsg}) in Metern: x nach Osten, y nach Norden; Höhen über Normalnull.`,

@@ -110,6 +110,7 @@ import { VoicePicker } from "./voice-picker";
 import { useOnce } from "./use-once";
 import { EvidenceLine, evidenceSources, Weighed } from "./ask-evidence";
 import { AskKonserve } from "./ask-konserve";
+import { RankBars, rankView } from "./ask-rank";
 import type { CardAnswer, CardQuestion } from "./card-ask";
 import { useDictation, useSpeech } from "./ask-voice";
 import type { Dictation, Speech } from "./ask-voice";
@@ -1211,9 +1212,38 @@ function toolLine(name: string, input: unknown, output?: unknown): string {
       return `${args.an ? "Zeigt" : "Verbirgt"} eine Datenebene`;
     }
     default: {
-      return name;
+      return countLine(name, args) ?? name;
     }
   }
+}
+
+const COUNTED: Record<string, string> = {
+  baeume: "Bäume",
+  gebaeude: "Gebäude",
+  denkmale: "Denkmale",
+  bruecken: "Brücken",
+  haltestellen: "Haltestellen",
+  wahrzeichen: "Wahrzeichen",
+};
+const RANKED: Record<string, string> = {
+  hoehe: "Höhe",
+  alter: "Alter",
+  laenge: "Länge",
+};
+
+/** `zaehle`, `rangfolge` and `miss` in the steps of an answer. */
+function countLine(name: string, args: Record<string, unknown>): string | null {
+  const what = COUNTED[argText(args.was)] ?? "";
+  const where = args.ganze_stadt
+    ? " im ganzen Stadtmodell"
+    : ` im Umkreis von ${typeof args.radius === "number" ? args.radius : NEAR_RADIUS * 2} m`;
+  if (name === "zaehle") {
+    return `Zählt ${what}${where}`;
+  }
+  if (name === "rangfolge") {
+    return `Ordnet ${what} nach ${RANKED[argText(args.nach)] ?? ""}${where}`;
+  }
+  return name === "miss" ? "Misst nach" : null;
 }
 
 function toolIcon(name: string) {
@@ -1554,6 +1584,10 @@ const Answer = ({
       );
   const linked = new Set<number>();
   const count = evidenceCount(weighed);
+  // the last ranking the answer looked up, drawn from its own result
+  const ranking = rankView(
+    calls.findLast((c) => c.name === "rangfolge")?.output
+  );
   return (
     <Message>
       <MessageContent>
@@ -1590,6 +1624,7 @@ const Answer = ({
             ))}
           </p>
         ))}
+        {ranking && <RankBars onPlace={onPlace} view={ranking} />}
         {!pending && count.belegt + count.unbelegt > 0 && (
           <EvidenceLine count={count} />
         )}

@@ -1,0 +1,563 @@
+/**
+ * *Frag die Stadt*'s counting, ranking and measuring (ADR 0056, concept
+ * „Zählen und messen“): `zaehle`, `rangfolge` and `miss` answered from
+ * the Stadtwissen — every LoD2 building, the surveyed trees, the
+ * bridges, the tram stops, the landmarks and monuments — around a point
+ * or over the whole model, so a number in an answer is one the twin
+ * counted, not one the model guessed. Each result names its sources and
+ * what it counted; a few entries at most, so it stays small. Pure: the
+ * route loads the files (`countedOf`) and hands them in. No THREE, no DOM.
+ */
+import { hitOf, searchKnowledge } from "./ask-knowledge";
+import type { Counted, Knowledge } from "./ask-knowledge";
+import { foldName } from "./stadtwissen";
+import type { WissenBridge, WissenStop, WissenTile } from "./stadtwissen";
+
+/** What can be counted. */
+export const COUNT_KINDS = [
+  "baeume",
+  "gebaeude",
+  "denkmale",
+  "bruecken",
+  "haltestellen",
+  "wahrzeichen",
+] as const;
+export type CountKind = (typeof COUNT_KINDS)[number];
+
+/** What a ranking orders by. */
+export const RANK_MEASURES = ["hoehe", "alter", "laenge"] as const;
+export type RankMeasure = (typeof RANK_MEASURES)[number];
+
+/** Where to count: round a point, or (null) everywhere the model reaches. */
+export type CountArea = { r: number; x: number; y: number } | null;
+
+/** How many parts of a count's breakdown a result lists. */
+const BREAKDOWN = 8;
+/** Two stops of one name within this distance are one stop (m). */
+const SAME_STOP_M = 400;
+/** Walking pace for a straight line (m per minute, ~4.8 km/h). */
+const WALK_M_PER_MIN = 80;
+
+const SOURCES: Record<CountKind, string> = {
+  baeume: "Baumkataster der Stadt, OpenStreetMap",
+  gebaeude: "LoD2 des Landesamts",
+  denkmale: "Basis-DLM, OpenStreetMap",
+  bruecken: "Basis-DLM, OpenStreetMap, Wikidata",
+  haltestellen: "OpenStreetMap",
+  wahrzeichen: "Wikidata, LoD2",
+};
+
+const BRIDGE_KINDS: Record<string, string> = {
+  road: "Straßenbrücke",
+  path: "Fuß- oder Radwegbrücke",
+  rail: "Bahnbrücke",
+  other: "Brücke",
+};
+
+/** An AdV use that says nothing (ALKIS's "not to be specified"). */
+const NO_USE = /nicht zu spezifizieren/iu;
+
+/** The bridges of all tiles, one per bridge: a bridge across two tiles
+ *  is the longer of its pieces. */
+function bridgesOf(tiles: readonly WissenTile[]): WissenBridge[] {
+  const byKey = new Map<string, WissenBridge>();
+  for (const b of tiles.flatMap((t) => t.bridges ?? [])) {
+    const key = b.wd ?? b.name ?? `${Math.round(b.x)}_${Math.round(b.y)}`;
+    const had = byKey.get(key);
+    if (!had || b.length > had.length) {
+      byKey.set(key, b);
+    }
+  }
+  return [...byKey.values()];
+}
+
+/** The stops of all tiles, one per stop: one name near itself is one. */
+function stopsOf(tiles: readonly WissenTile[]): WissenStop[] {
+  const out: WissenStop[] = [];
+  for (const s of tiles.flatMap((t) => t.stops ?? [])) {
+    const same = out.find(
+      (o) => o.name === s.name && Math.hypot(o.x - s.x, o.y - s.y) < SAME_STOP_M
+    );
+    if (!same) {
+      out.push({ ...s });
+    }
+  }
+  return out;
+}
+
+/** Every root Building of the tiles. */
+function bautenOf(tiles: readonly WissenTile[]): Counted["bauten"][number][] {
+  const out: Counted["bauten"][number][] = [];
+  for (const b of tiles.flatMap((t) => (t.bauten ? [t.bauten] : []))) {
+    for (const [i, x] of b.x.entries()) {
+      const use = b.nutzungen[b.nutzung[i]] ?? null;
+      out.push({
+        x,
+        y: b.y[i],
+        h: b.h[i] / 10,
+        use: use && !NO_USE.test(use) ? use : null,
+      });
+    }
+  }
+  return out;
+}
+
+/** The surveyed trees of the tiles. */
+function treesOf(tiles: readonly WissenTile[]): Counted["trees"][number][] {
+  const out: Counted["trees"][number][] = [];
+  for (const t of tiles.flatMap((tile) => (tile.trees ? [tile.trees] : []))) {
+    for (const [i, x] of t.x.entries()) {
+      out.push({
+        x,
+        y: t.y[i],
+        h: t.h[i] / 10,
+        art: t.arten[t.art[i]] ?? null,
+        jahr: t.jahr[i] > 0 ? t.jahr[i] : null,
+      });
+    }
+  }
+  return out;
+}
+
+/** What counting reads, from every tile's columns. */
+export function countedOf(tiles: readonly WissenTile[]): Counted {
+  return {
+    bauten: bautenOf(tiles),
+    trees: treesOf(tiles),
+    bridges: bridgesOf(tiles),
+    stops: stopsOf(tiles),
+  };
+}
+
+/** One entry as counting and ranking see it. */
+interface Entry {
+  /** what it is, for the breakdown */
+  group: string;
+  /** what it is called; for the filter as well as the list */
+  name: string;
+  /** what else the filter may match (a botanical name, a kind) */
+  also?: string;
+  h?: number;
+  id?: string;
+  length?: number;
+  year?: number;
+  x: number;
+  y: number;
+  z?: number;
+}
+
+/** The earliest year a Wikidata date names ("5.6.1981", "1893"). */
+function yearOf(values: readonly { v: string }[] | undefined): number | null {
+  const years = (values ?? []).flatMap((v) => {
+    const y = /(?<!\d)(?<year>\d{3,4})(?!\d)/u.exec(v.v)?.groups?.year;
+    return y ? [Number(y)] : [];
+  });
+  return years.length > 0 ? Math.min(...years) : null;
+}
+
+function treeEntries(c: Counted): Entry[] {
+  return c.trees.map((t) => ({
+    group: t.art?.[0] ?? "Art nicht verzeichnet",
+    name: t.art?.[0] ?? "Baum",
+    ...(t.art ? { also: t.art[1] } : {}),
+    h: t.h,
+    ...(t.jahr === null ? {} : { year: t.jahr }),
+    x: t.x,
+    y: t.y,
+  }));
+}
+
+/** Every building, named from the directory where it names it; the
+ *  buildings that draw a landmark are that landmark, once, as tall as
+ *  the taller of its drawn and its Wikidata height. */
+function buildingEntries(k: Knowledge, c: Counted): Entry[] {
+  const directory = new Map(
+    k.buildings.map((b) => [`${Math.round(b.x)}_${Math.round(b.y)}`, b])
+  );
+  const landmarks = new Map(k.landmarks.map((lm) => [lm.id, lm]));
+  const seen = new Map<string, Entry>();
+  const out: Entry[] = [];
+  for (const b of c.bauten) {
+    const known = directory.get(`${b.x}_${b.y}`);
+    const lm = known?.wd === undefined ? undefined : landmarks.get(known.wd);
+    if (lm) {
+      const had = seen.get(lm.id);
+      if (had) {
+        had.h = Math.max(had.h ?? 0, b.h);
+        continue;
+      }
+      const entry: Entry = {
+        group: b.use ?? "Nutzung nicht angegeben",
+        name: lm.name,
+        ...(b.use ? { also: b.use } : {}),
+        h: Math.max(lm.h, b.h),
+        id: lm.id,
+        x: lm.x,
+        y: lm.y,
+        ...(lm.z === undefined ? {} : { z: lm.z }),
+      };
+      seen.set(lm.id, entry);
+      out.push(entry);
+      continue;
+    }
+    out.push({
+      group: b.use ?? "Nutzung nicht angegeben",
+      name: known?.name ?? known?.addr ?? b.use ?? "Gebäude",
+      ...(b.use ? { also: b.use } : {}),
+      ...(b.h > 0 ? { h: b.h } : {}),
+      ...(known ? { id: known.id, z: known.z } : {}),
+      x: b.x,
+      y: b.y,
+    });
+  }
+  return out;
+}
+
+function landmarkEntries(k: Knowledge): Entry[] {
+  return k.landmarks.map((lm) => {
+    const year = yearOf(lm.facts?.claims.P571);
+    return {
+      group: "Wahrzeichen",
+      name: lm.name,
+      h: lm.h,
+      id: lm.id,
+      ...(year === null ? {} : { year }),
+      ...(lm.z === undefined ? {} : { z: lm.z }),
+      x: lm.x,
+      y: lm.y,
+    };
+  });
+}
+
+/** The entries of a kind; null where the knowledge lacks it. */
+function entriesOf(k: Knowledge, kind: CountKind): Entry[] | null {
+  const c = k.counted;
+  if (kind === "wahrzeichen") {
+    return landmarkEntries(k);
+  }
+  if (kind === "denkmale") {
+    return k.monuments.map((m) => ({
+      group: m.kind,
+      name: m.name,
+      also: m.kind,
+      id: m.id,
+      x: m.x,
+      y: m.y,
+    }));
+  }
+  if (!c) {
+    return null;
+  }
+  if (kind === "baeume") {
+    return treeEntries(c);
+  }
+  if (kind === "gebaeude") {
+    return buildingEntries(k, c);
+  }
+  if (kind === "bruecken") {
+    return c.bridges.map((b) => {
+      const group = BRIDGE_KINDS[b.kind] ?? "Brücke";
+      return {
+        group,
+        name: b.name ?? group,
+        also: group,
+        length: b.length,
+        ...(b.wd ? { id: b.wd } : {}),
+        x: b.x,
+        y: b.y,
+      };
+    });
+  }
+  return c.stops.map((s) => ({
+    group: "Haltestelle",
+    name: s.name,
+    x: s.x,
+    y: s.y,
+  }));
+}
+
+/** The entries in the area that match the filter's every word. */
+function within(
+  entries: readonly Entry[],
+  area: CountArea,
+  filter: string | undefined
+): Entry[] {
+  const words = filter ? foldName(filter).split(" ").filter(Boolean) : [];
+  return entries.filter((e) => {
+    if (area && Math.hypot(e.x - area.x, e.y - area.y) > area.r) {
+      return false;
+    }
+    if (words.length === 0) {
+      return true;
+    }
+    const hay = foldName(`${e.name} ${e.also ?? ""} ${e.group}`);
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/** Where a count looked, as a result says it. */
+function areaLine(area: CountArea): Record<string, unknown> {
+  return area
+    ? {
+        mitte: { x: Math.round(area.x), y: Math.round(area.y) },
+        umkreis_m: area.r,
+      }
+    : {
+        gebiet:
+          "das ganze Stadtmodell (so weit seine Kacheln reichen, nicht die ganze Stadt)",
+      };
+}
+
+/** How many of a count's entries it names, the nearest first. */
+const NEAREST = 5;
+
+/** The entries nearest the area's middle, as `zeige` takes them. */
+function nearest(found: readonly Entry[], area: { x: number; y: number }) {
+  return found
+    .map((e) => ({ e, d: Math.hypot(e.x - area.x, e.y - area.y) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, NEAREST)
+    .map(({ e, d }) => ({
+      name: e.name,
+      abstand: Math.round(d),
+      ...(e.id ? { id: e.id } : {}),
+      x: Math.round(e.x),
+      y: Math.round(e.y),
+    }));
+}
+
+/** What a count may be asked. */
+export interface CountAsk {
+  area: CountArea;
+  filter?: string;
+  /** only entries taller than this (m) */
+  higherThan?: number;
+  kind: CountKind;
+}
+
+const UNAVAILABLE = {
+  fehler:
+    "Das Stadtmodell dieser Stadt kann das nicht zählen (die Daten fehlen).",
+};
+
+/** How many there are, and of what kinds, the most first. */
+export function countIn(k: Knowledge, ask: CountAsk): Record<string, unknown> {
+  const all = entriesOf(k, ask.kind);
+  if (!all) {
+    return UNAVAILABLE;
+  }
+  const tall = ask.higherThan;
+  const found = within(all, ask.area, ask.filter).filter(
+    (e) => tall === undefined || (e.h ?? 0) > tall
+  );
+  const groups = new Map<string, number>();
+  for (const e of found) {
+    groups.set(e.group, (groups.get(e.group) ?? 0) + 1);
+  }
+  const parts = [...groups]
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .map(([was, anzahl]) => ({ was, anzahl }));
+  return {
+    was: ask.kind,
+    ...areaLine(ask.area),
+    ...(ask.filter ? { gefiltert_nach: ask.filter } : {}),
+    ...(tall === undefined ? {} : { hoeher_als_m: tall }),
+    anzahl: found.length,
+    ...(parts.length > 1 || ask.kind === "baeume"
+      ? { aufteilung: parts.slice(0, BREAKDOWN) }
+      : {}),
+    ...(parts.length > BREAKDOWN
+      ? { weitere_arten: parts.length - BREAKDOWN }
+      : {}),
+    ...(ask.area && found.length > 0
+      ? { naechste: nearest(found, ask.area) }
+      : {}),
+    quelle: SOURCES[ask.kind],
+    ...(ask.kind === "gebaeude"
+      ? {
+          hinweis:
+            "Gezählt sind die Gebäude des LoD2-Modells, Anbauten als Teil ihres Hauses.",
+        }
+      : {}),
+  };
+}
+
+const MEASURES: Record<
+  RankMeasure,
+  { einheit: string; of: (e: Entry) => number | undefined; least: boolean }
+> = {
+  hoehe: { einheit: "m", of: (e) => e.h, least: false },
+  // the oldest first: the earliest year
+  alter: { einheit: "Jahr", of: (e) => e.year, least: true },
+  laenge: { einheit: "m", of: (e) => e.length, least: false },
+};
+
+/** What a ranking may be asked. */
+export interface RankAsk {
+  area: CountArea;
+  /** how many places (1–10) */
+  count: number;
+  filter?: string;
+  kind: CountKind;
+  measure: RankMeasure;
+  /** the other end: the lowest, youngest, shortest */
+  reverse?: boolean;
+}
+
+/** The first places of a kind by a measure, with where each stands. */
+export function rankIn(k: Knowledge, ask: RankAsk): Record<string, unknown> {
+  const all = entriesOf(k, ask.kind);
+  if (!all) {
+    return UNAVAILABLE;
+  }
+  const m = MEASURES[ask.measure];
+  const valued = within(all, ask.area, ask.filter).flatMap((e) => {
+    const v = m.of(e);
+    return v === undefined || v <= 0 ? [] : [{ e, v }];
+  });
+  if (valued.length === 0) {
+    return {
+      was: ask.kind,
+      nach: ask.measure,
+      ...areaLine(ask.area),
+      rangfolge: [],
+      hinweis: "Dafür hat das Stadtmodell hier keine Werte.",
+    };
+  }
+  const least = m.least !== Boolean(ask.reverse);
+  valued.sort((a, b) => (least ? a.v - b.v : b.v - a.v));
+  const n = Math.min(Math.max(Math.round(ask.count), 1), RANK_MAX);
+  return {
+    was: ask.kind,
+    nach: ask.measure,
+    einheit: m.einheit,
+    ...areaLine(ask.area),
+    ...(ask.filter ? { gefiltert_nach: ask.filter } : {}),
+    von_insgesamt: valued.length,
+    rangfolge: valued.slice(0, n).map(({ e, v }, i) => ({
+      platz: i + 1,
+      name: e.name,
+      wert: Math.round(v * 10) / 10,
+      ...(e.id ? { id: e.id } : {}),
+      x: Math.round(e.x),
+      y: Math.round(e.y),
+      ...(e.z === undefined ? {} : { z: Math.round(e.z) }),
+    })),
+    quelle: SOURCES[ask.kind],
+  };
+}
+
+/** The most places a ranking lists. */
+export const RANK_MAX = 10;
+
+/** A point a measurement names: an id, a name, a position — or the
+ *  visitor, when it names none. */
+export interface MeasurePoint {
+  id?: string;
+  name?: string;
+  x?: number;
+  y?: number;
+}
+
+interface Resolved {
+  h?: number;
+  name: string;
+  x: number;
+  y: number;
+  z?: number;
+}
+
+/** A name as the twin knows it: an entry of exactly that name (a
+ *  landmark, a building, a stop, a bridge), else the first the search
+ *  finds. */
+function named(k: Knowledge, name: string): Resolved | null {
+  const want = foldName(name);
+  const hits = searchKnowledge(k, name);
+  const other = [
+    ...(k.counted?.stops ?? []),
+    ...(k.counted?.bridges ?? []),
+  ].find((e) => e.name !== undefined && foldName(e.name) === want);
+  const exact =
+    hits.find((h) => foldName(h.name) === want) ??
+    (other ? { name: other.name ?? name, x: other.x, y: other.y } : undefined);
+  return exact ?? hits[0] ?? null;
+}
+
+function resolve(
+  k: Knowledge,
+  p: MeasurePoint | undefined,
+  visitor: { hoehe_ue_nn?: number; x: number; y: number } | null
+): Resolved | string {
+  if (p?.id) {
+    return hitOf(k, p.id) ?? `unbekannte id ${p.id}`;
+  }
+  if (p?.name) {
+    return named(k, p.name) ?? `„${p.name}“ kennt das Stadtmodell nicht`;
+  }
+  if (p?.x !== undefined && p.y !== undefined) {
+    return { name: "Punkt", x: p.x, y: p.y };
+  }
+  if (!visitor) {
+    return "Wo der Besucher steht, ist nicht bekannt: nenne einen Punkt.";
+  }
+  return { name: "Besucher", x: visitor.x, y: visitor.y };
+}
+
+const COMPASS = [
+  "Norden",
+  "Nordosten",
+  "Osten",
+  "Südosten",
+  "Süden",
+  "Südwesten",
+  "Westen",
+  "Nordwesten",
+];
+
+const pointOut = (r: Resolved) => ({
+  name: r.name,
+  x: Math.round(r.x),
+  y: Math.round(r.y),
+  ...(r.z === undefined ? {} : { grund_ue_nn_m: Math.round(r.z) }),
+  ...(r.h === undefined ? {} : { hoehe_m: Math.round(r.h) }),
+});
+
+/** How far apart two points are, in which direction, and how much higher
+ *  the one stands and rises than the other. */
+export function measure(
+  k: Knowledge,
+  from: MeasurePoint | undefined,
+  to: MeasurePoint,
+  visitor: { x: number; y: number } | null
+): Record<string, unknown> {
+  const a = resolve(k, from, visitor);
+  const b = resolve(k, to, visitor);
+  if (typeof a === "string" || typeof b === "string") {
+    return { fehler: typeof a === "string" ? a : b };
+  }
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const d = Math.hypot(dx, dy);
+  // 0 = north, clockwise (the site's grid north)
+  const bearing = (Math.atan2(dx, dy) * 180) / Math.PI;
+  const deg = Math.round((bearing + 360) % 360);
+  const both = a.z !== undefined && b.z !== undefined;
+  const tops =
+    both && a.h !== undefined && b.h !== undefined
+      ? Math.round((b.z ?? 0) + b.h - ((a.z ?? 0) + a.h))
+      : undefined;
+  return {
+    von: pointOut(a),
+    nach: pointOut(b),
+    abstand_m: Math.round(d),
+    luftlinie: true,
+    richtung_grad: deg,
+    himmelsrichtung: COMPASS[Math.round(deg / 45) % 8],
+    gehminuten_luftlinie: Math.max(1, Math.round(d / WALK_M_PER_MIN)),
+    ...(both
+      ? { grund_unterschied_m: Math.round((b.z ?? 0) - (a.z ?? 0)) }
+      : {}),
+    ...(tops === undefined ? {} : { spitzen_unterschied_m: tops }),
+    quelle: "Stadtmodell (LoD2, DGM)",
+  };
+}

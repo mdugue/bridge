@@ -476,7 +476,13 @@ The button in the corner opens a panel with three tabs.
   is a button (a click flies there, *Alle zeigen* shows them together
   while they lie close enough), "nearby" shows the reach it took with
   *enger* (narrower) and *weiter* (wider), and two or three follow-up
-  questions wait to be tapped. Without a key, a few questions answered
+  questions wait to be tapped. Questions of how many, which is first
+  and how far ("How many lime trees stand here?", "Which is the tallest
+  building?", "How far is it to the Kreuzkirche?") it answers by
+  counting, ranking and measuring in the city model — every LoD2
+  building, the trees of the street-tree register, the bridges, the
+  tram stops; a ranking stands under the answer as bars, each a button
+  that flies there. Without a key, a few questions answered
   ahead stand above the key field (those about the nearest landmark
   first): a tap shows the answer with its sources and flies there,
   marked "Vorab erzählt von … (KI)" (told ahead by … (AI)); every

@@ -38,7 +38,10 @@ load into the browser.
    city, this viewer; facts from the tools with their source; legends as
    legends; today's date). The Stadtwissen's tools run on the server
    (`ask-knowledge.ts`, over a copy the build keeps in `.stadtwissen/`),
-   and so does `wo_bin_ich`: the browser sends where the visitor stands
+   counting, ranking and measuring among them (`zaehle`, `rangfolge`,
+   `miss`, `ask-measure.ts`: a number in an answer is one the twin
+   counted; the card draws a ranking's places as bars from the tool's
+   own result), and so does `wo_bin_ich`: the browser sends where the visitor stands
    in the model with every question (`x-frag-ort`), and `in_der_naehe`
    without a centre searches round it. Before the first turn the server
    looks up what most questions start with — the pose, the landmark

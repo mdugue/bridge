@@ -398,13 +398,16 @@ describe("runAsk", () => {
             "datenschicht",
             "fakten",
             "in_der_naehe",
+            "miss",
             "quellen",
+            "rangfolge",
             "setze_stil",
             "setze_zeit",
             "suche_stadt",
             "vorschlaege",
             "was_ist_da",
             "wo_bin_ich",
+            "zaehle",
             "zeige",
           ].sort((a, b) => a.localeCompare(b))
         );

@@ -58,17 +58,22 @@ import {
   sourcesOf,
 } from "./ask-knowledge";
 import type { Knowledge } from "./ask-knowledge";
+import { countIn, measure, rankIn } from "./ask-measure";
+import type { CountArea } from "./ask-measure";
 import { askSystemPrompt } from "./ask-prompt";
 import type { AskPromptSite } from "./ask-prompt";
 import { layerAnswer, showAnswer, styleAnswer, timeAnswer } from "./ask-shown";
 import { verifyAskToken } from "./ask-token";
 import {
   BROWSER_TOOLS,
+  countTool,
   factsTool,
   layerToolOf,
   lookTool,
+  measureTool,
   NEAR_RADIUS,
   nearTool,
+  rankTool,
   searchTool,
   SHOWN_TOOLS,
   showTool,
@@ -81,6 +86,57 @@ import {
 
 /** The site as the tools read it. */
 type ToolSite = Pick<AskPromptSite, "holds" | "layers">;
+
+/** Where a count or a ranking looks: the whole model, the point asked,
+ *  or round the visitor — a string where that is not known yet. */
+function countArea(
+  ask: { ganze_stadt?: boolean; radius?: number; x?: number; y?: number },
+  visitor: AskVisitor | null
+): CountArea | string {
+  if (ask.ganze_stadt) {
+    return null;
+  }
+  const at = ask.x !== undefined && ask.y !== undefined ? ask : visitor;
+  if (at?.x === undefined || at.y === undefined) {
+    return "Wo der Besucher steht, ist nicht bekannt (die Szene lädt noch): nenne x und y oder ganze_stadt.";
+  }
+  const r = Math.min(
+    Math.max(ask.radius ?? NEAR_RADIUS * 2, 10),
+    ASK_LIMITS.countRadius
+  );
+  return { x: at.x, y: at.y, r };
+}
+
+/** The counting tools (lib/city/ask-measure.ts), bound like the others. */
+function countingTools(k: Knowledge, visitor: AskVisitor | null) {
+  return [
+    countTool.server((ask) => {
+      const area = countArea(ask, visitor);
+      return typeof area === "string"
+        ? { fehler: area }
+        : countIn(k, {
+            kind: ask.was,
+            area,
+            filter: ask.filter,
+            higherThan: ask.hoeher_als,
+          });
+    }),
+    rankTool.server((ask) => {
+      const area = countArea(ask, visitor);
+      return typeof area === "string"
+        ? { fehler: area }
+        : rankIn(k, {
+            kind: ask.was,
+            measure: ask.nach,
+            area,
+            filter: ask.filter,
+            count: ask.anzahl ?? 5,
+            reverse: ask.umgekehrt,
+          });
+    }),
+    measureTool.server(({ von, nach }) => measure(k, von, nach, visitor)),
+  ];
+}
 
 /** The Stadtwissen tools, bound to one site's knowledge and
  *  the visitor's pose (null while the scene loads). */
@@ -115,6 +171,7 @@ export function knowledgeTools(
       };
     }),
     factsTool.server(({ id }) => factsOf(k, id) ?? { fehler: "unbekannte id" }),
+    ...countingTools(k, visitor),
     sourcesTool.server(() => ({ quellen: sourcesOf(k) })),
     whereTool.server(
       () =>

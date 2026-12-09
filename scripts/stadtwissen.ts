@@ -8,7 +8,29 @@
  *   nah <x> <y> [radius]  what stands within radius m (default 80) of a point
  *   wahrzeichen [words…]  the landmarks with Wikidata's facts, most notable first
  *   quellen               who publishes the facts, under which licence
+ *   zaehle <was> [x y r] [-- filter]       count (baeume, gebaeude, …) round a
+ *                                          point, or in the whole model
+ *   rang <was> <nach> [x y r] [-- filter]  the first places by hoehe, alter
+ *                                          or laenge
+ *   miss <name> <name>                     distance and heights between two
+ *                                          places the twin knows
+ *
+ * The last three answer as Frag die Stadt's tools do (lib/city/ask-measure.ts).
  */
+import { knowledgeOf } from "../lib/city/ask-knowledge";
+import {
+  COUNT_KINDS,
+  countedOf,
+  countIn,
+  measure,
+  RANK_MEASURES,
+  rankIn,
+} from "../lib/city/ask-measure";
+import type {
+  CountArea,
+  CountKind,
+  RankMeasure,
+} from "../lib/city/ask-measure";
 import {
   matchesQuery,
   nearby,
@@ -68,8 +90,62 @@ function landmark(lm: WissenLandmark & { d?: number }): string[] {
   return lines;
 }
 
+/** The area and filter of a count's arguments: `x y r`, then `-- words`. */
+function countArgs(words: readonly string[]): {
+  area: CountArea;
+  filter?: string;
+} {
+  const cut = words.indexOf("--");
+  const head = cut === -1 ? words : words.slice(0, cut);
+  const filter = cut === -1 ? undefined : words.slice(cut + 1).join(" ");
+  const [x, y, r = 240] = head.map(Number);
+  return {
+    area: head.length >= 2 ? { x, y, r } : null,
+    ...(filter ? { filter } : {}),
+  };
+}
+
+const knowledge = () => ({
+  ...knowledgeOf(index, tiles()),
+  counted: countedOf(tiles()),
+});
+const kindOf = (w: string | undefined): CountKind => {
+  const kind = COUNT_KINDS.find((k) => k === w);
+  if (!kind) {
+    throw new Error(`was: ${COUNT_KINDS.join(" | ")}`);
+  }
+  return kind;
+};
+const json = (v: unknown) => out(JSON.stringify(v, null, 2));
+
 const [command, ...args] = rest;
 switch (command) {
+  case "zaehle": {
+    const [was, ...more] = args;
+    json(countIn(knowledge(), { kind: kindOf(was), ...countArgs(more) }));
+    break;
+  }
+  case "rang": {
+    const [was, nach, ...more] = args;
+    const by = RANK_MEASURES.find((m): m is RankMeasure => m === nach);
+    if (!by) {
+      throw new Error(`nach: ${RANK_MEASURES.join(" | ")}`);
+    }
+    json(
+      rankIn(knowledge(), {
+        kind: kindOf(was),
+        measure: by,
+        count: 10,
+        ...countArgs(more),
+      })
+    );
+    break;
+  }
+  case "miss": {
+    const [from, to] = args;
+    json(measure(knowledge(), { name: from }, { name: to ?? "" }, null));
+    break;
+  }
   case "such": {
     const q = args.join(" ");
     for (const line of index.landmarks
@@ -126,7 +202,7 @@ switch (command) {
   }
   default: {
     out(
-      "such <Wörter> | nah <x> <y> [Radius] | wahrzeichen [Wörter] | quellen"
+      "such <Wörter> | nah <x> <y> [Radius] | wahrzeichen [Wörter] | quellen | zaehle <was> [x y r] [-- Filter] | rang <was> <nach> [x y r] [-- Filter] | miss <Name> <Name>"
     );
   }
 }

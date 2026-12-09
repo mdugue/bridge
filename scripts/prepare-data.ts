@@ -348,20 +348,30 @@ const knowledge =
   walkFiles.length > 0 || konserveWritten
     ? knowledgeOf(wissen.index, wissen.tiles)
     : null;
-/** The Konserve with each answer's landmarks as the places it shows; one
- *  the bake lacks is left out (logged), its answer stays. */
+/** The Konserve with each answer's landmarks (or bridges) as the places
+ *  it shows; one the bake lacks is left out (logged), its answer stays. */
 function publishedKonserve(file: KonserveFile, k: Knowledge): KonserveFile {
   return {
     ...file,
     antworten: file.antworten.map((a) => {
       const places = a.orte.flatMap((id): KonservePlace[] => {
         const hit = hitOf(k, id);
-        if (!hit) {
-          log(`konserve ${a.id}: ${id} is no landmark of the bake, not shown`);
-          return [];
+        if (hit) {
+          const { name, x, y, z, h, r } = hit;
+          return [{ name, x, y, z, h, r }];
         }
-        const { name, x, y, z, h, r } = hit;
-        return [{ name, x, y, z, h, r }];
+        // a bridge is no landmark, but the Stadtwissen knows it
+        const bridge = wissen.tiles
+          .flatMap((t) => t.bridges ?? [])
+          .find((b) => b.wd === id);
+        if (bridge) {
+          const { name = id, x, y, length } = bridge;
+          return [{ name, x, y, r: Math.round(length / 2) }];
+        }
+        log(
+          `konserve ${a.id}: ${id} is neither landmark nor bridge, not shown`
+        );
+        return [];
       });
       return places.length > 0 ? { ...a, places } : a;
     }),

@@ -3,8 +3,9 @@
  * reads: per tile, the directory of its named, addressed, listed and
  * landmark Buildings — the LoD2 Building (its parts folded in) with its
  * use, roof form and measured height, what OSM says of its outline — and
- * the named monuments, fountains and stones of the Basis-DLM and OSM — and
- * the site's index: the landmarks with the committed Wikidata excerpt, the
+ * the named monuments, fountains and stones of the Basis-DLM and OSM; for
+ * counting and ranking, every Building as columns, the surveyed trees,
+ * the bridges and the tram stops — and the site's index: the landmarks with the committed Wikidata excerpt, the
  * sources, the tiles' files. Run by prepare-data.ts, which publishes it.
  */
 import { BUILDING_FUNCTION, ROOF_TYPE } from "../lib/city/adv-codes";
@@ -17,13 +18,23 @@ import type { OsmBuildingRow } from "../lib/city/osm-buildings-file";
 import type { LandmarkFile } from "../lib/city/landmarks";
 import type { SourceInfo } from "../lib/city/provenance";
 import type {
+  BridgeFeature,
+  TramFeature,
+  TreeFactsFile,
+  TreeFeature,
+} from "../lib/city/features";
+import type {
   StadtwissenIndex,
   WikidataFile,
+  WissenBauten,
+  WissenBridge,
   WissenBuilding,
   WissenLandmark,
   WissenMonument,
   WissenSource,
+  WissenStop,
   WissenTile,
+  WissenTrees,
 } from "../lib/city/stadtwissen";
 
 interface CityObject {
@@ -281,11 +292,15 @@ export function monumentsOf(file: MonumentsRead | undefined): WissenMonument[] {
  * is listed, or that is part of a landmark — its parts folded into it.
  */
 export function stadtwissenTile(input: {
+  bridges?: { features: readonly Pick<BridgeFeature, "properties">[] };
   city: CityFile;
   landmarks?: Pick<LandmarkFile, "landmarks">;
   monuments?: MonumentsRead;
   osm: Readonly<Record<string, OsmBuildingRow | undefined>>;
   tile: string;
+  tram?: { features: readonly TramFeature[] };
+  treeFacts?: Pick<TreeFactsFile, "name" | "names">;
+  trees?: { features: readonly TreeFeature[] };
 }): WissenTile {
   const all = input.city.CityObjects;
   const landmarkOf = new Map<string, string>();
@@ -316,7 +331,137 @@ export function stadtwissenTile(input: {
     tile: input.tile,
     buildings,
     monuments: monumentsOf(input.monuments),
+    bauten: bautenOf(input.city),
+    trees: treesOf(input.trees, input.treeFacts),
+    bridges: bridgesOf(input.bridges),
+    stops: stopsOf(input.tram),
   };
+}
+
+/** Every root Building of the tile as columns, in the file's order. */
+export function bautenOf(city: CityFile): WissenBauten {
+  const out: WissenBauten = { nutzungen: [], nutzung: [], h: [], x: [], y: [] };
+  const uses = new Map<string, number>();
+  for (const obj of Object.values(city.CityObjects)) {
+    const ext = obj.type === "Building" ? extentOf(obj, city) : undefined;
+    if (!ext) {
+      continue;
+    }
+    const use = BUILDING_FUNCTION[attributeText(obj.attributes?.function)];
+    let u = -1;
+    if (use && !/nicht zu spezifizieren/iu.test(use)) {
+      u = uses.get(use) ?? uses.size;
+      uses.set(use, u);
+    }
+    out.nutzung.push(u);
+    out.h.push(Math.round((heightOf(obj, city.CityObjects, ext) ?? 0) * 10));
+    out.x.push(Math.round((ext[0] + ext[3]) / 2));
+    out.y.push(Math.round((ext[1] + ext[4]) / 2));
+  }
+  out.nutzungen = [...uses.keys()];
+  return out;
+}
+
+/** The tile's surveyed trees as columns; their species from the tree
+ *  facts, whose rows are the trees file's (lib/city/tree-table.ts). */
+export function treesOf(
+  file: { features: readonly TreeFeature[] } | undefined,
+  facts: Pick<TreeFactsFile, "name" | "names"> | undefined
+): WissenTrees {
+  const out: WissenTrees = {
+    arten: facts?.names ?? [],
+    art: [],
+    h: [],
+    jahr: [],
+    x: [],
+    y: [],
+  };
+  for (const [i, f] of (file?.features ?? []).entries()) {
+    const p = f.properties;
+    if (!p || f.geometry.type !== "Point") {
+      continue;
+    }
+    const [x, y] = f.geometry.coordinates;
+    out.art.push(facts?.name[i] ?? -1);
+    out.h.push(Math.round(p.h * 10));
+    out.jahr.push(p.y ?? 0);
+    out.x.push(Math.round(x));
+    out.y.push(Math.round(y));
+  }
+  return out;
+}
+
+/** The point halfway along a line, and its length. */
+function middleOf(line: readonly [number, number][]): {
+  at: [number, number];
+  length: number;
+} {
+  const steps = line.slice(1).map((p, i) => {
+    const q = line[i];
+    return PMath.hypot(p[0] - q[0], p[1] - q[1]);
+  });
+  const length = steps.reduce((a, d) => a + d, 0);
+  let left = length / 2;
+  for (const [i, d] of steps.entries()) {
+    if (left <= d && d > 0) {
+      const [a, b] = [line[i], line[i + 1]];
+      const t = left / d;
+      return {
+        at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+        length,
+      };
+    }
+    left -= d;
+  }
+  return { at: line[0] ?? [0, 0], length };
+}
+
+/** The tile's bridges that have an axis. */
+export function bridgesOf(
+  file: { features: readonly Pick<BridgeFeature, "properties">[] } | undefined
+): WissenBridge[] {
+  const out: WissenBridge[] = [];
+  for (const f of file?.features ?? []) {
+    const p = f.properties;
+    if (!p?.axis || p.axis.length < 2) {
+      continue;
+    }
+    const { at, length } = middleOf(p.axis);
+    const water = (p.water ?? []).reduce((a, [from, to]) => a + to - from, 0);
+    out.push({
+      ...(p.name ? { name: p.name } : {}),
+      kind: p.kind ?? "other",
+      length: round1(length),
+      x: round1(at[0]),
+      y: round1(at[1]),
+      ...(water > 0 ? { water: round1(water) } : {}),
+      ...(p.structure ? { structure: p.structure } : {}),
+      ...(p.span ? { span: p.span } : {}),
+      ...(p.wikidata ? { wd: p.wikidata } : {}),
+    });
+  }
+  return out;
+}
+
+/** The tile's tram stops by name: the middle of their signs. */
+export function stopsOf(
+  file: { features: readonly TramFeature[] } | undefined
+): WissenStop[] {
+  const signs = new Map<string, [number, number][]>();
+  for (const f of file?.features ?? []) {
+    const name = f.properties?.name;
+    if (f.properties?.k === "stop" && name && f.geometry.type === "Point") {
+      const [x, y] = f.geometry.coordinates;
+      signs.set(name, [...(signs.get(name) ?? []), [x, y]]);
+    }
+  }
+  return [...signs]
+    .map(([name, at]) => ({
+      name,
+      x: round1(at.reduce((a, p) => a + p[0], 0) / at.length),
+      y: round1(at.reduce((a, p) => a + p[1], 0) / at.length),
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : Number(a.name > b.name)));
 }
 
 /** The site's index: its landmarks with Wikidata's facts, its sources. */

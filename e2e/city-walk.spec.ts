@@ -1283,12 +1283,51 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
         toolCallId: "c1",
         input: { fragen: ["Wann wurde sie geweiht?"] },
       },
+      // a ranking, a server tool: its places as bars under the answer
+      { type: "TOOL_CALL_START", toolCallId: "c2", toolCallName: "rangfolge" },
+      {
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "c2",
+        delta: '{"was":"gebaeude","nach":"hoehe","ganze_stadt":true}',
+      },
+      {
+        type: "TOOL_CALL_END",
+        toolCallId: "c2",
+        input: { was: "gebaeude", nach: "hoehe", ganze_stadt: true },
+      },
       { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
       {
         type: "TOOL_CALL_RESULT",
         messageId: "m1",
         toolCallId: "c1",
         content: '{"ok":true}',
+        role: "tool",
+      },
+      {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m1",
+        toolCallId: "c2",
+        content: JSON.stringify({
+          was: "gebaeude",
+          nach: "hoehe",
+          einheit: "m",
+          rangfolge: [
+            {
+              platz: 1,
+              name: "Neues Rathaus",
+              wert: 100.3,
+              x: 411_900,
+              y: 5_655_900,
+            },
+            {
+              platz: 2,
+              name: "Frauenkirche",
+              wert: 94.2,
+              x: 411_803,
+              y: 5_656_355,
+            },
+          ],
+        }),
         role: "tool",
       },
       { type: "RUN_FINISHED", runId: "r2", threadId: "t" },
@@ -1348,6 +1387,15 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await expect(card.getByTestId("ask-unsourced")).toContainText("2005");
       await expect(card.getByTestId("ask-evidence")).toContainText(
         "1 Satz belegt"
+      );
+      // the ranking's places, drawn from its result
+      const rank = card.getByTestId("ask-rank");
+      await expect(rank).toContainText(
+        "Gebäude nach Höhe, im ganzen Stadtmodell"
+      );
+      await expect(rank.getByTestId("ask-rank-row")).toHaveCount(2);
+      await expect(rank.getByTestId("ask-rank-row").first()).toContainText(
+        "100,3 m"
       );
       // (the refused answer keeps its empty, labelled row, as an
       // uncoded refusal did before: the answer's label is the last)
