@@ -99,3 +99,26 @@ test("a question is summed over its places and models, the worst first", () => {
   expect(report).toContain("(kein Text)");
   expect(report).toContain("die Bewertung schlug fehl");
 });
+
+test("an answer that failed is an error, not a fast answer", () => {
+  const c = caseOf("Wer hat {ort} gebaut?");
+  const failed: QaResult = {
+    ...result("a", c, null, "", 0),
+    answer: {
+      calls: [],
+      error: "504",
+      firstTextMs: null,
+      text: "",
+      totalMs: 0,
+      turns: 0,
+    },
+  };
+  const [sum] = modelSums([
+    failed,
+    failed,
+    result("a", c, verdict("behalten")),
+  ]);
+  expect(sum.errors).toBe(2);
+  expect(sum.totalMs).toBe(4000);
+  expect(sum.turns).toBe(2);
+});

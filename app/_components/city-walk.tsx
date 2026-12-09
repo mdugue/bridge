@@ -812,8 +812,13 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
         ? await askScene.frameView(targets, askScene.from())
         : null;
     if (framed) {
-      // the eye over the ground its height was framed on
-      askScene.show(framed.view, framed.ground);
+      // the eye over the ground its height was framed on; the visitor's
+      // own glide, not an answer's (`askScene.show`): the chat's stop
+      // button leaves it
+      handleRef.current?.flyToViewpoint(
+        framed.view,
+        framed.ground === undefined ? {} : { ground: framed.ground }
+      );
     }
   }, [askScene]);
   const toggleAsk = () => {

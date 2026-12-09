@@ -130,21 +130,26 @@ export function questionSums(results: readonly QaResult[]): QaQuestionSum[] {
 /** Every model's answers summed up, in the order first seen. */
 export function modelSums(results: readonly QaResult[]): QaModelSum[] {
   const by = grouped(results, (r) => r.model);
-  return [...by.entries()].map(([model, list]) => ({
-    model,
-    runs: list.length,
-    firstTextMs: median(
-      list.flatMap((r) =>
-        r.answer.firstTextMs === null ? [] : [r.answer.firstTextMs]
-      )
-    ),
-    totalMs: median(list.map((r) => r.answer.totalMs)) ?? 0,
-    turns: mean(list.map((r) => r.answer.turns)),
-    noText: list.filter((r) => r.answer.text.trim() === "").length,
-    madeUp: list.filter((r) => r.verdict?.erfunden).length,
-    errors: list.filter((r) => r.answer.error !== undefined).length,
-    answer: mean(list.flatMap((r) => (r.verdict ? [r.verdict.antwort] : []))),
-  }));
+  return [...by.entries()].map(([model, list]) => {
+    // an answer that failed (a rate limit, the host's limit) took no
+    // time worth measuring: it counts as an error, not as a fast one
+    const whole = list.filter((r) => r.answer.error === undefined);
+    return {
+      model,
+      runs: list.length,
+      firstTextMs: median(
+        whole.flatMap((r) =>
+          r.answer.firstTextMs === null ? [] : [r.answer.firstTextMs]
+        )
+      ),
+      totalMs: median(whole.map((r) => r.answer.totalMs)) ?? 0,
+      turns: mean(whole.map((r) => r.answer.turns)),
+      noText: list.filter((r) => r.answer.text.trim() === "").length,
+      madeUp: list.filter((r) => r.verdict?.erfunden).length,
+      errors: list.filter((r) => r.answer.error !== undefined).length,
+      answer: mean(list.flatMap((r) => (r.verdict ? [r.verdict.antwort] : []))),
+    };
+  });
 }
 
 const s = (ms: number | null) =>

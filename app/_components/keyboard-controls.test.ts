@@ -3,6 +3,7 @@ import { attachKeyboardControls } from "./keyboard-controls";
 import type { KeyboardActions, KeyboardTargets } from "./keyboard-controls";
 
 interface FiredKey {
+  altKey?: boolean;
   code: string;
   ctrlKey?: boolean;
   metaKey?: boolean;
@@ -107,6 +108,9 @@ test("Ctrl+C copies: it presses no movement key (C sinks, a press ends a glide)"
   fire("keydown", { code: "KeyC", ctrlKey: true });
   fire("keydown", { code: "KeyS", ctrlKey: true });
   expect(calls).toEqual([]);
+  // Alt is the scene's own modifier (Alt + wheel zooms): the keys still move
+  fire("keydown", { code: "KeyW", altKey: true });
+  expect(calls).toEqual(["press:KeyW"]);
 });
 
 test("a ⌘ chord never holds a movement key (macOS sends it no keyup)", () => {

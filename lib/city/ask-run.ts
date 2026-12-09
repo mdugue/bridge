@@ -184,24 +184,35 @@ function refused(result: unknown): boolean {
  * So does a turn the server refused a call of (`ok: false`: a place off
  * the tiles, a time no clock has): the model hears it and corrects it.
  */
-export const endsWhenAnswered: AgentLoopStrategy = ({ messages }) => {
+export const endsWhenAnswered: AgentLoopStrategy = (state) =>
+  answerState(state.messages) !== "answered";
+
+/** Where an answer stands after its last turn: `answered` (a turn that
+ *  only shows, with its text), `refused` (the same, but the server
+ *  refused a call of it: worth another turn, yet an answer the visitor
+ *  can read) or `open`. */
+function answerState(
+  messages: readonly ModelMessage[]
+): "answered" | "open" | "refused" {
   const asked = messages.findLastIndex((m) => m.role === "user");
   const answer = messages.slice(asked + 1);
   const turns = answer.filter((m) => m.role === "assistant");
   const last = turns.at(-1);
   const calls = last?.toolCalls ?? [];
   if (calls.length === 0 || !calls.every((c) => DONE.has(c.function.name))) {
-    return true;
-  }
-  const results = last ? answer.slice(answer.lastIndexOf(last) + 1) : [];
-  if (results.some((m) => m.role === "tool" && refused(m.content))) {
-    return true;
+    return "open";
   }
   const looked = turns.findLastIndex((t) =>
     (t.toolCalls ?? []).some((c) => !DONE.has(c.function.name))
   );
-  return !turns.slice(looked + 1).some(hasText);
-};
+  if (!turns.slice(looked + 1).some(hasText)) {
+    return "open";
+  }
+  const results = last ? answer.slice(answer.lastIndexOf(last) + 1) : [];
+  return results.some((m) => m.role === "tool" && refused(m.content))
+    ? "refused"
+    : "answered";
+}
 
 /**
  * One answer's loop: `endsWhenAnswered` within the turns the request may
@@ -210,7 +221,8 @@ export const endsWhenAnswered: AgentLoopStrategy = ({ messages }) => {
  * the cap cut.
  */
 export class AnswerLoop {
-  /** the loop ended because the answer was complete */
+  /** the loop ended on an answer the visitor can read: complete, or at
+   *  the cap with only a refused show left to mend */
   answered = false;
   private readonly turns: number;
 
@@ -219,8 +231,10 @@ export class AnswerLoop {
   }
 
   readonly strategy: AgentLoopStrategy = (state) => {
-    this.answered = !endsWhenAnswered(state);
-    return !this.answered && maxIterations(this.turns)(state);
+    const stands = answerState(state.messages);
+    const more = maxIterations(this.turns)(state);
+    this.answered = stands === "answered" || (stands === "refused" && !more);
+    return stands !== "answered" && more;
   };
 }
 

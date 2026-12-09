@@ -156,3 +156,28 @@ test("a short noun's name is found declined, though the noun alone is not its na
   const alone = mentionRuns("Der Garten ist groß.", garden, "Dresden");
   expect(alone.some((r) => "place" in r)).toBe(false);
 });
+
+test("a longer name said again shadows the shorter one inside it, in the text and across paragraphs", () => {
+  const both = [{ name: "Altmarkt-Galerie" }, { name: "Altmarkt" }];
+  const linked = new Set<number>();
+  const first = mentionRuns(
+    "Die Altmarkt-Galerie ist groß.",
+    both,
+    "Dresden",
+    linked
+  );
+  expect(first.some((r) => "place" in r && r.place === 0)).toBe(true);
+  const next = mentionRuns(
+    "In der Altmarkt-Galerie gibt es Läden. Der Altmarkt liegt daneben.",
+    both,
+    "Dresden",
+    linked
+  );
+  expect(next.flatMap((r) => ("place" in r ? [r.text] : []))).toEqual([
+    "Altmarkt",
+  ]);
+  expect(next.map((r) => r.text).join("")).toBe(
+    "In der Altmarkt-Galerie gibt es Läden. Der Altmarkt liegt daneben."
+  );
+  expect(next.findIndex((r) => "place" in r)).toBe(1);
+});

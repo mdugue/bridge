@@ -40,7 +40,9 @@ export function askAdapter(
     case "google": {
       return createGeminiChat(model as GeminiModel, key, {
         httpOptions: {
-          timeout: CLIENT.timeout,
+          // no `timeout`: this client's bounds the whole streamed answer,
+          // not the wait for its first byte as the others' does, and
+          // would cut a long one at a minute; the route's deadline bounds it
           // the original and one retry, as the other providers
           retryOptions: { attempts: CLIENT.maxRetries + 1 },
         },

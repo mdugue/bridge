@@ -144,6 +144,8 @@ const YEAR = String.raw`1[1-9]\d\d|20\d\d`;
 /** Before and after a year alone: not 35.798, not 12000, not a span's 1,5. */
 const NO_DIGIT_BEFORE = String.raw`(?<![\w.,])`;
 const NO_DIGIT_AFTER = String.raw`(?!\d)(?![.,]\d)`;
+/** After a number: a dash and a second number of four digits. */
+const SPAN_ON = /^\s?[–-]\s?\d{4}(?!\d)/u;
 /** A year alone in the text. */
 const YEAR_ALONE = new RegExp(
   `${NO_DIGIT_BEFORE}(?<year>${YEAR})${NO_DIGIT_AFTER}`,
@@ -151,7 +153,7 @@ const YEAR_ALONE = new RegExp(
 );
 /** Two years a dash joins ("1726–1743"): a span, said "bis". */
 const YEAR_SPAN = new RegExp(
-  `${NO_DIGIT_BEFORE}(?<from>${YEAR})\\s?[–-]\\s?(?<to>${YEAR})${NO_DIGIT_AFTER}`,
+  `${NO_DIGIT_BEFORE}(?<!\\d\\s)(?<from>${YEAR})\\s?[–-]\\s?(?<to>${YEAR})${NO_DIGIT_AFTER}`,
   "gu"
 );
 
@@ -170,8 +172,26 @@ function isCount(text: string, at: number): boolean {
   if (UNIT_AFTER.test(text.slice(at + 4, at + 20))) {
     return true;
   }
+  // the first of a span counts what its second does ("1200–1500 m")
+  const span = SPAN_ON.exec(text.slice(at + 4, at + 12));
+  if (span) {
+    return isCount(text, at + 4 + span[0].length - 4);
+  }
   const noun = /^\s[A-ZÄÖÜ]/u.test(text.slice(at + 4, at + 6));
   return noun && !BEFORE_YEAR.test(text.slice(Math.max(0, at - 16), at));
+}
+
+/** A span of two years with "bis" — unless it counts something
+ *  ("1200–1500 m") or does not rise (a phone number's "1234-1000"). */
+function spanWords(
+  all: string,
+  from: string,
+  to: string,
+  at: number,
+  text: string
+): string {
+  const counts = isCount(text, at + all.length - 4);
+  return counts || Number(from) >= Number(to) ? all : `${from} bis ${to}`;
 }
 
 /**
@@ -200,7 +220,7 @@ export function speakable(text: string): string {
   }
   return (
     out
-      .replaceAll(YEAR_SPAN, "$<from> bis $<to>")
+      .replaceAll(YEAR_SPAN, spanWords)
       // a year alone: as German says it
       .replaceAll(YEAR_ALONE, (y: string, _: string, at: number, all: string) =>
         isCount(all, at) ? y : yearWords(Number(y))

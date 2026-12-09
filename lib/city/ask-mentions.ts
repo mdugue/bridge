@@ -195,9 +195,6 @@ export function mentionRuns(
   const folded = text.toLowerCase();
   const lower = folded.length === text.length ? folded : null;
   for (const [place, p] of places.entries()) {
-    if (linked.has(place)) {
-      continue;
-    }
     // everywhere the text names it, by whichever of its names: its first
     // may stand inside another place's longer name ("Altmarkt-Galerie")
     for (const alias of aliasesOf(p.name, city, shared)) {
@@ -209,10 +206,14 @@ export function mentionRuns(
   hits.sort((a, b) => a.at - b.at || b.end - a.end);
   const runs: MentionRun[] = [];
   let pos = 0;
+  // the end of the last mention met, linked or not
+  let named = 0;
   for (const h of hits) {
-    // one place's name inside another's mention stays text, and so does
-    // a place's second mention
-    if (h.at < pos || linked.has(h.place)) {
+    // one place's name inside another's mention stays text; so does a
+    // place's second mention, and a shorter name inside that one
+    const inside = h.at < named;
+    named = Math.max(named, h.end);
+    if (inside || linked.has(h.place)) {
       continue;
     }
     if (h.at > pos) {

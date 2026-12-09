@@ -173,3 +173,9 @@ test("a count of five digits is no year, a span of years is said with bis, km² 
     "1,8 Quadratkilometer groß, 50 Kilometer pro Stunde schnell"
   );
 });
+
+test("a span that counts something stays numbers", () => {
+  expect(speakable("Die Brücke ist 1200–1500 m lang.")).toBe(
+    "Die Brücke ist 1200–1500 Meter lang."
+  );
+});

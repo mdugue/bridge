@@ -660,6 +660,15 @@ describe("an answer that stops says why", () => {
     expect(cut.at(-1)).toContain("zu viele Schritte");
     // within its turns a lookup goes on
     expect(new AnswerLoop(4).strategy(loopState(looked))).toBe(true);
+    // a refused show is mended while a turn is left; at the cap the
+    // answer stands as it reads, without an error
+    const off = [asks, says("Dort.", "zeige"), toolResult({ ok: false })];
+    const mends = new AnswerLoop(4);
+    expect(mends.strategy(loopState(off))).toBe(true);
+    expect(mends.answered).toBe(false);
+    const last = new AnswerLoop(1);
+    expect(last.strategy(loopState(off))).toBe(false);
+    expect(last.answered).toBe(true);
   });
 
   test("a turn that spends its output before a word is cut, not capped", async () => {

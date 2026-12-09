@@ -46,7 +46,11 @@ import { askAdapter, fakeAskAdapter, fakeJudgeAdapter } from "../adapters";
 import { fakeModel } from "../env";
 import { siteKnowledge } from "../knowledge";
 
-export const maxDuration = 60;
+// an answer is up to eight model turns: as long as /api/frag allows one
+export const maxDuration = 300;
+/** A case's answer is ended a little before the host would end the
+ *  function without a word (ms). */
+const DEADLINE_MS = (maxDuration - 10) * 1000;
 
 /** The most places a run asks at. */
 const MAX_PLACES = 8;
@@ -221,8 +225,21 @@ export async function POST(request: Request): Promise<Response> {
     today: new Date(c.at),
     visitor: qaVisitor(c),
   });
-  for await (const chunk of scrubbed(stream, key)) {
-    record.take(chunk, Date.now() - start);
+  // ended before the host's limit: the answer so far comes back, marked
+  let late = false;
+  const deadline = setTimeout(() => {
+    late = true;
+    abortController.abort();
+  }, DEADLINE_MS);
+  try {
+    for await (const chunk of scrubbed(stream, key)) {
+      record.take(chunk, Date.now() - start);
+    }
+  } finally {
+    clearTimeout(deadline);
+  }
+  if (late) {
+    record.answer.error = "Die Antwort brauchte zu lange.";
   }
   return Response.json({ antwort: record.answer }, { headers: NO_STORE });
 }

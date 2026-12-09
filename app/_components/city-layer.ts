@@ -799,14 +799,16 @@ export function cityObjectsOnRay(
   return out.sort((a, b) => a.distance - b.distance);
 }
 
-/** Whether a tile `ray` crosses cannot answer it yet (its BVH is still
- *  built): what `cityObjectsOnRay` then says is not all that stands there. */
+/** Whether a tile `ray` crosses cannot answer it yet (the worker has its
+ *  BVH): what `cityObjectsOnRay` then says is not all that stands there.
+ *  A tile without one that the ray never needed (entered past its first
+ *  hit, so never built for it) is not waited for. */
 export function cityRayWaits(
   ray: Raycaster,
   layers: readonly CityLayer[]
 ): boolean {
-  return layersOnRay(ray.ray, ray.far, layers).some(
-    ({ layer }) => !layer.hasBvh()
+  return layersOnRay(ray.ray, ray.far, layers).some(({ layer }) =>
+    bvhBuilding(layer.mesh.geometry)
   );
 }
 
