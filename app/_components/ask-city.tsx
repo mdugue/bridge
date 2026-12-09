@@ -43,7 +43,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { RefObject } from "react";
 import {
   ASK_KEY_HEADER,
   ASK_LIMITS,
@@ -140,6 +139,8 @@ interface Props {
   coarse: boolean;
   /** the answer to it, for the Detailansicht to tell back */
   onCardAnswer?: (answer: CardAnswer) => void;
+  /** the chat has asked the card's question */
+  onCardTaken?: (n: number) => void;
   onClose: () => void;
   scene: AskScene;
   site: string;
@@ -149,13 +150,11 @@ const AskCity = ({
   cardQuestion = null,
   coarse,
   onCardAnswer,
+  onCardTaken,
   onClose,
   scene,
   site,
 }: Props) => {
-  // the card's last question asked: a new conversation does not ask it
-  // again
-  const cardHandledRef = useRef(0);
   const [key, setKey] = useState<AskKey | null>(() => {
     const stored = readAskKey();
     // a key checked without a token (a server not yet set up, or a local
@@ -213,6 +212,8 @@ const AskCity = ({
   const qa = useOnce(wantsQa);
   const [checking, setChecking] = useState(false);
   const [qaOpened, setQaOpened] = useState(false);
+  // the conversation shows: a key stands and the Prüfstand is not open
+  const talking = key !== null && !checking;
   const city = useSite().name;
   useEffect(
     () => () => {
@@ -345,12 +346,13 @@ const AskCity = ({
           // a renewed token keeps the conversation: it stays mounted, hidden,
           // while the key is checked again (or the Prüfstand is open), and
           // remounts only for another key
-          <div className={key && !checking ? "contents" : "hidden"}>
+          <div className={talking ? "contents" : "hidden"}>
             <Conversation
               askKey={key ?? held}
-              cardHandledRef={cardHandledRef}
               cardQuestion={cardQuestion}
               onCardAnswer={onCardAnswer}
+              onCardTaken={onCardTaken}
+              paused={!talking}
               dictation={dictation}
               hearing={hearing}
               key={`${held.provider}:${held.key}:${round}`}
@@ -714,9 +716,10 @@ const VoiceBar = ({
 
 const Conversation = ({
   askKey,
-  cardHandledRef,
   cardQuestion,
   onCardAnswer,
+  onCardTaken,
+  paused,
   dictation,
   hearing,
   onKeyProblem,
@@ -728,9 +731,11 @@ const Conversation = ({
   speech,
 }: {
   askKey: AskKey;
-  cardHandledRef: RefObject<number>;
   cardQuestion: CardQuestion | null;
   onCardAnswer: ((answer: CardAnswer) => void) | undefined;
+  onCardTaken: ((n: number) => void) | undefined;
+  /** hidden while the key is checked again: a card's question waits */
+  paused: boolean;
   dictation: Dictation;
   hearing: boolean;
   onKeyProblem: () => void;
@@ -747,6 +752,8 @@ const Conversation = ({
   // order: the answer is checked against it (ask-evidence.ts), and every
   // request sends them back so the questions read as they first did
   const briefings = useOnce(questionBriefings);
+  // the question the Detailansicht asked, while its answer is written
+  const cardAsked = useOnce(() => keptValue<CardQuestion | null>(null));
   // the conversation remounts for another key (keyed by it): fixed here
   const secret = askKey.key;
   const connection = useMemo(
@@ -754,10 +761,18 @@ const Conversation = ({
       // per request: where the visitor stands now goes with each question
       // (and each resume), so the server answers `wo_bin_ich` itself
       fetchServerSentEvents("/api/frag", () => {
-        const at = askVisitorHeader({
+        // a card's question is about what the card showed when it asked,
+        // whatever is open now
+        const about = cardAsked.get()?.about;
+        const visitor = {
           ...scene.where(),
           seitenverhaeltnis: scene.aspect(),
-        });
+          ...(about ? { auswahl: about } : {}),
+        };
+        // a header too long for its name keeps the pose at least
+        const at =
+          askVisitorHeader(visitor) ??
+          askVisitorHeader({ ...visitor, auswahl: undefined });
         return {
           // a refusal's code reaches the card as an answer's error does
           fetchClient: codedRefusals(fetch),
@@ -770,7 +785,7 @@ const Conversation = ({
           body: { vorab: briefings.all() },
         };
       }),
-    [secret, scene, briefings]
+    [secret, scene, briefings, cardAsked]
   );
   // one conversation per card: the provider's prompt cache is keyed by it
   const threadId = useOnce(() => crypto.randomUUID());
@@ -818,39 +833,8 @@ const Conversation = ({
       detach();
     };
   }, [session]);
-  // a question the Detailansicht asked, once nothing else loads; its
-  // number while its answer is written
-  const cardAsked = useRef<number | null>(null);
   const modelName =
     askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
-  useEffect(() => {
-    if (
-      !cardQuestion ||
-      cardHandledRef.current >= cardQuestion.n ||
-      chat.isLoading
-    ) {
-      return;
-    }
-    cardHandledRef.current = cardQuestion.n;
-    const q = capped(cardQuestion.text);
-    if (q && session.dispatch({ type: "typed", text: q }) === "sent") {
-      cardAsked.current = cardQuestion.n;
-    } else {
-      onCardAnswer?.({
-        n: cardQuestion.n,
-        text: "",
-        model: modelName,
-        failed: true,
-      });
-    }
-  }, [
-    cardQuestion,
-    cardHandledRef,
-    chat.isLoading,
-    session,
-    onCardAnswer,
-    modelName,
-  ]);
   // the chat's loading edges are the answer's start and end
   const wasLoading = useRef(false);
   useEffect(() => {
@@ -862,14 +846,10 @@ const Conversation = ({
       session.dispatch({ type: "answerEnded", text, failed });
       // the card's question: told back once its answer has its text (a
       // scene tool's request ends without)
-      if (cardAsked.current !== null && (text || failed)) {
-        onCardAnswer?.({
-          n: cardAsked.current,
-          text,
-          model: modelName,
-          failed,
-        });
-        cardAsked.current = null;
+      const asked = cardAsked.get();
+      if (asked && (text || failed)) {
+        onCardAnswer?.({ n: asked.n, text, model: modelName, failed });
+        cardAsked.set(null);
       }
     }
     wasLoading.current = chat.isLoading;
@@ -880,7 +860,45 @@ const Conversation = ({
     session,
     onCardAnswer,
     modelName,
+    cardAsked,
   ]);
+  // a question the Detailansicht asks, once nothing else loads (after the
+  // edge above, so the session knows the last answer ended) and the key
+  // stands; one the session turns away waits for the next chance
+  useEffect(() => {
+    if (!cardQuestion || chat.isLoading || paused || cardAsked.get()) {
+      return;
+    }
+    const q = capped(cardQuestion.text);
+    cardAsked.set(cardQuestion);
+    if (q && session.dispatch({ type: "typed", text: q }) === "sent") {
+      onCardTaken?.(cardQuestion.n);
+    } else {
+      cardAsked.set(null);
+    }
+  }, [cardQuestion, chat.isLoading, paused, session, onCardTaken, cardAsked]);
+  // ended while its answer was written (closed, a new conversation, a
+  // new key): the card says so instead of waiting on
+  const cardAnswerRef = useRef(onCardAnswer);
+  const modelNameRef = useRef(modelName);
+  useLayoutEffect(() => {
+    cardAnswerRef.current = onCardAnswer;
+    modelNameRef.current = modelName;
+  });
+  useEffect(
+    () => () => {
+      const asked = cardAsked.get();
+      if (asked) {
+        cardAnswerRef.current?.({
+          n: asked.n,
+          text: "",
+          model: modelNameRef.current,
+          failed: true,
+        });
+      }
+    },
+    [cardAsked]
+  );
   useShownEffects(chat.messages, scene);
   const [text, setText] = useState("");
   const ask = (question: string) => {
@@ -1437,6 +1455,18 @@ const Question = ({ message }: { message: UIMessage }) => (
     </MessageContent>
   </Message>
 );
+
+/** A value the conversation keeps between renders and reads outside them
+ *  (a request's options, an effect). */
+function keptValue<T>(first: T) {
+  let value = first;
+  return {
+    get: () => value,
+    set: (next: T) => {
+      value = next;
+    },
+  };
+}
 
 /** The server's briefings of a conversation's questions, by their order
  *  among its questions. */

@@ -1423,6 +1423,8 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await expect(ask).toContainText("Erzähl mir von diesem Gebäude.");
       await expect(ask).toContainText("fünf Geschosse");
       const narration = inquiry.getByTestId("card-narration");
+      // beside the chat, not under it
+      await expect(narration).toBeVisible();
       await expect(narration).toContainText(
         "Erzählt von Claude Haiku 5.5 (KI)"
       );

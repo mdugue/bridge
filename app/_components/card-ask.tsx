@@ -33,6 +33,8 @@ export interface CardAnswer {
 /** The answer to a card's question, as the card tells it back. */
 export interface CardNarration {
   about: AskSelection;
+  /** the question's number (`CardQuestion.n`) */
+  n: number;
   /** the answer's text, "" while it is written */
   text: string;
   /** the model's name, as the key picked it */

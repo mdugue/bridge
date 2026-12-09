@@ -103,6 +103,7 @@ import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
 import { useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
+import { cn } from "cn";
 import { CardAsk } from "./card-ask";
 import type { CardAnswer, CardNarration, CardQuestion } from "./card-ask";
 import { askSelection, sameSelection } from "@/lib/city/ask-selection";
@@ -848,39 +849,61 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
       );
     }
   }, [askScene]);
-  const toggleAsk = () => {
-    if (!asking && walking) {
-      endWalk();
-    }
-    setAsking((open) => !open);
-  };
-  // a question the Detailansicht asks, and its answer told back there
+  // a question the Detailansicht asks, until the chat takes it, and its
+  // answer told back there
   const [cardQuestion, setCardQuestion] = useState<CardQuestion | null>(null);
   const [narration, setNarration] = useState<CardNarration | null>(null);
+  const cardCount = useRef(0);
   const askAbout = (text: string, about: AskSelection) => {
     if (walking) {
       endWalk();
     }
     setAsking(true);
-    setCardQuestion((last) => ({ about, n: (last?.n ?? 0) + 1, text }));
+    cardCount.current += 1;
+    const n = cardCount.current;
+    setCardQuestion({ about, n, text });
     setNarration({
       about,
       failed: false,
       model: "",
+      n,
       question: text,
       text: "",
     });
   };
   const handleCardAnswer = (answer: CardAnswer) => {
-    if (cardQuestion?.n === answer.n) {
-      setNarration({
-        about: cardQuestion.about,
-        failed: answer.failed,
-        model: answer.model,
-        question: cardQuestion.text,
-        text: answer.text,
-      });
+    setNarration((told) =>
+      told?.n === answer.n
+        ? {
+            ...told,
+            failed: answer.failed,
+            model: answer.model,
+            text: answer.text,
+          }
+        : told
+    );
+  };
+  // the chat has the question: a chat opened again does not ask it twice
+  const handleCardTaken = (n: number) => {
+    setCardQuestion((asked) => (asked?.n === n ? null : asked));
+  };
+  // closed before it took the question (no key given): nothing is told
+  const closeAsk = () => {
+    setAsking(false);
+    if (cardQuestion) {
+      setCardQuestion(null);
+      setNarration((told) => (told?.n === cardQuestion.n ? null : told));
     }
+  };
+  const toggleAsk = () => {
+    if (asking) {
+      closeAsk();
+      return;
+    }
+    if (walking) {
+      endWalk();
+    }
+    setAsking(true);
   };
   const endWalk = () => {
     // ended on the way: the camera stays where it is, not flying on alone
@@ -1366,7 +1389,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   cardQuestion={cardQuestion}
                   coarse={coarse}
                   onCardAnswer={handleCardAnswer}
-                  onClose={() => setAsking(false)}
+                  onCardTaken={handleCardTaken}
+                  onClose={closeAsk}
                   scene={askScene}
                   site={site.id}
                 />
@@ -1382,6 +1406,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 />
               )}
               <InquiryPanel
+                besideAsk={asking && !coarse}
                 coarse={coarse}
                 narration={narration}
                 onAsk={askAbout}
@@ -1545,6 +1570,7 @@ export default CityWalkWithTooltips;
  * above it. The tap's ring either way.
  */
 const InquiryPanel = ({
+  besideAsk,
   coarse,
   narration,
   onAsk,
@@ -1556,6 +1582,8 @@ const InquiryPanel = ({
   onSelect,
   onShowAll,
 }: {
+  /** the chat is open on a wide screen: the card stands right of it */
+  besideAsk: boolean;
   coarse: boolean;
   /** the answer to a question this card asked */
   narration: CardNarration | null;
@@ -1637,7 +1665,13 @@ const InquiryPanel = ({
           </PickSwipe>
         </>
       ) : (
-        <div className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-[min(22rem,calc(100%-2rem))] lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem] flex-col items-stretch gap-2">
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-y-4 z-20 flex w-[min(22rem,calc(100%-2rem))] lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem] flex-col items-stretch gap-2",
+            // the chat stands bottom left: the card beside it, not under it
+            besideAsk ? "left-[25.75rem] lg:left-[27.75rem]" : "left-4"
+          )}
+        >
           {stack(card)}
           {strip}
         </div>

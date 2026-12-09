@@ -147,22 +147,18 @@ export function briefingFor(
  *  Stadtwissen to be it (m). */
 const SAME_PLACE_M = 12;
 
-/** The Stadtwissen's entry a selection is: by its id, else the nearest
- *  entry at its place (a monument only among monuments). */
+/** The Stadtwissen's entry a selection is: by its id; a monument, which
+ *  the card knows only by its place, as the nearest monument there. Any
+ *  other kind matched by place could be its neighbour. */
 function entryOf(k: Knowledge, s: AskSelection): string | null {
   if (s.id && factsOf(k, s.id)) {
     return s.id;
   }
-  if (s.x === undefined || s.y === undefined) {
-    return null;
-  }
-  if (s.art === "Baum") {
+  if (s.art !== "Denkmal" || s.x === undefined || s.y === undefined) {
     return null;
   }
   const near = nearKnowledge(k, s.x, s.y, SAME_PLACE_M).find(
-    (hit) =>
-      (hit.abstand ?? 0) <= SAME_PLACE_M &&
-      (s.art !== "Denkmal" || hit.id.startsWith("m"))
+    (hit) => (hit.abstand ?? 0) <= SAME_PLACE_M && hit.id.startsWith("m")
   );
   return near?.id ?? null;
 }

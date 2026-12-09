@@ -27,10 +27,20 @@ const ARTS = new Set(["Gebäude", "Denkmal", "Baum", "Brücke"]);
 const at = (p: readonly [number, number] | undefined) =>
   p ? { x: Math.round(p[0]), y: Math.round(p[1]) } : {};
 
+/** The longest name and id a question carries (the server's caps): a
+ *  longer one would push the pose out of its header. */
+const NAME_CHARS = 120;
+const ID_CHARS = 80;
+
+const capped = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
 /** A name a card's properties carry, if any. */
 function nameIn(props: unknown): string | undefined {
   const name = (props as { name?: unknown } | null)?.name;
-  return typeof name === "string" && name.trim() ? name.trim() : undefined;
+  return typeof name === "string" && name.trim()
+    ? capped(name.trim(), NAME_CHARS)
+    : undefined;
 }
 
 /** What an open card shows, as a question names it; null for what the
@@ -38,10 +48,10 @@ function nameIn(props: unknown): string | undefined {
 export function askSelection(inquiry: Inquiry): AskSelection | null {
   if (inquiry.kind === "building") {
     const { facts } = inquiry.picked;
-    const name = facts.name || facts.addr;
+    const name = capped(facts.name || facts.addr, NAME_CHARS);
     return {
       art: "Gebäude",
-      id: facts.buildingId,
+      ...(facts.buildingId.length <= ID_CHARS ? { id: facts.buildingId } : {}),
       ...(name ? { name } : {}),
       ...at(inquiry.at),
     };
@@ -97,8 +107,8 @@ export function parseAskSelection(v: unknown): AskSelection | undefined {
   if (!art || !ARTS.has(art)) {
     return undefined;
   }
-  const id = shortText(s.id, 80);
-  const name = shortText(s.name, 120);
+  const id = shortText(s.id, ID_CHARS);
+  const name = shortText(s.name, NAME_CHARS);
   const x = metres(s.x);
   const y = metres(s.y);
   return {

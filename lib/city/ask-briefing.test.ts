@@ -170,14 +170,15 @@ describe("what the Detailansicht shows", () => {
     });
   });
 
-  test("an unknown id falls back to the place; a tree is only what the card says", () => {
-    expect(
-      briefingFor(K, "Was ist das?", "Dresden", {
-        x: 2000,
-        y: 2000,
-        auswahl: { art: "Gebäude", id: "nope", x: 1011, y: 1012 },
-      })?.ausgewaehlt
-    ).toMatchObject({ id: "b1" });
+  test("a building the Stadtwissen lacks, or a tree, is only what the card says", () => {
+    // its named neighbour 2 m away is not it
+    const unknown = briefingFor(K, "Was ist das?", "Dresden", {
+      x: 2000,
+      y: 2000,
+      auswahl: { art: "Gebäude", id: "nope", x: 1011, y: 1012 },
+    })?.ausgewaehlt;
+    expect(unknown).toMatchObject({ art: "Gebäude", id: "nope" });
+    expect(unknown?.hinweis).toBeString();
     const tree = briefingFor(K, "Was ist das?", "Dresden", {
       x: 2000,
       y: 2000,
