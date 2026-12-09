@@ -69,7 +69,15 @@ load into the browser.
 4. **The answer is marked.** The card (`app/_components/ask-city.tsx`, its
    own chunk) labels every answer *KI*, says it is generated and can be
    wrong, and lists the tools the model used (one line above the
-   answer, each step a click away).
+   answer, each step a click away). A finished answer is checked
+   sentence by sentence against what its tools returned and the
+   briefing, which the stream hands the card as a custom event
+   (`frag:vorab`): a sentence whose numbers, years or centuries the data
+   holds, or that names what the data names, carries its source as a
+   small mark; one with a number no source holds is underlined with
+   dots as the model's own (`lib/city/ask-evidence.ts`). A text match,
+   no second model: a paraphrase of a year reads as unsourced, a
+   name the data never had is not seen.
 5. **The answer shows its places.** `zeige` takes every place an answer
    is about (the rejected candidates too, the chosen one first) with the
    Stadtwissen's height and footprint radius; the scene frames them

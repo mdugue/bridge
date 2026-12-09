@@ -18,6 +18,7 @@ import {
   runAsk,
   withStoppedCallsAnswered,
   scrubbed,
+  withBriefingEvent,
 } from "./ask-run";
 import type { StadtwissenIndex, WissenTile } from "./stadtwissen";
 
@@ -1006,4 +1007,35 @@ test("a result counts only within its own answer", () => {
     "tool",
     "user",
   ]);
+});
+
+/**
+ * A run that starts and finishes, nothing between.
+ *
+ * @yields {object} its start and its end
+ */
+async function* bareRun() {
+  yield { type: EventType.RUN_STARTED, runId: "r", threadId: "t" };
+  yield { type: EventType.RUN_FINISHED, runId: "r", threadId: "t" };
+}
+
+test("the briefing reaches the card as a custom event after the run's start, once", async () => {
+  const chunks = await collect(
+    withBriefingEvent(bareRun() as AsyncIterable<StreamChunk>, {
+      besucher: { x: 1 },
+    })
+  );
+  expect(chunks.map((c) => c.type)).toEqual([
+    "RUN_STARTED",
+    "CUSTOM",
+    "RUN_FINISHED",
+  ]);
+  expect(chunks[1]).toMatchObject({
+    name: "frag:vorab",
+    value: { besucher: { x: 1 } },
+  });
+  const none = await collect(
+    withBriefingEvent(bareRun() as AsyncIterable<StreamChunk>, null)
+  );
+  expect(none.map((c) => c.type)).not.toContain("CUSTOM");
 });

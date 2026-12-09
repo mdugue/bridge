@@ -1217,7 +1217,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     expectNoErrors(errors);
   });
 
-  test("Frag die Stadt checks a key and marks its answer as generated", async () => {
+  test("Frag die Stadt checks a key, marks its answer as generated and what bears it out", async () => {
     // ADR 0056: the key check and the answer are the server's and the
     // provider's; the spec answers for both, so CI needs no key and no
     // provider. A key the provider refuses says so; a checked one opens
@@ -1241,11 +1241,26 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     });
     const events = [
       { type: "RUN_STARTED", runId: "r1", threadId: "t" },
+      // the server's briefing, which the card checks the answer against
+      {
+        type: "CUSTOM",
+        name: "frag:vorab",
+        value: {
+          genannt: [
+            {
+              name: "Frauenkirche",
+              quelle: "Wikidata, LoD2",
+              aussagen: { Architekt: "George Bähr" },
+            },
+          ],
+        },
+      },
       { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" },
       {
         type: "TEXT_MESSAGE_CONTENT",
         messageId: "m1",
-        delta: "Die Frauenkirche baute George Bähr (Quelle: Wikidata).",
+        delta:
+          "Die Frauenkirche baute George Bähr (Quelle: Wikidata). Geweiht wurde sie 2005 neu.",
       },
       { type: "TEXT_MESSAGE_END", messageId: "m1" },
       // the follow-ups, a server tool: chips under the answer
@@ -1323,6 +1338,13 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await card.getByTestId("ask-input").fill("Wer baute die Frauenkirche?");
       await card.getByTestId("ask-input").press("Enter");
       await expect(card).toContainText("George Bähr");
+      // the name the briefing holds bears its sentence out; the year no
+      // source holds is marked as the model's own
+      await expect(card.getByTestId("ask-sourced")).toHaveText("Wikidata");
+      await expect(card.getByTestId("ask-unsourced")).toContainText("2005");
+      await expect(card.getByTestId("ask-evidence")).toContainText(
+        "1 Satz belegt"
+      );
       // (the refused answer keeps its empty, labelled row, as an
       // uncoded refusal did before: the answer's label is the last)
       await expect(card.getByText("KI", { exact: true }).last()).toBeVisible();

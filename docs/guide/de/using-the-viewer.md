@@ -491,7 +491,11 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   und antwortet in wenigen Sätzen mit ihrer Quelle. Über jeder Antwort
   steht in einer Zeile, was es nachgeschlagen und getan hat (ein Klick
   listet jeden Schritt); jede Antwort ist als *KI* gekennzeichnet, und
-  die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen. Die Kamera rahmt die genannten Orte selbst, meist von
+  die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen.
+  Ist die Antwort fertig, steht hinter jedem Satz, dessen Zahlen, Jahre
+  oder Namen im Nachgeschlagenen stehen, klein die Quelle; ein Satz mit
+  einer Zahl, die keine Quelle hält, ist gepunktet unterstrichen: Das hat
+  das Modell aus sich heraus gesagt. Die Kamera rahmt die genannten Orte selbst, meist von
   schräg oben, so dass sie ganz zu sehen sind; darunter steht jeder Ort
   als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
   solange sie nah genug beieinander liegen), bei „in der Nähe“ der

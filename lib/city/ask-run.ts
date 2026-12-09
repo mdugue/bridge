@@ -39,7 +39,9 @@ import {
   plausibleKey,
 } from "./ask-city";
 import type { AskRequestProps, AskVisitor } from "./ask-city";
+import type { Briefing } from "./ask-briefing";
 import {
+  BRIEFING_EVENT,
   briefingFor,
   briefingText,
   questionOnly,
@@ -273,6 +275,9 @@ export interface AskRun {
   look?: () => Record<string, unknown>;
   /** the answers are read aloud */
   voice?: boolean;
+  /** the briefing under the question, when the caller looked it up
+   *  already; without, the run does */
+  briefing?: Briefing | null;
 }
 
 /**
@@ -430,24 +435,52 @@ function isArgumentObject(text: string): boolean {
   }
 }
 
-/**
- * The conversation with the briefing under its last question: what the
- * server looked up for it before the model's first turn
- * (`ask-briefing.ts`). Built the same for every request of an answer, so
- * a resumed one reads as the first did.
- */
-function briefed(run: AskRun): AskRun["messages"] {
-  const rows = run.messages ?? [];
-  const question = questionOnly(lastQuestion(rows));
-  const briefing = briefingFor(
+/** What the server looks up for the run's last question before the
+ *  model's first turn (`ask-briefing.ts`); null when it finds nothing. */
+export function runBriefing(
+  run: Pick<AskRun, "knowledge" | "messages" | "site" | "visitor">
+): Briefing | null {
+  return briefingFor(
     run.knowledge,
-    question,
+    questionOnly(lastQuestion(run.messages ?? [])),
     run.site.label,
     run.visitor ?? null
   );
-  return briefing
-    ? withNoteOnQuestion(rows, briefingText(briefing))
-    : run.messages;
+}
+
+/**
+ * The conversation with the briefing under its last question. Built the
+ * same for every request of an answer, so a resumed one reads as the
+ * first did.
+ */
+function briefed(run: AskRun): AskRun["messages"] {
+  const rows = run.messages ?? [];
+  const briefing = run.briefing === undefined ? runBriefing(run) : run.briefing;
+  return briefing ? withNoteOnQuestion(rows, briefingText(briefing)) : rows;
+}
+
+/**
+ * The stream with the briefing as a custom event after its start.
+ *
+ * @yields {StreamChunk} every chunk of `stream`, and the briefing's event
+ */
+export async function* withBriefingEvent(
+  stream: AsyncIterable<StreamChunk>,
+  briefing: Briefing | null
+): AsyncGenerator<StreamChunk> {
+  let told = briefing === null;
+  for await (const chunk of stream) {
+    yield chunk;
+    if (!told && chunk.type === EventType.RUN_STARTED) {
+      told = true;
+      yield {
+        type: EventType.CUSTOM,
+        name: BRIEFING_EVENT,
+        value: briefing,
+        timestamp: Date.now(),
+      };
+    }
+  }
 }
 
 /** The answer as a stream of AG-UI events, for an SSE response. */
@@ -813,7 +846,15 @@ export async function answerTurn(
     return refuse(deps, "gone", key);
   }
   const loop = new AnswerLoop(history.turns);
+  const visitor = request.visitor ?? null;
+  const briefing = runBriefing({
+    knowledge: known.knowledge,
+    messages: history.messages,
+    site: known.site,
+    visitor,
+  });
   const stream = runAsk({
+    briefing,
     adapter: deps.adapterFor(props, key),
     abortController: runController,
     loop,
@@ -826,7 +867,7 @@ export async function answerTurn(
     runId: params.runId,
     threadId: params.threadId,
     today: new Date(deps.now()),
-    visitor: request.visitor ?? null,
+    visitor,
     voice: props.voice,
   });
   // the host ends the function at its limit without a word: end the
@@ -837,7 +878,7 @@ export async function answerTurn(
   );
   return toServerSentEventsResponse(
     ended(
-      scrubbed(stream, key),
+      scrubbed(withBriefingEvent(stream, briefing), key),
       runController.signal,
       () => clearTimeout(deadline),
       loop

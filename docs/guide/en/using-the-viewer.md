@@ -463,7 +463,10 @@ The button in the corner opens a panel with three tabs.
   helps, and answers in a few sentences with its source. Above each
   answer one line says what it looked up and did (a click lists every
   step); every answer is marked *KI* (AI), and the places it shows are
-  buttons in the text itself that fly there. The camera frames the places it names itself, mostly from
+  buttons in the text itself that fly there. Once the answer is done,
+  each sentence whose numbers, years or names stand in what it looked up
+  carries its source in small type; a sentence with a number no source
+  holds is underlined with dots: the model said that on its own. The camera frames the places it names itself, mostly from
   above at a slant, so they are seen whole; under the answer each place
   is a button (a click flies there, *Alle zeigen* shows them together
   while they lie close enough), "nearby" shows the reach it took with

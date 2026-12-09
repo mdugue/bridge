@@ -58,6 +58,8 @@ import {
 } from "@/lib/city/ask-city";
 import type { AskModel, AskProviderId } from "@/lib/city/ask-city";
 import { nearReach } from "@/lib/city/ask-knowledge";
+import { BRIEFING_EVENT } from "@/lib/city/ask-briefing";
+import { evidenceCount, weighAnswer } from "@/lib/city/ask-evidence";
 import { mentionRuns } from "@/lib/city/ask-mentions";
 import type { MentionRun } from "@/lib/city/ask-mentions";
 import { starterQuestions } from "@/lib/city/ask-starters";
@@ -103,6 +105,7 @@ import type { AskPlace, AskScene } from "./ask-scene-tools";
 import { useSite } from "./site-context";
 import { VoicePicker } from "./voice-picker";
 import { useOnce } from "./use-once";
+import { EvidenceLine, evidenceSources, Weighed } from "./ask-evidence";
 import { useDictation, useSpeech } from "./ask-voice";
 import type { Dictation, Speech } from "./ask-voice";
 
@@ -741,10 +744,19 @@ const Conversation = ({
   const threadId = useOnce(() => crypto.randomUUID());
   // drawn once per conversation from the moment, not per render
   const starters = useOnce(() => starterQuestions(scene.moment()));
+  // the server's briefing for each question, by the question's id: the
+  // answer is checked against it too (ask-evidence.ts)
+  const briefings = useOnce(() => new Map<string, unknown>());
   const chat = useChat({
     threadId,
     connection,
     tools,
+    onCustomEvent: (name, value) => {
+      const asked = chatRef.current.messages.findLast((m) => m.role === "user");
+      if (name === BRIEFING_EVENT && asked) {
+        briefings.set(asked.id, value);
+      }
+    },
     forwardedProps: {
       site,
       provider: askKey.provider,
@@ -872,6 +884,9 @@ const Conversation = ({
                     {t.question && <Question message={t.question} />}
                     {(t.answer.length > 0 || pending) && (
                       <Answer
+                        briefing={
+                          t.question ? briefings.get(t.question.id) : undefined
+                        }
                         messages={t.answer}
                         onPlace={
                           chat.isLoading
@@ -1257,24 +1272,22 @@ type Piece = { url: string } | { runs: MentionRun[] };
 /** An answer's paragraphs as pieces, each place linked where the answer
  *  first names it; nothing else is interpreted. */
 function piecesOf(
-  texts: readonly string[],
+  text: string,
   places: readonly AskPlace[],
-  city: string
-): Piece[][] {
-  const linked = new Set<number>();
-  return texts.map((text) =>
-    // a sentence's closing punctuation after a link is not part of it
-    text
-      .split(
-        // and a bracketed part, as in Wikipedia's „Zwinger_(Dresden)“, is
-        /(?<link>https:\/\/(?:[^\s()[\]]|\([^\s()]*\))*(?:[^\s()[\].,;:!?»“”"']|\([^\s()]*\)))/gu
-      )
-      .map((part) =>
-        part.startsWith("https://")
-          ? { url: part }
-          : { runs: mentionRuns(part, places, city, linked) }
-      )
-  );
+  city: string,
+  linked: Set<number>
+): Piece[] {
+  // a sentence's closing punctuation after a link is not part of it
+  return text
+    .split(
+      // and a bracketed part, as in Wikipedia's „Zwinger_(Dresden)“, is
+      /(?<link>https:\/\/(?:[^\s()[\]]|\([^\s()]*\))*(?:[^\s()[\].,;:!?»“”"']|\([^\s()]*\)))/gu
+    )
+    .map((part) =>
+      part.startsWith("https://")
+        ? { url: part }
+        : { runs: mentionRuns(part, places, city, linked) }
+    );
 }
 
 /** A paragraph with its web links clickable and the places the answer
@@ -1339,13 +1352,17 @@ const Question = ({ message }: { message: UIMessage }) => (
   </Message>
 );
 
-/** One answer: the label, its steps in one line, its text. */
+/** One answer: the label, its steps in one line, its text — once it is
+ *  done, each sentence marked by what bears it out (ask-evidence.ts). */
 const Answer = ({
+  briefing,
   messages,
   onPlace,
   pending,
   places,
 }: {
+  /** what the server looked up for the question before the answer */
+  briefing: unknown;
   messages: readonly UIMessage[];
   onPlace: ((place: AskPlace) => void) | null;
   pending: boolean;
@@ -1364,7 +1381,13 @@ const Answer = ({
   const tail = parts.at(-1);
   const working =
     pending && !(tail?.type === "text" && tail.content.trim() !== "");
-  const pieces = piecesOf(texts, places, city);
+  // while it streams, the text as it comes; done, weighed sentence by
+  // sentence
+  const weighed = pending
+    ? texts.map((text) => [{ text, standing: "frei" as const, quellen: [] }])
+    : weighAnswer(texts, evidenceSources(parts, briefing));
+  const linked = new Set<number>();
+  const count = evidenceCount(weighed);
   return (
     <Message>
       <MessageContent>
@@ -1375,15 +1398,35 @@ const Answer = ({
           <Steps calls={calls} live={pending} working={working} />
         )}
         {pending && texts.length === 0 && calls.length === 0 && <Waiting />}
-        {pieces.map((p, i) => (
+        {weighed.map((sentences, i) => (
           <p
             className="whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90"
             // reason: a message's parts never reorder
             key={`t${i}`}
           >
-            <Linked onPlace={onPlace} pieces={p} places={places} />
+            {sentences.map((sentence, j) => (
+              <Weighed
+                // reason: an answer's sentences never reorder
+                key={`${i}.${j}`}
+                sentence={sentence}
+              >
+                <Linked
+                  onPlace={onPlace}
+                  pieces={piecesOf(
+                    sentence.text.trimEnd(),
+                    places,
+                    city,
+                    linked
+                  )}
+                  places={places}
+                />
+              </Weighed>
+            ))}
           </p>
         ))}
+        {!pending && count.belegt + count.unbelegt > 0 && (
+          <EvidenceLine count={count} />
+        )}
       </MessageContent>
     </Message>
   );

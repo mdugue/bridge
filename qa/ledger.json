@@ -395,9 +395,9 @@
   },
   "code": {
     "product": {
-      "total": 158973,
-      "app": 63665,
-      "lib": 43155,
+      "total": 159164,
+      "app": 63701,
+      "lib": 43310,
       "components": 3199,
       "scripts": 13489,
       "pipeline/bake": 35465
