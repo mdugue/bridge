@@ -36,14 +36,13 @@ describe("coverage gaps", () => {
     expect(table).toContain("| `app/_components/create-app.ts` | 1600 |");
   });
 
-  test("the routes' helpers, the site configs and our hooks are sources too, shadcn's not", () => {
+  test("the routes' helpers, the site configs and our hooks are sources too, the UI parts not", () => {
     const root = mkdtempSync(nodePath.join(tmpdir(), "coverage-gaps-"));
     for (const path of [
       "app/_lib/built-sites.ts",
       "app/wissen/_lib/markdown.tsx",
       "app/wissen/_lib/markdown.test.tsx",
       "sites/dresden.ts",
-      "hooks/use-mobile.ts",
       "hooks/use-coarse-pointer.ts",
       "components/ui/button.tsx",
     ]) {

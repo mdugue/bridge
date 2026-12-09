@@ -24,7 +24,6 @@ import type { CSSProperties, ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCoarsePointer } from "./use-coarse-pointer";
 import { loadPercent, loadStageStates } from "@/lib/city/load-stages";
 import { dataLayersOf } from "@/lib/city/data-layers";
@@ -68,7 +67,6 @@ import { PickSwipe } from "./pick-swipe-area";
 import { useLiveMode } from "./live-mode";
 import { LocateMessage, useHudMessage, useLocateMe } from "./locate-button";
 import type { Say } from "./locate-button";
-import { LocateOffsiteDialog } from "./locate-offsite-dialog";
 import { ModelInstruments } from "./model-instruments";
 import type { ViewMode } from "./model-rig";
 import { updatePocDebug } from "./poc-debug";
@@ -103,6 +101,19 @@ import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
 import { useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
+
+/**
+ * The off-site dialog: a chunk of its own (it brings the dialog), loaded
+ * when a fix first lands off the tiles.
+ */
+const LocateOffsiteDialog = dynamic(
+  async () => {
+    const { LocateOffsiteDialog: dialog } =
+      await import("./locate-offsite-dialog");
+    return dialog;
+  },
+  { ssr: false }
+);
 
 /**
  * *Frag die Stadt* (ADR 0056): the chat client, its tool schemas and the
@@ -488,6 +499,14 @@ const OffsiteDialog = ({
 }) => {
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const handleDismiss = locate.dismissOffsite;
+  // mounted from the first off-site fix on, so it can fade out when closed
+  const [wanted, setWanted] = useState(false);
+  if (locate.offsite !== null && !wanted) {
+    setWanted(true);
+  }
+  if (!wanted) {
+    return null;
+  }
   return (
     <LocateOffsiteDialog
       offsite={locate.offsite}
@@ -1478,18 +1497,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   );
 };
 
-/**
- * The viewer under the tooltips' provider (the panel's open at once: its
- * delay). Here, not in the root layout: no other page shows a tooltip,
- * and each would load the tooltips' code for it.
- */
-const CityWalkWithTooltips = (props: Props) => (
-  <TooltipProvider>
-    <CityWalk {...props} />
-  </TooltipProvider>
-);
-
-export default CityWalkWithTooltips;
+export default CityWalk;
 
 /**
  * The asked thing's card, what else the ray met and the selection: on a

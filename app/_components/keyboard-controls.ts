@@ -77,7 +77,7 @@ export function isControlKey(
   return (
     code.startsWith("Arrow") &&
     el?.closest?.(
-      "[role=slider], [role=tab], [role=radio], [role=option], [role=menuitem], [data-slot=toggle-group-item]"
+      "[role=slider], [role=tab], [role=radio], [role=option], [role=menuitem], [data-group-item]"
     ) != null
   );
 }

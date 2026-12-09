@@ -40,7 +40,7 @@ const LITE = `${SITE}?scene=lite`;
 
 /**
  * Wide enough to stay above the sidebar's 768 px mobile breakpoint (below it
- * shadcn's Sidebar becomes an off-canvas sheet and the minimap isn't
+ * the sidebar becomes an off-canvas drawer and the minimap isn't
  * reachable), small enough that the post stack isn't rasterizing a megapixel
  * per frame on the CPU.
  */

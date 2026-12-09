@@ -1,0 +1,97 @@
+/*
+ * The few utilities the HUD's components use beyond Tailwind's own. They
+ * came with shadcn's stylesheet; since the components are ours on UI SDK
+ * (ADR 0063) these are the ones still in use, kept here.
+ */
+
+/* A scroller without a visible bar (the sidebar's tabs). */
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* A scroller's lower edge fades out while more lies below it (the chat).
+   Driven by the scroll position where the browser can, always on where
+   it cannot. */
+@property --scroll-fade-b {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@theme inline {
+  @keyframes scroll-fade-reveal-b {
+    from {
+      --scroll-fade-b: min(12%, calc(var(--spacing) * 10));
+    }
+    to {
+      --scroll-fade-b: 0px;
+    }
+  }
+}
+
+@utility scroll-fade-b {
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(100% - var(--scroll-fade-b, 0px)),
+    transparent 100%
+  );
+  mask-repeat: no-repeat;
+
+  @supports (animation-timeline: scroll()) {
+    animation: scroll-fade-reveal-b 1ms ease-in-out both;
+    animation-timeline: scroll(self y);
+    animation-range: calc(100% - var(--spacing) * 24) 100%;
+  }
+
+  @supports not (animation-timeline: scroll()) {
+    --scroll-fade-b: min(12%, calc(var(--spacing) * 10));
+  }
+}
+
+/* A highlight running through a line of text while its step is at work
+   (the chat's trace). Still for a reader who asked for less motion. */
+@theme inline {
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+}
+
+@utility shimmer {
+  --_spread: calc(3ch + 40px);
+  --_highlight: oklch(from currentColor l c h / calc(alpha * 0.2));
+
+  background-image: linear-gradient(
+    110deg,
+    currentColor calc(50% - var(--_spread)),
+    var(--_highlight) 50%,
+    currentColor calc(50% + var(--_spread))
+  );
+  background-repeat: no-repeat;
+  background-size: calc(200% + var(--_spread) * 2) 100%;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shimmer 2s linear infinite;
+
+  @variant dark {
+    --_highlight: oklch(
+      from currentColor max(0.8, calc(l + 0.4)) c h / calc(alpha + 0.4)
+    );
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}

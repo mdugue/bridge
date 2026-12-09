@@ -62,8 +62,6 @@ export default defineConfig({
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
     "next-env.d.ts",
-    "components/ui/**",
-    "hooks/use-mobile.ts",
     ".agents/**",
     ".claude/skills/**",
     "public/**",

@@ -1,14 +1,18 @@
 "use client";
 
-import * as React from "react";
+/** A label that names any control by its `htmlFor`, a slider included. */
+import { Label as LabelPart } from "@ui-sdk/react/label";
 import { cn } from "cn";
+import type { ComponentProps } from "react";
 
-function Label({ className, ...props }: React.ComponentProps<"label">) {
+function Label({
+  className,
+  ...props
+}: ComponentProps<typeof LabelPart> & { className?: string }) {
   return (
-    <label
-      data-slot="label"
+    <LabelPart
       className={cn(
-        "flex items-center gap-2 text-xs/relaxed leading-none font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
+        "flex select-none items-center gap-2 font-medium text-xs/relaxed leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
         className
       )}
       {...props}

@@ -61,12 +61,6 @@
       "skillPath": "skills/sentry-setup-releases/SKILL.md",
       "computedHash": "c62ac9b871a1b3577d00be8e877a80057dfb1a8bf74ebd26fbf8bcd9efdd641d"
     },
-    "shadcn": {
-      "source": "shadcn/ui",
-      "sourceType": "github",
-      "skillPath": "skills/shadcn/SKILL.md",
-      "computedHash": "b864a958765563321f485a96f4d59c0bb6539f4286ab6d8b8b66895b7ebd302d"
-    },
     "tanstack-ai": {
       "source": "TanStack/ai",
       "sourceType": "github",
@@ -120,6 +114,12 @@
       "sourceType": "github",
       "skillPath": "skills/threejs-postprocessing/SKILL.md",
       "computedHash": "21ba7ee7155d7ad8643bafc0a832d29bf87a37b24acd5e4201a0b7c01470ab09"
+    },
+    "ui-sdk": {
+      "source": "vercel-labs/ui",
+      "sourceType": "github",
+      "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
+      "computedHash": "5538091cb01d665527d95b848318c7653bce8dcbda85875660f8fe1286ca4c27"
     },
     "vercel-composition-patterns": {
       "source": "vercel-labs/agent-skills",

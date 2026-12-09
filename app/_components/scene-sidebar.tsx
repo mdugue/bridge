@@ -109,7 +109,7 @@ import { useSite } from "./site-context";
  *    fixed (its strengths are constants of the terms they tune).
  *  - **Erweitert** — the tools, the snapshot codec and the counters.
  *
- * It is the shadcn Sidebar in its `floating` variant: the scene stays
+ * It is the floating Sidebar (components/ui/sidebar.tsx): the scene stays
  * full-bleed underneath and the panel sits over it as a rounded card, which is
  * what the design asks for. (`inset` is the variant that insets the *main*
  * content instead — this viewer has no SidebarInset to inset.)
@@ -119,9 +119,8 @@ const SECTION_LABEL =
   "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
 
 /**
- * The date picker (react-day-picker and the date-fns under it) is the HUD's
- * only use of either, and only inside its popover, which mounts on open: it
- * loads then — or a little earlier, when a pointer or the focus reaches the
+ * The date picker (UI SDK's calendar) is used only inside its popover,
+ * which mounts on open: it loads then — or a little earlier, when a pointer or the focus reaches the
  * date (`preloadCalendar`) — in a chunk of its own. Until it lands the
  * popover holds about its size. (The import stays written out inside
  * dynamic(): Next matches the call to its chunk by it.)
@@ -192,7 +191,7 @@ const PctSlider = ({
       id={id}
       max={100}
       min={0}
-      onValueChange={(v) => onChange(Number(Array.isArray(v) ? v[0] : v))}
+      onValueChange={(v) => onChange(Array.isArray(v) ? v[0] : v)}
       step={1}
       value={[value]}
     />
@@ -643,11 +642,7 @@ const SunControls = ({
             {DAY_LABEL.format(day)}
           </PopoverTrigger>
           <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              mode="single"
-              onSelect={(d) => d && updateSun(d, minutes)}
-              selected={day}
-            />
+            <Calendar onSelect={(d) => updateSun(d, minutes)} selected={day} />
           </PopoverContent>
         </Popover>
         <span className="flex h-7.5 items-center rounded-lg border px-2.5 font-medium font-mono text-xs tabular-nums">
@@ -656,13 +651,13 @@ const SunControls = ({
       </div>
       <Slider
         aria-label="Tageszeit"
-        className="[&_[data-slot=slider-range]]:bg-transparent [&_[data-slot=slider-track]]:bg-[image:var(--sun-gradient)]"
+        className="[&_[data-slot=slider-indicator]]:bg-transparent [&_[data-slot=slider-track]]:bg-[image:var(--sun-gradient)]"
         disabled={resting}
         id="sun-time"
         max={24 * 60 - 1}
         min={0}
         onValueChange={(value, details) => {
-          const next = Number(Array.isArray(value) ? value[0] : value);
+          const next = Array.isArray(value) ? value[0] : value;
           reached.current = next;
           setMoving(next);
           // a key or the input commits in the same call: the scene takes
@@ -671,10 +666,10 @@ const SunControls = ({
             previewSun(day, next);
           }
         }}
-        onValueCommitted={(value) => {
+        onValueCommit={(value) => {
           reached.current = null;
           setMoving(null);
-          updateSun(day, Number(Array.isArray(value) ? value[0] : value));
+          updateSun(day, Array.isArray(value) ? value[0] : value);
         }}
         step={1}
         style={{ "--sun-gradient": gradient } as CSSProperties}
@@ -902,11 +897,9 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
   return (
     <Sidebar
       className="p-3 [&>[data-slot=sidebar-inner]]:rounded-xl [&>[data-slot=sidebar-inner]]:shadow-xl"
-      collapsible="offcanvas"
       // the nameplate keeps clear of it (nameplate-ask.ts)
       data-scene-cover=""
       side="right"
-      variant="floating"
     >
       <SidebarHeader className="flex-row items-center justify-between gap-2 py-3 pr-2 pl-4">
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -1172,7 +1165,6 @@ const SourcesFooter = () => {
             nothing loads from there until it is clicked. */}
         <Button
           className="ml-auto"
-          nativeButton={false}
           render={
             <a
               aria-label="Unterstützen – auf Ko-fi, öffnet in neuem Tab"

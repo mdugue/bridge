@@ -70,6 +70,8 @@ bun scripts/walks.ts <site> check             # check a written walk (docs/walks
   **`model-faults`** — the scheduled routines ([docs/routines.md](docs/routines.md)):
   each reports to its GitHub issue and never merges, resolves or edits a
   third party's data.
+- **`ui-sdk`** — the HUD's headless parts (UI SDK): which part, its
+  anatomy, where its docs are.
 - `threejs-*` are generic three.js references; in this repo only their
   WebGPU/TSL parts apply.
 - `improve` writes plans to a root `plans/` by default: point it at
@@ -246,8 +248,8 @@ uploaded; nothing it names is fetched (ADR 0054).
 - **One TypeScript, 7.x native.** `bun check` is the fast check; tsc (in
   `next build` and CI) is the reference. Delete `tsconfig.tsbuildinfo` when
   they disagree. `allowJs: true` stays (`next build` puts it back).
-- Exact pins for the three.js stack, the glTF build tools, `delatin`, the
-  framework trio, the lint tools and `ultracite` (bump `oxlint` and
+- Exact pins for the three.js stack, UI SDK (a beta; both packages
+  together), the glTF build tools, `delatin`, the framework trio, the lint tools and `ultracite` (bump `oxlint` and
   `oxlint-tsgolint` together), `suncalc` and `zod`, whose version is in
   the key of every bake that reads a schema (the ground's family too);
   caret for the rest; the npm MCP servers in
@@ -255,9 +257,12 @@ uploaded; nothing it names is fetched (ADR 0054).
   `Bun.WebView`; the web session's start hook upgrades it).
 - No type shim for `three-mesh-bvh` (it augments `three` itself).
 - The Ko-fi link (`lib/brand.ts`) stays a plain link, never Ko-fi's widget.
-- `components/ui/` is vendored by `shadcn add`; regenerate, never
-  hand-edit — except that `sidebar.tsx` writes no cookie. Class names are
-  joined with `cn` from the `cn` package.
+- `components/ui/` is our code on UI SDK's headless parts
+  (`@ui-sdk/react`, ADR 0063): read the `ui-sdk` skill and the package's
+  docs (`node_modules/@ui-sdk/react/docs/llms.txt`) before touching one;
+  no Base UI, Radix or registry CLI. State is styled from its data
+  attributes, popups need no portal, `sidebar.tsx` writes no cookie.
+  Class names are joined with `cn` from the `cn` package.
 - Conventional Commits; stage only the paths you changed.
 - A change is not done until `docs/` says so (`docs-upkeep` skill).
 

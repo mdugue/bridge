@@ -349,7 +349,7 @@ const DesignControlsView = ({
         max={180}
         min={-180}
         onValueChange={(value) =>
-          place({ rotation: Number(Array.isArray(value) ? value[0] : value) })
+          place({ rotation: Array.isArray(value) ? value[0] : value })
         }
         step={1}
         value={[p.rotation]}

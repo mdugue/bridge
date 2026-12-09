@@ -203,7 +203,7 @@ export const ProjectionPanel = ({
             max={90}
             min={MIN_FREE_TILT}
             onValueChange={(value) =>
-              onTilt(Number(Array.isArray(value) ? value[0] : value))
+              onTilt(Array.isArray(value) ? value[0] : value)
             }
             step={1}
             value={[view.tiltDeg]}

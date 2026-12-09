@@ -1,12 +1,13 @@
 "use client";
 
 import { CheckIcon, CopyIcon, XIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ElementType, ReactNode, RefObject } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { ComponentProps, ElementType, ReactNode } from "react";
 import {
   Drawer,
   DrawerClose,
   DrawerContent,
+  DrawerHandle,
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { inquiryCard } from "@/lib/city/inquiry";
@@ -19,7 +20,6 @@ import { treeFactsAt } from "@/lib/city/inquiry-features";
 import type { TreeFacts } from "@/lib/city/inquiry-features";
 import { isSiteProvenance } from "@/lib/city/provenance";
 import type { SiteProvenance } from "@/lib/city/provenance";
-import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer";
 import { cardCredits } from "@/lib/city/card-lines";
 import { cachedFetch, isTreeFacts, treeFactsFetches } from "./card-fetch";
 import { InquiryData } from "./inquiry-data";
@@ -28,7 +28,7 @@ import { loadLandmarkFacts } from "./landmark-facts-load";
 import { MethodMark } from "./method-badge";
 import { useSite } from "./site-context";
 
-type DrawerSnapPoint = DrawerPrimitive.Root.SnapPoint;
+type DrawerSnapPoint = NonNullable<ComponentProps<typeof Drawer>["snapPoint"]>;
 
 /** A file fetched when a card first needs it, never at boot. */
 function useFetched<T>(
@@ -112,7 +112,7 @@ function useTreeFacts(inquiry: Inquiry): TreeFacts | null {
  * non-modal landmark, not a dialog: the city stays live behind it, and the
  * next click asks the next building. Esc or the × closes it and clears
  * the mark in the scene (the hatch, the outline). It looks like the HUD's other cards (the
- * shadcn Card's surface, ring and a shadow): sober, so the scene keeps the
+ * the HUD card's surface, ring and a shadow): sober, so the scene keeps the
  * colour.
  */
 export const InquiryCard = ({
@@ -204,56 +204,15 @@ function inquiryKey(inquiry: Inquiry): number {
 /** Folded: what and where; unfolded: three quarters of the screen. */
 const SHEET_SNAP_POINTS: DrawerSnapPoint[] = ["8.25rem", 0.75];
 
-/** How long a sheet waits for its measured fold before it slides in
- *  anyway (frames). */
-const SHEET_ENTRANCE_FRAMES = 30;
-
 /**
- * Holds a sheet below the screen until the drawer knows where its fold
- * is. Base UI measures the popup only after its first frame and draws it
- * fully unfolded meanwhile (the fold's offset falls back to 0), so a sheet
- * opened in place flashed up to three quarters of the screen and slid
- * down from there. Ready once the fold's offset is set and a frame has
- * shown the sheet closed — the slide then starts at the bottom edge.
- */
-function useSheetEntrance(): [RefObject<HTMLDivElement | null>, boolean] {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [ready, setReady] = useState(false);
-  useEffect(() => whenSheetMeasured(ref, () => setReady(true)), []);
-  return [ref, ready];
-}
-
-/** Calls `ready` a frame after the fold's offset is set, or after
- *  SHEET_ENTRANCE_FRAMES; returns the cancel. */
-function whenSheetMeasured(
-  sheet: RefObject<HTMLDivElement | null>,
-  ready: () => void
-): () => void {
-  let frames = 0;
-  let measured = false;
-  let id = requestAnimationFrame(function wait() {
-    frames += 1;
-    if (measured || frames >= SHEET_ENTRANCE_FRAMES) {
-      ready();
-      return;
-    }
-    const offset = sheet.current?.style.getPropertyValue(
-      "--drawer-snap-point-offset"
-    );
-    measured = Number.parseFloat(offset ?? "") > 0;
-    id = requestAnimationFrame(wait);
-  });
-  return () => cancelAnimationFrame(id);
-}
-
-/**
- * The card as a bottom sheet for thumbs — the shadcn Drawer (Base UI),
- * non-modal so the city stays live behind it and the next long press asks
- * the next building. Folded, it shows what the thing is and where (the
- * building stays in view above it); a swipe up — or "Angaben und Quellen"
- * — unfolds the facts, the id and the sources; a swipe down folds it, and
- * closes it from the fold. The scene's joystick and toolbar step aside
- * while it is open (city-walk.tsx).
+ * The card as a bottom sheet for thumbs: a drawer the page stays live
+ * behind, so the next long press asks the next building. Folded, it
+ * shows what the thing is and where (the building stays in view above
+ * it); a swipe up, the grip or "Angaben und Quellen" unfolds the facts,
+ * the id and the sources; a swipe down folds it, and closes it from the
+ * fold. It follows the finger itself (`driver="pointer"`): the browser's
+ * own scroll would lay a scroller over the scene. The scene's joystick
+ * and toolbar step aside while it is open (city-walk.tsx).
  */
 const InquirySheet = ({
   card,
@@ -268,13 +227,13 @@ const InquirySheet = ({
 }) => {
   const [open, setOpen] = useState(true);
   const [snap, setSnap] = useState<DrawerSnapPoint | null>(
-    SHEET_SNAP_POINTS[0]
+    SHEET_SNAP_POINTS[0] ?? null
   );
   const unfolded = snap === SHEET_SNAP_POINTS[1];
-  const [popup, entered] = useSheetEntrance();
   return (
     <Drawer
-      disablePointerDismissal
+      closeOnOutsidePress={false}
+      driver="pointer"
       modal={false}
       onOpenChange={setOpen}
       onOpenChangeComplete={(isOpen) => {
@@ -284,25 +243,22 @@ const InquirySheet = ({
       }}
       onSnapPointChange={setSnap}
       open={open}
-      showSwipeHandle
       snapPoint={snap}
       snapPoints={SHEET_SNAP_POINTS}
     >
       <DrawerContent
-        // closed, unanimated, until the fold is measured (useSheetEntrance)
-        className="not-data-[sheet-entered]:transform-(--closed-transform) not-data-[sheet-entered]:duration-0"
+        backdrop={false}
+        // as tall as it unfolds: the scroll ends where the screen does
+        className="h-[75dvh] border border-b-0 border-popover dark:border-border"
         data-scene-cover=""
-        data-sheet-entered={entered ? "" : undefined}
         data-testid="inquiry-card"
         data-variant="sheet"
-        ref={popup}
+        initialFocus="none"
       >
-        {/* The popup is the whole screen tall and unfolds to three
-            quarters of it: the scroll ends where the screen does, or the
-            last quarter of the Daten scrolled out of reach below it. */}
+        <DrawerHandle aria-label="Karte auf- oder zuklappen" />
         <div
           data-inquiry-scroll
-          className="flex max-h-[calc(75dvh-1.75rem)] min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(env(safe-area-inset-bottom),1rem)]"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-[max(env(safe-area-inset-bottom),1rem)] select-text"
         >
           <CardHeader
             card={card}
