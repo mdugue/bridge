@@ -9,7 +9,6 @@ import type { UIMessage } from "@tanstack/ai-react";
 import { MapPinIcon } from "lucide-react";
 import { nearReach } from "@/lib/city/ask-knowledge";
 import { ASK_LIMITS } from "@/lib/city/ask-city";
-import { placesShown } from "@/lib/city/ask-shown";
 import { NEAR_RADIUS } from "@/lib/city/ask-tools";
 import { showPlaces } from "./ask-scene-tools";
 import type { AskPlace, AskScene } from "./ask-scene-tools";
@@ -72,32 +71,18 @@ function placeOf(value: unknown): AskPlace | null {
   };
 }
 
-/** The tool calls of the answer that ends at `end`: its assistant
- *  messages back to the question. */
-function callsOf(messages: readonly UIMessage[], end: number): ToolCallPart[] {
-  const calls: ToolCallPart[] = [];
-  for (let i = end; i >= 0 && messages[i].role !== "user"; i -= 1) {
-    for (const p of messages[i].parts) {
-      if (p.type === "tool-call") {
-        calls.unshift(p);
-      }
-    }
-  }
-  return calls;
-}
-
-/** The chips of the answer whose last message is `messages[end]`. */
-export function answerChips(
-  messages: readonly UIMessage[],
-  end: number
-): AnswerChips {
+/** The chips of an answer: of its messages' tool calls, in order. */
+export function answerChips(answer: readonly UIMessage[]): AnswerChips {
   const out: AnswerChips = {
     questions: [],
     places: [],
     onFoot: false,
     near: null,
   };
-  for (const call of callsOf(messages, end)) {
+  const calls: ToolCallPart[] = answer.flatMap((m) =>
+    m.parts.flatMap((p) => (p.type === "tool-call" ? [p] : []))
+  );
+  for (const call of calls) {
     const input = (call.input ?? {}) as Record<string, unknown>;
     if (call.name === "zeige" && Array.isArray(input.ziele)) {
       out.places = input.ziele
@@ -146,15 +131,6 @@ export function reachQuestion(
   reach: number
 ): string {
   return `Dasselbe noch einmal um denselben Punkt (x ${near.x}, y ${near.y}), im Umkreis von ${reach} m.`;
-}
-
-/** What `zeige` showed of an answer's places: those on the city, the
- *  first eight — the chips and the links in the text offer these. */
-export function shownPlaces(
-  places: readonly AskPlace[],
-  scene: Pick<AskScene, "within">
-): AskPlace[] {
-  return placesShown(places, scene.within);
 }
 
 const CHIP =
@@ -249,16 +225,18 @@ export const AnswerChipRows = ({
   ask,
   busy,
   chips,
+  places,
   scene,
 }: {
   ask: (question: string) => void;
   /** an answer is on its way: no new question, no glide */
   busy: boolean;
   chips: AnswerChips;
+  /** what `zeige` showed of the answer's places (`placesShown`) */
+  places: readonly AskPlace[];
   scene: AskScene;
 }) => {
   const { near, questions } = chips;
-  const places = shownPlaces(chips.places, scene);
   if (places.length === 0 && questions.length === 0 && near === null) {
     return null;
   }

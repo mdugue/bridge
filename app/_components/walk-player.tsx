@@ -379,11 +379,11 @@ const StopBody = ({
 }: {
   aside: ReactNode;
   notes: string[];
-  onPlace: ((place: WalkPlace) => void) | null;
+  onPlace: (place: WalkPlace) => void;
   stop: WalkStop;
 }) => {
   const city = useSite().name;
-  const places = onPlace ? (stop.places ?? []) : [];
+  const places = stop.places ?? [];
   // each place a button once, where the stop first names it: one set for
   // the story and the closer look; the ones never named go in a row
   const linked = new Set<number>();
@@ -392,13 +392,11 @@ const StopBody = ({
     ? mentionRuns(stop.closer, places, city, linked)
     : [];
   const others = places.filter((_, i) => !linked.has(i));
-  const say = (runs: MentionRun[], text: string): ReactNode =>
-    onPlace ? named(runs, places, onPlace) : text;
   return (
     <>
       {aside}
       <p className="text-[15.5px] leading-[1.62] text-foreground/90 text-pretty first-letter:float-left first-letter:mt-[0.06em] first-letter:mr-1.5 first-letter:font-medium first-letter:text-[3.1em] first-letter:leading-[0.82] first-letter:text-primary">
-        {say(told, stop.text)}
+        {named(told, places, onPlace)}
       </p>
       {notes.map((note) => (
         <p
@@ -419,11 +417,11 @@ const StopBody = ({
             {CLOSER_LABEL}
           </span>
           <p className="mt-1 text-[14.5px] leading-snug text-foreground/90">
-            {say(closer, stop.closer)}
+            {named(closer, places, onPlace)}
           </p>
         </aside>
       )}
-      {onPlace && others.length > 0 && (
+      {others.length > 0 && (
         <OtherPlaces city={city} onPlace={onPlace} places={others} />
       )}
       <div className="clear-both font-sans">
@@ -842,8 +840,8 @@ export const WalkCard = ({
   index: number;
   onClose: () => void;
   onIndex: (index: number) => void;
-  /** picks a place the story names and opens its card; null: names stay text */
-  onPlace: ((place: WalkPlace) => void) | null;
+  /** picks a place the story names and opens its card */
+  onPlace: (place: WalkPlace) => void;
   walk: Walk;
 }) => {
   // a phone's sheet starts low: the title and the way on, the scene above

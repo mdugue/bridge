@@ -242,7 +242,7 @@ export function layerToolOf(layers: readonly AskLayer[]) {
 export const layerTool = layerToolOf(DATA_LAYERS);
 
 /** The longest follow-up question a chip carries. */
-export const SUGGESTION_CHARS = 70;
+const SUGGESTION_CHARS = 70;
 
 export const suggestTool = toolDefinition({
   name: "vorschlaege",

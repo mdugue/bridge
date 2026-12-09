@@ -128,7 +128,7 @@ export function knowledgeTools(
  *  The layer tool offers the site's layers, and is left out where it has
  *  none. The same for every request of a site, so the provider's prompt
  *  cache holds. */
-export function shownTools(site: ToolSite, visitor: AskVisitor | null = null) {
+function shownTools(site: ToolSite, visitor: AskVisitor | null = null) {
   const keys = site.layers.map((d) => d.key);
   return [
     // framed for the visitor's screen, as the card will frame it

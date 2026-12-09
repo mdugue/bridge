@@ -74,12 +74,12 @@ export interface InquiryProbe {
    * Picks what stands at each world point (x, z; from above): a place
    * *Frag die Stadt* named. A point where nothing loaded stands yet, or
    * whose tile's BVH is with the worker, is `missed` — asked again once
-   * the tiles change.
+   * the tiles change. `changed`: whether the selection is another now.
    */
   pickAt: (
     points: readonly { r?: number; x: number; z: number }[],
     replace: boolean
-  ) => { missed: number[] };
+  ) => { changed: boolean; missed: number[] };
 }
 
 /** The selection: its picks in order and the active one's index. */
@@ -89,7 +89,7 @@ export interface Picked {
 }
 
 /** The most things one selection holds. */
-export const MAX_PICKS = 8;
+const MAX_PICKS = 8;
 
 /**
  * The selection after a pick with key `key`: alone (a plain question),
@@ -396,8 +396,9 @@ export function createInquiryProbe(deps: {
     deps.outline(null);
   };
 
-  /** What the ray `ray` is set to meets before the ground, nearest
-   *  first; `camera` gives the buildings' pick ray where it is one. */
+  /** What the ray `ray` is set to meets before the ground (`reach`),
+   *  nearest first: the `buildings` its caller found on it, and the
+   *  things. */
   const met = (
     buildings: { distance: number; layer: CityLayer; objectIndex: number }[],
     reach: number,
@@ -469,6 +470,7 @@ export function createInquiryProbe(deps: {
     ray.far = ABOVE + DEPTH;
     const ground = deps.groundAlong(ray, ray.far);
     ray.far = ground ?? ray.far;
+    // asked first: it starts the build of a tile that has no BVH yet
     const buildings = cityObjectsOnRay(ray, deps.cities());
     return cityRayWaits(ray, deps.cities())
       ? null
@@ -734,7 +736,8 @@ export function createInquiryProbe(deps: {
       picks = [];
       active = 0;
     }
-    if (found.length > 0 || replace) {
+    const changed = found.length > 0 || replace;
+    if (changed) {
       for (const hit of found) {
         if (!picks.some((p) => p.key === hit.key)) {
           picks = [...picks, hit].slice(-MAX_PICKS);
@@ -744,7 +747,7 @@ export function createInquiryProbe(deps: {
       prune();
       mark();
     }
-    return { missed };
+    return { changed, missed };
   };
 
   return {

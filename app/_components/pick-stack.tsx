@@ -232,7 +232,6 @@ export const PickStack = ({
       }
     })();
   };
-  const pick = (i: number) => onActivate(i);
   // whichever way a pick came forward, it comes in from the deck's top
   const shownKey = `${active}:${labels[active]}`;
   const lastKey = useRef(shownKey);
@@ -317,7 +316,7 @@ export const PickStack = ({
         // forward, so every pick stays a few clicks away
         <button
           className="rounded-full px-1 text-muted-foreground hover:text-foreground"
-          onClick={() => pick(behind[PEEKS])}
+          onClick={() => onActivate(behind[PEEKS])}
           title={`${labels[behind[PEEKS]]} öffnen`}
           type="button"
         >
@@ -354,7 +353,7 @@ export const PickStack = ({
     >
       <button
         className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left text-[12px] leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => pick(i)}
+        onClick={() => onActivate(i)}
         title={`${labels[i]} öffnen`}
         type="button"
       >

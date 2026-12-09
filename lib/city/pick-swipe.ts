@@ -4,10 +4,10 @@
  */
 
 /** How far a card is pulled before it counts as a swipe (px). */
-export const SWIPE_PX = 80;
+const SWIPE_PX = 80;
 /** How fast a flick counts as a swipe however short (px/s) — past a
  *  twitch: a tap that drifts a few pixels is fast but goes nowhere. */
-export const FLICK_PX_S = 500;
+const FLICK_PX_S = 500;
 const FLICK_MIN_PX = 24;
 
 /**

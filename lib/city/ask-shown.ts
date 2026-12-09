@@ -18,7 +18,7 @@ export type ToolAnswer = Record<string, unknown>;
 
 /** The screen's shape the rule assumes where the browser names none:
  *  square, between a phone held upright and a desktop. */
-export const DEFAULT_ASPECT = 1;
+const DEFAULT_ASPECT = 1;
 
 /**
  * Whether `places` fit one aerial view on a screen of `aspect`: the

@@ -6,6 +6,7 @@
  * Markdown report to download and hand on. Pure, for the card's panel.
  */
 import type { QaAnswer, QaCase, QaVerdict } from "./ask-qa";
+import { countClock } from "./bike-counts";
 
 /** One case asked of one model, as the route returns it. */
 export interface QaResult {
@@ -16,16 +17,16 @@ export interface QaResult {
   verdict: QaVerdict | null;
 }
 
-export type QaCall = "behalten" | "anpassen" | "ersetzen";
+type Verdict = QaVerdict["urteil"];
 
 /** A question template's verdict over its places and models. */
 export interface QaQuestionSum {
   template: string;
   kind: string;
   runs: number;
-  call: QaCall;
+  call: Verdict;
   /** how many judged it each way */
-  calls: Record<QaCall, number>;
+  calls: Record<Verdict, number>;
   /** mean scores (0–2) */
   fits: number;
   data: number;
@@ -66,7 +67,7 @@ function median(values: readonly number[]): number | null {
 
 /** The verdict of the many: replace where half say so, change where half
  *  would change or replace it, else keep. */
-export function overallCall(calls: Record<QaCall, number>): QaCall {
+export function overallCall(calls: Record<Verdict, number>): Verdict {
   const n = calls.behalten + calls.anpassen + calls.ersetzen;
   if (n === 0) {
     return "behalten";
@@ -77,15 +78,24 @@ export function overallCall(calls: Record<QaCall, number>): QaCall {
   return (calls.anpassen + calls.ersetzen) * 2 >= n ? "anpassen" : "behalten";
 }
 
-/** Every question template's verdict, the ones to replace first. */
-export function questionSums(results: readonly QaResult[]): QaQuestionSum[] {
+/** The results by `key`, in the order first seen. */
+function grouped(
+  results: readonly QaResult[],
+  key: (r: QaResult) => string
+): Map<string, QaResult[]> {
   const by = new Map<string, QaResult[]>();
   for (const r of results) {
-    const list = by.get(r.case.template) ?? [];
+    const list = by.get(key(r)) ?? [];
     list.push(r);
-    by.set(r.case.template, list);
+    by.set(key(r), list);
   }
-  const order: Record<QaCall, number> = {
+  return by;
+}
+
+/** Every question template's verdict, the ones to replace first. */
+export function questionSums(results: readonly QaResult[]): QaQuestionSum[] {
+  const by = grouped(results, (r) => r.case.template);
+  const order: Record<Verdict, number> = {
     ersetzen: 0,
     anpassen: 1,
     behalten: 2,
@@ -119,12 +129,7 @@ export function questionSums(results: readonly QaResult[]): QaQuestionSum[] {
 
 /** Every model's answers summed up, in the order first seen. */
 export function modelSums(results: readonly QaResult[]): QaModelSum[] {
-  const by = new Map<string, QaResult[]>();
-  for (const r of results) {
-    const list = by.get(r.model) ?? [];
-    list.push(r);
-    by.set(r.model, list);
-  }
+  const by = grouped(results, (r) => r.model);
   return [...by.entries()].map(([model, list]) => ({
     model,
     runs: list.length,
@@ -142,11 +147,6 @@ export function modelSums(results: readonly QaResult[]): QaModelSum[] {
   }));
 }
 
-const CLOCK = new Intl.DateTimeFormat("de-DE", {
-  timeZone: "Europe/Berlin",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 const s = (ms: number | null) =>
   ms === null ? "–" : `${(ms / 1000).toFixed(1)} s`;
 const n1 = (v: number) => v.toFixed(1);
@@ -193,7 +193,7 @@ export function qaReport(
     lines.push(
       `### ${r.case.question} — ${r.model}`,
       "",
-      `${r.case.place.name}, ${CLOCK.format(new Date(r.case.at))} Uhr · ${s(r.answer.firstTextMs)} bis zum ersten Wort, ${s(r.answer.totalMs)} gesamt, ${r.answer.turns} Schritte · Werkzeuge: ${r.answer.calls.map((c) => c.name).join(", ") || "keine"}`,
+      `${r.case.place.name}, ${countClock(new Date(r.case.at))} Uhr · ${s(r.answer.firstTextMs)} bis zum ersten Wort, ${s(r.answer.totalMs)} gesamt, ${r.answer.turns} Schritte · Werkzeuge: ${r.answer.calls.map((c) => c.name).join(", ") || "keine"}`,
       "",
       `> ${(r.answer.text.trim() || "(kein Text)").replaceAll(/\n+/gu, "\n> ")}`,
       "",

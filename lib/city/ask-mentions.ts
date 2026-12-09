@@ -156,15 +156,18 @@ function nounFits(text: string, at: number, end: number, stem: string) {
 }
 
 /** Everywhere `alias` stands in `text` as a whole word (a case ending
- *  allowed) and, for a noun, fits (`nounFits`): each start and end. */
-function findWords(text: string, alias: Alias): { at: number; end: number }[] {
+ *  allowed) and, for a noun, fits (`nounFits`): each start and end.
+ *  `lower`: the text in lower case, or null where that is not letter for
+ *  letter (`lowered`): then only the name as written is found. */
+function findWords(
+  text: string,
+  lower: string | null,
+  alias: Alias
+): { at: number; end: number }[] {
   const found: { at: number; end: number }[] = [];
-  // a letter whose lower case is longer ("İ") would shift every index:
-  // then only the name as written is found
-  const folds = text.toLowerCase().length === text.length;
-  const lower = folds ? text.toLowerCase() : text;
-  const a = folds ? alias.text.toLowerCase() : alias.text;
-  for (let i = lower.indexOf(a); i >= 0; i = lower.indexOf(a, i + 1)) {
+  const hay = lower ?? text;
+  const a = lower === null ? alias.text : alias.text.toLowerCase();
+  for (let i = hay.indexOf(a); i >= 0; i = hay.indexOf(a, i + 1)) {
     const ending = ENDING.exec(text.slice(i + a.length));
     // a name inside a longer word ("Domplatz" for "Dom") is not it
     if ((i === 0 || !WORD.test(text[i - 1])) && ending) {
@@ -187,6 +190,10 @@ export function mentionRuns(
 ): MentionRun[] {
   const hits: { at: number; end: number; place: number }[] = [];
   const shared = sharedNouns(places, city);
+  // once for every name: a letter whose lower case is longer ("İ") would
+  // shift every index
+  const folded = text.toLowerCase();
+  const lower = folded.length === text.length ? folded : null;
   for (const [place, p] of places.entries()) {
     if (linked.has(place)) {
       continue;
@@ -194,7 +201,7 @@ export function mentionRuns(
     // everywhere the text names it, by whichever of its names: its first
     // may stand inside another place's longer name ("Altmarkt-Galerie")
     for (const alias of aliasesOf(p.name, city, shared)) {
-      for (const hit of findWords(text, alias)) {
+      for (const hit of findWords(text, lower, alias)) {
         hits.push({ ...hit, place });
       }
     }

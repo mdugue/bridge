@@ -139,9 +139,21 @@ const SPOKEN: [RegExp, string][] = [
   [/(?<n>\d)\s?%/gu, "$<n> Prozent"],
 ];
 
+/** A year the voice says as one (`yearWords`): 1100–2099. */
+const YEAR = String.raw`1[1-9]\d\d|20\d\d`;
+/** Before and after a year alone: not 35.798, not 12000, not a span's 1,5. */
+const NO_DIGIT_BEFORE = String.raw`(?<![\w.,])`;
+const NO_DIGIT_AFTER = String.raw`(?!\d)(?![.,]\d)`;
+/** A year alone in the text. */
+const YEAR_ALONE = new RegExp(
+  `${NO_DIGIT_BEFORE}(?<year>${YEAR})${NO_DIGIT_AFTER}`,
+  "gu"
+);
 /** Two years a dash joins ("1726–1743"): a span, said "bis". */
-const YEAR_SPAN =
-  /(?<![\w.,])(?<from>1[1-9]\d\d|20\d\d)\s?[–-]\s?(?<to>1[1-9]\d\d|20\d\d)(?!\d)(?![.,]\d)/gu;
+const YEAR_SPAN = new RegExp(
+  `${NO_DIGIT_BEFORE}(?<from>${YEAR})\\s?[–-]\\s?(?<to>${YEAR})${NO_DIGIT_AFTER}`,
+  "gu"
+);
 
 /** Words a year follows ("im Juni 1813", "seit 1990"). */
 const BEFORE_YEAR =
@@ -189,12 +201,9 @@ export function speakable(text: string): string {
   return (
     out
       .replaceAll(YEAR_SPAN, "$<from> bis $<to>")
-      // a year alone (not 35.798, not 12000, not a span's 1,5): as German
-      // says it
-      .replaceAll(
-        /(?<![\w.,])(?<year>1[1-9]\d\d|20\d\d)(?!\d)(?![.,]\d)/gu,
-        (y: string, _: string, at: number, all: string) =>
-          isCount(all, at) ? y : yearWords(Number(y))
+      // a year alone: as German says it
+      .replaceAll(YEAR_ALONE, (y: string, _: string, at: number, all: string) =>
+        isCount(all, at) ? y : yearWords(Number(y))
       )
       .replaceAll(/\s[–—]\s/gu, ", ")
       .replaceAll(/[„“”"»«]/gu, "")

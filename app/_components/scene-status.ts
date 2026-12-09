@@ -276,16 +276,7 @@ export function sceneReports(
       status.set("modelView", view);
     }),
     onInquiry: on((inquiry, along, picked) => {
-      status.set(
-        "inquiry",
-        inquiry
-          ? {
-              inquiry,
-              along,
-              picked: picked ?? { active: 0, adding: false, picks: [inquiry] },
-            }
-          : null
-      );
+      status.set("inquiry", inquiry ? { inquiry, along, picked } : null);
     }),
     onPose: on((pose) => {
       status.set("pose", pose);

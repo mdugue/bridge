@@ -47,6 +47,7 @@ import {
   ASK_KEY_HEADER,
   ASK_LIMITS,
   ASK_VISITOR_HEADER,
+  askModel,
   askVisitorHeader,
   ASK_PROVIDER_BY_ID,
   ASK_PROVIDERS,
@@ -55,11 +56,7 @@ import {
   plausibleKey,
   providerForKey,
 } from "@/lib/city/ask-city";
-import type {
-  AskModel,
-  AskProviderDef,
-  AskProviderId,
-} from "@/lib/city/ask-city";
+import type { AskModel, AskProviderId } from "@/lib/city/ask-city";
 import { nearReach } from "@/lib/city/ask-knowledge";
 import { mentionRuns } from "@/lib/city/ask-mentions";
 import type { MentionRun } from "@/lib/city/ask-mentions";
@@ -96,10 +93,11 @@ import {
   TraceTitle,
 } from "@/components/ui/trace";
 import { cn } from "cn";
-import { AnswerChipRows, answerChips, shownPlaces } from "./ask-chips";
+import { AnswerChipRows, answerChips } from "./ask-chips";
 import { lastAnswer, useShownEffects } from "./ask-effects";
 import { clearAskKey, readAskKey, writeAskKey } from "./ask-key";
 import type { AskKey } from "./ask-key";
+import { placesShown } from "@/lib/city/ask-shown";
 import { sceneTools, showPlaces } from "./ask-scene-tools";
 import type { AskPlace, AskScene } from "./ask-scene-tools";
 import { useSite } from "./site-context";
@@ -251,7 +249,7 @@ const AskCity = ({ coarse, onClose, scene, site }: Props) => {
             </p>
             <h2 className="font-heading text-base leading-tight">
               {key
-                ? `${ASK_PROVIDER_BY_ID[key.provider].label} · ${ASK_PROVIDER_BY_ID[key.provider].models.find((m) => m.id === key.model)?.label ?? key.model}`
+                ? `${ASK_PROVIDER_BY_ID[key.provider].label} · ${askModel(key.provider, key.model)?.label ?? key.model}`
                 : "Mit deinem eigenen Schlüssel"}
             </h2>
           </div>
@@ -373,9 +371,6 @@ function makersOf(
   }
   return [...by];
 }
-
-const modelOf = (def: AskProviderDef, id: string): AskModel | undefined =>
-  def.models.find((m) => m.id === id);
 
 /** A model as the picker lists it: its name, and what it is good for. */
 const ModelName = ({ model }: { model: AskModel | undefined }) =>
@@ -509,7 +504,7 @@ const KeyForm = ({
             data-testid="ask-model"
           >
             <SelectValue>
-              {(id: string) => <ModelName model={modelOf(def, id)} />}
+              {(id: string) => <ModelName model={askModel(def.id, id)} />}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -796,7 +791,7 @@ const Conversation = ({
   useShownEffects(chat.messages, scene);
   const [text, setText] = useState("");
   const ask = (question: string) => {
-    const q = question.trim().slice(0, ASK_LIMITS.questionChars);
+    const q = capped(question);
     if (q && session.dispatch({ type: "typed", text: q }) === "sent") {
       setText("");
     }
@@ -804,7 +799,7 @@ const Conversation = ({
   // a chip's question is asked as typed, and leaves a typed draft where
   // it is
   const askChip = (question: string) => {
-    const q = question.trim().slice(0, ASK_LIMITS.questionChars);
+    const q = capped(question);
     if (q) {
       session.dispatch({ type: "typed", text: q });
     }
@@ -815,7 +810,7 @@ const Conversation = ({
   // empty or not: never over what was typed; a spoken question that is
   // asked leaves a typed draft where it is
   const askSpoken = (question: string) => {
-    const q = question.trim().slice(0, ASK_LIMITS.questionChars);
+    const q = capped(question);
     if (q && session.dispatch({ type: "spoken", text: q }) === "draft") {
       setText((t) => t || q);
     }
@@ -868,9 +863,10 @@ const Conversation = ({
               {turns.map((t, k) => {
                 const pending = chat.isLoading && k === turns.length - 1;
                 const chips =
-                  t.answer.length > 0
-                    ? answerChips(chat.messages, t.end)
-                    : null;
+                  t.answer.length > 0 ? answerChips(t.answer) : null;
+                // those on the city, the first eight: the chips and the
+                // links in the text offer these
+                const places = placesShown(chips?.places ?? [], scene.within);
                 return (
                   <MessageScrollerItem key={t.question?.id ?? t.answer[0].id}>
                     {t.question && <Question message={t.question} />}
@@ -888,7 +884,7 @@ const Conversation = ({
                               }
                         }
                         pending={pending}
-                        places={shownPlaces(chips?.places ?? [], scene)}
+                        places={places}
                       />
                     )}
                     {chips && !pending && (
@@ -896,6 +892,7 @@ const Conversation = ({
                         ask={askChip}
                         busy={chat.isLoading}
                         chips={chips}
+                        places={places}
                         scene={scene}
                       />
                     )}
@@ -1103,27 +1100,27 @@ function toolIcon(name: string) {
   );
 }
 
+/** A question as it is asked: trimmed, within the limit. */
+const capped = (question: string) =>
+  question.trim().slice(0, ASK_LIMITS.questionChars);
+
 /** A question and the messages of its answer (an answer that used the
- *  browser's tools comes as several); `end` is the answer's last index. */
+ *  browser's tools comes as several). */
 interface Turn {
   answer: UIMessage[];
-  end: number;
   question?: UIMessage;
 }
 
 function turnsOf(messages: readonly UIMessage[]): Turn[] {
   const turns: Turn[] = [];
-  for (const [i, m] of messages.entries()) {
+  for (const m of messages) {
     const open = turns.at(-1);
     if (m.role === "user" || !open) {
       turns.push(
-        m.role === "user"
-          ? { answer: [], end: i, question: m }
-          : { answer: [m], end: i }
+        m.role === "user" ? { answer: [], question: m } : { answer: [m] }
       );
     } else {
       open.answer.push(m);
-      open.end = i;
     }
   }
   return turns;

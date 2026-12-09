@@ -7,6 +7,7 @@
  * (ask-qa.ts) asks them all and says which to keep.
  */
 import { SITE_ZONE } from "./bike-counts";
+import { turnBetween } from "./plate-pose";
 
 /** A landmark as the tileset lists it (site CRS). */
 export interface StarterLandmark {
@@ -273,11 +274,6 @@ function towards(
   };
 }
 
-/** The smallest angle between two headings (degrees). */
-function offBy(a: number, b: number): number {
-  return Math.abs(((((a - b) % 360) + 540) % 360) - 180);
-}
-
 /** The landmark the view looks at, and the nearest one. */
 export function placesAround(ctx: Pick<StarterContext, "at" | "landmarks">): {
   ahead: StarterLandmark | null;
@@ -291,7 +287,7 @@ export function placesAround(ctx: Pick<StarterContext, "at" | "landmarks">): {
   let near: { lm: StarterLandmark; d: number } | null = null;
   for (const lm of ctx.landmarks) {
     const { d, bearing } = towards(at, lm);
-    const off = offBy(bearing, at.headingDeg);
+    const off = turnBetween(bearing, at.headingDeg);
     if (d <= AHEAD_M && d > 15 && off <= AHEAD_DEG) {
       // nearer and more central wins
       const score = d * (1 + off / AHEAD_DEG);
@@ -363,12 +359,10 @@ export function starterQuestions(
   const pool = starterPool(ctx);
   const of = (kind: StarterKind) =>
     pool.filter((c) => c.kind === kind).map((c) => c.question);
-  const hours = HOURS[hourKind(ctx.now)];
-  const times = of("zeit");
   const time =
     random() < 0.5
-      ? one(hours, random)
-      : one(times.slice(hours.length), random);
+      ? one(HOURS[hourKind(ctx.now)], random)
+      : one(seasonQuestions(ctx.now), random);
   const out = [one(of("ort"), random), time, one(of("stadt"), random)].filter(
     (q): q is string => q !== undefined
   );

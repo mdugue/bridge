@@ -19,7 +19,7 @@ export type AskProviderId =
   | "openrouter";
 
 /** Who made a model: the picker's groups. */
-export type AskMaker = "Anthropic" | "Google" | "OpenAI";
+type AskMaker = "Anthropic" | "Google" | "OpenAI";
 
 export interface AskModel {
   id: string;
@@ -277,6 +277,14 @@ export function askVisitorHeader(pose: Record<string, unknown>): string | null {
   return raw.length <= VISITOR_CHARS ? raw : null;
 }
 
+/** A provider's model by its id, as the catalogue lists it. */
+export function askModel(
+  provider: AskProviderId,
+  model: string
+): AskModel | undefined {
+  return ASK_PROVIDER_BY_ID[provider].models.find((m) => m.id === model);
+}
+
 /**
  * How hard a model thinks for an answer: not at all for a fast one (the
  * provider's nearest level, where it cannot switch thinking off), a
@@ -288,8 +296,7 @@ export function askReasoning(
   provider: AskProviderId,
   model: string
 ): "low" | "off" {
-  const m = ASK_PROVIDER_BY_ID[provider].models.find((d) => d.id === model);
-  return m?.hint === "schnell" ? "off" : "low";
+  return askModel(provider, model)?.hint === "schnell" ? "off" : "low";
 }
 
 // --- caps ---------------------------------------------------------------------

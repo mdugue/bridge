@@ -16,6 +16,7 @@ import type { AskPromptSite } from "./ask-prompt";
 import { hitOf, nearKnowledge } from "./ask-knowledge";
 import type { Knowledge } from "./ask-knowledge";
 import { starterPool, withArticle } from "./ask-starters";
+import { SITE_ZONE, zonedTime } from "./bike-counts";
 import type { StarterKind } from "./ask-starters";
 
 /** Where a case is asked: a pose before a landmark, or one far from any. */
@@ -123,30 +124,18 @@ function groundNear(k: Knowledge, x: number, y: number): number | null {
   return best?.z ?? null;
 }
 
-const BERLIN_DAY = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Europe/Berlin",
+const CITY_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: SITE_ZONE,
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 });
-const BERLIN_HOUR = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Berlin",
-  hour: "2-digit",
-  hourCycle: "h23",
-});
 
-/** The instant `hour`:00 on `day`'s date in Berlin, in Berlin's time —
- *  winter or summer: the hour the model and the judge read. */
+/** The instant `hour`:00 on `day`'s date on the city's clock — winter or
+ *  summer: the hour the model and the judge read. */
 export function berlinAt(day: Date, hour: number): Date {
-  const date = BERLIN_DAY.format(day);
-  const hh = String(hour).padStart(2, "0");
-  for (const offset of ["+01:00", "+02:00"]) {
-    const at = new Date(`${date}T${hh}:00:00${offset}`);
-    if (Number(BERLIN_HOUR.format(at)) === hour) {
-      return at;
-    }
-  }
-  return new Date(`${date}T${hh}:00:00+01:00`);
+  const [y, m, d] = CITY_DAY.format(day).split("-").map(Number);
+  return zonedTime([y, m, d, hour, 0, 0], SITE_ZONE);
 }
 
 /** The named or addressed building farthest from every landmark, if it
@@ -207,14 +196,11 @@ export function qaCases(
   for (const [i, place] of places.entries()) {
     const hour = HOURS[i % HOURS.length];
     const at = berlinAt(today, hour);
-    // the draw reads the hour and the day as a clock does where it runs:
-    // Berlin's date and hour on this machine's clock
-    const [y, m, d] = BERLIN_DAY.format(today).split("-").map(Number);
-    const now = new Date(y, m - 1, d, hour);
     const name = place.ahead ? (hitOf(k, place.ahead)?.name ?? null) : null;
     const pool = starterPool({
       at: { x: place.x, y: place.y, headingDeg: place.heading },
-      now,
+      // the draw reads the hour and the day on the city's clock
+      now: at,
       landmarks,
       layers: site.layers.map((layer) => layer.key),
     });
@@ -238,7 +224,7 @@ export function qaCases(
 const WHEN = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "full",
   timeStyle: "short",
-  timeZone: "Europe/Berlin",
+  timeZone: SITE_ZONE,
 });
 
 /** The visitor a case asks as: on foot at its place, in Pastell. */

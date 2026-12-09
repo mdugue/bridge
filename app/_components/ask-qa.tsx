@@ -11,7 +11,11 @@
  */
 import { DownloadIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ASK_KEY_HEADER, ASK_PROVIDER_BY_ID } from "@/lib/city/ask-city";
+import {
+  ASK_KEY_HEADER,
+  ASK_PROVIDER_BY_ID,
+  askModel,
+} from "@/lib/city/ask-city";
 import type { QaAnswer, QaCase, QaPlace, QaVerdict } from "@/lib/city/ask-qa";
 import { modelSums, qaReport, questionSums } from "@/lib/city/ask-qa-report";
 import type { QaResult } from "@/lib/city/ask-qa-report";
@@ -209,8 +213,7 @@ const AskQa = ({ askKey, city, site }: Props) => {
     setRunning(false);
   };
 
-  const label = (id: string) =>
-    def.models.find((m) => m.id === id)?.label ?? id;
+  const label = (id: string) => askModel(def.id, id)?.label ?? id;
   const sums = useMemo(() => questionSums(results), [results]);
   const byModel = useMemo(() => modelSums(results), [results]);
   const total = plan ? plan.cases.length * models.length : 0;

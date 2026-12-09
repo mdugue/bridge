@@ -143,12 +143,13 @@ test("the stages merge one by one, and a skipped one stays skipped", () => {
 test("an inquiry is kept with what its ray met, and cleared by none", () => {
   const { status, reports } = wire();
   const asked = { kind: "building" } as never;
-  reports.onInquiry(asked, null);
+  const picked = { active: 0, adding: false, picks: [asked] };
+  reports.onInquiry(asked, null, picked);
   expect(status.get("inquiry")).toEqual({
     inquiry: asked,
     along: null,
-    picked: { active: 0, adding: false, picks: [asked] },
+    picked,
   });
-  reports.onInquiry(null, null);
+  reports.onInquiry(null, null, { active: 0, adding: false, picks: [] });
   expect(status.get("inquiry")).toBeNull();
 });

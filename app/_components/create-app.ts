@@ -555,7 +555,7 @@ export interface CityWalkOptions {
   onInquiry?: (
     inquiry: Inquiry | null,
     along: InquiryAlong | null,
-    picked?: Picked & { adding: boolean }
+    picked: Picked & { adding: boolean }
   ) => void;
   /** walk, fly or Modell (plan 055): at the start of a switch */
   onModeChange?: (mode: ViewMode) => void;
@@ -2769,9 +2769,9 @@ async function bootApp(
         }
       : null;
   };
-  /** What the HUD shows of the selection: every pick as its card reads. */
   // the card's *Mehrere*: every question adds, as Shift does
   let addingPicks = false;
+  /** What the HUD shows of the selection: every pick as its card reads. */
   const selection = (): Picked => {
     const now = probe.picks();
     return {
@@ -2779,7 +2779,8 @@ async function bootApp(
       picks: now.picks.map((p) => answered(p) ?? p),
     };
   };
-  const report = () => {
+  /** Tells the page the selection; the active pick's inquiry, or null. */
+  const report = (): Inquiry | null => {
     const now = selection();
     if (now.picks.length === 0) {
       // nothing picked: the next question starts a selection again
@@ -2792,6 +2793,7 @@ async function bootApp(
       ...now,
       adding: addingPicks,
     });
+    return inquiry;
   };
   const inquireAt = (
     ndc?: { x: number; y: number },
@@ -2801,9 +2803,7 @@ async function bootApp(
     probe.ask(ndc, add);
     // its rays built the BVHs of what they reached, its outline a mesh
     sceneCounted();
-    report();
-    const now = selection();
-    return now.picks[now.active] ?? null;
+    return report();
   };
   const selectCandidate = (index: number): Inquiry | null => {
     const chosen = probe.select(index);
@@ -2811,8 +2811,8 @@ async function bootApp(
       return null;
     }
     sceneCounted();
-    report();
-    return answered(chosen) ?? chosen;
+    // the active pick is the chosen candidate now
+    return report();
   };
   const selectPick = (index: number) => {
     probe.activate(index);
@@ -2844,14 +2844,18 @@ async function bootApp(
     if (!pending) {
       return;
     }
-    const { missed } = probe.pickAt(pending.points, replace);
-    sceneCounted();
+    const { changed, missed } = probe.pickAt(pending.points, replace);
     const left = missed.map((i) => pending.points[i]);
     pendingPlaces =
       left.length > 0 && performance.now() < pending.until
         ? { ...pending, points: left }
         : null;
-    report();
+    // a place still missed is asked on every change of the tiles: only a
+    // selection that is another now is counted and reported
+    if (changed) {
+      sceneCounted();
+      report();
+    }
   };
   const pickPlaces = (
     places: readonly { r?: number; x: number; y: number }[]
@@ -3405,12 +3409,12 @@ async function bootApp(
   // *Frag die Stadt*'s framing (lib/city/ask-view.ts): its sight lines
   const sightRaycaster = new Raycaster();
   sightRaycaster.firstHitOnly = true;
-  // the first loaded building a sight line meets between two points of
-  // the site (EPSG, `z` m a.s.l.); the tiles whose BVH is built only
   // the terrain's height at a point of the site (EPSG, m a.s.l.), or null
   // where no ground is loaded: the framing's slopes
   const siteHeightAt = (x: number, y: number): number | null =>
     siteGround.heightAt(x, y) ?? groundPlate?.heightAt(x, y) ?? null;
+  // the first loaded building a sight line meets between two points of
+  // the site (EPSG, `z` m a.s.l.): of the tiles whose BVH is built only
   const sightHit = (from3: SitePoint, point: SitePoint): SitePoint | null => {
     const a = epsgToWorld(from3.x, from3.y, offset);
     const b = epsgToWorld(point.x, point.y, offset);
