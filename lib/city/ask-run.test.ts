@@ -650,8 +650,8 @@ describe("an answer that stops says why", () => {
     ];
     const done = new AnswerLoop(1);
     expect(done.strategy(loopState(shown))).toBe(false);
-    const whole = await run(done);
-    expect(whole.join(" ")).not.toContain("RUN_ERROR");
+    const answered = await run(done);
+    expect(answered.join(" ")).not.toContain("RUN_ERROR");
     // the cap falls on a lookup: the answer never came
     const looked = [asks, says("Moment.", "suche_stadt"), toolResult({})];
     const capped = new AnswerLoop(1);
