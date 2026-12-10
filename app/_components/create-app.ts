@@ -705,7 +705,7 @@ export interface SceneApp {
   removePick: (index: number) => void;
   /** every pick as a place to frame (site CRS; its foot, height and
    *  footprint radius), in the selection's order */
-  pickTargets: () => AskTarget[];
+  pickTargets: () => (AskTarget & { pick: number })[];
   /** the card's *Mehrere*: every question adds to the selection, as a
    *  Shift+click does (a touch screen has no Shift) */
   setAddingPicks: (on: boolean) => void;
@@ -2833,8 +2833,8 @@ async function bootApp(
     probe.activate(index);
     report();
   };
-  const pickTargets = (): AskTarget[] =>
-    probe.subjects().flatMap((subject) => {
+  const pickTargets = (): (AskTarget & { pick: number })[] =>
+    probe.subjects().flatMap((subject, pick) => {
       const shape = outlineShape(subject);
       const b =
         shape && "positions" in shape ? boundsTarget(shape.positions) : null;
@@ -2842,7 +2842,7 @@ async function bootApp(
         return [];
       }
       const e = worldToEpsg(b.x, b.z, offset);
-      return [{ x: e.x, y: e.y, z: b.foot, h: b.h, r: b.r }];
+      return [{ x: e.x, y: e.y, z: b.foot, h: b.h, r: b.r, pick }];
     });
   const removePick = (index: number) => {
     probe.remove(index);
@@ -3447,8 +3447,6 @@ async function bootApp(
     const at = worldToEpsg(hit.x, hit.z, offset);
     return { x: at.x, y: at.y, z: hit.y };
   };
-  // Crosshair autofocus for the photographic DoF (crosshair-focus.ts),
-  // throttled like the pose (`tickFocus`).
   // The HUD's stand-ins (ADR 0065): the places it names, put on the canvas
   // once the view settles; their sight lines see past built BVHs only.
   const standIns = createStandInWatch({
@@ -3468,6 +3466,8 @@ async function bootApp(
     report: (view) => opts.onStandIns?.(view),
   });
   streamHook.on(standIns.invalidate);
+  // Crosshair autofocus for the photographic DoF (crosshair-focus.ts),
+  // throttled like the pose (`tickFocus`).
   const focus = createCrosshairFocus({
     camera,
     cities: stream.visibleCities,
@@ -3516,6 +3516,8 @@ async function bootApp(
         if (!disposed) {
           probe.refresh(next);
           pickPending(false);
+          // a stand-in that looked past this tile looks again
+          standIns.invalidate();
         }
       });
   };

@@ -31,6 +31,15 @@ import type {
 
 /** How far below its top a stand-in stands, as a share of the height. */
 const ANCHOR_BELOW_TOP = 0.25;
+/** Ticks between two placings a stream or a BVH asks of a still view:
+ *  a loading phone casts its sight lines twice a second, not ten times. */
+const DIRTY_TICKS = 5;
+
+/** Whether a camera draws in parallel (Modell): it stands far back from
+ *  what it shows, so reach and sight lines start at the place. */
+const isParallel = (camera: Camera) =>
+  (camera as Camera & { isOrthographicCamera?: boolean })
+    .isOrthographicCamera === true;
 
 export interface StandInWatchDeps {
   /** the camera the frame draws with */
@@ -81,6 +90,8 @@ export function createStandInWatch(deps: StandInWatchDeps): StandInWatch {
   const now = new Float64Array(32);
   const at = new Vector3();
   const eye = new Vector3();
+  const eyeNear = new Vector3();
+  let sincePlaced = 0;
   const inCamera = new Vector3();
 
   const report = (view: StandInView) => {
@@ -103,9 +114,15 @@ export function createStandInWatch(deps: StandInWatchDeps): StandInWatch {
     const h = place.h ?? STAND_IN_DEFAULT_H;
     const w = epsgToWorld(place.x, place.y, deps.offset);
     at.set(w.x, ground + h * (1 - ANCHOR_BELOW_TOP), w.z);
-    const d = eye.distanceTo(at);
     inCamera.copy(at).applyMatrix4(camera.matrixWorldInverse);
-    if (d > STAND_IN_REACH_M || inCamera.z >= 0) {
+    const parallel = isParallel(camera);
+    // Modell's eye stands kilometres back: its sight line starts within
+    // reach of the place, on the ray to the eye
+    const from = parallel
+      ? eyeNear.copy(eye).sub(at).setLength(STAND_IN_REACH_M).add(at)
+      : eye;
+    const d = parallel ? -inCamera.z : eye.distanceTo(at);
+    if ((!parallel && d > STAND_IN_REACH_M) || inCamera.z >= 0) {
       return null;
     }
     const ndc = inCamera.copy(at).project(camera);
@@ -120,7 +137,7 @@ export function createStandInWatch(deps: StandInWatchDeps): StandInWatch {
     if (!onCanvas(u, v) || covered) {
       return null;
     }
-    const hit = deps.blocked(eye, at);
+    const hit = deps.blocked(from, at);
     if (hit) {
       const e = worldToEpsg(hit.x, hit.z, deps.offset);
       const r = place.r ?? STAND_IN_DEFAULT_R;
@@ -151,6 +168,8 @@ export function createStandInWatch(deps: StandInWatchDeps): StandInWatch {
         said = key;
         places = [...next];
         dirty = true;
+        // new places are placed at once, not after a stream's wait
+        sincePlaced = DIRTY_TICKS;
       }
     },
     invalidate: () => {
@@ -173,8 +192,11 @@ export function createStandInWatch(deps: StandInWatchDeps): StandInWatch {
         }
         return;
       }
-      if (dirty || !sameSignature(now, placed) || lastView?.moving) {
+      sincePlaced += 1;
+      const moved = !sameSignature(now, placed) || lastView?.moving === true;
+      if (moved || (dirty && sincePlaced >= DIRTY_TICKS)) {
         dirty = false;
+        sincePlaced = 0;
         placed.set(now);
         place(camera);
       }

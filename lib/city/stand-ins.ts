@@ -141,6 +141,9 @@ export function standInsSaid(count: number): string {
 /** The places' keys and points, alike: the scene need not look again. */
 export function placesKey(places: readonly StandInPlace[]): string {
   return places
-    .map((p) => `${p.key}|${p.kind}|${p.label}|${p.x}|${p.y}|${p.h ?? ""}`)
+    .map(
+      (p) =>
+        `${p.key}|${p.kind}|${p.label}|${p.x}|${p.y}|${p.z ?? ""}|${p.h ?? ""}|${p.r ?? ""}`
+    )
     .join("\n");
 }

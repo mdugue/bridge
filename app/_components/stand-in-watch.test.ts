@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { PerspectiveCamera, Vector3 } from "three/webgpu";
+import { OrthographicCamera, PerspectiveCamera, Vector3 } from "three/webgpu";
 import type { StandInPlace, StandInView } from "@/lib/city/stand-ins";
 import { createStandInWatch } from "./stand-in-watch";
 
@@ -81,7 +81,12 @@ test("a place under a HUD panel is left out until the panel goes", () => {
   expect(reports.at(-1)?.points ?? []).toHaveLength(0);
   covers.length = 0;
   watch.invalidate();
+  // a still view looks again within half a second, not every tick
   watch.tick(false);
+  expect(reports.at(-1)?.points ?? []).toHaveLength(0);
+  for (let i = 0; i < 4; i += 1) {
+    watch.tick(false);
+  }
   expect(reports.at(-1)?.points).toHaveLength(1);
 });
 
@@ -118,6 +123,33 @@ test("a glide under way holds the points as moving", () => {
   watch.tick(true);
   watch.tick(true);
   expect(reports.map((r) => r.moving)).toEqual([false, true]);
+});
+
+test("Modell's parallel camera, kilometres back, still shows what is under it", () => {
+  const camera = new OrthographicCamera(-500, 500, 300, -300, 1, 40_000);
+  camera.position.set(0, 20_000, 0.01);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const reports: StandInView[] = [];
+  const froms: Vector3[] = [];
+  const watch = createStandInWatch({
+    camera: () => camera,
+    offset: { cx: 0, cy: 0 },
+    heightAt: () => 0,
+    blocked: (from) => {
+      froms.push(from.clone());
+      return null;
+    },
+    covers: () => [],
+    report: (view) => {
+      reports.push(view);
+    },
+  });
+  watch.setPlaces([place("below", 100, 50)]);
+  settle(watch);
+  expect(reports.at(-1)?.points.map((p) => p.key)).toEqual(["below"]);
+  // the sight line starts within reach, not at the far eye
+  expect(froms[0].y).toBeLessThan(3000);
 });
 
 test("no places: the last points go", () => {

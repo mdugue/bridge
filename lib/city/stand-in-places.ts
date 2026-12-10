@@ -8,8 +8,10 @@
 import type { Landmark } from "./landmarks";
 import type { StandInPlace } from "./stand-ins";
 
-/** A pick as the page knows it: its card's title and where it stands. */
+/** A pick as the page knows it: its card's title, where it stands and
+ *  its index in the selection. */
 export interface PickedPlace {
+  pick: number;
   title: string;
   x: number;
   y: number;
@@ -42,8 +44,21 @@ export interface StandInSources {
   landmarks: readonly Landmark[];
 }
 
-/** A place's key from its point: the same thing, the same key. */
-const at = (x: number, y: number) => `${Math.round(x)},${Math.round(y)}`;
+/** A place's key from its point and name: the same thing, the same key;
+ *  two named at one address, two keys. */
+const at = (x: number, y: number, name: string) =>
+  `${Math.round(x)},${Math.round(y)}:${name}`;
+
+/** How far round its point a landmark counts as itself where nobody said
+ *  (m): the tileset names its point, not its footprint, and a palace's
+ *  own front stands that far from its point. */
+export const LANDMARK_DEFAULT_R = 80;
+/** An answer's place this close to a pick (m) is that pick: `zeige`
+ *  selects what it shows, under the card's name. */
+const SAME_PLACE_M = 25;
+
+/** A pick's key (the stand-in's, the page's to find it again). */
+export const pickKey = (p: PickedPlace) => `pick:${at(p.x, p.y, p.title)}`;
 
 /** Every place to stand in for, in no order (the scene keeps the ones in
  *  view, picks first). */
@@ -51,7 +66,7 @@ export function standInPlaces(sources: StandInSources): StandInPlace[] {
   const places: StandInPlace[] = [];
   for (const p of sources.picks) {
     places.push({
-      key: `pick:${at(p.x, p.y)}`,
+      key: pickKey(p),
       kind: "pick",
       label: p.title,
       x: p.x,
@@ -62,8 +77,14 @@ export function standInPlaces(sources: StandInSources): StandInPlace[] {
     });
   }
   for (const p of sources.answer) {
+    const picked = sources.picks.some(
+      (q) => Math.hypot(q.x - p.x, q.y - p.y) < Math.max(SAME_PLACE_M, p.r ?? 0)
+    );
+    if (picked) {
+      continue;
+    }
     places.push({
-      key: `answer:${at(p.x, p.y)}`,
+      key: `answer:${at(p.x, p.y, p.name)}`,
       kind: "answer",
       label: p.name,
       x: p.x,
@@ -94,7 +115,10 @@ export function standInPlaces(sources: StandInSources): StandInPlace[] {
       x: l.x,
       y: l.y,
       h: l.h,
+      r: LANDMARK_DEFAULT_R,
     });
   }
-  return places;
+  // one key, one place: a namesake at one address is one thing
+  const keys = new Set<string>();
+  return places.filter((p) => !keys.has(p.key) && keys.add(p.key));
 }

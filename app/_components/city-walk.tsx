@@ -82,6 +82,7 @@ import { WalkCard } from "./walk-player";
 import { useAskScene } from "./ask-scene";
 import { stepped } from "@/lib/city/pick-swipe";
 import { SidebarPace } from "./sidebar-pace";
+import { setShownPlaces } from "./shown-places";
 import { StandIns } from "./stand-ins";
 import { whenVisible } from "./page-visible";
 import {
@@ -898,6 +899,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   // closed before it took the question (no key given): nothing is told
   const closeAsk = () => {
     setAsking(false);
+    // the answer's places stand in no longer (stand-ins.tsx)
+    setShownPlaces([]);
     if (cardQuestion) {
       setCardQuestion(null);
       setNarration((told) => (told?.n === cardQuestion.n ? null : told));

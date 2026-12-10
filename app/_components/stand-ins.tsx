@@ -15,12 +15,12 @@ import { useEffect, useMemo, useState } from "react";
 import type { RefObject } from "react";
 import { cardCredits } from "@/lib/city/card-lines";
 import { inquiryCard } from "@/lib/city/inquiry";
-import { standInPlaces } from "@/lib/city/stand-in-places";
+import { pickKey, standInPlaces } from "@/lib/city/stand-in-places";
 import type { PickedPlace, StopPlace } from "@/lib/city/stand-in-places";
 import type { StandInPoint } from "@/lib/city/stand-ins";
 import type { CityWalkHandle } from "./scene-client";
 import { useSceneStatus } from "./scene-status";
-import { useShownPlaces } from "./shown-places";
+import { setShownPlaces, useShownPlaces } from "./shown-places";
 import { useSite } from "./site-context";
 import { IN_VIEW_LABEL, standIns } from "./stand-ins-primitive";
 
@@ -58,10 +58,12 @@ function usePickedPlaces(
         const targets = await h.pickTargets();
         if (live) {
           setPlaced(
-            targets.slice(0, picks.length).map((t, i) => ({
-              ...t,
-              title: inquiryCard(picks[i], null, credits).title,
-            }))
+            targets.flatMap((t) => {
+              const inquiry = picks[t.pick];
+              return inquiry
+                ? [{ ...t, title: inquiryCard(inquiry, null, credits).title }]
+                : [];
+            })
           );
         }
       } catch {
@@ -98,6 +100,8 @@ export function StandIns({
   useEffect(() => {
     handleRef.current?.setStandInPlaces(places);
   }, [handleRef, places]);
+  // another site, another scene: the last answer's places stay behind
+  useEffect(() => () => setShownPlaces([]), []);
 
   const picked = useMemo(
     () => view.points.filter((p) => p.kind === "pick").map((p) => p.key),
@@ -117,11 +121,9 @@ export function StandIns({
       return;
     }
     if (kind === "pick") {
-      const i = places
-        .filter((p) => p.kind === "pick")
-        .findIndex((p) => p.key === point.key);
-      if (i !== -1) {
-        h.selectPick(i);
+      const pick = picks.find((p) => pickKey(p) === point.key);
+      if (pick) {
+        h.selectPick(pick.pick);
       }
       return;
     }
