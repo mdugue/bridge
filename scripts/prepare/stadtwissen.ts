@@ -1,7 +1,8 @@
 /**
  * What the twin knows, readable without the scene (scripts/bake-stadtwissen.ts,
  * lib/city/stadtwissen.ts, ADR 0055): each tile's directory of named,
- * addressed and listed buildings, cached, and the site's index — its
+ * addressed and listed buildings, with what counting reads (every
+ * building, the trees, bridges and tram stops), cached, and the site's index — its
  * landmarks with the committed Wikidata excerpt, the sources — built
  * uncached every run. For the walks' author and an agent's tools; the
  * viewer never loads it. Its bake's entries name this module
@@ -34,6 +35,10 @@ import { landmarkFile } from "./landmarks";
 
 type TileInput = Parameters<typeof stadtwissenTile>[0];
 
+/** An optional source file's JSON; undefined where the tile has none. */
+const optional = (path: string): unknown =>
+  existsSync(path) ? readJson(path) : undefined;
+
 /** One tile's directory, cached on the buildings, their OSM facts, the
  *  landmarks and the monuments it is read from: its published name and
  *  its content. */
@@ -41,10 +46,27 @@ async function tileFile(
   tile: string
 ): Promise<{ file: string; directory: WissenTile }> {
   const src = cityMeshSourceFiles(SITE, tile);
-  const monuments = at(
-    sideFileSource(SITE, tileArtifacts(tile).monuments.file)
-  );
-  const inputs = [at(src.city), at(src.osmBuild), at(src.landmarks), monuments];
+  const files = tileArtifacts(tile);
+  const side = (
+    kind: "bridge" | "monuments" | "tram" | "treeFacts" | "trees"
+  ) => at(sideFileSource(SITE, files[kind].file));
+  const monuments = side("monuments");
+  // what counting and ranking read: optional, a tile without them has none
+  // (their readers are cast: the lines' and the trees' sources, excused in
+  // AGENTS.md until the schema pass)
+  const counted = {
+    trees: side("trees"),
+    treeFacts: side("treeFacts"),
+    bridges: side("bridge"),
+    tram: side("tram"),
+  };
+  const inputs = [
+    at(src.city),
+    at(src.osmBuild),
+    at(src.landmarks),
+    monuments,
+    ...Object.values(counted),
+  ];
   const name = `stadtwissen_${tile}.json`;
   const bytes = await cached(
     name,
@@ -65,6 +87,10 @@ async function tileFile(
           monuments: existsSync(monuments)
             ? parseBakeFile(MONUMENTS_FILE, readJson(monuments), monuments)
             : undefined,
+          trees: optional(counted.trees) as TileInput["trees"],
+          treeFacts: optional(counted.treeFacts) as TileInput["treeFacts"],
+          bridges: optional(counted.bridges) as TileInput["bridges"],
+          tram: optional(counted.tram) as TileInput["tram"],
         })
       )
   );

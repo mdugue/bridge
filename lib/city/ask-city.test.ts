@@ -115,6 +115,13 @@ describe("requests", () => {
       { role: "user", content: "y".repeat(ASK_LIMITS.conversationChars) },
     ];
     expect(conversationProblem(huge, "kurz")).toBe("too-long");
+    // the briefings the card sends back count too
+    const half = "z".repeat(ASK_LIMITS.conversationChars / 2 + 10);
+    const halfway = [{ role: "user", content: half }];
+    expect(conversationProblem(halfway, "kurz")).toBeNull();
+    expect(conversationProblem(halfway, "kurz", [{ genannt: half }])).toBe(
+      "too-long"
+    );
   });
 });
 

@@ -38,7 +38,8 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
-import { hitOf, knowledgeOf } from "../lib/city/ask-knowledge";
+import { hitOf } from "../lib/city/ask-knowledge";
+import { countingKnowledge, placeOfId } from "../lib/city/ask-measure";
 import type { Knowledge } from "../lib/city/ask-knowledge";
 import { PLATE_N } from "../lib/city/ground-plate";
 import type { PlateExtras } from "../lib/city/ground-plate";
@@ -65,6 +66,16 @@ import {
   walkPhotoFile,
 } from "../lib/city/walks";
 import type { Walk, WalkBundle, WalksExtras } from "../lib/city/walks";
+import {
+  KONSERVE_DIR,
+  KONSERVE_FILE,
+  konserveProblems,
+} from "../lib/city/konserve";
+import type {
+  KonserveExtras,
+  KonserveFile,
+  KonservePlace,
+} from "../lib/city/konserve";
 import { groundRelief } from "../lib/city/valley-fog";
 import type { ValleyRim } from "../lib/city/valley-fog";
 import {
@@ -319,32 +330,78 @@ const wissen = await publishStadtwissen(
   frame.epsg,
   provenance.sources
 );
-// (read only where there are walks: Berlin has none)
+// The Konserve (lib/city/konserve.ts): Frag die Stadt's questions
+// answered ahead, checked as written, each answer's landmarks as places.
+const konservePath = at(
+  `${siteDataDir(SITE)}/${KONSERVE_DIR}/${KONSERVE_FILE}`
+);
+const konserveWritten = existsSync(konservePath)
+  ? (readJson(konservePath) as KonserveFile)
+  : null;
+const konserveFaults = konserveWritten ? konserveProblems(konserveWritten) : [];
+if (konserveFaults.length > 0) {
+  throw new Error(
+    `${konservePath}: ${konserveFaults.join("; ")} (scripts/konserve.test.ts)`
+  );
+}
+// (read only where there are walks or a Konserve: Berlin has neither)
 const knowledge =
-  walkFiles.length > 0 ? knowledgeOf(wissen.index, wissen.tiles) : null;
-const walks = knowledge
-  ? publish(
-      WALKS_FILE,
-      utf8(
-        publishedWalks(
-          walkBundle(
-            SITE.id,
-            walkFiles.map(
-              (name) => readJson(nodePath.join(walksDir, name)) as Walk
-            )
-          ),
-          knowledge
+  walkFiles.length > 0 || konserveWritten
+    ? countingKnowledge(wissen.index, wissen.tiles)
+    : null;
+/** The Konserve with each answer's landmarks (or bridges) as the places
+ *  it shows; one the bake lacks is left out (logged), its answer stays. */
+function publishedKonserve(file: KonserveFile, k: Knowledge): KonserveFile {
+  return {
+    ...file,
+    antworten: file.antworten.map((a) => {
+      const places = a.orte.flatMap((id): KonservePlace[] => {
+        const place = placeOfId(k, id);
+        if (place) {
+          const { name, x, y, z, h, r } = place;
+          return [{ name, x, y, z, h, r }];
+        }
+        log(
+          `konserve ${a.id}: ${id} is neither landmark nor bridge, not shown`
+        );
+        return [];
+      });
+      return places.length > 0 ? { ...a, places } : a;
+    }),
+  };
+}
+const konserve =
+  konserveWritten && knowledge
+    ? publish(
+        KONSERVE_FILE,
+        utf8(publishedKonserve(konserveWritten, knowledge))
+      )
+    : undefined;
+const walks =
+  knowledge && walkFiles.length > 0
+    ? publish(
+        WALKS_FILE,
+        utf8(
+          publishedWalks(
+            walkBundle(
+              SITE.id,
+              walkFiles.map(
+                (name) => readJson(nodePath.join(walksDir, name)) as Walk
+              )
+            ),
+            knowledge
+          )
         )
       )
-    )
-  : undefined;
+    : undefined;
 
 type SiteExtras = TilesetExtras &
   PlateExtras &
   LandmarkFactsExtras &
   MinimapExtras &
   MuralExtras &
-  WalksExtras;
+  WalksExtras &
+  KonserveExtras;
 
 // the minimap's picture of the site (scripts/prepare/minimap.ts)
 const map = await publishMinimap(footprintFiles);
@@ -375,6 +432,7 @@ const extras: SiteExtras = {
   })),
   ...(trams ? { trams } : {}),
   ...(walks ? { walks } : {}),
+  ...(konserve ? { konserve } : {}),
   ...(landmarkFacts ? { landmarkFacts } : {}),
   ...(muralsFile
     ? { murals: { credits: murals.map(muralCredit), file: muralsFile } }

@@ -39,6 +39,15 @@ import {
   plausibleKey,
 } from "./ask-city";
 import type { AskRequestProps, AskVisitor } from "./ask-city";
+import type { Briefing, BriefingEventValue } from "./ask-briefing";
+import {
+  BRIEFING_EVENT,
+  briefingFor,
+  briefingText,
+  parseBriefings,
+  questionOnly,
+  withNotesOnQuestions,
+} from "./ask-briefing";
 import { ASK_FAILURES, askRefusalStatus } from "./ask-failure";
 import type { AskFailureCode, AskRefusalCode } from "./ask-failure";
 import {
@@ -49,17 +58,25 @@ import {
   sourcesOf,
 } from "./ask-knowledge";
 import type { Knowledge } from "./ask-knowledge";
+import { countIn, measure, rankIn } from "./ask-measure";
+import type { CountArea } from "./ask-measure";
 import { askSystemPrompt } from "./ask-prompt";
 import type { AskPromptSite } from "./ask-prompt";
 import { layerAnswer, showAnswer, styleAnswer, timeAnswer } from "./ask-shown";
 import { verifyAskToken } from "./ask-token";
 import {
   BROWSER_TOOLS,
+  countTool,
+  COUNT_RADIUS,
+  COUNT_RADIUS_MIN,
   factsTool,
   layerToolOf,
   lookTool,
+  measureTool,
   NEAR_RADIUS,
   nearTool,
+  RANK_SHOWN,
+  rankTool,
   searchTool,
   SHOWN_TOOLS,
   showTool,
@@ -72,6 +89,60 @@ import {
 
 /** The site as the tools read it. */
 type ToolSite = Pick<AskPromptSite, "holds" | "layers">;
+
+/** Where a count or a ranking looks: the whole model, the point asked,
+ *  or round the visitor — a string where that is not known yet. */
+function countArea(
+  ask: { ganze_stadt?: boolean; radius?: number; x?: number; y?: number },
+  visitor: AskVisitor | null
+): CountArea | string {
+  if (ask.ganze_stadt) {
+    return null;
+  }
+  if ((ask.x === undefined) !== (ask.y === undefined)) {
+    return "Eine Mitte braucht x und y, nicht nur eins davon.";
+  }
+  const at = ask.x !== undefined && ask.y !== undefined ? ask : visitor;
+  if (at?.x === undefined || at.y === undefined) {
+    return "Wo der Besucher steht, ist nicht bekannt (die Szene lädt noch): nenne x und y oder ganze_stadt.";
+  }
+  const r = Math.min(
+    Math.max(ask.radius ?? COUNT_RADIUS, COUNT_RADIUS_MIN),
+    ASK_LIMITS.countRadius
+  );
+  return { x: at.x, y: at.y, r };
+}
+
+/** The counting tools (lib/city/ask-measure.ts), bound like the others. */
+function countingTools(k: Knowledge, visitor: AskVisitor | null) {
+  return [
+    countTool.server((ask) => {
+      const area = countArea(ask, visitor);
+      return typeof area === "string"
+        ? { fehler: area }
+        : countIn(k, {
+            kind: ask.was,
+            area,
+            filter: ask.filter,
+            higherThan: ask.hoeher_als,
+          });
+    }),
+    rankTool.server((ask) => {
+      const area = countArea(ask, visitor);
+      return typeof area === "string"
+        ? { fehler: area }
+        : rankIn(k, {
+            kind: ask.was,
+            measure: ask.nach,
+            area,
+            filter: ask.filter,
+            count: ask.anzahl ?? RANK_SHOWN,
+            reverse: ask.umgekehrt,
+          });
+    }),
+    measureTool.server(({ von, nach }) => measure(k, von, nach, visitor)),
+  ];
+}
 
 /** The Stadtwissen tools, bound to one site's knowledge and
  *  the visitor's pose (null while the scene loads). */
@@ -106,6 +177,7 @@ export function knowledgeTools(
       };
     }),
     factsTool.server(({ id }) => factsOf(k, id) ?? { fehler: "unbekannte id" }),
+    ...countingTools(k, visitor),
     sourcesTool.server(() => ({ quellen: sourcesOf(k) })),
     whereTool.server(
       () =>
@@ -267,6 +339,9 @@ export interface AskRun {
   look?: () => Record<string, unknown>;
   /** the answers are read aloud */
   voice?: boolean;
+  /** the briefing under each question, in order, when the caller has
+   *  them; without, the run looks one up for the last question */
+  briefings?: readonly (Briefing | null)[];
 }
 
 /**
@@ -424,11 +499,99 @@ function isArgumentObject(text: string): boolean {
   }
 }
 
+/** What the server looks up for the run's last question before the
+ *  model's first turn (`ask-briefing.ts`); null when it finds nothing. */
+export function runBriefing(
+  run: Pick<AskRun, "knowledge" | "messages" | "site" | "visitor">
+): Briefing | null {
+  return briefingFor(
+    run.knowledge,
+    questionOnly(lastQuestion(run.messages ?? [])),
+    run.site.label,
+    run.visitor ?? null
+  );
+}
+
+/** How many questions a conversation's rows hold. */
+function questionCount(rows: readonly unknown[]): number {
+  return rows.filter((r) => (r as { role?: unknown } | null)?.role === "user")
+    .length;
+}
+
+/** The briefing as a note under its question; none for an empty one
+ *  (the server found nothing). */
+const noteOf = (b: Briefing | null | undefined) =>
+  b && Object.keys(b).length > 0 ? briefingText(b) : null;
+
+/**
+ * The conversation with each question's briefing under it. The card
+ * sends back the briefings it was handed, so a resumed request, and the
+ * next question's, read every earlier question as its answer read it.
+ */
+function briefed(run: AskRun): AskRun["messages"] {
+  const rows = run.messages ?? [];
+  const questions = questionCount(rows);
+  const briefings =
+    run.briefings ??
+    Array.from({ length: questions }, (_, i) =>
+      i === questions - 1 ? runBriefing(run) : null
+    );
+  return withNotesOnQuestions(rows, briefings.map(noteOf));
+}
+
+/**
+ * The briefings of a request: the card's for every question it has one
+ * for, and a fresh one for the last question when it has none yet (the
+ * question is new). `fresh` is the one to hand the card.
+ */
+export function requestBriefings(
+  run: Pick<AskRun, "knowledge" | "messages" | "site" | "visitor">,
+  sent: unknown
+): { briefings: (Briefing | null)[]; fresh: BriefingEventValue | null } {
+  const rows = run.messages ?? [];
+  const questions = questionCount(rows);
+  const given = parseBriefings(sent, questions);
+  const last = questions - 1;
+  const known = given[last];
+  const fresh =
+    known || last < 0 ? null : { frage: last, vorab: runBriefing(run) ?? {} };
+  return {
+    briefings: Array.from({ length: questions }, (_, i) =>
+      i === last ? (known ?? fresh?.vorab ?? null) : (given[i] ?? null)
+    ),
+    fresh,
+  };
+}
+
+/**
+ * The stream with the briefing as a custom event after its start.
+ *
+ * @yields {StreamChunk} every chunk of `stream`, and the briefing's event
+ */
+export async function* withBriefingEvent(
+  stream: AsyncIterable<StreamChunk>,
+  briefing: BriefingEventValue | null
+): AsyncGenerator<StreamChunk> {
+  let told = briefing === null;
+  for await (const chunk of stream) {
+    yield chunk;
+    if (!told && chunk.type === EventType.RUN_STARTED) {
+      told = true;
+      yield {
+        type: EventType.CUSTOM,
+        name: BRIEFING_EVENT,
+        value: briefing,
+        timestamp: Date.now(),
+      };
+    }
+  }
+}
+
 /** The answer as a stream of AG-UI events, for an SSE response. */
 export function runAsk(run: AskRun) {
   return chat({
     adapter: run.adapter,
-    messages: run.messages,
+    messages: briefed(run),
     threadId: run.threadId,
     ...(run.runId ? { runId: run.runId } : {}),
     ...(run.resume ? { resume: run.resume } : {}),
@@ -677,13 +840,18 @@ function answerHistory(rows: Parameters<typeof withStoppedCallsAnswered>[0]): {
   }
 }
 
-/** A conversation past the caps. */
+/** A conversation past the caps, the briefings it sends back counted. */
 function conversationRefusal(
   deps: KeyGate,
   key: string,
-  messages: readonly unknown[]
+  messages: readonly unknown[],
+  briefings: unknown
 ): Response | null {
-  const problem = conversationProblem(messages, lastQuestion(messages));
+  const problem = conversationProblem(
+    messages,
+    lastQuestion(messages),
+    briefings
+  );
   return problem ? refuse(deps, problem, key) : null;
 }
 
@@ -759,7 +927,7 @@ export async function answerTurn(
   }
   // an answer that came to nothing (a refusal) is neither sent nor counted
   const rows = withoutEmptyAnswers(params.messages);
-  const tooMuch = conversationRefusal(deps, key, rows);
+  const tooMuch = conversationRefusal(deps, key, rows, props.vorab);
   if (tooMuch) {
     return tooMuch;
   }
@@ -787,7 +955,18 @@ export async function answerTurn(
     return refuse(deps, "gone", key);
   }
   const loop = new AnswerLoop(history.turns);
+  const visitor = request.visitor ?? null;
+  const { briefings, fresh } = requestBriefings(
+    {
+      knowledge: known.knowledge,
+      messages: history.messages,
+      site: known.site,
+      visitor,
+    },
+    props.vorab
+  );
   const stream = runAsk({
+    briefings,
     adapter: deps.adapterFor(props, key),
     abortController: runController,
     loop,
@@ -800,7 +979,7 @@ export async function answerTurn(
     runId: params.runId,
     threadId: params.threadId,
     today: new Date(deps.now()),
-    visitor: request.visitor ?? null,
+    visitor,
     voice: props.voice,
   });
   // the host ends the function at its limit without a word: end the
@@ -811,7 +990,7 @@ export async function answerTurn(
   );
   return toServerSentEventsResponse(
     ended(
-      scrubbed(stream, key),
+      scrubbed(withBriefingEvent(stream, fresh), key),
       runController.signal,
       () => clearTimeout(deadline),
       loop

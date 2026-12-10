@@ -1217,7 +1217,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     expectNoErrors(errors);
   });
 
-  test("Frag die Stadt checks a key and marks its answer as generated", async () => {
+  test("Frag die Stadt checks a key, marks its answer as generated and what bears it out", async () => {
     // ADR 0056: the key check and the answer are the server's and the
     // provider's; the spec answers for both, so CI needs no key and no
     // provider. A key the provider refuses says so; a checked one opens
@@ -1241,11 +1241,30 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     });
     const events = [
       { type: "RUN_STARTED", runId: "r1", threadId: "t" },
+      // the server's briefing, which the card checks the answer against
+      // (question 1: the refused first ask keeps its row)
+      {
+        type: "CUSTOM",
+        name: "frag:vorab",
+        value: {
+          frage: 1,
+          vorab: {
+            genannt: [
+              {
+                name: "Frauenkirche",
+                quelle: "Wikidata, LoD2",
+                aussagen: { Architekt: "George Bähr" },
+              },
+            ],
+          },
+        },
+      },
       { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" },
       {
         type: "TEXT_MESSAGE_CONTENT",
         messageId: "m1",
-        delta: "Die Frauenkirche baute George Bähr (Quelle: Wikidata).",
+        delta:
+          "Die Frauenkirche baute George Bähr (Quelle: Wikidata). Geweiht wurde sie 2005 neu.",
       },
       { type: "TEXT_MESSAGE_END", messageId: "m1" },
       // the follow-ups, a server tool: chips under the answer
@@ -1264,12 +1283,51 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
         toolCallId: "c1",
         input: { fragen: ["Wann wurde sie geweiht?"] },
       },
+      // a ranking, a server tool: its places as bars under the answer
+      { type: "TOOL_CALL_START", toolCallId: "c2", toolCallName: "rangfolge" },
+      {
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "c2",
+        delta: '{"was":"gebaeude","nach":"hoehe","ganze_stadt":true}',
+      },
+      {
+        type: "TOOL_CALL_END",
+        toolCallId: "c2",
+        input: { was: "gebaeude", nach: "hoehe", ganze_stadt: true },
+      },
       { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
       {
         type: "TOOL_CALL_RESULT",
         messageId: "m1",
         toolCallId: "c1",
         content: '{"ok":true}',
+        role: "tool",
+      },
+      {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m1",
+        toolCallId: "c2",
+        content: JSON.stringify({
+          was: "gebaeude",
+          nach: "hoehe",
+          einheit: "m",
+          rangfolge: [
+            {
+              platz: 1,
+              name: "Neues Rathaus",
+              wert: 100.3,
+              x: 411_900,
+              y: 5_655_900,
+            },
+            {
+              platz: 2,
+              name: "Frauenkirche",
+              wert: 94.2,
+              x: 411_803,
+              y: 5_656_355,
+            },
+          ],
+        }),
         role: "tool",
       },
       { type: "RUN_FINISHED", runId: "r2", threadId: "t" },
@@ -1323,6 +1381,22 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await card.getByTestId("ask-input").fill("Wer baute die Frauenkirche?");
       await card.getByTestId("ask-input").press("Enter");
       await expect(card).toContainText("George Bähr");
+      // the name the briefing holds bears its sentence out; the year no
+      // source holds is marked as the model's own
+      await expect(card.getByTestId("ask-sourced")).toHaveText("Wikidata");
+      await expect(card.getByTestId("ask-unsourced")).toContainText("2005");
+      await expect(card.getByTestId("ask-evidence")).toContainText(
+        "1 Satz belegt"
+      );
+      // the ranking's places, drawn from its result
+      const rank = card.getByTestId("ask-rank");
+      await expect(rank).toContainText(
+        "Gebäude nach Höhe, im ganzen Stadtmodell"
+      );
+      await expect(rank.getByTestId("ask-rank-row")).toHaveCount(2);
+      await expect(rank.getByTestId("ask-rank-row").first()).toContainText(
+        "100,3 m"
+      );
       // (the refused answer keeps its empty, labelled row, as an
       // uncoded refusal did before: the answer's label is the last)
       await expect(card.getByText("KI", { exact: true }).last()).toBeVisible();
@@ -1341,6 +1415,123 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     await page.unroute("**/api/schluessel");
     await page.unroute("**/api/frag");
     await page.evaluate(() => sessionStorage.clear());
+    expectNoErrors(errors);
+  });
+
+  test("the Detailansicht asks Frag die Stadt about what it shows and tells the answer back", async () => {
+    // concept 6: a chip on the card asks in the chat; the question carries
+    // the card's building (its gml:id) with the pose, and the answer comes
+    // back into the card, marked as a model's narration
+    await page.route(
+      "**/api/schluessel",
+      async (route) =>
+        await route.fulfill({
+          json: { ok: true, token: "", expires: Date.now() + 60_000 },
+        })
+    );
+    let sent: Record<string, unknown> | null = null;
+    await page.route("**/api/frag", async (route) => {
+      const header = route.request().headers()["x-frag-ort"];
+      sent = header
+        ? (JSON.parse(decodeURIComponent(header)) as Record<string, unknown>)
+        : null;
+      const events = [
+        { type: "RUN_STARTED", runId: "r1", threadId: "t" },
+        { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" },
+        {
+          type: "TEXT_MESSAGE_CONTENT",
+          messageId: "m1",
+          delta: "Ein Wohnhaus aus dem Stadtmodell, fünf Geschosse hoch.",
+        },
+        { type: "TEXT_MESSAGE_END", messageId: "m1" },
+        { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
+      ];
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""),
+      });
+    });
+    await aimAtBuilding(page);
+    const box = await page.locator("canvas[data-engine]").boundingBox();
+    await withFramesHeld(page, async () => {
+      await page.mouse.click(
+        (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        (box?.y ?? 0) + (box?.height ?? 0) / 2
+      );
+      const inquiry = page.getByTestId("inquiry-card");
+      await expect(inquiry).toBeVisible();
+      const chip = inquiry.getByTestId("card-ask-chip").first();
+      await expect(chip).toHaveText("Erzähl mir von diesem Gebäude.");
+      await chip.click();
+      // no key yet: the chat asks for one, and the question waits
+      const ask = page.getByTestId("ask-card");
+      await ask
+        .getByTestId("ask-key")
+        .fill("sk-ant-api03-0123456789abcdefghij");
+      await ask.getByRole("button", { name: "Prüfen und loslegen" }).click();
+      await expect(ask).toContainText("Erzähl mir von diesem Gebäude.");
+      await expect(ask).toContainText("fünf Geschosse");
+      const narration = inquiry.getByTestId("card-narration");
+      // beside the chat, not under it
+      await expect(narration).toBeVisible();
+      await expect(narration).toContainText(
+        "Erzählt von Claude Haiku 5.5 (KI)"
+      );
+      await expect(narration).toContainText("fünf Geschosse");
+      expect(sent).toMatchObject({
+        auswahl: { art: "Gebäude", id: expect.stringMatching(/^DESNAT/u) },
+      });
+      await ask
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+      await page.keyboard.press("Escape");
+      await expect(inquiry).toBeHidden();
+    });
+    await page.unroute("**/api/schluessel");
+    await page.unroute("**/api/frag");
+    await page.evaluate(() => sessionStorage.clear());
+    expectNoErrors(errors);
+  });
+
+  test("Frag die Stadt answers ahead without a key", async () => {
+    // concept 1, the Konserve (data/dresden/frag/konserve.json): offered
+    // above the key form, played without a model, marked as told ahead
+    const home = await page.evaluate(
+      () => window.__poc?.handle?.getCameraState() ?? null
+    );
+    expect(home).not.toBeNull();
+    await withFramesHeld(page, async () => {
+      await openSidebar(page);
+      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await page.getByTestId("ask-open").click();
+      const card = page.getByTestId("ask-card");
+      const offered = card.getByTestId("ask-konserve-question");
+      await expect(offered).toHaveCount(4);
+      await offered.first().click();
+      const answer = card.getByTestId("ask-konserve-answer");
+      await expect(answer).toContainText(
+        "Vorab erzählt von Claude Opus 5.5 (KI)"
+      );
+      await expect(
+        answer.getByRole("link", { name: "Wikidata" })
+      ).toBeVisible();
+      await answer.getByRole("button", { name: "Andere Fragen" }).click();
+      await expect(offered.first()).toBeVisible();
+      await card
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+      await expect(card).toHaveCount(0);
+      // the answer's flight selected its place: its card goes with Escape
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("inquiry-card")).toHaveCount(0);
+    });
+    // back where the flight set out, for the tests after
+    await page.evaluate((state) => {
+      if (state) {
+        window.__poc?.handle?.applyCameraState(state);
+      }
+    }, home);
+    await waitForFrames(page, 2);
     expectNoErrors(errors);
   });
 

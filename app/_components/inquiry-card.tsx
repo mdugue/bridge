@@ -142,11 +142,14 @@ function useEscape(onEscape: () => void, enabled = true) {
  * sober, so the scene keeps the colour.
  */
 export const InquiryCard = ({
+  ask,
   inquiry,
   onClose,
   provenanceUrl,
   sheet = false,
 }: {
+  /** what the card asks *Frag die Stadt* about it (card-ask.tsx) */
+  ask?: ReactNode;
   inquiry: Inquiry;
   onClose: () => void;
   provenanceUrl: string | null;
@@ -171,6 +174,7 @@ export const InquiryCard = ({
     // the new question).
     return (
       <InquirySheet
+        ask={ask}
         card={card}
         inquiry={inquiry}
         key={inquiryKey(inquiry)}
@@ -196,6 +200,7 @@ export const InquiryCard = ({
         className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4"
         data-inquiry-scroll
       >
+        {ask}
         <CardDetails card={card} inquiry={inquiry} provenance={provenance} />
       </div>
     </aside>
@@ -229,11 +234,13 @@ const SHEET_SNAP_POINTS: DrawerSnapPoint[] = ["8.25rem", 0.75];
  * and toolbar step aside while it is open (city-walk.tsx).
  */
 const InquirySheet = ({
+  ask,
   card,
   inquiry,
   onClose,
   provenance,
 }: {
+  ask?: ReactNode;
   card: InquiryCardModel;
   inquiry: Inquiry;
   onClose: () => void;
@@ -295,6 +302,7 @@ const InquirySheet = ({
           >
             {unfolded ? "Angaben einklappen" : "Angaben und Quellen"}
           </button>
+          {ask}
           <CardDetails card={card} inquiry={inquiry} provenance={provenance} />
         </div>
       </DrawerContent>

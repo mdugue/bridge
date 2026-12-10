@@ -121,6 +121,117 @@ test("a tile's directory: named, addressed, listed and landmark Buildings", () =
   ]);
 });
 
+test("every Building counts, named or not, as columns; nothing to count is empty", () => {
+  const tile = stadtwissenTile({ tile: "t", city, osm: {} });
+  expect(tile.bauten).toEqual({
+    nutzungen: ["Gebäude für religiöse Zwecke", "Wohngebäude"],
+    nutzung: [0, 1, -1],
+    h: [912, 140, 30],
+    x: [120, 5, 51],
+    y: [230, 5, 51],
+    // the church is in the directory as a landmark's, the others unnamed
+    dir: [-1, -1, -1],
+  });
+  expect(tile.trees).toEqual({
+    arten: [],
+    art: [],
+    h: [],
+    jahr: [],
+    x: [],
+    y: [],
+  });
+  expect(tile.bridges).toEqual([]);
+  expect(tile.stops).toEqual([]);
+});
+
+test("trees take their species and measured heights from the facts' rows; bridges their middle and length; stops their signs' middle", () => {
+  const tile = stadtwissenTile({
+    tile: "t",
+    city: { CityObjects: {} },
+    osm: {},
+    trees: {
+      features: [
+        {
+          geometry: { type: "Point", coordinates: [10.4, 20.6] },
+          properties: { h: 12.34, d: 6, a: 0, l: "d", y: 1890 },
+        },
+        {
+          geometry: { type: "Point", coordinates: [30, 40] },
+          properties: { h: 8, d: 4, a: 0, l: "d" },
+        },
+      ],
+    },
+    // the second tree's height is the tile's statistics, not measured
+    treeFacts: {
+      names: [["Winter-Linde", "Tilia cordata"]],
+      name: [0, -1],
+      known: [1, 0],
+    },
+    bridges: {
+      features: [
+        {
+          properties: {
+            name: "Albertbrücke",
+            kind: "road",
+            wikidata: "Q9",
+            axis: [
+              [0, 0],
+              [300, 0],
+              [300, 100],
+            ],
+            water: [[50, 250]],
+          },
+        },
+        { properties: { kind: "path" } },
+      ],
+    },
+    tram: {
+      features: [
+        {
+          geometry: { type: "Point", coordinates: [0, 0] },
+          properties: { k: "stop", name: "Sachsenallee" },
+        },
+        {
+          geometry: { type: "Point", coordinates: [20, 10] },
+          properties: { k: "stop", name: "Sachsenallee" },
+        },
+        {
+          geometry: { type: "Point", coordinates: [5, 5] },
+          properties: { k: "pole" },
+        },
+        // another stop of the name, far off: a stop of its own
+        {
+          geometry: { type: "Point", coordinates: [2000, 0] },
+          properties: { k: "stop", name: "Sachsenallee" },
+        },
+      ],
+    },
+  });
+  expect(tile.trees).toEqual({
+    arten: [["Winter-Linde", "Tilia cordata"]],
+    art: [0, -1],
+    h: [123, 0],
+    jahr: [1890, 0],
+    x: [10, 30],
+    y: [21, 40],
+  });
+  expect(tile.bridges).toEqual([
+    {
+      name: "Albertbrücke",
+      kind: "road",
+      length: 400,
+      x: 200,
+      y: 0,
+      water: 200,
+      wd: "Q9",
+    },
+  ]);
+  expect(tile.stops).toEqual([
+    { name: "Sachsenallee", x: 10, y: 5 },
+    { name: "Sachsenallee", x: 2000, y: 0 },
+  ]);
+});
+
 test("without a geographicalExtent the box comes from its and its parts' vertices", () => {
   // Hamburg's files: integer vertices under a transform, no extents
   const tile = stadtwissenTile({
