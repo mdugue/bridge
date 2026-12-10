@@ -14,6 +14,7 @@ import type { DataLayerKey } from "@/lib/city/data-layers";
 import type { RenderStyle } from "@/lib/city/render-style";
 import type { ViewpointGeometry } from "@/lib/city/site";
 import type { StarterContext } from "@/lib/city/ask-starters";
+import { setShownPlaces } from "./shown-places";
 
 /** What the card may do to the scene: the scene tools' other half. */
 export interface AskScene {
@@ -107,6 +108,7 @@ export async function showPlaces(
   }
   const from = scene.from();
   const answer = showAnswer({ ...ask, ziele: places }, scene.aspect());
+  setShownPlaces(places);
   scene.select(ask.alle !== false && places.length > 1 ? places : [first]);
   if (ask.aus_der_luft === false) {
     const street = await scene.streetView(first, from);

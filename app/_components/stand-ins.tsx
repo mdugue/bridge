@@ -1,0 +1,158 @@
+"use client";
+
+/**
+ * The stand-ins over the canvas (ADR 0064): one invisible option for each
+ * place the settled view shows — a pick, an answer's place, a walk's
+ * stop, a landmark — at the point the scene placed it
+ * (stand-in-watch.ts), so the keyboard, a screen reader and the agent
+ * bridge reach into the 3D view (stand-ins-primitive.ts says how). They
+ * take no pointer: a tap or a drag on the canvas is the canvas's. Focus
+ * shows the place's ring and name; while the camera moves they fade.
+ * At most MAX_STAND_INS elements, whatever the site holds.
+ */
+import { createParts } from "@ui-sdk/react/primitive";
+import { useEffect, useMemo, useState } from "react";
+import type { RefObject } from "react";
+import { cardCredits } from "@/lib/city/card-lines";
+import { inquiryCard } from "@/lib/city/inquiry";
+import { standInPlaces } from "@/lib/city/stand-in-places";
+import type { PickedPlace, StopPlace } from "@/lib/city/stand-in-places";
+import type { StandInPoint } from "@/lib/city/stand-ins";
+import type { CityWalkHandle } from "./scene-client";
+import { useSceneStatus } from "./scene-status";
+import { useShownPlaces } from "./shown-places";
+import { useSite } from "./site-context";
+import { IN_VIEW_LABEL, standIns } from "./stand-ins-primitive";
+
+const { Root, Place } = createParts(standIns, {
+  root: "div",
+  place: "div",
+});
+
+const NO_STOPS: readonly StopPlace[] = [];
+
+export interface StandInsProps {
+  handleRef: RefObject<CityWalkHandle | null>;
+  /** the walk under way's stops, and how to go to one */
+  stops?: readonly StopPlace[];
+  onStop?: (index: number) => void;
+}
+
+/** The picks with their places (the scene's `pickTargets`, in order). */
+function usePickedPlaces(
+  handleRef: RefObject<CityWalkHandle | null>
+): PickedPlace[] {
+  const site = useSite();
+  const picks = useSceneStatus("inquiry")?.picked.picks;
+  const [placed, setPlaced] = useState<PickedPlace[]>([]);
+  useEffect(() => {
+    let live = true;
+    const place = async () => {
+      const h = handleRef.current;
+      if (!(h && picks && picks.length > 0)) {
+        setPlaced([]);
+        return;
+      }
+      const credits = cardCredits(site);
+      try {
+        const targets = await h.pickTargets();
+        if (live) {
+          setPlaced(
+            targets.slice(0, picks.length).map((t, i) => ({
+              ...t,
+              title: inquiryCard(picks[i], null, credits).title,
+            }))
+          );
+        }
+      } catch {
+        // a scene gone meanwhile has no picks to stand in for
+      }
+    };
+    void place();
+    return () => {
+      live = false;
+    };
+  }, [handleRef, picks, site]);
+  return placed;
+}
+
+export function StandIns({
+  handleRef,
+  stops = NO_STOPS,
+  onStop,
+}: StandInsProps) {
+  const view = useSceneStatus("standIns");
+  const landmarks = useSceneStatus("site")?.landmarks;
+  const answer = useShownPlaces();
+  const picks = usePickedPlaces(handleRef);
+  const places = useMemo(
+    () =>
+      standInPlaces({
+        picks,
+        answer,
+        stops,
+        landmarks: landmarks ?? [],
+      }),
+    [picks, answer, stops, landmarks]
+  );
+  useEffect(() => {
+    handleRef.current?.setStandInPlaces(places);
+  }, [handleRef, places]);
+
+  const picked = useMemo(
+    () => view.points.filter((p) => p.kind === "pick").map((p) => p.key),
+    [view.points]
+  );
+  const select = (point: StandInPoint) => {
+    const h = handleRef.current;
+    if (!h) {
+      return;
+    }
+    const [kind, rest] = [
+      point.kind,
+      point.key.slice(point.key.indexOf(":") + 1),
+    ];
+    if (kind === "stop") {
+      onStop?.(Number(rest));
+      return;
+    }
+    if (kind === "pick") {
+      const i = places
+        .filter((p) => p.kind === "pick")
+        .findIndex((p) => p.key === point.key);
+      if (i !== -1) {
+        h.selectPick(i);
+      }
+      return;
+    }
+    const place = places.find((p) => p.key === point.key);
+    if (place) {
+      h.pickPlaces([{ x: place.x, y: place.y, r: place.r }]);
+    }
+  };
+
+  return (
+    <Root
+      aria-label={IN_VIEW_LABEL}
+      className="pointer-events-none absolute inset-0 [&[data-moving]>*]:opacity-0"
+      data-keys-own=""
+      moving={view.moving}
+      onSelect={select}
+      picked={picked}
+      points={view.points}
+    >
+      {view.points.map((p) => (
+        <Place
+          className="group absolute size-11 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-selected:focus-visible:ring-4"
+          key={p.key}
+          style={{ left: `${p.u * 100}%`, top: `${p.v * 100}%` }}
+          value={p.key}
+        >
+          <span className="absolute top-full left-1/2 mt-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-popover px-2 py-1 text-popover-foreground text-xs shadow-md">
+            {p.label}
+          </span>
+        </Place>
+      ))}
+    </Root>
+  );
+}

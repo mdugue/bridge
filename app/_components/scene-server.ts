@@ -58,6 +58,7 @@ const REPORTS: Record<ReportName, true> = {
   onReload: true,
   onSiteInfo: true,
   onStage: true,
+  onStandIns: true,
   onStats: true,
   onTrafficHour: true,
   onTramStatus: true,

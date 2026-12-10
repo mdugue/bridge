@@ -82,6 +82,16 @@ export function isControlKey(
   );
 }
 
+/**
+ * True for a key aimed inside a part that owns every key: the stand-ins
+ * over the canvas (stand-ins.tsx), whose typing finds a place by its name
+ * — W, A, S and D there spell, they do not walk.
+ */
+export function ownsKeys(target: EventTarget | null): boolean {
+  const el = target as { closest?: (selector: string) => unknown } | null;
+  return el?.closest?.("[data-keys-own]") != null;
+}
+
 export function attachKeyboardControls(
   { document, window }: KeyboardTargets,
   actions: KeyboardActions
@@ -90,7 +100,12 @@ export function attachKeyboardControls(
     // Held keys auto-repeat. Movement doesn't care (the key set is
     // idempotent), but the one-shot actions must fire once per press —
     // holding R used to re-parse the whole tile on every repeat.
-    if (e.repeat || isTextEntry(e.target) || isControlKey(e.code, e.target)) {
+    if (
+      e.repeat ||
+      isTextEntry(e.target) ||
+      isControlKey(e.code, e.target) ||
+      ownsKeys(e.target)
+    ) {
       return;
     }
     // macOS browsers send no keyup for a key released while ⌘ is down, so a

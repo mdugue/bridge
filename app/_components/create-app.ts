@@ -48,6 +48,7 @@ import type {
   LifecycleSignal,
 } from "@/lib/city/page-lifecycle";
 import type { Landmark } from "@/lib/city/landmarks";
+import type { StandInPlace, StandInView } from "@/lib/city/stand-ins";
 import type { LoadStageId, LoadStageUpdate } from "@/lib/city/load-stages";
 import type { LookKey, LookValues } from "@/lib/city/look-controls";
 import type { LookState } from "@/lib/city/look-state";
@@ -254,6 +255,7 @@ import { createModelCuts } from "./model-cuts";
 import { runCleanups } from "./cleanups";
 import { startDataLayers } from "./data-layers-feature";
 import { createCrosshairFocus } from "./crosshair-focus";
+import { createStandInWatch } from "./stand-in-watch";
 import { createFrameMeter } from "./frame-meter";
 import { createLoadVeilFollow } from "./load-veil-follow";
 import { frameOf } from "./frame-steps";
@@ -564,6 +566,9 @@ export interface CityWalkOptions {
   /** the loaded design as the *Entwurf* panel shows it (ADR 0054), null
    *  without one */
   onDesign?: (status: DesignStatus | null) => void;
+  /** the stand-ins of the places the page named, where the settled view
+   *  shows them (stand-in-watch.ts); `moving` once the camera moves */
+  onStandIns?: (view: StandInView) => void;
   /**
    * Modell's view for the HUD (the scale bar, the north arrow, the
    * projection cards, the minimap's footprint), throttled like the pose;
@@ -734,6 +739,9 @@ export interface SceneApp {
   resize: (size: CanvasSize) => void;
   /** The HUD's panels over the canvas: the nameplate keeps clear of them. */
   setCovers: (boxes: readonly CoverBox[]) => void;
+  /** The places the HUD's stand-ins stand for (ADR 0064): reported back
+   *  through `onStandIns` where the settled view shows them. */
+  setStandInPlaces: (places: readonly StandInPlace[]) => void;
   /** The page's loading veil is gone: `boot:veil-drop` on the trace,
    *  and the spans it ends and starts (stream-timing.ts). */
   veilDropped: () => void;
@@ -3441,6 +3449,24 @@ async function bootApp(
   };
   // Crosshair autofocus for the photographic DoF (crosshair-focus.ts),
   // throttled like the pose (`tickFocus`).
+  // The HUD's stand-ins (ADR 0064): the places it names, put on the canvas
+  // once the view settles; their sight lines see past built BVHs only.
+  const standIns = createStandInWatch({
+    camera: activeCamera,
+    offset,
+    heightAt: siteHeightAt,
+    blocked: (from, to) => {
+      const length = from.distanceTo(to);
+      sightRaycaster.set(from, to.clone().sub(from).normalize());
+      sightRaycaster.far = length;
+      return (
+        nearestCityHit(sightRaycaster, stream.visibleCities(), false)?.hit
+          .point ?? null
+      );
+    },
+    report: (view) => opts.onStandIns?.(view),
+  });
+  streamHook.on(standIns.invalidate);
   const focus = createCrosshairFocus({
     camera,
     cities: stream.visibleCities,
@@ -4124,6 +4150,11 @@ async function bootApp(
         }
       }
       tickFocus(poseTick);
+      if (poseTick) {
+        standIns.tick(
+          pose.getGlideTarget() !== null || modelRig.moving() || walkMovedNow
+        );
+      }
       // FPS at ~2 Hz on its own channel — must NOT churn the heavier stats
       // emit (a whole-scene walk; it also hands the HUD the footprints).
       if (timer.getElapsed() >= fpsDue) {
@@ -4553,6 +4584,7 @@ async function bootApp(
     },
     nameplateShown: () => nameplate.shown(),
     resize,
+    setStandInPlaces: standIns.setPlaces,
     setCovers: (boxes) => {
       covers = boxes;
     },

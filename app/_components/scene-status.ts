@@ -30,6 +30,7 @@ import type { MapFootprints } from "@/lib/city/minimap";
 import type { PlayerPose } from "@/lib/city/pose";
 import { createSliceStore, dataEqual } from "@/lib/city/slice-store";
 import type { SliceStore } from "@/lib/city/slice-store";
+import type { StandInView } from "@/lib/city/stand-ins";
 import type { TrafficHourStatus } from "@/lib/city/traffic-hours";
 import { layerErrorText } from "./boot-error";
 import type { CityWalkOptions, CityWalkStats, SiteInfo } from "./create-app";
@@ -91,6 +92,9 @@ export interface SceneStatusSlices {
   pose: PlayerPose | null;
   /** the loaded design (ADR 0054), for the *Entwurf* panel */
   design: DesignStatus | null;
+  /** the stand-ins over the canvas (ADR 0064), as the scene last placed
+   *  them */
+  standIns: StandInView;
 }
 
 export type SceneStatus = SliceStore<SceneStatusSlices>;
@@ -114,6 +118,7 @@ const INITIAL: SceneStatusSlices = {
   trafficHour: null,
   pose: null,
   design: null,
+  standIns: { moving: false, points: [] },
 };
 
 /**
@@ -168,6 +173,7 @@ export type SceneReports = Required<
     | "onBikeCounts"
     | "onBusy"
     | "onDesign"
+    | "onStandIns"
     | "onError"
     | "onErrorCleared"
     | "onFatal"
@@ -283,6 +289,9 @@ export function sceneReports(
     }),
     onDesign: on((design) => {
       status.set("design", design);
+    }),
+    onStandIns: on((view) => {
+      status.set("standIns", view);
     }),
   };
 }

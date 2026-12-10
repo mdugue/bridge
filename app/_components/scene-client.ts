@@ -94,6 +94,7 @@ const TOLD = [
   "setModelScale",
   "setModelShear",
   "setModelTilt",
+  "setStandInPlaces",
   "setMoveInput",
   "setMovementMode",
   "setViewMode",

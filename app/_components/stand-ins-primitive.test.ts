@@ -1,0 +1,45 @@
+import { expect, test } from "bun:test";
+import type { StandInPoint } from "@/lib/city/stand-ins";
+import { standIns } from "./stand-ins-primitive";
+
+const points: StandInPoint[] = [
+  {
+    key: "landmark:Q1",
+    kind: "landmark",
+    label: "Frauenkirche",
+    u: 0.4,
+    v: 0.3,
+    d: 300,
+  },
+  {
+    key: "pick:1,2",
+    kind: "pick",
+    label: "Semperoper",
+    u: 0.7,
+    v: 0.5,
+    d: 120,
+  },
+];
+
+test("the agent sees the places in view as the list's items", () => {
+  const instance = standIns({ id: "im-bild", points });
+  expect(instance.get().items).toEqual([
+    { value: "landmark:Q1", label: "Frauenkirche" },
+    { value: "pick:1,2", label: "Semperoper" },
+  ]);
+});
+
+test("select takes a key or a name, any case, and refuses what is not in view", () => {
+  const chosen: string[] = [];
+  const instance = standIns({
+    id: "im-bild",
+    points,
+    onSelect: (p) => {
+      chosen.push(p.key);
+    },
+  });
+  expect(instance.api.select("pick:1,2")).toBe(true);
+  expect(instance.api.select("frauenkirche")).toBe(true);
+  expect(instance.api.select("Zwinger")).toBe(false);
+  expect(chosen).toEqual(["pick:1,2", "landmark:Q1"]);
+});

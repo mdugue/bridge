@@ -1,0 +1,139 @@
+/**
+ * The scene's stand-ins (ADR 0064): for each thing worth reaching in the
+ * picture — a landmark, a pick, a place an answer named, a walk's stop —
+ * an invisible element of the page over the canvas at the point where it
+ * stands, so the HUD's behaviours (arrow keys by position, typing a name,
+ * a screen reader, the agent bridge) reach into the 3D view. This module
+ * is the part without THREE or DOM: what a place is, which of those the
+ * scene projected are kept, and what is said about them.
+ */
+
+/** What a stand-in stands for: its kind orders the ones kept. */
+export type StandInKind = "pick" | "answer" | "stop" | "landmark";
+
+/** A place the page asks the scene to place a stand-in for. */
+export interface StandInPlace {
+  /** stable across views: the same thing keeps its key (its focus) */
+  key: string;
+  kind: StandInKind;
+  /** what it is called: the stand-in's name and what typing finds */
+  label: string;
+  /** site CRS (easting, northing) */
+  x: number;
+  y: number;
+  /** the ground at its foot (m a.s.l.), where the page knows it */
+  z?: number;
+  /** its height above that ground (m), where known */
+  h?: number;
+  /** its footprint's radius (m), where known */
+  r?: number;
+}
+
+/** A stand-in as the scene placed it. */
+export interface StandInPoint {
+  key: string;
+  kind: StandInKind;
+  label: string;
+  /** where it stands on the canvas, 0…1 from its left and top edge */
+  u: number;
+  v: number;
+  /** how far from the eye (m) */
+  d: number;
+}
+
+/** What the scene reports of its stand-ins. */
+export interface StandInView {
+  /** the camera moves: the points are where the last still view had them */
+  moving: boolean;
+  points: StandInPoint[];
+}
+
+/** The most stand-ins on the page at once: a phone's DOM stays small. */
+export const MAX_STAND_INS = 24;
+/** The farthest a stand-in reaches (m): beyond it a thing is a speck. */
+export const STAND_IN_REACH_M = 2500;
+/** A stand-in this close to the canvas's edge is left out (0…1): half
+ *  of it would hang outside. */
+export const STAND_IN_EDGE = 0.02;
+/** How tall a thing is taken to be where nobody said (m): a house. */
+export const STAND_IN_DEFAULT_H = 12;
+/** How far round its point a thing reaches where nobody said (m): what a
+ *  sight line hits within it is the thing itself. */
+export const STAND_IN_DEFAULT_R = 20;
+
+const KIND_RANK: Record<StandInKind, number> = {
+  pick: 0,
+  answer: 1,
+  stop: 2,
+  landmark: 3,
+};
+
+/**
+ * The stand-ins kept of those in view: what was picked first, then what
+ * an answer named, a walk's stops, the landmarks; within a kind the
+ * nearest first. A name stands once (the nearer, the more wanted, keeps
+ * it), and at most `max`.
+ */
+export function chooseStandIns(
+  points: readonly StandInPoint[],
+  max: number = MAX_STAND_INS
+): StandInPoint[] {
+  const ordered = [...points].sort(
+    (a, b) => KIND_RANK[a.kind] - KIND_RANK[b.kind] || a.d - b.d
+  );
+  const named = new Set<string>();
+  const kept: StandInPoint[] = [];
+  for (const point of ordered) {
+    const name = point.label.toLocaleLowerCase("de");
+    if (named.has(name)) {
+      continue;
+    }
+    named.add(name);
+    kept.push(point);
+    if (kept.length >= max) {
+      break;
+    }
+  }
+  return kept;
+}
+
+/** Whether a point on the canvas (0…1) lies far enough inside it. */
+export function onCanvas(u: number, v: number): boolean {
+  return (
+    u >= STAND_IN_EDGE &&
+    u <= 1 - STAND_IN_EDGE &&
+    v >= STAND_IN_EDGE &&
+    v <= 1 - STAND_IN_EDGE
+  );
+}
+
+/** Two reports alike: the page's layer is left as it is. */
+export function sameStandIns(a: StandInView | null, b: StandInView): boolean {
+  if (!a || a.moving !== b.moving || a.points.length !== b.points.length) {
+    return false;
+  }
+  return a.points.every((p, i) => {
+    const q = b.points[i];
+    return (
+      p.key === q.key &&
+      p.label === q.label &&
+      Math.abs(p.u - q.u) < 1e-4 &&
+      Math.abs(p.v - q.v) < 1e-4
+    );
+  });
+}
+
+/** What a screen reader hears when the view settles on new stand-ins. */
+export function standInsSaid(count: number): string {
+  if (count === 0) {
+    return "Nichts Benanntes im Bild";
+  }
+  return count === 1 ? "1 Ort im Bild" : `${count} Orte im Bild`;
+}
+
+/** The places' keys and points, alike: the scene need not look again. */
+export function placesKey(places: readonly StandInPlace[]): string {
+  return places
+    .map((p) => `${p.key}|${p.kind}|${p.label}|${p.x}|${p.y}|${p.h ?? ""}`)
+    .join("\n");
+}

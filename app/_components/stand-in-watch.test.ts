@@ -1,0 +1,116 @@
+import { expect, test } from "bun:test";
+import { PerspectiveCamera, Vector3 } from "three/webgpu";
+import type { StandInPlace, StandInView } from "@/lib/city/stand-ins";
+import { createStandInWatch } from "./stand-in-watch";
+
+/** A walker at the origin, 10 m up, looking north (the scene's −z). */
+function setup(
+  blocked: (from: Vector3, to: Vector3) => Vector3 | null = () => null
+) {
+  const camera = new PerspectiveCamera(60, 16 / 9, 1, 5000);
+  camera.position.set(0, 10, 0);
+  camera.lookAt(0, 10, -100);
+  camera.updateMatrixWorld();
+  const reports: StandInView[] = [];
+  const watch = createStandInWatch({
+    camera: () => camera,
+    offset: { cx: 0, cy: 0 },
+    heightAt: (_x, y) => (y > 3000 ? null : 0),
+    blocked,
+    report: (view) => {
+      reports.push(view);
+    },
+  });
+  return { camera, reports, watch };
+}
+
+const place = (key: string, x: number, y: number, h = 12): StandInPlace => ({
+  key,
+  kind: "landmark",
+  label: key,
+  x,
+  y,
+  h,
+});
+
+/** Two ticks on a still camera: the view has settled. */
+const settle = (watch: ReturnType<typeof setup>["watch"]) => {
+  watch.tick(false);
+  watch.tick(false);
+};
+
+test("a place ahead stands on the canvas; one behind, beside or out of reach does not", () => {
+  const { reports, watch } = setup();
+  watch.setPlaces([
+    place("ahead", 0, 200),
+    place("behind", 0, -200),
+    place("beside", 2000, 10),
+    place("far", 0, 2900),
+    place("unloaded", 0, 3500),
+  ]);
+  settle(watch);
+  const last = reports.at(-1);
+  expect(last?.moving).toBe(false);
+  expect(last?.points.map((p) => p.key)).toEqual(["ahead"]);
+  const [ahead] = last?.points ?? [];
+  expect(ahead.u).toBeCloseTo(0.5, 5);
+  // a quarter below its 12 m top is 9 m up, just under the eye at 10 m
+  expect(ahead.v).toBeGreaterThan(0.5);
+  expect(ahead.d).toBeCloseTo(200, 0);
+});
+
+test("a place a building hides stays off; its own walls do not hide it", () => {
+  const near = setup((_from, to) => new Vector3(to.x, to.y, to.z + 10));
+  near.watch.setPlaces([place("own wall", 0, 200)]);
+  settle(near.watch);
+  expect(near.reports.at(-1)?.points).toHaveLength(1);
+
+  const hidden = setup(() => new Vector3(0, 9, -100));
+  hidden.watch.setPlaces([place("behind a house", 0, 200)]);
+  settle(hidden.watch);
+  expect(hidden.reports.at(-1)?.points ?? []).toHaveLength(0);
+});
+
+test("nothing is placed until the camera has stood for a tick", () => {
+  const { reports, watch } = setup();
+  watch.setPlaces([place("ahead", 0, 200)]);
+  watch.tick(false);
+  expect(reports).toHaveLength(0);
+  watch.tick(false);
+  expect(reports).toHaveLength(1);
+});
+
+test("a move is reported once, the last points kept; the new still view places again", () => {
+  const { camera, reports, watch } = setup();
+  watch.setPlaces([place("ahead", 0, 200)]);
+  settle(watch);
+  camera.position.x = 5;
+  camera.updateMatrixWorld();
+  watch.tick(false);
+  camera.position.x = 6;
+  camera.updateMatrixWorld();
+  watch.tick(false);
+  expect(reports.map((r) => r.moving)).toEqual([false, true]);
+  expect(reports[1].points.map((p) => p.key)).toEqual(["ahead"]);
+  watch.tick(false);
+  expect(reports.at(-1)?.moving).toBe(false);
+  expect(reports.at(-1)?.points[0].u).toBeLessThan(0.5);
+});
+
+test("a glide under way holds the points as moving", () => {
+  const { reports, watch } = setup();
+  watch.setPlaces([place("ahead", 0, 200)]);
+  settle(watch);
+  watch.tick(true);
+  watch.tick(true);
+  expect(reports.map((r) => r.moving)).toEqual([false, true]);
+});
+
+test("no places: the last points go", () => {
+  const { reports, watch } = setup();
+  watch.setPlaces([place("ahead", 0, 200)]);
+  settle(watch);
+  watch.setPlaces([]);
+  watch.tick(false);
+  expect(reports.at(-1)).toEqual({ moving: false, points: [] });
+});
