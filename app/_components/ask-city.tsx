@@ -107,7 +107,7 @@ import {
 import { cn } from "cn";
 import { useSidebar } from "@/components/ui/sidebar";
 import { AnswerChipRows, answerChips } from "./ask-chips";
-import { lastAnswer, useShownEffects } from "./ask-effects";
+import { lastAnswer, shownCalls, useShownEffects } from "./ask-effects";
 import type { Operate } from "./ask-effects";
 import { ASK_CARD_ATTR, pageBridge } from "./agent-bridge";
 import { namesCityView } from "@/lib/city/ask-surface";
@@ -412,7 +412,7 @@ const AskCity = ({
           )}
         </div>
       </section>
-      <AskNotices coarse={coarse} notices={notices} />
+      <AskNotices coarse={coarse} notices={notices} tall={verlauf && talking} />
     </>
   );
 };
@@ -435,8 +435,9 @@ const HearingVeil = ({
       aria-label="Hörmodus beenden"
       className={cn(
         "pointer-events-auto absolute left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1.5 text-[12px] text-white/85 shadow-sm backdrop-blur-sm hover:bg-black/60",
-        // the desktop's bottom holds the question
-        coarse ? "bottom-16" : "top-4"
+        // the desktop's bottom holds the question, its top centre the
+        // notices (ask-notices.tsx): below them
+        coarse ? "bottom-16" : "top-16"
       )}
       data-testid="ask-hearing"
       onClick={onEnd}
@@ -1000,6 +1001,16 @@ const Conversation = ({
   }, [session, bridge, surfaces, selectedBefore]);
   const modelName =
     askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
+  // the view the answer changed: its notice is set before the loading
+  // edge's below (effects run in order), so an answer's selection notice,
+  // the newer, stands in front for its while and this one shows after it
+  const lastAnswered = turnsOf(chat.messages).at(-1);
+  useOperatedNotice(
+    notices,
+    bridge,
+    lastAnswered ? triedOut(lastAnswered.answer) : false,
+    !chat.isLoading
+  );
   // the chat's loading edges are the answer's start and end
   const wasLoading = useRef(false);
   useEffect(() => {
@@ -1013,7 +1024,7 @@ const Conversation = ({
       onPlaces?.(placesShown(answerChips(answer).places, scene.within));
       // its places replaced a selection: that one is a tap away
       const before = selectedBefore.get();
-      if (!failed && before.length > 0 && selectedPlaces(answer)) {
+      if (!failed && before.length > 0 && selectedPlaces(answer, scene)) {
         noticeSelected(notices, () => scene.select(before));
       }
       session.dispatch({ type: "answerEnded", text, failed });
@@ -1123,13 +1134,6 @@ const Conversation = ({
   const failure =
     chat.error && chat.error !== renewed.error ? askFailure(chat.error) : null;
   const turns = turnsOf(chat.messages);
-  const lastTurn = turns.at(-1);
-  useOperatedNotice(
-    notices,
-    bridge,
-    lastTurn ? triedOut(lastTurn.answer) : false,
-    !chat.isLoading
-  );
   // without the Verlauf, the last turn alone: the answer shows in the city
   const from = verlauf ? 0 : Math.max(0, turns.length - 1);
 
@@ -1470,18 +1474,30 @@ function triedOut(answer: readonly UIMessage[]): boolean {
   );
 }
 
-/** Keeps what is selected now, for the answer to offer back. */
+/** Keeps what is selected now, for the answer to offer back; nothing
+ *  where the scene cannot say (it is gone). */
 async function rememberPicked(
   scene: AskScene,
   into: { set: (value: readonly AskTarget[]) => void }
 ): Promise<void> {
-  into.set(await scene.picked());
+  try {
+    into.set(await scene.picked());
+  } catch {
+    into.set([]);
+  }
 }
 
-/** Whether an answer showed places, which selects them (`zeige`). */
-function selectedPlaces(answer: readonly UIMessage[]): boolean {
-  return answer.some((m) =>
-    m.parts.some((p) => p.type === "tool-call" && p.name === "zeige")
+/** Whether an answer selected places: a `zeige` the server answered ok
+ *  with a place in the site (`showPlaces` selects only those). */
+function selectedPlaces(
+  answer: readonly UIMessage[],
+  scene: AskScene
+): boolean {
+  return shownCalls(answer).some(
+    (c) =>
+      c.name === "zeige" &&
+      Array.isArray(c.input.ziele) &&
+      placesShown(c.input.ziele as AskPlace[], scene.within).length > 0
   );
 }
 

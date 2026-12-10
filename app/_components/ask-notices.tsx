@@ -16,8 +16,10 @@ import {
   createToaster,
 } from "@ui-sdk/react/toast";
 import type { Toaster } from "@ui-sdk/react/toast";
+import { cn } from "cn";
 import type { ReactNode } from "react";
 import { useEffect, useSyncExternalStore } from "react";
+import { ASK_CARD_ATTR } from "./agent-bridge";
 import type { Bridge } from "./agent-bridge";
 
 export type Notices = Toaster<ReactNode>;
@@ -63,6 +65,9 @@ export function useOperatedNotice(
       {
         id: OPERATED,
         duration: Number.POSITIVE_INFINITY,
+        // it goes when the change does: a swipe or Escape would take the
+        // way back while the change still stands
+        dismissible: false,
         action: {
           label: trial ? "Zurück" : "Zurück zu meiner Ansicht",
           onAction: async () => {
@@ -90,24 +95,33 @@ const BUTTON =
   "shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium whitespace-nowrap";
 
 /** The region the notices show in: top centre on a desktop, under the
- *  card's place on a phone (whose top holds the card). */
+ *  card's place on a phone (whose top holds the card, taller with the
+ *  Verlauf). Its buttons are the visitor's, like the card's own: the
+ *  agent bridge leaves them out (`ASK_CARD_ATTR`). */
 export const AskNotices = ({
   coarse,
   notices,
+  tall,
 }: {
   coarse: boolean;
   notices: Notices;
+  /** the card shows the whole conversation (its taller frame) */
+  tall: boolean;
 }) => (
   <ToastRegion
     align="center"
     aria-label="Hinweise von Frag die Stadt"
     className={
       coarse
-        ? "fixed inset-x-3 top-[calc(55dvh+1.5rem)] m-0 h-(--toast-front-height) w-auto overflow-visible bg-transparent p-0"
+        ? cn(
+            "fixed inset-x-3 m-0 h-(--toast-front-height) w-auto overflow-visible bg-transparent p-0",
+            tall ? "top-[calc(80dvh+1.5rem)]" : "top-[calc(55dvh+1.5rem)]"
+          )
         : "fixed top-4 left-1/2 m-0 h-(--toast-front-height) w-[min(30rem,calc(100%-2rem))] -translate-x-1/2 overflow-visible bg-transparent p-0"
     }
     side="top"
     toaster={notices}
+    {...{ [ASK_CARD_ATTR]: "" }}
   >
     {(toast) => (
       <Toast
