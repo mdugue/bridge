@@ -8,13 +8,16 @@
  * and a screen reader hears how many places the view holds when it
  * settles on new ones while focus is among them (`announce`); a Shift
  * drag with the mouse over the canvas draws a rectangle that picks every
- * place it touches (`createLasso`). The agent
+ * place it touches (`createLasso`); a loaded design's stand-in is its
+ * handle: dragged, or nudged with Alt and the arrows (a metre; with
+ * Shift ten), it moves the design over the ground (`createMove`). The agent
  * bridge reads the places as the list's items and may `select` one.
  * DOM-free: the behaviours bind through the slots.
  */
 import {
   announce,
   createLasso,
+  createMove,
   createRovingFocus,
   createTypeahead,
   definePrimitive,
@@ -23,8 +26,8 @@ import {
   live,
   spatialMove,
 } from "@ui-sdk/core";
-import type { LassoDraft } from "@ui-sdk/core";
-import { standInsSaid } from "@/lib/city/stand-ins";
+import type { LassoDraft, MoveDraft, MovePoint } from "@ui-sdk/core";
+import { groundNudge, groundShift, standInsSaid } from "@/lib/city/stand-ins";
 import type { StandInPoint } from "@/lib/city/stand-ins";
 
 /** What the list is called: the bridge and a screen reader name it so. */
@@ -42,6 +45,8 @@ export interface StandInsOptions {
   /** the places a rectangle drawn over the canvas holds, what was picked
    *  before among them: the selection they become */
   onPickMany?: (points: StandInPoint[]) => void;
+  /** the design's handle moved: by so much easting and northing (m) */
+  onMoveDesign?: (east: number, north: number) => void;
 }
 
 interface StandInsState {
@@ -52,6 +57,10 @@ interface StandInsState {
   focused: string | null;
   /** the rectangle being drawn over the canvas */
   lasso: LassoDraft | null;
+  /** every handle where it rests: the scene moves the design, not this */
+  rest: Record<string, MovePoint>;
+  /** the design's handle as a pointer drags it (CSS px) */
+  move: MoveDraft | null;
 }
 
 /** The keys the list moves with. */
@@ -70,6 +79,16 @@ const fromPoints = (points: StandInPoint[] = []) => ({
   items: points.map((p) => ({ value: p.key, label: p.label })),
 });
 
+/** A stand-in's place on the canvas and the drag's offset, as CSS. */
+function placeStyle(state: StandInsState, key: string): string | undefined {
+  const point = state.points.find((p) => p.key === key);
+  if (!point) {
+    return undefined;
+  }
+  const drag = state.move?.keys.includes(key) ? state.move : null;
+  return `left:${point.u * 100}%;top:${point.v * 100}%;--move-x:${drag?.dx ?? 0}px;--move-y:${drag?.dy ?? 0}px`;
+}
+
 export const standIns = definePrimitive({
   name: "stand-ins",
   options: {
@@ -78,6 +97,7 @@ export const standIns = definePrimitive({
     picked: "list",
     onSelect: "callback",
     onPickMany: "callback",
+    onMoveDesign: "callback",
   },
   state: (options: StandInsOptions): StandInsState => ({
     ...fromPoints(options.points),
@@ -85,8 +105,10 @@ export const standIns = definePrimitive({
     picked: options.picked ?? [],
     focused: null,
     lasso: null,
+    rest: {},
+    move: null,
   }),
-  live: ["lasso"],
+  live: ["lasso", "move"],
   sync: (options) => ({
     ...fromPoints(options.points),
     moving: options.moving ?? false,
@@ -133,9 +155,40 @@ export const standIns = definePrimitive({
       },
       message: (n) => (n === 1 ? "1 Ort ausgewählt" : `${n} Orte ausgewählt`),
     });
+    let moved = 0;
+    const move = createMove(context, {
+      key: "rest",
+      draft: "move",
+      // a drag moves by CSS px, an arrow by metres (`step` both ways)
+      set: (value, { reason }) => {
+        const point = context.store
+          .get()
+          .points.find((p) => p.kind === "design");
+        const at = value[point?.key ?? ""];
+        const height = context.element("root")?.clientHeight ?? 0;
+        const byKey = reason === "move-key";
+        if (!(point?.ground && at && (byKey || height > 0))) {
+          return false;
+        }
+        const [east, north] = byKey
+          ? groundNudge(point.ground, at.x, at.y, Math.hypot(at.x, at.y))
+          : groundShift(point.ground, at.x / height, at.y / height);
+        moved = Math.hypot(east, north);
+        context.options().onMoveDesign?.(east, north);
+        return moved > 0;
+      },
+      disabled: (key) =>
+        context.store.get().points.find((p) => p.key === key)?.kind !==
+        "design",
+      label: (key) =>
+        context.store.get().points.find((p) => p.key === key)?.label,
+      message: ({ label }) =>
+        `${label} um ${moved.toLocaleString("de", { maximumFractionDigits: 1 })} m verschoben`,
+    });
     return {
       roving,
       lasso,
+      move,
       /** Picks a place, as a click on it does; false where none is so. */
       select(which: string): boolean {
         const point = find(which);
@@ -146,6 +199,9 @@ export const standIns = definePrimitive({
       },
       keydown(event: KeyboardEvent, el: HTMLElement) {
         const key = el.dataset.value ?? "";
+        if (move.keydown(event, key)) {
+          return;
+        }
         if (
           event.key === "Enter" ||
           (event.key === " " && !typeahead.active())
@@ -210,14 +266,28 @@ export const standIns = definePrimitive({
       focus: "roving",
       attrs: (state, part) => ({
         "aria-selected": String(state.picked.includes(part.key)),
+        "data-kind": state.points.find((p) => p.key === part.key)?.kind,
         "data-value": part.key,
         tabindex: part.api.roving.tabIndex(state, part),
       }),
       press: ({ api, key }) => {
         api.select(key);
       },
+      on: {
+        // only the design's handle takes the pointer (stand-ins.tsx); its
+        // press is no lasso's on the canvas below
+        pointerdown: (event, { api, el, key }) => {
+          if (el) {
+            event.stopPropagation();
+            api.move.pointerdown(event, key, el);
+          }
+        },
+      },
+      // where it stands, as the drag holds it: kept here, not by a render
       live: live((state, { key, api }) => ({
         "data-lassoed": api.lasso.touches(state, key) ? "" : undefined,
+        "data-dragging": api.move.dragging(state, key) ? "" : undefined,
+        style: placeStyle(state, key),
       })),
       bind: (el, part) => part.api.roving.bind(el, part),
     }),

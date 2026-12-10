@@ -43,3 +43,49 @@ test("select takes a key or a name, any case, and refuses what is not in view", 
   expect(instance.api.select("Zwinger")).toBe(false);
   expect(chosen).toEqual(["pick:1,2", "landmark:Q1"]);
 });
+
+const key = (k: string, mods: { altKey?: boolean; shiftKey?: boolean } = {}) =>
+  ({
+    key: k,
+    altKey: false,
+    shiftKey: false,
+    ...mods,
+    preventDefault: () => {},
+  }) as unknown as KeyboardEvent;
+
+test("Alt and an arrow nudge the design a metre on the ground, Shift ten; others stay", () => {
+  const moves: [number, number][] = [];
+  const design: StandInPoint = {
+    key: "design",
+    kind: "design",
+    label: "Entwurf Turm",
+    u: 0.5,
+    v: 0.5,
+    d: 200,
+    ground: { right: [600, 0], down: [0, -1800] },
+  };
+  const instance = standIns({
+    id: "im-bild",
+    points: [...points, design],
+    onMoveDesign: (east, north) => {
+      moves.push([east, north]);
+    },
+  });
+  expect(
+    instance.api.move.keydown(key("ArrowRight", { altKey: true }), "design")
+  ).toBe(true);
+  expect(
+    instance.api.move.keydown(
+      key("ArrowUp", { altKey: true, shiftKey: true }),
+      "design"
+    )
+  ).toBe(true);
+  expect(
+    instance.api.move.keydown(key("ArrowRight", { altKey: true }), "pick:1,2")
+  ).toBe(false);
+  expect(instance.api.move.keydown(key("ArrowRight"), "design")).toBe(false);
+  expect(moves.map(([e, n]) => [Math.round(e), Math.round(n)])).toEqual([
+    [1, 0],
+    [0, 10],
+  ]);
+});

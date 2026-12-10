@@ -8,14 +8,16 @@
  * quarter below its top) and only where a sight line from the eye reaches
  * it past the buildings whose BVH is built; a place whose ground is not
  * loaded yet waits for the stream to bring it, one under a HUD panel
- * for the panel to go.
+ * for the panel to go. A design's stand-in also carries how the screen's
+ * axes lie on the ground there, for a drag to move it.
  */
-import { Vector3 } from "three/webgpu";
+import { Plane, Ray, Vector3 } from "three/webgpu";
 import type { Camera } from "three/webgpu";
 import { epsgToWorld, worldToEpsg } from "@/lib/city/frames";
 import type { RecenterOffset } from "@/lib/city/frames";
 import {
   chooseStandIns,
+  GROUND_SPAN_MAX_M,
   onCanvas,
   placesKey,
   sameStandIns,
@@ -24,6 +26,7 @@ import {
   STAND_IN_REACH_M,
 } from "@/lib/city/stand-ins";
 import type {
+  StandInGround,
   StandInPlace,
   StandInPoint,
   StandInView,
@@ -63,6 +66,60 @@ export interface StandInWatch {
   invalidate: () => void;
   /** the 10 Hz tick: `moving`, a glide or Modell's move is under way */
   tick: (moving: boolean) => void;
+}
+
+/** The step (canvas heights) the ground's axes are measured over. */
+const GROUND_STEP = 0.02;
+const sight = new Ray();
+const level = new Plane();
+const near = new Vector3();
+const far = new Vector3();
+const crossing = new Vector3();
+
+/** Where the sight line through NDC (x, y) meets the level plane, or
+ *  null where it runs away from it. */
+function onLevel(camera: Camera, x: number, y: number): Vector3 | null {
+  near.set(x, y, -1).unproject(camera);
+  far.set(x, y, 1).unproject(camera);
+  sight.set(near, far.sub(near).normalize());
+  return sight.intersectPlane(level, crossing);
+}
+
+/** How the screen's axes lie on the ground at `at` (its level), per
+ *  canvas height; null where the view looks along the ground there. */
+function groundAxes(
+  camera: Camera,
+  at: Vector3,
+  ndc: Vector3
+): StandInGround | null {
+  level.set(new Vector3(0, 1, 0), -at.y);
+  const ortho = camera as Camera & {
+    left?: number;
+    right?: number;
+    top?: number;
+    bottom?: number;
+    aspect?: number;
+  };
+  const aspect =
+    ortho.aspect ??
+    ((ortho.right ?? 1) - (ortho.left ?? -1)) /
+      ((ortho.top ?? 1) - (ortho.bottom ?? -1));
+  const step = 2 * GROUND_STEP;
+  const from = onLevel(camera, ndc.x, ndc.y)?.clone();
+  const right = onLevel(camera, ndc.x + step / aspect, ndc.y)?.clone();
+  const down = onLevel(camera, ndc.x, ndc.y - step)?.clone();
+  if (!(from && right && down)) {
+    return null;
+  }
+  const axis = (to: Vector3): [number, number] | null => {
+    // world x is easting, world z southing (frames.ts)
+    const e = (to.x - from.x) / GROUND_STEP;
+    const n = -(to.z - from.z) / GROUND_STEP;
+    return Math.hypot(e, n) <= GROUND_SPAN_MAX_M ? [e, n] : null;
+  };
+  const r = axis(right);
+  const d = axis(down);
+  return r && d ? { right: r, down: d } : null;
 }
 
 /** The camera's matrices, flat: unchanged between two ticks, it stands. */
@@ -145,7 +202,21 @@ export function createStandInWatch(deps: StandInWatchDeps): StandInWatch {
         return null;
       }
     }
-    return { key: place.key, kind: place.kind, label: place.label, u, v, d };
+    const point: StandInPoint = {
+      key: place.key,
+      kind: place.kind,
+      label: place.label,
+      u,
+      v,
+      d,
+    };
+    if (place.kind === "design") {
+      const axes = groundAxes(camera, at, ndc);
+      if (axes) {
+        point.ground = axes;
+      }
+    }
+    return point;
   };
 
   const place = (camera: Camera) => {

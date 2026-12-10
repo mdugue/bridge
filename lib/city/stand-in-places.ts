@@ -37,7 +37,19 @@ export interface StopPlace {
   at: readonly [number, number, number];
 }
 
+/** A loaded design: its anchor (site CRS), its base, height and the
+ *  radius of its footprint (m). */
+export interface DesignPlace {
+  name: string;
+  east: number;
+  north: number;
+  base: number;
+  height: number;
+  r: number;
+}
+
 export interface StandInSources {
+  design?: DesignPlace | null;
   picks: readonly PickedPlace[];
   answer: readonly NamedPlace[];
   stops: readonly StopPlace[];
@@ -65,6 +77,9 @@ const picked = (
   reach: (pick: PickedPlace) => number
 ): boolean => picks.some((q) => Math.hypot(q.x - x, q.y - y) < reach(q));
 
+/** The design's stand-in's key: there is one design at a time. */
+export const DESIGN_KEY = "design";
+
 /** A pick's key (the stand-in's, the page's to find it again). */
 export const pickKey = (p: PickedPlace) => `pick:${at(p.x, p.y, p.title)}`;
 
@@ -72,6 +87,20 @@ export const pickKey = (p: PickedPlace) => `pick:${at(p.x, p.y, p.title)}`;
  *  view, picks first). */
 export function standInPlaces(sources: StandInSources): StandInPlace[] {
   const places: StandInPlace[] = [];
+  const { design } = sources;
+  if (design) {
+    places.push({
+      key: DESIGN_KEY,
+      kind: "design",
+      label: `Entwurf ${design.name}`,
+      x: design.east,
+      y: design.north,
+      z: design.base,
+      h: design.height,
+      // what a sight line meets within it is the design or what it hides
+      r: design.r,
+    });
+  }
   for (const p of sources.picks) {
     places.push({
       key: pickKey(p),

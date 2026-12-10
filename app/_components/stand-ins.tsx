@@ -6,7 +6,8 @@
  * stop, a landmark — at the point the scene placed it
  * (stand-in-watch.ts), so the keyboard, a screen reader and the agent
  * bridge reach into the 3D view (stand-ins-primitive.ts says how). They
- * take no pointer: a tap or a drag on the canvas is the canvas's. Focus
+ * take no pointer — a tap or a drag on the canvas is the canvas's — but
+ * a loaded design's, a dashed handle that a drag moves it by. Focus
  * shows the place's ring and name; while the camera moves they fade.
  * A Shift drag with the mouse over the canvas draws a rectangle; the
  * places it touches light up and become the selection when it lifts.
@@ -18,8 +19,14 @@ import type { RefObject } from "react";
 import { cardCredits } from "@/lib/city/card-lines";
 import { inquiryCard } from "@/lib/city/inquiry";
 import { pickKey, standInPlaces } from "@/lib/city/stand-in-places";
-import type { PickedPlace, StopPlace } from "@/lib/city/stand-in-places";
+import type {
+  DesignPlace,
+  PickedPlace,
+  StopPlace,
+} from "@/lib/city/stand-in-places";
 import type { StandInPoint } from "@/lib/city/stand-ins";
+import type { DesignStatus } from "./design-layer";
+import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import { useSceneStatus } from "./scene-status";
 import { setShownPlaces, useShownPlaces } from "./shown-places";
@@ -39,6 +46,23 @@ export interface StandInsProps {
   /** the walk under way's stops, and how to go to one */
   stops?: readonly StopPlace[];
   onStop?: (index: number) => void;
+}
+
+/** The loaded design as a place to stand in for: its anchor, raised
+ *  over its base by its height. */
+function designPlace(design: DesignStatus | null): DesignPlace | null {
+  if (!design) {
+    return null;
+  }
+  const [width, depth, height] = design.size;
+  return {
+    name: design.name,
+    east: design.placement.east,
+    north: design.placement.north,
+    base: design.placement.base,
+    height,
+    r: Math.hypot(width, depth) / 2,
+  };
 }
 
 /** The picks with their places (the scene's `pickTargets`, in order). */
@@ -90,15 +114,18 @@ export function StandIns({
   const landmarks = useSceneStatus("site")?.landmarks;
   const answer = useShownPlaces();
   const picks = usePickedPlaces(handleRef);
+  const loaded = useSceneStatus("design");
+  const design = useMemo(() => designPlace(loaded), [loaded]);
   const places = useMemo(
     () =>
       standInPlaces({
+        design,
         picks,
         answer,
         stops,
         landmarks: landmarks ?? [],
       }),
-    [picks, answer, stops, landmarks]
+    [design, picks, answer, stops, landmarks]
   );
   useEffect(() => {
     handleRef.current?.setStandInPlaces(places);
@@ -148,12 +175,26 @@ export function StandIns({
     }
   };
 
+  // the handle's drag or nudge, on the ground: the scene moves the design
+  const moveDesign = (east: number, north: number) => {
+    const p = loaded?.placement;
+    if (p) {
+      settle(
+        handleRef.current?.design.setPlacement({
+          east: p.east + east,
+          north: p.north + north,
+        })
+      );
+    }
+  };
+
   return (
     <Root
       aria-label={IN_VIEW_LABEL}
       className="pointer-events-none absolute inset-0 [&[data-moving]>*]:opacity-0"
       data-keys-own=""
       moving={view.moving}
+      onMoveDesign={moveDesign}
       onPickMany={pickMany}
       onSelect={select}
       picked={picked}
@@ -161,12 +202,11 @@ export function StandIns({
     >
       {view.points.map((p) => (
         <Place
-          className="group absolute size-11 data-lassoed:opacity-100 data-lassoed:ring-2 data-lassoed:ring-primary -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-selected:focus-visible:ring-4"
+          className="group absolute size-11 translate-x-[calc(var(--move-x,0px)-50%)] translate-y-[calc(var(--move-y,0px)-50%)] rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-selected:focus-visible:ring-4 data-[kind=design]:pointer-events-auto data-[kind=design]:cursor-move data-[kind=design]:border-2 data-[kind=design]:border-primary data-[kind=design]:border-dashed data-[kind=design]:bg-primary/15 data-[kind=design]:opacity-100 data-dragging:cursor-grabbing data-lassoed:opacity-100 data-lassoed:ring-2 data-lassoed:ring-primary"
           key={p.key}
-          style={{ left: `${p.u * 100}%`, top: `${p.v * 100}%` }}
           value={p.key}
         >
-          <span className="absolute top-full left-1/2 mt-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-popover px-2 py-1 text-popover-foreground text-xs shadow-md">
+          <span className="absolute top-full left-1/2 mt-2 -translate-x-1/2 whitespace-nowrap rounded-md group-data-[kind=design]:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 bg-popover px-2 py-1 text-popover-foreground text-xs shadow-md">
             {p.label}
           </span>
         </Place>

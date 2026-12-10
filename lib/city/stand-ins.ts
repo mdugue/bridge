@@ -3,13 +3,14 @@
  * picture — a landmark, a pick, a place an answer named, a walk's stop —
  * an invisible element of the page over the canvas at the point where it
  * stands, so the HUD's behaviours (arrow keys by position, typing a name,
- * a screen reader, the agent bridge) reach into the 3D view. This module
+ * a screen reader, the agent bridge) reach into the 3D view; a loaded
+ * design's stand-in is its handle, dragged to move it. This module
  * is the part without THREE or DOM: what a place is, which of those the
  * scene projected are kept, and what is said about them.
  */
 
 /** What a stand-in stands for: its kind orders the ones kept. */
-export type StandInKind = "pick" | "answer" | "stop" | "landmark";
+export type StandInKind = "design" | "pick" | "answer" | "stop" | "landmark";
 
 /** A place the page asks the scene to place a stand-in for. */
 export interface StandInPlace {
@@ -39,6 +40,16 @@ export interface StandInPoint {
   v: number;
   /** how far from the eye (m) */
   d: number;
+  /** a design's: the ground (site CRS, m) its anchor crosses as it moves
+   *  one canvas height right and down, on the level where it stands */
+  ground?: StandInGround;
+}
+
+/** How the screen's axes lie on the ground at a point (site CRS, m per
+ *  canvas height): a drag over the canvas becomes a move on the ground. */
+export interface StandInGround {
+  right: readonly [number, number];
+  down: readonly [number, number];
 }
 
 /** What the scene reports of its stand-ins. */
@@ -62,10 +73,11 @@ export const STAND_IN_DEFAULT_H = 12;
 export const STAND_IN_DEFAULT_R = 20;
 
 const KIND_RANK: Record<StandInKind, number> = {
-  pick: 0,
-  answer: 1,
-  stop: 2,
-  landmark: 3,
+  design: 0,
+  pick: 1,
+  answer: 2,
+  stop: 3,
+  landmark: 4,
 };
 
 /** Two stand-ins of one name this close on the canvas (0…1) are one
@@ -78,7 +90,7 @@ const sameThing = (a: StandInPoint, b: StandInPoint) =>
   Math.hypot(a.u - b.u, a.v - b.v) < SAME_THING;
 
 /**
- * The stand-ins kept of those in view: what was picked first, then what
+ * The stand-ins kept of those in view: a design's handle, what was picked, then what
  * an answer named, a walk's stops, the landmarks; within a kind the
  * nearest first. A thing named twice at one spot stands once (the more
  * wanted keeps it) — two trees both called „Baum“ stay two — and at most
@@ -114,6 +126,16 @@ export function onCanvas(u: number, v: number): boolean {
   );
 }
 
+const sameGround = (a?: StandInGround, b?: StandInGround) =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    [0, 1].every(
+      (i) =>
+        Math.abs(a.right[i] - b.right[i]) < 1e-3 &&
+        Math.abs(a.down[i] - b.down[i]) < 1e-3
+    ));
+
 /** Two reports alike: the page's layer is left as it is. */
 export function sameStandIns(a: StandInView | null, b: StandInView): boolean {
   if (!a || a.moving !== b.moving || a.points.length !== b.points.length) {
@@ -125,7 +147,8 @@ export function sameStandIns(a: StandInView | null, b: StandInView): boolean {
       p.key === q.key &&
       p.label === q.label &&
       Math.abs(p.u - q.u) < 1e-4 &&
-      Math.abs(p.v - q.v) < 1e-4
+      Math.abs(p.v - q.v) < 1e-4 &&
+      sameGround(p.ground, q.ground)
     );
   });
 }
@@ -146,4 +169,35 @@ export function placesKey(places: readonly StandInPlace[]): string {
         `${p.key}|${p.kind}|${p.label}|${p.x}|${p.y}|${p.z ?? ""}|${p.h ?? ""}|${p.r ?? ""}`
     )
     .join("\n");
+}
+
+/** The farthest a design's handle moves on the ground per canvas height
+ *  (m): a sight line near the horizon would throw it kilometres. */
+export const GROUND_SPAN_MAX_M = 2000;
+
+/** Where a drag of (dx, dy) canvas heights takes a point on the ground:
+ *  the change of its easting and northing (m). */
+export function groundShift(
+  ground: StandInGround,
+  dx: number,
+  dy: number
+): [number, number] {
+  return [
+    ground.right[0] * dx + ground.down[0] * dy,
+    ground.right[1] * dx + ground.down[1] * dy,
+  ];
+}
+
+/** An arrow's nudge of `m` metres on the ground, along the screen axis
+ *  (dx, dy signs) as it lies there: the same metres in every direction,
+ *  however steeply the view looks at the ground. */
+export function groundNudge(
+  ground: StandInGround,
+  dx: number,
+  dy: number,
+  m: number
+): [number, number] {
+  const [e, n] = groundShift(ground, Math.sign(dx), Math.sign(dy));
+  const length = Math.hypot(e, n);
+  return length > 0 ? [(e / length) * m, (n / length) * m] : [0, 0];
 }

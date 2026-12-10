@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import {
   chooseStandIns,
+  groundNudge,
+  groundShift,
   MAX_STAND_INS,
   onCanvas,
   sameStandIns,
@@ -81,4 +83,13 @@ test("what a screen reader hears, in German, by count", () => {
   expect(standInsSaid(0)).toBe("Nichts Benanntes im Bild");
   expect(standInsSaid(1)).toBe("1 Ort im Bild");
   expect(standInsSaid(7)).toBe("7 Orte im Bild");
+});
+
+test("a drag becomes a shift on the ground; an arrow's nudge is metres along it", () => {
+  const ground = { right: [600, 0], down: [0, -1800] } as const;
+  expect(groundShift(ground, 0.1, 0.1)).toEqual([60, -180]);
+  const [e, n] = groundNudge(ground, 0, 1, 1);
+  expect(e).toBeCloseTo(0);
+  expect(n).toBeCloseTo(-1);
+  expect(groundNudge(ground, 1, 0, 10)).toEqual([10, 0]);
 });

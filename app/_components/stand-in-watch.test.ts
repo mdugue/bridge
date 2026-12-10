@@ -160,3 +160,44 @@ test("no places: the last points go", () => {
   watch.tick(false);
   expect(reports.at(-1)).toEqual({ moving: false, points: [] });
 });
+
+test("a design's handle says how the screen's axes lie on the ground there", () => {
+  const camera = new OrthographicCamera(-500, 500, 300, -300, 1, 40_000);
+  camera.position.set(0, 20_000, 0.01);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const reports: StandInView[] = [];
+  const watch = createStandInWatch({
+    camera: () => camera,
+    offset: { cx: 0, cy: 0 },
+    heightAt: () => 0,
+    blocked: () => null,
+    covers: () => [],
+    report: (view) => {
+      reports.push(view);
+    },
+  });
+  watch.setPlaces([
+    { ...place("design", 100, 50), kind: "design" },
+    place("church", -100, 50),
+  ]);
+  settle(watch);
+  const [design, church] = reports.at(-1)?.points ?? [];
+  // north up, a canvas height of 600 m: right is east, down is south
+  expect(design.ground?.right[0]).toBeCloseTo(600, 0);
+  expect(design.ground?.right[1]).toBeCloseTo(0, 0);
+  expect(design.ground?.down[0]).toBeCloseTo(0, 0);
+  expect(design.ground?.down[1]).toBeCloseTo(-600, 0);
+  expect(church.ground).toBeUndefined();
+});
+
+test("seen from a walker's eye, a drag down the screen covers more ground than one across", () => {
+  const { reports, watch } = setup();
+  watch.setPlaces([{ ...place("design", 0, 100, 0), kind: "design" }]);
+  settle(watch);
+  const ground = reports.at(-1)?.points[0].ground;
+  expect(ground?.right[0]).toBeGreaterThan(0);
+  // down the screen is towards the eye: south
+  expect(ground?.down[1]).toBeLessThan(0);
+  expect(Math.abs(ground?.down[1] ?? 0)).toBeGreaterThan(ground?.right[0] ?? 0);
+});
