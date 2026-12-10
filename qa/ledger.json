@@ -406,11 +406,11 @@
   "browser": {
     "readWith": "chromium 159.0.8154.6, google / swiftshader",
     "firstLoad": {
-      "files": 46,
-      "gzip": 1134608,
+      "files": 44,
+      "gzip": 1109866,
       "workerOnly": {
         "files": 9,
-        "gzip": 38708
+        "gzip": 40917
       }
     },
     "phoneLiteSpawnCache": {
