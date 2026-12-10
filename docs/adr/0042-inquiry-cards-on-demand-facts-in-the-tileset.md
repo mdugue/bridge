@@ -24,7 +24,10 @@ server.
 3. **Text appears only on demand.** A click, a long press or `I` asks
    what is under the pointer; the answer is a non-modal card in the HUD
    (a bottom sheet on touch), its name repeated in the scene (point 4). It shows only measured or mapped
-   facts, never an estimate, with a source line per source.
+   facts, never an estimate, with a source line per source. The one
+   exception is asked for: a question put to *Frag die Stadt* from the
+   card brings its answer back into it, marked as a model's narration
+   (ADR 0056).
 4. **The scene is wordless until asked.** The asked element is marked in
    the scene — a pencil hatch in the clay and an outline along its
    silhouette — and named beside it while the question stands: one

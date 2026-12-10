@@ -2420,7 +2420,13 @@ the pointer), it answers in a card ([ADR 0042](./adr/0042-inquiry-cards-on-deman
   `measuredHeight` of the Building and its parts), its position (the
   extent's centre and base), its footprint's radius (half the extent's
   diagonal, what *Frag die Stadt* frames a place by; a landmark's is
-  its buildings' farthest reach, capped at 1 km) and Q-id —, and the tile's named monuments
+  its buildings' farthest reach, capped at 1 km) and Q-id —, and the tile's named monuments;
+  for counting, every root Building as columns (its use, height to the
+  decimetre, its centre to the metre), the surveyed trees (the
+  species the tree facts' row names, the height, the planting year),
+  the bridges (the length of their axis, the stretch over water, the
+  middle, the Wikidata item) and the tram stops (the middle of their
+  signs, by name)
   (`stadtwissen_<tile>.json`, `scripts/bake-stadtwissen.ts`); and per
   site the landmarks with an excerpt of Wikidata's statements in words
   (instance of, architect, style, named after, location, creator,

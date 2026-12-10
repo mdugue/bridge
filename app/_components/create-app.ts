@@ -95,6 +95,7 @@ import { tileTopsOf } from "@/lib/city/tileset";
 import type { TilesetExtras } from "@/lib/city/tileset";
 import type { Inquiry, InquiryAlong } from "@/lib/city/inquiry";
 import type { WalksExtras } from "@/lib/city/walks";
+import type { KonserveExtras } from "@/lib/city/konserve";
 import { isLandmarkInquiry } from "@/lib/city/nameplate";
 import { nameplateBody } from "@/lib/city/nameplate-place";
 import type { NameplateBody } from "@/lib/city/nameplate-place";
@@ -434,6 +435,7 @@ export type SiteInfo = Pick<
   | "provenanceUrl"
   | "terrainBounds"
   | "walksUrl"
+  | "konserveUrl"
 > & {
   /** the murals' photos, credited (lib/city/murals.ts `muralCredit`): the
    *  sources in the HUD's footer list them */
@@ -726,6 +728,9 @@ export interface SceneApp {
   /** The site's walks (lib/city/walks.ts), when the tileset names them:
    *  the Erkunden panel's Spaziergänge. */
   walksUrl: string | null;
+  /** Frag die Stadt's answers told ahead (lib/city/konserve.ts), when the
+   *  tileset names them. */
+  konserveUrl: string | null;
   /** The canvas's new size (scene-host.ts follows the page's layout). */
   resize: (size: CanvasSize) => void;
   /** The HUD's panels over the canvas: the nameplate keeps clear of them. */
@@ -1654,6 +1659,7 @@ async function bootApp(
   const setupStarted = streamTimings.now();
   // the walks name their file beside the tileset's own extras (WalksExtras)
   const walksFile = (extras as WalksExtras).walks;
+  const konserveFile = (extras as KonserveExtras).konserve;
   ensureAlive();
   const { offset } = extras;
   // The tile the boot starts on and waits for: the spawn tile, or the one
@@ -1735,6 +1741,7 @@ async function bootApp(
     provenanceUrl: besideTileset(extras.provenance, tilesetUrl),
     terrainBounds: siteBounds,
     walksUrl: besideTileset(walksFile, tilesetUrl),
+    konserveUrl: besideTileset(konserveFile, tilesetUrl),
   };
   opts.onSiteInfo?.(siteInfo);
   const sunRig = createSunRig(

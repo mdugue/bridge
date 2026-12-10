@@ -17,16 +17,43 @@ import {
 import type {
   StadtwissenIndex,
   WikidataProperty,
+  WissenBridge,
   WissenBuilding,
   WissenLandmark,
   WissenMonument,
+  WissenStop,
   WissenTile,
 } from "./stadtwissen";
+
+/** What counting, ranking and measuring read (lib/city/ask-measure.ts
+ *  `countedOf`): every tile's columns as one list per kind. */
+export interface Counted {
+  bauten: readonly {
+    /** the directory's entry, where it names the building */
+    entry: WissenBuilding | null;
+    h: number;
+    use: string | null;
+    x: number;
+    y: number;
+  }[];
+  bridges: readonly WissenBridge[];
+  stops: readonly WissenStop[];
+  trees: readonly {
+    /** German, botanical; null where the register names none */
+    art: readonly [string, string] | null;
+    h: number;
+    jahr: number | null;
+    x: number;
+    y: number;
+  }[];
+}
 
 /** A site's Stadtwissen, loaded: its index and every tile's directory as
  *  one, whichever file an entry came from. */
 export interface Knowledge {
   buildings: readonly WissenBuilding[];
+  /** set by the chat's loader; absent, counting answers that it can't */
+  counted?: Counted;
   landmarks: readonly WissenLandmark[];
   /** each landmark's footprint radius round its point, from the buildings
    *  that draw it (m) */

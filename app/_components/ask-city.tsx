@@ -43,6 +43,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ReactNode } from "react";
 import {
   ASK_KEY_HEADER,
   ASK_LIMITS,
@@ -58,10 +59,19 @@ import {
 } from "@/lib/city/ask-city";
 import type { AskModel, AskProviderId } from "@/lib/city/ask-city";
 import { nearReach } from "@/lib/city/ask-knowledge";
+import { BRIEFING_EVENT } from "@/lib/city/ask-briefing";
+import type { BriefingEventValue } from "@/lib/city/ask-briefing";
+import { evidenceCount, weighAnswer } from "@/lib/city/ask-evidence";
+import type { WeighedSentence } from "@/lib/city/ask-evidence";
 import { mentionRuns } from "@/lib/city/ask-mentions";
 import type { MentionRun } from "@/lib/city/ask-mentions";
 import { starterQuestions } from "@/lib/city/ask-starters";
-import { NEAR_RADIUS } from "@/lib/city/ask-tools";
+import {
+  COUNT_LABELS,
+  COUNT_RADIUS,
+  NEAR_RADIUS,
+  RANK_LABELS,
+} from "@/lib/city/ask-tools";
 import { askFailure, codedRefusals } from "@/lib/city/ask-failure";
 import { createAskSession } from "@/lib/city/ask-session";
 import type { AskSession } from "@/lib/city/ask-session";
@@ -103,6 +113,10 @@ import type { AskPlace, AskScene } from "./ask-scene-tools";
 import { useSite } from "./site-context";
 import { VoicePicker } from "./voice-picker";
 import { useOnce } from "./use-once";
+import { EvidenceLine, evidenceSources, Weighed } from "./ask-evidence";
+import { AskKonserve } from "./ask-konserve";
+import { RankBars, rankView } from "./ask-rank";
+import type { CardAnswer, CardQuestion } from "./card-ask";
 import { useDictation, useSpeech } from "./ask-voice";
 import type { Dictation, Speech } from "./ask-voice";
 
@@ -128,13 +142,27 @@ const pressed =
   };
 
 interface Props {
+  /** a question the Detailansicht asks (card-ask.tsx) */
+  cardQuestion?: CardQuestion | null;
   coarse: boolean;
+  /** the answer to it, for the Detailansicht to tell back */
+  onCardAnswer?: (answer: CardAnswer) => void;
+  /** the chat has asked the card's question */
+  onCardTaken?: (n: number) => void;
   onClose: () => void;
   scene: AskScene;
   site: string;
 }
 
-const AskCity = ({ coarse, onClose, scene, site }: Props) => {
+const AskCity = ({
+  cardQuestion = null,
+  coarse,
+  onCardAnswer,
+  onCardTaken,
+  onClose,
+  scene,
+  site,
+}: Props) => {
   const [key, setKey] = useState<AskKey | null>(() => {
     const stored = readAskKey();
     // a key checked without a token (a server not yet set up, or a local
@@ -192,6 +220,8 @@ const AskCity = ({ coarse, onClose, scene, site }: Props) => {
   const qa = useOnce(wantsQa);
   const [checking, setChecking] = useState(false);
   const [qaOpened, setQaOpened] = useState(false);
+  // the conversation shows: a key stands and the Prüfstand is not open
+  const talking = key !== null && !checking;
   const city = useSite().name;
   useEffect(
     () => () => {
@@ -324,9 +354,13 @@ const AskCity = ({ coarse, onClose, scene, site }: Props) => {
           // a renewed token keeps the conversation: it stays mounted, hidden,
           // while the key is checked again (or the Prüfstand is open), and
           // remounts only for another key
-          <div className={key && !checking ? "contents" : "hidden"}>
+          <div className={talking ? "contents" : "hidden"}>
             <Conversation
               askKey={key ?? held}
+              cardQuestion={cardQuestion}
+              onCardAnswer={onCardAnswer}
+              onCardTaken={onCardTaken}
+              paused={!talking}
               dictation={dictation}
               hearing={hearing}
               key={`${held.provider}:${held.key}:${round}`}
@@ -342,6 +376,8 @@ const AskCity = ({ coarse, onClose, scene, site }: Props) => {
         )}
         {!key && (
           <KeyForm
+            // no conversation yet: the answers told ahead come first
+            intro={<AskKonserve away={held !== null} scene={scene} />}
             // a forgotten key ends the conversation that runs on it
             onForget={() => {
               setHeld(null);
@@ -382,9 +418,12 @@ const ModelName = ({ model }: { model: AskModel | undefined }) =>
   ) : null;
 
 const KeyForm = ({
+  intro,
   onForget,
   onKey,
 }: {
+  /** what the card offers before a key (the Konserve) */
+  intro?: ReactNode;
   onForget: () => void;
   onKey: (key: AskKey) => void;
 }) => {
@@ -451,6 +490,7 @@ const KeyForm = ({
         void submit(e);
       }}
     >
+      {intro}
       <p className="leading-relaxed text-foreground/90">
         Frag nach Gebäuden, Plätzen und Geschichte — die Antwort zeigt dir den
         Ort im Modell. Das Sprachmodell läuft mit deinem eigenen Schlüssel und
@@ -692,6 +732,10 @@ const VoiceBar = ({
 
 const Conversation = ({
   askKey,
+  cardQuestion,
+  onCardAnswer,
+  onCardTaken,
+  paused,
   dictation,
   hearing,
   onKeyProblem,
@@ -703,6 +747,11 @@ const Conversation = ({
   speech,
 }: {
   askKey: AskKey;
+  cardQuestion: CardQuestion | null;
+  onCardAnswer: ((answer: CardAnswer) => void) | undefined;
+  onCardTaken: ((n: number) => void) | undefined;
+  /** hidden while the key is checked again: a card's question waits */
+  paused: boolean;
   dictation: Dictation;
   hearing: boolean;
   onKeyProblem: () => void;
@@ -715,6 +764,12 @@ const Conversation = ({
   speech: Speech;
 }) => {
   const tools = useMemo(() => sceneTools(scene), [scene]);
+  // the server's briefing for each question, in the conversation's
+  // order: the answer is checked against it (ask-evidence.ts), and every
+  // request sends them back so the questions read as they first did
+  const briefings = useOnce(questionBriefings);
+  // the question the Detailansicht asked, while its answer is written
+  const cardAsked = useOnce(() => keptValue<CardQuestion | null>(null));
   // the conversation remounts for another key (keyed by it): fixed here
   const secret = askKey.key;
   const connection = useMemo(
@@ -722,10 +777,18 @@ const Conversation = ({
       // per request: where the visitor stands now goes with each question
       // (and each resume), so the server answers `wo_bin_ich` itself
       fetchServerSentEvents("/api/frag", () => {
-        const at = askVisitorHeader({
+        // a card's question is about what the card showed when it asked,
+        // whatever is open now
+        const about = cardAsked.get()?.about;
+        const visitor = {
           ...scene.where(),
           seitenverhaeltnis: scene.aspect(),
-        });
+          ...(about ? { auswahl: about } : {}),
+        };
+        // a header too long for its name keeps the pose at least
+        const at =
+          askVisitorHeader(visitor) ??
+          askVisitorHeader({ ...visitor, auswahl: undefined });
         return {
           // a refusal's code reaches the card as an answer's error does
           fetchClient: codedRefusals(fetch),
@@ -735,9 +798,10 @@ const Conversation = ({
           },
           // the route keeps no run to rejoin: a drop is the answer's end
           reconnect: { maxAttempts: 0 },
+          body: { vorab: briefings.all() },
         };
       }),
-    [secret, scene]
+    [secret, scene, briefings, cardAsked]
   );
   // one conversation per card: the provider's prompt cache is keyed by it
   const threadId = useOnce(() => crypto.randomUUID());
@@ -747,6 +811,12 @@ const Conversation = ({
     threadId,
     connection,
     tools,
+    onCustomEvent: (name, value) => {
+      const event = value as Partial<BriefingEventValue> | null;
+      if (name === BRIEFING_EVENT && typeof event?.frage === "number") {
+        briefings.set(event.frage, event.vorab);
+      }
+    },
     forwardedProps: {
       site,
       provider: askKey.provider,
@@ -755,7 +825,10 @@ const Conversation = ({
       voice: reading,
     },
   });
-  const handleClear = chat.clear;
+  const handleClear = () => {
+    briefings.clear();
+    chat.clear();
+  };
   // the session runs this conversation's answers while it is mounted;
   // its end stops the answer and the scene's waits (ask-session.ts)
   const chatRef = useRef(chat);
@@ -776,20 +849,72 @@ const Conversation = ({
       detach();
     };
   }, [session]);
+  const modelName =
+    askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
   // the chat's loading edges are the answer's start and end
   const wasLoading = useRef(false);
   useEffect(() => {
     if (chat.isLoading && !wasLoading.current) {
       session.dispatch({ type: "answerStarted" });
     } else if (!chat.isLoading && wasLoading.current) {
-      session.dispatch({
-        type: "answerEnded",
-        text: lastAnswer(chat.messages),
-        failed: chat.error !== undefined,
-      });
+      const text = lastAnswer(chat.messages);
+      const failed = chat.error !== undefined;
+      session.dispatch({ type: "answerEnded", text, failed });
+      // the card's question: told back once its answer has its text (a
+      // scene tool's request ends without)
+      const asked = cardAsked.get();
+      if (asked && (text || failed)) {
+        onCardAnswer?.({ n: asked.n, text, model: modelName, failed });
+        cardAsked.set(null);
+      }
     }
     wasLoading.current = chat.isLoading;
-  }, [chat.isLoading, chat.messages, chat.error, session]);
+  }, [
+    chat.isLoading,
+    chat.messages,
+    chat.error,
+    session,
+    onCardAnswer,
+    modelName,
+    cardAsked,
+  ]);
+  // a question the Detailansicht asks, once nothing else loads (after the
+  // edge above, so the session knows the last answer ended) and the key
+  // stands; one the session turns away waits for the next chance
+  useEffect(() => {
+    if (!cardQuestion || chat.isLoading || paused || cardAsked.get()) {
+      return;
+    }
+    const q = capped(cardQuestion.text);
+    cardAsked.set(cardQuestion);
+    if (q && session.dispatch({ type: "typed", text: q }) === "sent") {
+      onCardTaken?.(cardQuestion.n);
+    } else {
+      cardAsked.set(null);
+    }
+  }, [cardQuestion, chat.isLoading, paused, session, onCardTaken, cardAsked]);
+  // ended while its answer was written (closed, a new conversation, a
+  // new key): the card says so instead of waiting on
+  const cardAnswerRef = useRef(onCardAnswer);
+  const modelNameRef = useRef(modelName);
+  useLayoutEffect(() => {
+    cardAnswerRef.current = onCardAnswer;
+    modelNameRef.current = modelName;
+  });
+  useEffect(
+    () => () => {
+      const asked = cardAsked.get();
+      if (asked) {
+        cardAnswerRef.current?.({
+          n: asked.n,
+          text: "",
+          model: modelNameRef.current,
+          failed: true,
+        });
+      }
+    },
+    [cardAsked]
+  );
   useShownEffects(chat.messages, scene);
   const [text, setText] = useState("");
   const ask = (question: string) => {
@@ -874,6 +999,14 @@ const Conversation = ({
                     {t.question && <Question message={t.question} />}
                     {(t.answer.length > 0 || pending) && (
                       <Answer
+                        briefing={
+                          t.question
+                            ? briefings.get(
+                                turns.slice(0, k + 1).filter((u) => u.question)
+                                  .length - 1
+                              )
+                            : undefined
+                        }
                         messages={t.answer}
                         onPlace={
                           chat.isLoading
@@ -1086,9 +1219,28 @@ function toolLine(name: string, input: unknown, output?: unknown): string {
       return `${args.an ? "Zeigt" : "Verbirgt"} eine Datenebene`;
     }
     default: {
-      return name;
+      return countLine(name, args) ?? name;
     }
   }
+}
+
+/** The card's word for a tool's argument, "" for one it does not know. */
+const labelOf = (labels: Readonly<Record<string, string>>, v: unknown) =>
+  labels[argText(v)] ?? "";
+
+/** `zaehle`, `rangfolge` and `miss` in the steps of an answer. */
+function countLine(name: string, args: Record<string, unknown>): string | null {
+  const what = labelOf(COUNT_LABELS, args.was);
+  const where = args.ganze_stadt
+    ? " im ganzen Stadtmodell"
+    : ` im Umkreis von ${typeof args.radius === "number" ? args.radius : COUNT_RADIUS} m`;
+  if (name === "zaehle") {
+    return `Zählt ${what}${where}`;
+  }
+  if (name === "rangfolge") {
+    return `Ordnet ${what} nach ${labelOf(RANK_LABELS, args.nach)}${where}`;
+  }
+  return name === "miss" ? "Misst nach" : null;
 }
 
 function toolIcon(name: string) {
@@ -1169,6 +1321,9 @@ const LOOKUPS = new Set([
   "quellen",
   "wo_bin_ich",
   "was_ist_da",
+  "zaehle",
+  "rangfolge",
+  "miss",
 ]);
 
 /** The steps of a finished answer in one line: "3× nachgeschlagen ·
@@ -1259,24 +1414,22 @@ type Piece = { url: string } | { runs: MentionRun[] };
 /** An answer's paragraphs as pieces, each place linked where the answer
  *  first names it; nothing else is interpreted. */
 function piecesOf(
-  texts: readonly string[],
+  text: string,
   places: readonly AskPlace[],
-  city: string
-): Piece[][] {
-  const linked = new Set<number>();
-  return texts.map((text) =>
-    // a sentence's closing punctuation after a link is not part of it
-    text
-      .split(
-        // and a bracketed part, as in Wikipedia's „Zwinger_(Dresden)“, is
-        /(?<link>https:\/\/(?:[^\s()[\]]|\([^\s()]*\))*(?:[^\s()[\].,;:!?»“”"']|\([^\s()]*\)))/gu
-      )
-      .map((part) =>
-        part.startsWith("https://")
-          ? { url: part }
-          : { runs: mentionRuns(part, places, city, linked) }
-      )
-  );
+  city: string,
+  linked: Set<number>
+): Piece[] {
+  // a sentence's closing punctuation after a link is not part of it
+  return text
+    .split(
+      // and a bracketed part, as in Wikipedia's „Zwinger_(Dresden)“, is
+      /(?<link>https:\/\/(?:[^\s()[\]]|\([^\s()]*\))*(?:[^\s()[\].,;:!?»“”"']|\([^\s()]*\)))/gu
+    )
+    .map((part) =>
+      part.startsWith("https://")
+        ? { url: part }
+        : { runs: mentionRuns(part, places, city, linked) }
+    );
 }
 
 /** A paragraph with its web links clickable and the places the answer
@@ -1341,13 +1494,69 @@ const Question = ({ message }: { message: UIMessage }) => (
   </Message>
 );
 
-/** One answer: the label, its steps in one line, its text. */
+/** A value the conversation keeps between renders and reads outside them
+ *  (a request's options, an effect). */
+function keptValue<T>(first: T) {
+  let value = first;
+  return {
+    get: () => value,
+    set: (next: T) => {
+      value = next;
+    },
+  };
+}
+
+/** The server's briefings of a conversation's questions, by their order
+ *  among its questions. */
+function questionBriefings() {
+  const held: unknown[] = [];
+  return {
+    all: () => [...held],
+    clear: () => {
+      held.length = 0;
+    },
+    get: (question: number) => held[question],
+    set: (question: number, briefing: unknown) => {
+      held[question] = briefing;
+    },
+  };
+}
+
+/** A finished answer's weighing, by its last message: the conversation
+ *  renders every answer for each chunk of the newest. */
+const weighings = new WeakMap<
+  UIMessage,
+  { briefing: unknown; weighed: WeighedSentence[][] }
+>();
+
+function weighedOnce(
+  messages: readonly UIMessage[],
+  briefing: unknown,
+  weigh: () => WeighedSentence[][]
+): WeighedSentence[][] {
+  const last = messages.at(-1);
+  const kept = last ? weighings.get(last) : undefined;
+  if (kept && kept.briefing === briefing) {
+    return kept.weighed;
+  }
+  const weighed = weigh();
+  if (last) {
+    weighings.set(last, { briefing, weighed });
+  }
+  return weighed;
+}
+
+/** One answer: the label, its steps in one line, its text — once it is
+ *  done, each sentence marked by what bears it out (ask-evidence.ts). */
 const Answer = ({
+  briefing,
   messages,
   onPlace,
   pending,
   places,
 }: {
+  /** what the server looked up for the question before the answer */
+  briefing: unknown;
   messages: readonly UIMessage[];
   onPlace: ((place: AskPlace) => void) | null;
   pending: boolean;
@@ -1366,7 +1575,19 @@ const Answer = ({
   const tail = parts.at(-1);
   const working =
     pending && !(tail?.type === "text" && tail.content.trim() !== "");
-  const pieces = piecesOf(texts, places, city);
+  // while it streams, the text as it comes; done, weighed sentence by
+  // sentence
+  const weighed = pending
+    ? texts.map((text) => [{ text, standing: "frei" as const, quellen: [] }])
+    : weighedOnce(messages, briefing, () =>
+        weighAnswer(texts, evidenceSources(parts, briefing))
+      );
+  const linked = new Set<number>();
+  const count = evidenceCount(weighed);
+  // the last ranking the answer looked up, drawn from its own result
+  const ranking = rankView(
+    calls.findLast((c) => c.name === "rangfolge")?.output
+  );
   return (
     <Message>
       <MessageContent>
@@ -1377,15 +1598,36 @@ const Answer = ({
           <Steps calls={calls} live={pending} working={working} />
         )}
         {pending && texts.length === 0 && calls.length === 0 && <Waiting />}
-        {pieces.map((p, i) => (
+        {weighed.map((sentences, i) => (
           <p
             className="whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90"
             // reason: a message's parts never reorder
             key={`t${i}`}
           >
-            <Linked onPlace={onPlace} pieces={p} places={places} />
+            {sentences.map((sentence, j) => (
+              <Weighed
+                // reason: an answer's sentences never reorder
+                key={`${i}.${j}`}
+                sentence={sentence}
+              >
+                <Linked
+                  onPlace={onPlace}
+                  pieces={piecesOf(
+                    sentence.text.trimEnd(),
+                    places,
+                    city,
+                    linked
+                  )}
+                  places={places}
+                />
+              </Weighed>
+            ))}
           </p>
         ))}
+        {ranking && <RankBars onPlace={onPlace} view={ranking} />}
+        {!pending && count.belegt + count.unbelegt > 0 && (
+          <EvidenceLine count={count} />
+        )}
       </MessageContent>
     </Message>
   );

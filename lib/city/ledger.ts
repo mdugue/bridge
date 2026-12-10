@@ -332,6 +332,7 @@ export const SITE_FILES: readonly (readonly [string, SiteClass, RegExp])[] = [
   ["murals", "site", /^murals\.json$/u],
   ["mural-drawings", "site", /^mural-[a-z]\d+\.(?:lines|wash)\.webp$/u],
   ["walks", "site", /^walks\.json$/u],
+  ["konserve", "site", /^konserve\.json$/u],
   ["walk-photos", "site", /^walk-photo_[\w-]+\.webp$/u],
   ["minimap", "site", /^minimap\.webp$/u],
   ["site-map", "site", /^site-map\.webp$/u],

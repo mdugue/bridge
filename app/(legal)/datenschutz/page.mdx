@@ -232,12 +232,17 @@ Mit jeder Frage schickt dein Browser an diese Seite (`/api/frag`): das
 bisherige Gespräch, den Schlüssel, Anbieter und Modell, welche Stadt du
 ansiehst, wo du in der Stadt stehst und wohin du schaust, ob du gehst
 oder fliegst, die Uhrzeit der Szene, den Bildstil, die eingeschalteten
-Datenebenen und das Seitenverhältnis deines Bildschirms (damit die Ansicht
-passend gerahmt wird) – damit sie „hier“ ohne Umweg über deinen Browser beantworten
+Datenebenen, das Seitenverhältnis deines Bildschirms (damit die Ansicht
+passend gerahmt wird) und, solange eine Detailansicht offen ist, was sie
+zeigt (die Art, die Kennung des Gebäudes, den Namen und die Stelle) – damit sie „hier“ ohne Umweg über deinen Browser beantworten
 kann. Die Seite reicht Gespräch und Schlüssel an den gewählten Anbieter
-weiter und schickt die Antwort zurück; deine Stelle in der Stadt und den
-Rest des Moments nur, wenn das Modell danach fragt oder um dich herum
-sucht (dann mit dem, was dort steht). Hast du dich mit *Standort* oder
+weiter und schickt die Antwort zurück. Unter jede Frage setzt sie, was
+sie vorab im Stadtmodell nachgeschlagen hat, und das geht mit an den
+Anbieter: wo du stehst und wohin du schaust, ob du gehst oder fliegst,
+die Uhrzeit der Szene, Bildstil und Ebenen, das Wahrzeichen, auf das du
+blickst, was in der Nähe steht und was deine offene Detailansicht zeigt.
+Mit jeder weiteren Anfrage schickt dein Browser das Nachgeschlagene der
+bisherigen Fragen zurück, damit das Gespräch gleich bleibt. Hast du dich mit *Standort* oder
 *Live* in die Stadt gesetzt, ist diese Stelle ungefähr dein wirklicher
 Standort. Die Seite speichert weder das Gespräch noch den Schlüssel noch
 deine Stelle und protokolliert nichts davon. Beim Prüfen eines neuen Schlüssels (`/api/schluessel`) fragt

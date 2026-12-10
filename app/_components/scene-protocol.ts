@@ -82,6 +82,7 @@ export type SceneStatic = Pick<
   | "provenanceUrl"
   | "terrainBounds"
   | "walksUrl"
+  | "konserveUrl"
 >;
 
 /** A glide as it crosses: its progress comes back by its number. */
