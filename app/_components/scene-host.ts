@@ -158,12 +158,10 @@ export function watchPage(
 }
 
 /**
- * The HUD's panels over the canvas: those marked `data-scene-cover`, and
- * the phone's sidebar sheet, which the vendored sidebar renders without
- * our props (components/ui stays as `shadcn add` wrote it).
+ * The HUD's panels over the canvas: those marked `data-scene-cover`
+ * (the phone's sidebar drawer carries it too).
  */
-const COVER_SELECTOR =
-  "[data-scene-cover], [data-slot='sidebar'][data-mobile='true']";
+const COVER_SELECTOR = "[data-scene-cover]";
 
 /** The HUD's panels over the canvas as NDC boxes [x0, y0, x1, y1]. */
 export function coverBoxes(canvas: HTMLElement): CoverBox[] {

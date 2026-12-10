@@ -1,3 +1,4 @@
+/** The steps an answer took, one line each, a group of them folding. */
 import * as React from "react";
 import { cn } from "cn";
 
@@ -59,7 +60,7 @@ function TraceTitle({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
       data-slot="trace-title"
-      className={cn("min-w-0 truncate motion-reduce:shimmer-none", className)}
+      className={cn("min-w-0 truncate", className)}
       {...props}
     />
   );
@@ -107,10 +108,11 @@ function TraceCollapsibleTrigger({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof CollapsibleTrigger>) {
+}: Omit<React.ComponentProps<typeof CollapsibleTrigger>, "children"> & {
+  children?: React.ReactNode;
+}) {
   return (
     <CollapsibleTrigger
-      data-slot="trace-collapsible-trigger"
       className={cn(
         "group/trace-collapsible-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm text-left text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 has-[[data-status=error]]:text-destructive",
         className
@@ -129,10 +131,11 @@ function TraceCollapsibleContent({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof CollapsibleContent>) {
+}: Omit<React.ComponentProps<typeof CollapsibleContent>, "children"> & {
+  children?: React.ReactNode;
+}) {
   return (
     <CollapsibleContent
-      data-slot="trace-collapsible-content"
       className="h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0"
       {...props}
     >
