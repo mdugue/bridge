@@ -70,30 +70,29 @@ export function askSelection(inquiry: Inquiry): AskSelection | null {
   return null;
 }
 
+/** The first question by kind; any other kind asks plainly. */
+const FIRST_QUESTION: Readonly<Record<string, string>> = {
+  Baum: "Erzähl mir von diesem Baum.",
+  Denkmal: "Wer oder was ist das?",
+  Gebäude: "Erzähl mir von diesem Gebäude.",
+};
+
 /** The questions the card offers about what it shows. */
 export function selectionQuestions(selection: AskSelection): string[] {
-  switch (selection.art) {
-    case "Gebäude": {
-      return ["Erzähl mir von diesem Gebäude.", "Was steht daneben?"];
-    }
-    case "Denkmal": {
-      return ["Wer oder was ist das?", "Was steht daneben?"];
-    }
-    case "Baum": {
-      return ["Erzähl mir von diesem Baum.", "Was steht daneben?"];
-    }
-    default: {
-      return ["Erzähl mir davon.", "Was steht daneben?"];
-    }
-  }
+  return [
+    FIRST_QUESTION[selection.art] ?? "Erzähl mir davon.",
+    "Was steht daneben?",
+  ];
 }
 
-const shortText = (v: unknown, max: number) =>
+/** A word a header may carry: one short line of text. */
+export const headerText = (v: unknown, max: number): string | undefined =>
   typeof v === "string" && v.length <= max && !/[\n\r]/u.test(v)
     ? v
     : undefined;
 
-const metres = (v: unknown) =>
+/** A number a header may carry: finite, rounded to metres. */
+export const headerMetres = (v: unknown): number | undefined =>
   typeof v === "number" && Number.isFinite(v) ? Math.round(v) : undefined;
 
 /** The selection the visitor header carries, checked; undefined for none
@@ -103,14 +102,14 @@ export function parseAskSelection(v: unknown): AskSelection | undefined {
     return undefined;
   }
   const s = v as Record<string, unknown>;
-  const art = shortText(s.art, 24);
+  const art = headerText(s.art, 24);
   if (!art || !ARTS.has(art)) {
     return undefined;
   }
-  const id = shortText(s.id, ID_CHARS);
-  const name = shortText(s.name, NAME_CHARS);
-  const x = metres(s.x);
-  const y = metres(s.y);
+  const id = headerText(s.id, ID_CHARS);
+  const name = headerText(s.name, NAME_CHARS);
+  const x = headerMetres(s.x);
+  const y = headerMetres(s.y);
   return {
     art,
     ...(id ? { id } : {}),

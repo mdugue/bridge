@@ -873,14 +873,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   };
   const handleCardAnswer = (answer: CardAnswer) => {
     setNarration((told) =>
-      told?.n === answer.n
-        ? {
-            ...told,
-            failed: answer.failed,
-            model: answer.model,
-            text: answer.text,
-          }
-        : told
+      told?.n === answer.n ? { ...told, ...answer } : told
     );
   };
   // the chat has the question: a chat opened again does not ask it twice

@@ -31,16 +31,9 @@ export interface CardAnswer {
 }
 
 /** The answer to a card's question, as the card tells it back. */
-export interface CardNarration {
+export interface CardNarration extends CardAnswer {
   about: AskSelection;
-  /** the question's number (`CardQuestion.n`) */
-  n: number;
-  /** the answer's text, "" while it is written */
-  text: string;
-  /** the model's name, as the key picked it */
-  model: string;
   question: string;
-  failed: boolean;
 }
 
 /** The most of an answer the card tells back (characters): the rest is
