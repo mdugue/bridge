@@ -840,13 +840,18 @@ function answerHistory(rows: Parameters<typeof withStoppedCallsAnswered>[0]): {
   }
 }
 
-/** A conversation past the caps. */
+/** A conversation past the caps, the briefings it sends back counted. */
 function conversationRefusal(
   deps: KeyGate,
   key: string,
-  messages: readonly unknown[]
+  messages: readonly unknown[],
+  briefings: unknown
 ): Response | null {
-  const problem = conversationProblem(messages, lastQuestion(messages));
+  const problem = conversationProblem(
+    messages,
+    lastQuestion(messages),
+    briefings
+  );
   return problem ? refuse(deps, problem, key) : null;
 }
 
@@ -922,7 +927,7 @@ export async function answerTurn(
   }
   // an answer that came to nothing (a refusal) is neither sent nor counted
   const rows = withoutEmptyAnswers(params.messages);
-  const tooMuch = conversationRefusal(deps, key, rows);
+  const tooMuch = conversationRefusal(deps, key, rows, props.vorab);
   if (tooMuch) {
     return tooMuch;
   }

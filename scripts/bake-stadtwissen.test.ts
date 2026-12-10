@@ -144,7 +144,7 @@ test("every Building counts, named or not, as columns; nothing to count is empty
   expect(tile.stops).toEqual([]);
 });
 
-test("trees take their species from the facts' rows; bridges their middle and length; stops their signs' middle", () => {
+test("trees take their species and measured heights from the facts' rows; bridges their middle and length; stops their signs' middle", () => {
   const tile = stadtwissenTile({
     tile: "t",
     city: { CityObjects: {} },
@@ -161,7 +161,12 @@ test("trees take their species from the facts' rows; bridges their middle and le
         },
       ],
     },
-    treeFacts: { names: [["Winter-Linde", "Tilia cordata"]], name: [0, -1] },
+    // the second tree's height is the tile's statistics, not measured
+    treeFacts: {
+      names: [["Winter-Linde", "Tilia cordata"]],
+      name: [0, -1],
+      known: [1, 0],
+    },
     bridges: {
       features: [
         {
@@ -205,7 +210,7 @@ test("trees take their species from the facts' rows; bridges their middle and le
   expect(tile.trees).toEqual({
     arten: [["Winter-Linde", "Tilia cordata"]],
     art: [0, -1],
-    h: [123, 80],
+    h: [123, 0],
     jahr: [1890, 0],
     x: [10, 30],
     y: [21, 40],

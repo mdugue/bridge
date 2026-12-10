@@ -104,7 +104,7 @@ export interface WissenTrees {
   art: number[];
   /** the names `art` indexes: German, botanical */
   arten: [string, string][];
-  /** its height (dm) */
+  /** its measured height (dm; 0 = not measured, the register had none) */
   h: number[];
   /** its planting year (0 = unknown) */
   jahr: number[];

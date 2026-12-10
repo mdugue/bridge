@@ -789,7 +789,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     if (walking === null) {
       beforeWalk.current = { at: time.current(), style: look.get().style };
     }
-    setAsking(false);
+    closeAsk();
     setWalking({ index, walk });
     // the sun travels with the camera: no jump from one hour to the next
     const hour = time.glideTo(stopDate(stop, today()));

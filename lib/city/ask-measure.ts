@@ -51,11 +51,22 @@ const BRIDGE_KINDS: Record<string, string> = {
  *  where Wikidata does not tell them apart (m). */
 const SAME_BRIDGE_M = 1000;
 
-/** Whether two bridge pieces are one bridge: the same Wikidata item, or
- *  the same name near each other where no two items differ. */
+/** One bridge's axis twice: as long and at the same middle (m). */
+const SAME_AXIS_M = 2;
+
+/** Whether two bridge pieces are one bridge: the same Wikidata item; the
+ *  same axis; or the same name near each other where no two items
+ *  differ. */
 function sameBridge(a: WissenBridge, b: WissenBridge): boolean {
   if (a.wd && b.wd) {
     return a.wd === b.wd;
+  }
+  // a tile seam: each tile holds the whole bridge, nameless or not
+  if (
+    Math.abs(a.length - b.length) < SAME_AXIS_M &&
+    PMath.hypot(a.x - b.x, a.y - b.y) < SAME_AXIS_M
+  ) {
+    return true;
   }
   return (
     a.name !== undefined &&
@@ -75,8 +86,14 @@ function joinedBridges(tiles: readonly WissenTile[]): WissenBridge[] {
       continue;
     }
     const had = out[i];
-    const wd = had.wd ?? b.wd;
-    out[i] = { ...(b.length > had.length ? b : had), ...(wd ? { wd } : {}) };
+    const [longer, shorter] = b.length > had.length ? [b, had] : [had, b];
+    const wd = longer.wd ?? shorter.wd;
+    const name = longer.name ?? shorter.name;
+    out[i] = {
+      ...longer,
+      ...(wd ? { wd } : {}),
+      ...(name === undefined ? {} : { name }),
+    };
   }
   return out;
 }
@@ -182,7 +199,7 @@ function treeEntries(c: Counted): Entry[] {
     group: t.art?.[0] ?? "Art nicht verzeichnet",
     name: t.art?.[0] ?? "Baum",
     ...(t.art ? { also: t.art[1] } : {}),
-    h: t.h,
+    ...(t.h > 0 ? { h: t.h } : {}),
     ...(t.jahr === null ? {} : { year: t.jahr }),
     x: t.x,
     y: t.y,

@@ -412,12 +412,15 @@ function messageChars(message: unknown): number {
 
 /**
  * Whether a conversation stays within the caps: a message count, the
- * whole conversation's characters and the last question's. Null when it
- * does, else the refusal's code (its words are `ASK_FAILURES`').
+ * whole conversation's characters (with what else the request adds to
+ * it, `added`: the briefings the card sends back) and the last
+ * question's. Null when it does, else the refusal's code (its words are
+ * `ASK_FAILURES`').
  */
 export function conversationProblem(
   messages: readonly unknown[],
-  question: string
+  question: string,
+  added?: unknown
 ): Extract<
   AskRefusalCode,
   "no-question" | "too-long" | "question-too-long"
@@ -428,7 +431,10 @@ export function conversationProblem(
   if (messages.length > ASK_LIMITS.messages) {
     return "too-long";
   }
-  const chars = messages.reduce<number>((n, m) => n + messageChars(m), 0);
+  const chars = messages.reduce<number>(
+    (n, m) => n + messageChars(m),
+    added === undefined ? 0 : messageChars(added)
+  );
   if (chars > ASK_LIMITS.conversationChars) {
     return "too-long";
   }

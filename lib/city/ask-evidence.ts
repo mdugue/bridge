@@ -121,7 +121,8 @@ export function claimsOf(sentence: string): Claim[] {
 const NAME_KEYS = new Set(["name", "adresse", "teil_von", "label"]);
 
 /** Keys whose values are no fact about the city: ids, links, positions
- *  in the scene's metres, a distance from the visitor, the view. A year
+ *  in the scene's metres, a distance from the visitor, the view, the
+ *  scene's clock, what a count or a ranking was asked. A year
  *  an answer invents must not fit one of them by chance. */
 const NOT_FACTS = new Set([
   "id",
@@ -132,6 +133,7 @@ const NOT_FACTS = new Set([
   "y",
   "abstand",
   "umkreis_m",
+  "zeit",
   "platz",
   "blick_grad",
   "neigung_grad",

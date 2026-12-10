@@ -300,7 +300,7 @@ export function stadtwissenTile(input: {
   osm: Readonly<Record<string, OsmBuildingRow | undefined>>;
   tile: string;
   tram?: { features: readonly TramFeature[] };
-  treeFacts?: Pick<TreeFactsFile, "name" | "names">;
+  treeFacts?: Pick<TreeFactsFile, "known" | "name" | "names">;
   trees?: { features: readonly TreeFeature[] };
 }): WissenTile {
   const all = input.city.CityObjects;
@@ -376,11 +376,17 @@ function bautenOf(
   return out;
 }
 
+/** The tree facts' `known` bit of a measured height. */
+const HEIGHT_MEASURED = 1;
+
 /** The tile's surveyed trees as columns; their species from the tree
- *  facts, whose rows are the trees file's (lib/city/tree-table.ts). */
+ *  facts, whose rows are the trees file's (lib/city/tree-table.ts). A
+ *  height the facts say was filled in from the tile's statistics, not
+ *  measured, is written as none (0); without facts, as the trees file
+ *  has it. */
 function treesOf(
   file: { features: readonly TreeFeature[] } | undefined,
-  facts: Pick<TreeFactsFile, "name" | "names"> | undefined
+  facts: Pick<TreeFactsFile, "known" | "name" | "names"> | undefined
 ): WissenTrees {
   const out: WissenTrees = {
     arten: facts?.names ?? [],
@@ -397,7 +403,9 @@ function treesOf(
     }
     const [x, y] = f.geometry.coordinates;
     out.art.push(facts?.name[i] ?? -1);
-    out.h.push(Math.round(p.h * 10));
+    const measured =
+      facts === undefined || ((facts.known[i] ?? 0) & HEIGHT_MEASURED) !== 0;
+    out.h.push(measured ? Math.round(p.h * 10) : 0);
     out.jahr.push(p.y ?? 0);
     out.x.push(Math.round(x));
     out.y.push(Math.round(y));

@@ -1319,6 +1319,9 @@ const LOOKUPS = new Set([
   "quellen",
   "wo_bin_ich",
   "was_ist_da",
+  "zaehle",
+  "rangfolge",
+  "miss",
 ]);
 
 /** The steps of a finished answer in one line: "3× nachgeschlagen ·

@@ -149,4 +149,17 @@ describe("weighAnswer", () => {
     );
     expect(p?.map((s) => s.standing)).toEqual(["belegt", "unbelegt"]);
   });
+
+  test("the scene's clock vouches for nothing", () => {
+    const [p] = weighAnswer(
+      ["Der Turm ist 30 Meter hoch. Er wurde 2026 gebaut."],
+      [
+        {
+          label: "Stadtmodell",
+          data: { besucher: { zeit: "Mittwoch, 10. Dezember 2026 um 14:30" } },
+        },
+      ]
+    );
+    expect(p?.map((s) => s.standing)).toEqual(["unbelegt", "unbelegt"]);
+  });
 });
