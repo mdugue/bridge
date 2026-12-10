@@ -1607,11 +1607,14 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       const labels = bedienung?.regler.map((c) => c.label) ?? [];
       expect(labels).toContain("Stadtansicht");
       expect(labels).not.toContain("Deine Frage");
-      await card
+      // the notice at the top of the screen (ask-notices.tsx) offers the
+      // visitor's own view back
+      await page
+        .getByTestId("ask-operated")
         .getByRole("button", { name: "Zurück zu meiner Ansicht" })
         .click();
       await expect.poll(styleNow).toBe(before);
-      await expect(card.getByTestId("ask-operated")).toHaveCount(0);
+      await expect(page.getByTestId("ask-operated")).toHaveCount(0);
       await card
         .getByRole("button", { name: "Frag die Stadt schließen" })
         .click();

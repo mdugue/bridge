@@ -38,6 +38,9 @@ export interface AskScene {
   /** selects what stands at each place (site CRS), as Shift+click does:
    *  the places an answer shows */
   select: (places: readonly { r?: number; x: number; y: number }[]) => void;
+  /** what is selected now, as places (site CRS): the selection an
+   *  answer's own replaces, to give back */
+  picked: () => Promise<readonly AskTarget[]>;
   /** the view of `places` as the scene frames it (lib/city/ask-view.ts:
    *  its canvas, the sun, the loaded buildings' sight lines), from where
    *  the camera stands; null while there is no scene */
