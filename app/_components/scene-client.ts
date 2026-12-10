@@ -854,6 +854,7 @@ function handleOf(
     setFileColours: designCall("setFileColours"),
     setOnGround: designCall("setOnGround"),
     setPlacement: designCall("setPlacement"),
+    moveBy: designCall("moveBy"),
     setReplaceExisting: designCall("setReplaceExisting"),
     setScale: designCall("setScale"),
     status: designCall("status"),

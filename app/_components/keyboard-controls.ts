@@ -4,6 +4,7 @@
  * inquiry mode, the numbered viewpoints). The event targets are injected so the adapter
  * runs against a fake document in unit tests.
  */
+import { dropKeys, holdKey } from "./lasso-press";
 
 export interface KeyboardActions {
   /** V — the next picture style (pastel → comic → noir → Sin City → Papier) */
@@ -120,6 +121,7 @@ export function attachKeyboardControls(
       return;
     }
     actions.press(e.code);
+    holdKey(e.code, true);
     // Alt is the scene's own modifier (Alt + wheel zooms, Alt + drag
     // turns): the keys still move under it, but a chord with it (as with
     // Ctrl: +V pastes, +F finds, +R reloads) fires no one-shot.
@@ -142,17 +144,22 @@ export function attachKeyboardControls(
     // release lands in a text field the user clicked into meanwhile.
     // Releasing a key that was never pressed is a no-op.
     actions.release(e.code);
+    holdKey(e.code, false);
     // A key held before ⌘ went down gets no keyup either (macOS).
     if (e.code === "MetaLeft" || e.code === "MetaRight") {
       actions.releaseAll();
+      dropKeys();
     }
   };
   // A keyup delivered to another window (Alt-Tab, a native dialog) would
   // leave the key held forever and the camera walking on its own.
-  const onBlur = () => actions.releaseAll();
+  const onBlur = () => {
+    actions.releaseAll();
+    dropKeys();
+  };
   const onVisibility = () => {
     if (document.hidden) {
-      actions.releaseAll();
+      onBlur();
     }
   };
   document.addEventListener("keydown", onKeyDown);

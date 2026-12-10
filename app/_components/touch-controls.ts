@@ -1,5 +1,6 @@
 import { isDoubleTap } from "@/lib/city/touch";
 import type { TapSample } from "@/lib/city/touch";
+import { isLassoPress } from "./lasso-press";
 
 /**
  * Street-view-style canvas gestures via Pointer Events, for touch AND mouse:
@@ -204,7 +205,7 @@ export function attachTouchControls(
     (e.button === 2 || e.ctrlKey || e.metaKey);
 
   const isLassoDrag = (e: PointerEvent): boolean =>
-    e.pointerType === "mouse" && e.button === 0 && e.shiftKey && !isAltDrag(e);
+    !isAltDrag(e) && isLassoPress(e);
 
   /** the two pointers' line: its angle and midpoint (client px) */
   const pairOf = (): { angle: number; mid: { x: number; y: number } } => {
@@ -341,7 +342,8 @@ export function attachTouchControls(
     if (wasPair) {
       callbacks.onDragEnd?.();
     }
-    if (e.type === "pointercancel") {
+    // the browser or the stand-ins' lasso took the pointer: no tap
+    if (e.type === "pointercancel" || e.type === "lostpointercapture") {
       // The browser took the pointer (a system gesture, palm rejection):
       // the press is over, but it was no tap — nor the first of a double.
       lastTap = null;
@@ -442,11 +444,21 @@ export function attachTouchControls(
     }
   };
 
+  // A press whose capture another element took (the stand-ins' lasso as
+  // it sets off) ends here: no pointerup would come. Pointer lock takes
+  // it too, and the locked look goes on.
+  const onLostCapture = (e: PointerEvent) => {
+    if (!locked()) {
+      onPointerEnd(e);
+    }
+  };
+
   element.addEventListener("pointerdown", onPointerDown);
   element.addEventListener("contextmenu", onContextMenu);
   element.addEventListener("pointermove", onPointerMove);
   element.addEventListener("pointerup", onPointerEnd);
   element.addEventListener("pointercancel", onPointerEnd);
+  element.addEventListener("lostpointercapture", onLostCapture);
   element.addEventListener("wheel", onWheel, { passive: false });
   element.addEventListener("gesturestart", onGestureStart);
   element.addEventListener("gesturechange", onGestureChange);
@@ -466,6 +478,7 @@ export function attachTouchControls(
       element.removeEventListener("pointermove", onPointerMove);
       element.removeEventListener("pointerup", onPointerEnd);
       element.removeEventListener("pointercancel", onPointerEnd);
+      element.removeEventListener("lostpointercapture", onLostCapture);
       element.removeEventListener("wheel", onWheel);
       element.removeEventListener("gesturestart", onGestureStart);
       element.removeEventListener("gesturechange", onGestureChange);

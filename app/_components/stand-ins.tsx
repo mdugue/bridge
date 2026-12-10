@@ -42,6 +42,9 @@ const { Root, Place, Lasso } = createParts(standIns, {
 });
 
 const NO_STOPS: readonly StopPlace[] = [];
+/** How soon after a zoom key the new scale is the key's to announce
+ *  (ms): a step that changed nothing leaves a later wheel unannounced. */
+const ZOOM_SAID_MS = 1000;
 
 export interface StandInsProps {
   handleRef: RefObject<CityWalkHandle | null>;
@@ -152,6 +155,10 @@ export function StandIns({
       onStop?.(Number(rest));
       return;
     }
+    // the design's handle moves it; it is no thing of the city to ask
+    if (kind === "design") {
+      return;
+    }
     if (kind === "pick") {
       const pick = picks.find((p) => pickKey(p) === point.key);
       if (pick) {
@@ -179,29 +186,24 @@ export function StandIns({
 
   // the handle's drag or nudge, on the ground: the scene moves the design
   const moveDesign = (east: number, north: number) => {
-    const p = loaded?.placement;
-    if (p) {
-      settle(
-        handleRef.current?.design.setPlacement({
-          east: p.east + east,
-          north: p.north + north,
-        })
-      );
-    }
+    settle(handleRef.current?.design.moveBy(east, north));
   };
 
   // Modell's + and − about a place: the new scale is said once it shows
   const modelView = useSceneStatus("modelView");
-  const zoomed = useRef(false);
+  // when the list last zoomed: a scale that changes soon after is its
+  const zoomed = useRef<number | null>(null);
   const scale = modelView?.scale;
   useEffect(() => {
-    if (zoomed.current && scale !== undefined) {
-      zoomed.current = false;
-      announce(`Maßstab ${scaleLabel(scale)}`);
+    if (zoomed.current !== null && scale !== undefined) {
+      if (performance.now() - zoomed.current < ZOOM_SAID_MS) {
+        announce(`Maßstab ${scaleLabel(scale)}`);
+      }
+      zoomed.current = null;
     }
   }, [scale]);
   const zoom = (point: StandInPoint, zoomIn: boolean) => {
-    zoomed.current = true;
+    zoomed.current = performance.now();
     handleRef.current?.zoomModelAt(point.u * 2 - 1, 1 - point.v * 2, zoomIn);
   };
 

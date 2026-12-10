@@ -11,10 +11,11 @@
  * for the panel to go. A design's stand-in also carries how the screen's
  * axes lie on the ground there, for a drag to move it.
  */
-import { Plane, Ray, Vector3 } from "three/webgpu";
+import { Plane, Raycaster, Vector3 } from "three/webgpu";
 import type { Camera } from "three/webgpu";
 import { epsgToWorld, worldToEpsg } from "@/lib/city/frames";
 import type { RecenterOffset } from "@/lib/city/frames";
+import { setPickRay } from "./view-ray";
 import {
   chooseStandIns,
   GROUND_SPAN_MAX_M,
@@ -70,29 +71,27 @@ export interface StandInWatch {
 
 /** The step (canvas heights) the ground's axes are measured over. */
 const GROUND_STEP = 0.02;
-const sight = new Ray();
+const sight = new Raycaster();
 const level = new Plane();
-const near = new Vector3();
-const far = new Vector3();
+const UP = new Vector3(0, 1, 0);
 const crossing = new Vector3();
 
 /** Where the sight line through NDC (x, y) meets the level plane, or
  *  null where it runs away from it. */
 function onLevel(camera: Camera, x: number, y: number): Vector3 | null {
-  near.set(x, y, -1).unproject(camera);
-  far.set(x, y, 1).unproject(camera);
-  sight.set(near, far.sub(near).normalize());
-  return sight.intersectPlane(level, crossing);
+  setPickRay(sight, { x, y }, camera);
+  return sight.ray.intersectPlane(level, crossing);
 }
 
 /** How the screen's axes lie on the ground at `at` (its level), per
  *  canvas height; null where the view looks along the ground there. */
 function groundAxes(
   camera: Camera,
+  offset: RecenterOffset,
   at: Vector3,
   ndc: Vector3
 ): StandInGround | null {
-  level.set(new Vector3(0, 1, 0), -at.y);
+  level.set(UP, -at.y);
   const ortho = camera as Camera & {
     left?: number;
     right?: number;
@@ -111,10 +110,11 @@ function groundAxes(
   if (!(from && right && down)) {
     return null;
   }
+  const start = worldToEpsg(from.x, from.z, offset);
   const axis = (to: Vector3): [number, number] | null => {
-    // world x is easting, world z southing (frames.ts)
-    const e = (to.x - from.x) / GROUND_STEP;
-    const n = -(to.z - from.z) / GROUND_STEP;
+    const end = worldToEpsg(to.x, to.z, offset);
+    const e = (end.x - start.x) / GROUND_STEP;
+    const n = (end.y - start.y) / GROUND_STEP;
     return Math.hypot(e, n) <= GROUND_SPAN_MAX_M ? [e, n] : null;
   };
   const r = axis(right);
@@ -211,7 +211,7 @@ export function createStandInWatch(deps: StandInWatchDeps): StandInWatch {
       d,
     };
     if (place.kind === "design") {
-      const axes = groundAxes(camera, at, ndc);
+      const axes = groundAxes(camera, deps.offset, at, ndc);
       if (axes) {
         point.ground = axes;
       }

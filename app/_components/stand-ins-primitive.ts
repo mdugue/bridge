@@ -29,6 +29,7 @@ import {
 } from "@ui-sdk/core";
 import type { LassoDraft, MoveDraft, MovePoint } from "@ui-sdk/core";
 import { groundNudge, groundShift, standInsSaid } from "@/lib/city/stand-ins";
+import { isLassoPress } from "./lasso-press";
 import type { StandInPoint } from "@/lib/city/stand-ins";
 
 /** What the list is called: the bridge and a screen reader name it so. */
@@ -84,6 +85,13 @@ const fromPoints = (points: StandInPoint[] = []) => ({
   items: points.map((p) => ({ value: p.key, label: p.label })),
 });
 
+/** What a lasso picks: a walk's stop is a view, a design no thing of
+ *  the city, a pick picked already. */
+const LASSOED: ReadonlySet<StandInPoint["kind"]> = new Set([
+  "answer",
+  "landmark",
+]);
+
 /** The keys that zoom Modell from the list: in (true) or out. */
 const ZOOM_KEYS: Readonly<Record<string, boolean>> = {
   "+": true,
@@ -136,17 +144,47 @@ export const standIns = definePrimitive({
       move: spatialMove(),
     });
     const typeahead = createTypeahead();
-    let count = context.store.get().points.length;
+    let before = context.store.get().points;
     // a view that settles on other places while the visitor is among them
     context.onOptions((options) => {
-      const next = options.points?.length ?? 0;
+      const points = options.points ?? [];
       const root = context.element("root");
       const inside = root?.contains(root.ownerDocument.activeElement) === true;
-      if (!options.moving && next !== count && inside) {
-        announce(standInsSaid(next));
+      if (!options.moving && points.length !== before.length && inside) {
+        announce(standInsSaid(points.length));
       }
-      count = next;
+      if (inside && !options.moving) {
+        keepFocus(root, before, points);
+      }
+      before = points;
     });
+    /** The place in focus went (a landmark picked stands in as its pick,
+     *  a view settled elsewhere): focus the nearest one on the canvas
+     *  instead of letting it fall to the page. */
+    const keepFocus = (
+      root: HTMLElement,
+      was: readonly StandInPoint[],
+      now: readonly StandInPoint[]
+    ) => {
+      const key = (root.ownerDocument.activeElement as HTMLElement | null)
+        ?.dataset.value;
+      const gone = was.find((p) => p.key === key);
+      if (!gone || now.some((p) => p.key === key) || now.length === 0) {
+        return;
+      }
+      const far = (p: StandInPoint) => Math.hypot(p.u - gone.u, p.v - gone.v);
+      let nearest = now[0];
+      for (const p of now) {
+        if (far(p) < far(nearest)) {
+          nearest = p;
+        }
+      }
+      // once the page has drawn the new list
+      root.ownerDocument.defaultView?.requestAnimationFrame(() => {
+        const el = roving.items().find((i) => i.key === nearest.key)?.el;
+        el?.focus();
+      });
+    };
     /** A place by its key or its name (the bridge passes either). */
     const find = (which: string): StandInPoint | undefined => {
       const { points } = context.store.get();
@@ -156,19 +194,27 @@ export const standIns = definePrimitive({
         points.find((p) => p.label.toLocaleLowerCase("de") === name)
       );
     };
+    const kindOf = (key: string) =>
+      context.store.get().points.find((p) => p.key === key)?.kind;
+    let added = 0;
     const lasso = createLasso(context, {
       slot: "place",
       draft: "lasso",
       selected: () => context.store.get().picked,
       // a walk's stop is a view, not a thing to pick
-      selectable: (key) => !key.startsWith("stop:"),
+      selectable: (key) => LASSOED.has(kindOf(key) ?? "stop"),
+      // what the rectangle adds: the picks in it are picked already
       set: (keys) => {
-        const { points } = context.store.get();
-        const chosen = points.filter((p) => keys.includes(p.key));
+        const { points, picked } = context.store.get();
+        const chosen = points.filter(
+          (p) => keys.includes(p.key) && !picked.includes(p.key)
+        );
+        added = chosen.length;
         context.options().onPickMany?.(chosen);
-        return chosen.length > 0;
+        return added > 0;
       },
-      message: (n) => (n === 1 ? "1 Ort ausgewählt" : `${n} Orte ausgewählt`),
+      message: () =>
+        added === 1 ? "1 Ort dazu ausgewählt" : `${added} Orte dazu ausgewählt`,
     });
     let moved = 0;
     const move = createMove(context, {
@@ -255,16 +301,13 @@ export const standIns = definePrimitive({
     root: slot({
       role: "listbox",
       // the canvas under the list takes the press (the list takes no
-      // pointer): a Shift drag there draws the rectangle over the list
+      // pointer): a Shift drag on it draws the rectangle over the list —
+      // never one that starts on a HUD part beside it
       bind: (el, part) => {
         const canvas = el.parentElement ?? el;
         const down = (event: PointerEvent) => {
-          if (
-            event.pointerType === "mouse" &&
-            event.button === 0 &&
-            event.shiftKey &&
-            !(event.ctrlKey || event.metaKey)
-          ) {
+          const target = event.target as Element | null;
+          if (target?.localName === "canvas" && isLassoPress(event)) {
             part.api.lasso.pointerdown(event, el);
           }
         };
@@ -310,7 +353,10 @@ export const standIns = definePrimitive({
       },
       // where it stands, as the drag holds it: kept here, not by a render
       live: live((state, { key, api }) => ({
-        "data-lassoed": api.lasso.touches(state, key) ? "" : undefined,
+        "data-lassoed":
+          api.lasso.touches(state, key) && !state.picked.includes(key)
+            ? ""
+            : undefined,
         "data-dragging": api.move.dragging(state, key) ? "" : undefined,
         style: placeStyle(state, key),
       })),

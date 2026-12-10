@@ -642,6 +642,7 @@ export type DesignControls = Pick<
   | "setFileColours"
   | "setOnGround"
   | "setPlacement"
+  | "moveBy"
   | "setReplaceExisting"
   | "setScale"
   | "status"
@@ -4584,6 +4585,7 @@ async function bootApp(
       },
       setOnGround: () => design?.setOnGround(),
       setPlacement: (patch) => design?.setPlacement(patch),
+      moveBy: (east, north) => design?.moveBy(east, north),
       setReplaceExisting: (on) => design?.setReplaceExisting(on),
       setScale: (scale) => design?.setScale(scale),
       status: () => design?.status() ?? null,
