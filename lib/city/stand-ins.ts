@@ -1,5 +1,5 @@
 /**
- * The scene's stand-ins (ADR 0064): for each thing worth reaching in the
+ * The scene's stand-ins (ADR 0065): for each thing worth reaching in the
  * picture — a landmark, a pick, a place an answer named, a walk's stop —
  * an invisible element of the page over the canvas at the point where it
  * stands, so the HUD's behaviours (arrow keys by position, typing a name,
@@ -68,11 +68,21 @@ const KIND_RANK: Record<StandInKind, number> = {
   landmark: 3,
 };
 
+/** Two stand-ins of one name this close on the canvas (0…1) are one
+ *  thing named twice — a landmark that is also picked. */
+export const SAME_THING = 0.06;
+
+/** Whether `a` is the thing `b` already stands for. */
+const sameThing = (a: StandInPoint, b: StandInPoint) =>
+  a.label.toLocaleLowerCase("de") === b.label.toLocaleLowerCase("de") &&
+  Math.hypot(a.u - b.u, a.v - b.v) < SAME_THING;
+
 /**
  * The stand-ins kept of those in view: what was picked first, then what
  * an answer named, a walk's stops, the landmarks; within a kind the
- * nearest first. A name stands once (the nearer, the more wanted, keeps
- * it), and at most `max`.
+ * nearest first. A thing named twice at one spot stands once (the more
+ * wanted keeps it) — two trees both called „Baum“ stay two — and at most
+ * `max` stand.
  */
 export function chooseStandIns(
   points: readonly StandInPoint[],
@@ -81,14 +91,11 @@ export function chooseStandIns(
   const ordered = [...points].sort(
     (a, b) => KIND_RANK[a.kind] - KIND_RANK[b.kind] || a.d - b.d
   );
-  const named = new Set<string>();
   const kept: StandInPoint[] = [];
   for (const point of ordered) {
-    const name = point.label.toLocaleLowerCase("de");
-    if (named.has(name)) {
+    if (kept.some((k) => sameThing(point, k))) {
       continue;
     }
-    named.add(name);
     kept.push(point);
     if (kept.length >= max) {
       break;

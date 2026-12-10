@@ -1,6 +1,6 @@
 /**
  * The places *Frag die Stadt*'s last answer showed (`showPlaces`), kept
- * for the stand-ins over the canvas (stand-ins.tsx, ADR 0064): what an
+ * for the stand-ins over the canvas (stand-ins.tsx, ADR 0065): what an
  * answer named stays reachable by keyboard while it is in view. One
  * page-wide list, replaced by the next answer.
  */

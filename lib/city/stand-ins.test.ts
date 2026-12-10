@@ -32,12 +32,20 @@ test("picks come first, then answers, stops, landmarks; nearest first within", (
   ]);
 });
 
-test("a name stands once, kept by the more wanted", () => {
+test("a thing named twice at one spot stands once, kept by the more wanted", () => {
   const kept = chooseStandIns([
     point("landmark:Q1", "landmark", 10, "Frauenkirche"),
     point("pick:1,2", "pick", 30, "frauenkirche"),
   ]);
   expect(kept.map((p) => p.key)).toEqual(["pick:1,2"]);
+});
+
+test("two things of one name apart both stand", () => {
+  const kept = chooseStandIns([
+    point("pick:1,1", "pick", 10, "Baum"),
+    { ...point("pick:9,9", "pick", 12, "Baum"), u: 0.8 },
+  ]);
+  expect(kept).toHaveLength(2);
 });
 
 test("never more than the cap, whatever the site holds", () => {

@@ -356,6 +356,18 @@ Kamera so, dass alles Ausgewählte im Bild ist. Jede Karte behält ihr
 eine Auswahl; ein neuntes verdrängt das älteste. Die Orte, die eine
 Antwort von *Frag die Stadt* zeigt, sind auf dieselbe Weise ausgewählt.
 
+**Mit Tastatur und Bildschirmleser:** Sobald das Bild stillsteht, sind
+die Dinge darin, die du erreichen kannst — das Ausgewählte, die Orte der
+letzten Antwort, die Stationen eines Spaziergangs, die Wahrzeichen —
+eine Liste namens *Im Bild*, die `Tab` erreicht. Der Fokus zeigt einen
+Ring und den Namen am Ding selbst; die Pfeiltasten gehen zum nächsten in
+dieser Richtung auf dem Bildschirm, die ersten Buchstaben eines Namens
+springen zu ihm, und `Enter` oder `Leertaste` befragen es wie ein Klick.
+In der Liste schreiben die Buchstaben und gehen nicht. Ein
+Bildschirmleser hört, wie viele Orte das Bild hält, wenn es auf andere
+stehen bleibt. Bis zu 24 stehen in der Liste; eines hinter einem Haus
+oder unter einer Karte fehlt.
+
 ## Das Feld
 
 Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.

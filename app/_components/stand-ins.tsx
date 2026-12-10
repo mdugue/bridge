@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The stand-ins over the canvas (ADR 0064): one invisible option for each
+ * The stand-ins over the canvas (ADR 0065): one invisible option for each
  * place the settled view shows — a pick, an answer's place, a walk's
  * stop, a landmark — at the point the scene placed it
  * (stand-in-watch.ts), so the keyboard, a screen reader and the agent

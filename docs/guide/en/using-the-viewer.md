@@ -335,6 +335,17 @@ keeps its *Hier auch* ("here too"). A selection holds up to eight
 things; a ninth pushes out the oldest. The places an answer of *Frag
 die Stadt* shows are selected the same way.
 
+**By keyboard and screen reader:** once the view stands still, the
+things in it you can reach — what is selected, the places of the last
+answer, the stops of a walk, the landmarks — are a list called *Im
+Bild* ("in view") that `Tab` reaches. Focus shows a ring and the name at
+the thing itself; the arrow keys go to the next one in that direction
+on screen, typing the first letters of a name jumps to it, and `Enter`
+or `Space` asks it as a click would. Inside the list the letters spell
+and do not walk. A screen reader hears how many places the view holds
+when it settles on others. Up to 24 are in the list; one hidden behind a
+house or under a card is left out.
+
 ## The panel
 
 The button in the corner opens a panel with three tabs.

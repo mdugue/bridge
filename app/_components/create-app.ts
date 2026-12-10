@@ -739,7 +739,7 @@ export interface SceneApp {
   resize: (size: CanvasSize) => void;
   /** The HUD's panels over the canvas: the nameplate keeps clear of them. */
   setCovers: (boxes: readonly CoverBox[]) => void;
-  /** The places the HUD's stand-ins stand for (ADR 0064): reported back
+  /** The places the HUD's stand-ins stand for (ADR 0065): reported back
    *  through `onStandIns` where the settled view shows them. */
   setStandInPlaces: (places: readonly StandInPlace[]) => void;
   /** The page's loading veil is gone: `boot:veil-drop` on the trace,
@@ -3449,7 +3449,7 @@ async function bootApp(
   };
   // Crosshair autofocus for the photographic DoF (crosshair-focus.ts),
   // throttled like the pose (`tickFocus`).
-  // The HUD's stand-ins (ADR 0064): the places it names, put on the canvas
+  // The HUD's stand-ins (ADR 0065): the places it names, put on the canvas
   // once the view settles; their sight lines see past built BVHs only.
   const standIns = createStandInWatch({
     camera: activeCamera,
@@ -3464,6 +3464,7 @@ async function bootApp(
           .point ?? null
       );
     },
+    covers: () => covers,
     report: (view) => opts.onStandIns?.(view),
   });
   streamHook.on(standIns.invalidate);
@@ -4587,6 +4588,7 @@ async function bootApp(
     setStandInPlaces: standIns.setPlaces,
     setCovers: (boxes) => {
       covers = boxes;
+      standIns.invalidate();
     },
     veilDropped: () => {
       // how late the veil's timer fired after the light stage: what a

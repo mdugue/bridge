@@ -92,7 +92,7 @@ export interface SceneStatusSlices {
   pose: PlayerPose | null;
   /** the loaded design (ADR 0054), for the *Entwurf* panel */
   design: DesignStatus | null;
-  /** the stand-ins over the canvas (ADR 0064), as the scene last placed
+  /** the stand-ins over the canvas (ADR 0065), as the scene last placed
    *  them */
   standIns: StandInView;
 }

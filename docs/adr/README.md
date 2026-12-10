@@ -42,12 +42,13 @@ how it is built.
 | [0060](./0060-glass-fronts-read-from-street-photos-by-an-image-model.md) | Glass fronts are read from street photos of any camera by an open image model at fetch time, never in the viewer; the photos' glass is the material where no source names one |
 | [0061](./0061-the-scene-runs-in-a-worker.md) | The scene runs in a worker on an OffscreenCanvas and touches no DOM; the page hosts it; a browser whose worker cannot draw is told so, and the page runs the same server only for debugging (`?thread=main`, `?inspect=1`) |
 | [0063](./0063-the-hud-is-built-on-ui-sdk.md) | The HUD's parts are our code on UI SDK's headless behaviours: no generated files, no second behaviour library, popups in the top layer, the phone's sheets as drawers with snap points |
+| [0065](./0065-the-scene-has-stand-ins-on-the-page.md) | The places worth reaching in the picture have invisible stand-ins over the canvas, placed by the scene when the view settles (at most 24, never under a panel, no pointer): the keyboard, a screen reader and the agent bridge reach into the 3D view through them |
 
 ## Numbering
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0063; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
+highest ever used (0065; 0062 is taken by the tile packs' open PR, 0064 by the action surface's), checked against main and the open PRs' branches.
 
 ## Format
 

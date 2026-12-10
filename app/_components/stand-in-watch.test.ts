@@ -5,7 +5,8 @@ import { createStandInWatch } from "./stand-in-watch";
 
 /** A walker at the origin, 10 m up, looking north (the scene's −z). */
 function setup(
-  blocked: (from: Vector3, to: Vector3) => Vector3 | null = () => null
+  blocked: (from: Vector3, to: Vector3) => Vector3 | null = () => null,
+  covers: [number, number, number, number][] = []
 ) {
   const camera = new PerspectiveCamera(60, 16 / 9, 1, 5000);
   camera.position.set(0, 10, 0);
@@ -17,6 +18,7 @@ function setup(
     offset: { cx: 0, cy: 0 },
     heightAt: (_x, y) => (y > 3000 ? null : 0),
     blocked,
+    covers: () => covers,
     report: (view) => {
       reports.push(view);
     },
@@ -69,6 +71,18 @@ test("a place a building hides stays off; its own walls do not hide it", () => {
   hidden.watch.setPlaces([place("behind a house", 0, 200)]);
   settle(hidden.watch);
   expect(hidden.reports.at(-1)?.points ?? []).toHaveLength(0);
+});
+
+test("a place under a HUD panel is left out until the panel goes", () => {
+  const covers: [number, number, number, number][] = [[-0.5, -1, 0.5, 1]];
+  const { reports, watch } = setup(() => null, covers);
+  watch.setPlaces([place("ahead", 0, 200)]);
+  settle(watch);
+  expect(reports.at(-1)?.points ?? []).toHaveLength(0);
+  covers.length = 0;
+  watch.invalidate();
+  watch.tick(false);
+  expect(reports.at(-1)?.points).toHaveLength(1);
 });
 
 test("nothing is placed until the camera has stood for a tick", () => {

@@ -1,5 +1,5 @@
 /**
- * The stand-ins as a UI SDK primitive (ADR 0064): a listbox over the
+ * The stand-ins as a UI SDK primitive (ADR 0065): a listbox over the
  * canvas named „Im Bild“ whose options are the places the settled view
  * shows, each at its point (stand-ins.tsx renders it, stand-in-watch.ts
  * places the points). One tab stop; the arrows go to the nearest place

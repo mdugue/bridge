@@ -1,5 +1,5 @@
 /**
- * Which places the HUD names to the scene for its stand-ins (ADR 0064,
+ * Which places the HUD names to the scene for its stand-ins (ADR 0065,
  * lib/city/stand-ins.ts): what is picked, what the last answer showed, the
  * stops of the walk under way and the site's landmarks. Pure: the page's
  * stores go in, one list comes out, each place with a key that stays the

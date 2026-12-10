@@ -1,5 +1,5 @@
 /**
- * Where the scene's stand-ins stand (ADR 0064, lib/city/stand-ins.ts): the
+ * Where the scene's stand-ins stand (ADR 0065, lib/city/stand-ins.ts): the
  * page names the places, this places them on the canvas with the camera
  * that draws the frame — the walker's or Modell's parallel one — once the
  * view has settled, and reports them. While the camera moves it reports
@@ -7,7 +7,8 @@
  * projected or cast per frame. A place stands where its upper part is (a
  * quarter below its top) and only where a sight line from the eye reaches
  * it past the buildings whose BVH is built; a place whose ground is not
- * loaded yet waits for the stream to bring it.
+ * loaded yet waits for the stream to bring it, one under a HUD panel
+ * for the panel to go.
  */
 import { Vector3 } from "three/webgpu";
 import type { Camera } from "three/webgpu";
@@ -40,6 +41,9 @@ export interface StandInWatchDeps {
   /** the first building a sight line meets between two scene points, or
    *  null: of the tiles whose BVH is built only (never builds one) */
   blocked: (from: Vector3, to: Vector3) => Vector3 | null;
+  /** the HUD's panels over the canvas (NDC [x0, y0, x1, y1]): a place
+   *  under one is not reachable to the eye, nor its focus ring */
+  covers: () => readonly (readonly [number, number, number, number])[];
   report: (view: StandInView) => void;
 }
 
@@ -107,7 +111,13 @@ export function createStandInWatch(deps: StandInWatchDeps): StandInWatch {
     const ndc = inCamera.copy(at).project(camera);
     const u = (ndc.x + 1) / 2;
     const v = (1 - ndc.y) / 2;
-    if (!onCanvas(u, v)) {
+    const covered = deps
+      .covers()
+      .some(
+        ([x0, y0, x1, y1]) =>
+          ndc.x >= x0 && ndc.x <= x1 && ndc.y >= y0 && ndc.y <= y1
+      );
+    if (!onCanvas(u, v) || covered) {
       return null;
     }
     const hit = deps.blocked(eye, at);
