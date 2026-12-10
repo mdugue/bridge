@@ -1,5 +1,5 @@
 /**
- * A sheet from an edge of the screen: UI SDK's drawer, which follows the
+ * A sheet from the bottom or the right edge of the screen: UI SDK's drawer, which follows the
  * finger, rests on snap points and may leave the page live behind it.
  * The drawer places and moves the content; this file gives it a surface.
  */
@@ -30,8 +30,6 @@ function DrawerContent({
           // what shows past the edge when a drag overshoots
           "after:pointer-events-none after:absolute after:bg-inherit",
           "data-[side=bottom]:max-h-[calc(100dvh-3rem)] data-[side=bottom]:w-full data-[side=bottom]:rounded-t-xl data-[side=bottom]:after:inset-x-0 data-[side=bottom]:after:top-full data-[side=bottom]:after:h-24",
-          "data-[side=top]:max-h-[calc(100dvh-3rem)] data-[side=top]:w-full data-[side=top]:rounded-b-xl data-[side=top]:after:inset-x-0 data-[side=top]:after:bottom-full data-[side=top]:after:h-24",
-          "data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=left]:after:inset-y-0 data-[side=left]:after:right-full data-[side=left]:after:w-24 data-[side=left]:sm:max-w-sm",
           "data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=right]:after:inset-y-0 data-[side=right]:after:left-full data-[side=right]:after:w-24 data-[side=right]:sm:max-w-sm",
           className
         )}

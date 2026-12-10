@@ -12,15 +12,14 @@ import nodePath from "node:path";
 const ROOT = nodePath.join(import.meta.dir, "..");
 
 /** The sources that should show up in the report (tests excluded): the
- *  viewer, the pure core, the build step, the routes' own helpers, the
- *  site configs and the React hooks. */
+ *  viewer, the pure core, the build step, the routes' own helpers and
+ *  the site configs. */
 const SOURCE_GLOBS = [
   "app/_components/**/*.{ts,tsx}",
   "app/**/_lib/*.{ts,tsx}",
   "lib/**/*.ts",
   "scripts/*.ts",
   "sites/*.ts",
-  "hooks/*.ts",
 ];
 
 export interface Source {

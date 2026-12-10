@@ -99,7 +99,7 @@ import { INITIAL_MINUTES, useSceneTime } from "./scene-time";
 import { useSite } from "./site-context";
 import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
-import { useOnce } from "./use-once";
+import { useLatch, useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
 
 /**
@@ -220,9 +220,8 @@ function usePointerLocked(): boolean {
 
 /** Floating button that opens the sidebar; hidden while it is open. */
 const SettingsToggle = () => {
-  const { toggleSidebar, state, isMobile, openMobile } = useSidebar();
-  const open = isMobile ? openMobile : state === "expanded";
-  if (open) {
+  const { toggleSidebar, open, isMobile, openMobile } = useSidebar();
+  if (isMobile ? openMobile : open) {
     return null;
   }
   return (
@@ -354,7 +353,7 @@ const SceneOverlays = ({
   onToggleModel: () => void;
   onTurn: (deg: number) => void;
 }) => {
-  const { state, isMobile, openMobile } = useSidebar();
+  const { open, isMobile, openMobile } = useSidebar();
   const mode = useSceneStatus("mode");
   const inquiry = useSceneStatus("inquiry");
   const model = mode === "model";
@@ -365,7 +364,7 @@ const SceneOverlays = ({
   // On a desktop the open panel floats at the right: Modell's instruments
   // (bottom left) are its legend and stay; the walker's controls step
   // aside as before.
-  if (!isMobile && state === "expanded") {
+  if (!isMobile && open) {
     return model ? (
       <LiveModelInstruments
         className="absolute bottom-6 left-5"
@@ -500,11 +499,7 @@ const OffsiteDialog = ({
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const handleDismiss = locate.dismissOffsite;
   // mounted from the first off-site fix on, so it can fade out when closed
-  const [wanted, setWanted] = useState(false);
-  if (locate.offsite !== null && !wanted) {
-    setWanted(true);
-  }
-  if (!wanted) {
+  if (!useLatch(locate.offsite !== null)) {
     return null;
   }
   return (
@@ -575,12 +570,12 @@ const ShellLoadScreen = (props: {
   destination?: string;
   handedOver: boolean;
 }) => {
-  const { isMobile, state } = useSidebar();
+  const { isMobile, open } = useSidebar();
   const { fractions, skipped } = useSceneStatus("progress");
   return (
     <LoadScreen
       {...props}
-      besidePanel={!isMobile && state === "expanded"}
+      besidePanel={!isMobile && open}
       percent={loadPercent(fractions, skipped)}
       stages={loadStageStates(fractions, skipped)}
     />

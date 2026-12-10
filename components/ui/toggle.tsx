@@ -1,12 +1,8 @@
-/** A button that stays pressed, alone or in a group. */
-import { Toggle as TogglePart } from "@ui-sdk/react/toggle";
+/** The look of a button that stays pressed (toggle-group.tsx draws it). */
 import { cva } from "class-variance-authority";
-import type { VariantProps } from "class-variance-authority";
-import { cn } from "cn";
-import type { ComponentProps } from "react";
 
 const toggleVariants = cva(
-  "group/toggle inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium whitespace-nowrap transition-all outline-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-pressed:bg-muted dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium whitespace-nowrap transition-all outline-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-pressed:bg-muted dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -27,18 +23,4 @@ const toggleVariants = cva(
   }
 );
 
-function Toggle({
-  className,
-  variant = "default",
-  size = "default",
-  ...props
-}: ComponentProps<typeof TogglePart> & VariantProps<typeof toggleVariants>) {
-  return (
-    <TogglePart
-      className={cn(toggleVariants({ variant, size, className }))}
-      {...props}
-    />
-  );
-}
-
-export { Toggle, toggleVariants };
+export { toggleVariants };

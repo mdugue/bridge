@@ -202,11 +202,9 @@ export const ProjectionPanel = ({
             aria-label="Neigung"
             max={90}
             min={MIN_FREE_TILT}
-            onValueChange={(value) =>
-              onTilt(Array.isArray(value) ? value[0] : value)
-            }
+            onValueChange={onTilt}
             step={1}
-            value={[view.tiltDeg]}
+            value={view.tiltDeg}
           />
         </div>
       )}

@@ -191,9 +191,9 @@ const PctSlider = ({
       id={id}
       max={100}
       min={0}
-      onValueChange={(v) => onChange(Array.isArray(v) ? v[0] : v)}
+      onValueChange={onChange}
       step={1}
-      value={[value]}
+      value={value}
     />
     {description ? (
       <FieldDescription className="text-[11px] leading-snug">
@@ -656,8 +656,7 @@ const SunControls = ({
         id="sun-time"
         max={24 * 60 - 1}
         min={0}
-        onValueChange={(value, details) => {
-          const next = Array.isArray(value) ? value[0] : value;
+        onValueChange={(next, details) => {
           reached.current = next;
           setMoving(next);
           // a key or the input commits in the same call: the scene takes
@@ -669,11 +668,11 @@ const SunControls = ({
         onValueCommit={(value) => {
           reached.current = null;
           setMoving(null);
-          updateSun(day, Array.isArray(value) ? value[0] : value);
+          updateSun(day, value);
         }}
         step={1}
         style={{ "--sun-gradient": gradient } as CSSProperties}
-        value={[shown]}
+        value={shown}
       />
       <div className="flex justify-between font-mono text-[10px] text-muted-foreground leading-none">
         <span>0:00</span>
@@ -896,10 +895,10 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
   );
   return (
     <Sidebar
-      className="p-3 [&>[data-slot=sidebar-inner]]:rounded-xl [&>[data-slot=sidebar-inner]]:shadow-xl"
       // the nameplate keeps clear of it (nameplate-ask.ts)
       data-scene-cover=""
-      side="right"
+      description="Orte, Licht, Darstellung und Werkzeuge der Szene."
+      title="Szeneneinstellungen"
     >
       <SidebarHeader className="flex-row items-center justify-between gap-2 py-3 pr-2 pl-4">
         <div className="flex min-w-0 flex-col gap-0.5">

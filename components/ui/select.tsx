@@ -12,7 +12,6 @@ import {
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import { popupMotion } from "./motion";
 
 function SelectGroup({
   className,
@@ -70,15 +69,13 @@ function SelectTrigger({
 function SelectContent({
   className,
   sideOffset = 4,
-  alignItemWithTrigger = true,
   ...props
 }: ComponentProps<typeof SelectContentPart>) {
   return (
     <SelectContentPart
-      alignItemWithTrigger={alignItemWithTrigger}
+      alignItemWithTrigger
       className={cn(
         "max-h-(--available-height) w-(--anchor-width) min-w-32 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border-0 bg-popover/70 p-0 text-popover-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur-2xl backdrop-saturate-150",
-        !alignItemWithTrigger && popupMotion,
         className
       )}
       sideOffset={sideOffset}

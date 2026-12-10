@@ -15,20 +15,17 @@ import { backdropMotion, popupMotion } from "./motion";
 function DialogContent({
   className,
   children,
-  showCloseButton = true,
-  closeLabel = "Schließen",
   ...props
 }: Omit<ComponentProps<typeof DialogContentPart>, "children"> & {
   children?: ReactNode;
-  /** the ×'s name, in the language of the dialog */
-  closeLabel?: string;
-  showCloseButton?: boolean;
 }) {
   return (
     <>
       <DialogBackdrop
         className={cn(
-          "fixed inset-0 bg-black/80 supports-backdrop-filter:backdrop-blur-xs",
+          // no blur: the scene keeps drawing behind it, and a blur would be
+          // redone for every one of its frames
+          "fixed inset-0 bg-black/80",
           backdropMotion
         )}
       />
@@ -41,20 +38,18 @@ function DialogContent({
         {...props}
       >
         {children}
-        {showCloseButton && (
-          <DialogClose
-            aria-label={closeLabel}
-            render={
-              <Button
-                className="absolute top-2 right-2"
-                size="icon-sm"
-                variant="ghost"
-              />
-            }
-          >
-            <XIcon aria-hidden="true" />
-          </DialogClose>
-        )}
+        <DialogClose
+          aria-label="Schließen"
+          render={
+            <Button
+              className="absolute top-2 right-2"
+              size="icon-sm"
+              variant="ghost"
+            />
+          }
+        >
+          <XIcon aria-hidden="true" />
+        </DialogClose>
       </DialogContentPart>
     </>
   );
@@ -103,7 +98,7 @@ function DialogDescription({
   );
 }
 
-export { Dialog, DialogTrigger } from "@ui-sdk/react/dialog";
+export { Dialog } from "@ui-sdk/react/dialog";
 export {
   DialogContent,
   DialogDescription,

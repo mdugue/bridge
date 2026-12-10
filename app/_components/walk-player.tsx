@@ -48,7 +48,7 @@ import { cn } from "cn";
 import { useSpeech } from "./ask-voice";
 import { useSceneStatus } from "./scene-status";
 import { useSite } from "./site-context";
-import { useOnce } from "./use-once";
+import { useLatch, useOnce } from "./use-once";
 
 /**
  * A photo whole, over the scene: a chunk of its own (it brings the
@@ -527,10 +527,7 @@ const StopPhoto = ({
 }) => {
   const [open, setOpen] = useState(false);
   // the view is mounted from the first open on, so it can fade out
-  const [viewed, setViewed] = useState(false);
-  if (open && !viewed) {
-    setViewed(true);
-  }
+  const viewed = useLatch(open);
   if (!(base && photo.src)) {
     return null;
   }

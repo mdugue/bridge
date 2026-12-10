@@ -1,57 +1,39 @@
 "use client";
 
 /** Toggles sharing one tab stop, one look and, when single, one choice. */
-import * as React from "react";
 import {
   Toggle as TogglePart,
   ToggleGroup as ToggleGroupPart,
 } from "@ui-sdk/react/toggle";
 import type { VariantProps } from "class-variance-authority";
 import { cn } from "cn";
+import { createContext, useContext, useMemo } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 
 import { toggleVariants } from "@/components/ui/toggle";
 
-const ToggleGroupContext = React.createContext<
-  VariantProps<typeof toggleVariants> & {
-    spacing?: number;
-    orientation?: "horizontal" | "vertical";
-  }
->({
-  size: "default",
-  variant: "default",
-  spacing: 2,
-  orientation: "horizontal",
-});
+type Look = VariantProps<typeof toggleVariants>;
 
+const ToggleGroupContext = createContext<Look>({});
+
+/** A row of toggles, `spacing` (in the theme's spacing steps) apart. */
 function ToggleGroup({
   className,
   variant,
   size,
   spacing = 2,
-  orientation = "horizontal",
   children,
   ...props
-}: Omit<React.ComponentProps<typeof ToggleGroupPart>, "children"> &
-  VariantProps<typeof toggleVariants> & {
-    children?: React.ReactNode;
-    spacing?: number;
-    orientation?: "horizontal" | "vertical";
-  }) {
-  const look = React.useMemo(
-    () => ({ variant, size, spacing, orientation }),
-    [variant, size, spacing, orientation]
-  );
+}: Omit<ComponentProps<typeof ToggleGroupPart>, "children"> &
+  Look & { children?: ReactNode; spacing?: number }) {
+  const look = useMemo(() => ({ variant, size }), [variant, size]);
   return (
     <ToggleGroupPart
-      data-variant={variant}
-      data-size={size}
-      data-spacing={spacing}
-      orientation={orientation}
-      style={{ "--gap": spacing } as React.CSSProperties}
       className={cn(
-        "group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-md data-[size=sm]:rounded-[min(var(--radius-md),8px)] data-[orientation=vertical]:flex-col data-[orientation=vertical]:items-stretch",
+        "flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-md",
         className
       )}
+      style={{ "--gap": spacing } as CSSProperties}
       {...props}
     >
       <ToggleGroupContext.Provider value={look}>
@@ -61,34 +43,22 @@ function ToggleGroup({
   );
 }
 
+/** One toggle of a group, in the group's look. */
 function ToggleGroupItem({
   className,
-  children,
-  variant = "default",
-  size = "default",
   ...props
-}: React.ComponentProps<typeof TogglePart> &
-  VariantProps<typeof toggleVariants>) {
-  const context = React.useContext(ToggleGroupContext);
-
+}: ComponentProps<typeof TogglePart>) {
+  const look = useContext(ToggleGroupContext);
   return (
     <TogglePart
-      data-group-item=""
-      data-variant={context.variant ?? variant}
-      data-size={context.size ?? size}
-      data-spacing={context.spacing}
       className={cn(
-        "shrink-0 group-data-[spacing=0]/toggle-group:rounded-none group-data-[spacing=0]/toggle-group:px-2 focus:z-10 focus-visible:z-10 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[orientation=horizontal]/toggle-group:data-[spacing=0]:first:rounded-l-md group-data-[orientation=vertical]/toggle-group:data-[spacing=0]:first:rounded-t-md group-data-[orientation=horizontal]/toggle-group:data-[spacing=0]:last:rounded-r-md group-data-[orientation=vertical]/toggle-group:data-[spacing=0]:last:rounded-b-md group-data-[orientation=horizontal]/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-[orientation=vertical]/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-[orientation=horizontal]/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-[orientation=vertical]/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t",
-        toggleVariants({
-          variant: context.variant ?? variant,
-          size: context.size ?? size,
-        }),
+        "shrink-0 focus:z-10 focus-visible:z-10",
+        toggleVariants(look),
         className
       )}
+      data-group-item=""
       {...props}
-    >
-      {children}
-    </TogglePart>
+    />
   );
 }
 

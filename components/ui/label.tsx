@@ -12,7 +12,7 @@ function Label({
   return (
     <LabelPart
       className={cn(
-        "flex select-none items-center gap-2 font-medium text-xs/relaxed leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
+        "flex select-none items-center gap-2 font-medium text-xs/relaxed leading-none",
         className
       )}
       {...props}

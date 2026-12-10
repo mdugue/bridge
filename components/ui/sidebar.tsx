@@ -22,7 +22,7 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { useIsMobile } from "@/components/ui/use-mobile";
+import { useIsMobile } from "@/components/ui/use-media-query";
 
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
@@ -34,7 +34,6 @@ interface SidebarContextProps {
   openMobile: boolean;
   setOpen: (open: boolean) => void;
   setOpenMobile: (open: boolean) => void;
-  state: "expanded" | "collapsed";
   toggleSidebar: () => void;
 }
 
@@ -52,29 +51,21 @@ function useSidebar() {
  *  toggles it on Ctrl/⌘ B. */
 function SidebarProvider({
   defaultOpen = true,
-  open: openProp,
-  onOpenChange,
   className,
   style,
   ...props
-}: ComponentProps<"div"> & {
-  defaultOpen?: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-}) {
+}: ComponentProps<"div"> & { defaultOpen?: boolean }) {
   const isMobile = useIsMobile();
   const [openMobile, setOpenMobile] = useState(false);
-  const [ownOpen, setOwnOpen] = useState(defaultOpen);
-  const open = openProp ?? ownOpen;
-  const setOpen = onOpenChange ?? setOwnOpen;
+  const [open, setOpen] = useState(defaultOpen);
 
   const toggleSidebar = useCallback(() => {
     if (isMobile) {
       setOpenMobile((was) => !was);
     } else {
-      setOpen(!open);
+      setOpen((was) => !was);
     }
-  }, [isMobile, open, setOpen]);
+  }, [isMobile]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -97,17 +88,15 @@ function SidebarProvider({
       openMobile,
       setOpen,
       setOpenMobile,
-      state: open ? "expanded" : "collapsed",
       toggleSidebar,
     }),
-    [isMobile, open, openMobile, setOpen, toggleSidebar]
+    [isMobile, open, openMobile, toggleSidebar]
   );
 
   return (
     <SidebarContext.Provider value={context}>
       <div
         className={cn("flex min-h-svh w-full", className)}
-        data-slot="sidebar-wrapper"
         style={{ "--sidebar-width": SIDEBAR_WIDTH, ...style } as CSSProperties}
         {...props}
       />
@@ -115,13 +104,16 @@ function SidebarProvider({
   );
 }
 
+/** The panel at the right edge. A phone's drawer needs a name for
+ *  assistive technology: `title` and `description`, shown to no one. */
 function Sidebar({
-  side = "left",
+  title,
+  description,
   className,
   children,
   ...props
-}: ComponentProps<"div"> & { side?: "left" | "right" }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
+}: ComponentProps<"div"> & { description: string; title: string }) {
+  const { isMobile, open, openMobile, setOpenMobile } = useSidebar();
 
   if (isMobile) {
     return (
@@ -129,17 +121,16 @@ function Sidebar({
         onOpenChange={setOpenMobile}
         open={openMobile}
         preventEdgeSwipe
-        side={side}
+        side="right"
       >
         <DrawerContent
           className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground"
-          data-sidebar="mobile"
           style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE } as CSSProperties}
           {...props}
         >
-          <DrawerTitle className="sr-only">Szeneneinstellungen</DrawerTitle>
+          <DrawerTitle className="sr-only">{title}</DrawerTitle>
           <DrawerDescription className="sr-only">
-            Orte, Licht, Darstellung und Werkzeuge der Szene.
+            {description}
           </DrawerDescription>
           <div className="flex size-full min-h-0 flex-col">{children}</div>
         </DrawerContent>
@@ -149,24 +140,19 @@ function Sidebar({
 
   return (
     <div
-      className="group peer hidden text-sidebar-foreground md:block"
-      data-side={side}
-      data-slot="sidebar"
-      data-state={state}
+      className="group hidden text-sidebar-foreground md:block"
+      data-state={open ? "expanded" : "collapsed"}
     >
       {/* the room the panel takes beside the scene */}
       <div className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[state=collapsed]:w-0" />
       <div
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) p-2 transition-[left,right] duration-200 ease-linear group-data-[side=left]:left-0 group-data-[side=right]:right-0 group-data-[side=left]:group-data-[state=collapsed]:left-[calc(var(--sidebar-width)*-1)] group-data-[side=right]:group-data-[state=collapsed]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) right-0 p-3 transition-[right] duration-200 ease-linear group-data-[state=collapsed]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           className
         )}
         {...props}
       >
-        <div
-          className="flex size-full flex-col rounded-lg bg-sidebar shadow-sm ring-1 ring-sidebar-border"
-          data-slot="sidebar-inner"
-        >
+        <div className="flex size-full flex-col rounded-xl bg-sidebar shadow-xl ring-1 ring-sidebar-border">
           {children}
         </div>
       </div>
