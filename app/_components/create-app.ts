@@ -48,6 +48,7 @@ import type {
   LifecycleSignal,
 } from "@/lib/city/page-lifecycle";
 import type { Landmark } from "@/lib/city/landmarks";
+import type { StandInPlace, StandInView } from "@/lib/city/stand-ins";
 import type { LoadStageId, LoadStageUpdate } from "@/lib/city/load-stages";
 import type { LookKey, LookValues } from "@/lib/city/look-controls";
 import type { LookState } from "@/lib/city/look-state";
@@ -111,7 +112,7 @@ import { stopNicheWorker } from "./window-niche-client";
 import type { GlideOptions } from "./camera-flight";
 import { createCameraPose } from "./camera-pose";
 import type { FollowAim } from "./camera-pose";
-import { createModelRig } from "./model-rig";
+import { createModelRig, MODEL_KEY_ZOOM } from "./model-rig";
 import type { ModelHud, ModelRig, ViewMode } from "./model-rig";
 import { setViewDirection } from "./view-direction";
 import { siteMurals } from "./mural-layer";
@@ -254,6 +255,7 @@ import { createModelCuts } from "./model-cuts";
 import { runCleanups } from "./cleanups";
 import { startDataLayers } from "./data-layers-feature";
 import { createCrosshairFocus } from "./crosshair-focus";
+import { createStandInWatch } from "./stand-in-watch";
 import { createFrameMeter } from "./frame-meter";
 import { createLoadVeilFollow } from "./load-veil-follow";
 import { frameOf } from "./frame-steps";
@@ -564,6 +566,9 @@ export interface CityWalkOptions {
   /** the loaded design as the *Entwurf* panel shows it (ADR 0054), null
    *  without one */
   onDesign?: (status: DesignStatus | null) => void;
+  /** the stand-ins of the places the page named, where the settled view
+   *  shows them (stand-in-watch.ts); `moving` once the camera moves */
+  onStandIns?: (view: StandInView) => void;
   /**
    * Modell's view for the HUD (the scale bar, the north arrow, the
    * projection cards, the minimap's footprint), throttled like the pose;
@@ -637,6 +642,7 @@ export type DesignControls = Pick<
   | "setFileColours"
   | "setOnGround"
   | "setPlacement"
+  | "moveBy"
   | "setReplaceExisting"
   | "setScale"
   | "status"
@@ -700,16 +706,20 @@ export interface SceneApp {
   removePick: (index: number) => void;
   /** every pick as a place to frame (site CRS; its foot, height and
    *  footprint radius), in the selection's order */
-  pickTargets: () => AskTarget[];
+  pickTargets: () => (AskTarget & { pick: number })[];
   /** the card's *Mehrere*: every question adds to the selection, as a
    *  Shift+click does (a touch screen has no Shift) */
   setAddingPicks: (on: boolean) => void;
   /**
    * Selects what stands at each place (EPSG): the places *Frag die Stadt*
    * named. One whose tile is not loaded yet is picked when it arrives,
-   * for `PLACES_WAIT_MS`.
+   * for `PLACES_WAIT_MS`. `add`: joins them to what is picked (a lasso
+   * drawn with Shift) instead of replacing it.
    */
-  pickPlaces: (places: readonly { r?: number; x: number; y: number }[]) => void;
+  pickPlaces: (
+    places: readonly { r?: number; x: number; y: number }[],
+    add?: boolean
+  ) => void;
   /** A ring of the sun's shadow map still waits for its redraw. */
   shadowBusy: () => boolean;
   /** What the nameplate sets in the city and where (nameplate-layer.ts),
@@ -734,6 +744,9 @@ export interface SceneApp {
   resize: (size: CanvasSize) => void;
   /** The HUD's panels over the canvas: the nameplate keeps clear of them. */
   setCovers: (boxes: readonly CoverBox[]) => void;
+  /** The places the HUD's stand-ins stand for (ADR 0065): reported back
+   *  through `onStandIns` where the settled view shows them. */
+  setStandInPlaces: (places: readonly StandInPlace[]) => void;
   /** The page's loading veil is gone: `boot:veil-drop` on the trace,
    *  and the spans it ends and starts (stream-timing.ts). */
   veilDropped: () => void;
@@ -886,6 +899,9 @@ export interface SceneApp {
   setModelPreset: (preset: ModelPresetId) => void;
   /** a scale denominator at 96 dpi (1 : n) */
   setModelScale: (denominator: number) => void;
+  /** Modell: one zoom key's step in or out, about a canvas point (NDC)
+   *  that stays where it is — a stand-in's; nothing off Modell */
+  zoomModelAt: (ndcX: number, ndcY: number, zoomIn: boolean) => void;
   /** turns Modell's view by `deg` (the rotate buttons) */
   turnModel: (deg: number) => void;
   /** turns Modell's view to a compass heading (the north arrow: 0) */
@@ -2825,8 +2841,8 @@ async function bootApp(
     probe.activate(index);
     report();
   };
-  const pickTargets = (): AskTarget[] =>
-    probe.subjects().flatMap((subject) => {
+  const pickTargets = (): (AskTarget & { pick: number })[] =>
+    probe.subjects().flatMap((subject, pick) => {
       const shape = outlineShape(subject);
       const b =
         shape && "positions" in shape ? boundsTarget(shape.positions) : null;
@@ -2834,7 +2850,7 @@ async function bootApp(
         return [];
       }
       const e = worldToEpsg(b.x, b.z, offset);
-      return [{ x: e.x, y: e.y, z: b.foot, h: b.h, r: b.r }];
+      return [{ x: e.x, y: e.y, z: b.foot, h: b.h, r: b.r, pick }];
     });
   const removePick = (index: number) => {
     probe.remove(index);
@@ -2865,7 +2881,8 @@ async function bootApp(
     }
   };
   const pickPlaces = (
-    places: readonly { r?: number; x: number; y: number }[]
+    places: readonly { r?: number; x: number; y: number }[],
+    add = false
   ) => {
     pendingPlaces = {
       points: places.map((p) => ({
@@ -2874,7 +2891,7 @@ async function bootApp(
       })),
       until: performance.now() + PLACES_WAIT_MS,
     };
-    pickPending(true);
+    pickPending(!add);
   };
   /** Modell: centres the picture on the ground under a screen point. */
   const centreAt = (ndcX: number, ndcY: number) => {
@@ -3439,6 +3456,25 @@ async function bootApp(
     const at = worldToEpsg(hit.x, hit.z, offset);
     return { x: at.x, y: at.y, z: hit.y };
   };
+  // The HUD's stand-ins (ADR 0065): the places it names, put on the canvas
+  // once the view settles; their sight lines see past built BVHs only.
+  const standIns = createStandInWatch({
+    camera: activeCamera,
+    offset,
+    heightAt: siteHeightAt,
+    blocked: (from, to) => {
+      const length = from.distanceTo(to);
+      sightRaycaster.set(from, to.clone().sub(from).normalize());
+      sightRaycaster.far = length;
+      return (
+        nearestCityHit(sightRaycaster, stream.visibleCities(), false)?.hit
+          .point ?? null
+      );
+    },
+    covers: () => covers,
+    report: (view) => opts.onStandIns?.(view),
+  });
+  streamHook.on(standIns.invalidate);
   // Crosshair autofocus for the photographic DoF (crosshair-focus.ts),
   // throttled like the pose (`tickFocus`).
   const focus = createCrosshairFocus({
@@ -3489,6 +3525,8 @@ async function bootApp(
         if (!disposed) {
           probe.refresh(next);
           pickPending(false);
+          // a stand-in that looked past this tile looks again
+          standIns.invalidate();
         }
       });
   };
@@ -4124,6 +4162,11 @@ async function bootApp(
         }
       }
       tickFocus(poseTick);
+      if (poseTick) {
+        standIns.tick(
+          pose.getGlideTarget() !== null || modelRig.moving() || walkMovedNow
+        );
+      }
       // FPS at ~2 Hz on its own channel — must NOT churn the heavier stats
       // emit (a whole-scene walk; it also hands the HUD the footprints).
       if (timer.getElapsed() >= fpsDue) {
@@ -4542,6 +4585,7 @@ async function bootApp(
       },
       setOnGround: () => design?.setOnGround(),
       setPlacement: (patch) => design?.setPlacement(patch),
+      moveBy: (east, north) => design?.moveBy(east, north),
       setReplaceExisting: (on) => design?.setReplaceExisting(on),
       setScale: (scale) => design?.setScale(scale),
       status: () => design?.status() ?? null,
@@ -4553,8 +4597,10 @@ async function bootApp(
     },
     nameplateShown: () => nameplate.shown(),
     resize,
+    setStandInPlaces: standIns.setPlaces,
     setCovers: (boxes) => {
       covers = boxes;
+      standIns.invalidate();
     },
     veilDropped: () => {
       // how late the veil's timer fired after the light stage: what a
@@ -4736,6 +4782,14 @@ async function bootApp(
     setModelPreset: (preset) =>
       modelRig.owns() ? modelRig.setPreset(preset) : modelRig.enter(preset),
     setModelScale: modelRig.setScale,
+    zoomModelAt: (ndcX, ndcY, zoomIn) => {
+      if (modelRig.owns()) {
+        modelRig.zoomAt(
+          { x: ndcX, y: ndcY },
+          zoomIn ? MODEL_KEY_ZOOM : 1 / MODEL_KEY_ZOOM
+        );
+      }
+    },
     turnModel: modelRig.turnBy,
     turnModelTo: modelRig.turnTo,
     setModelTilt: modelRig.setTilt,

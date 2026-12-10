@@ -4,6 +4,7 @@
  * inquiry mode, the numbered viewpoints). The event targets are injected so the adapter
  * runs against a fake document in unit tests.
  */
+import { dropKeys, holdKey } from "./lasso-press";
 
 export interface KeyboardActions {
   /** V — the next picture style (pastel → comic → noir → Sin City → Papier) */
@@ -82,6 +83,16 @@ export function isControlKey(
   );
 }
 
+/**
+ * True for a key aimed inside a part that owns every key: the stand-ins
+ * over the canvas (stand-ins.tsx), whose typing finds a place by its name
+ * — W, A, S and D there spell, they do not walk.
+ */
+export function ownsKeys(target: EventTarget | null): boolean {
+  const el = target as { closest?: (selector: string) => unknown } | null;
+  return el?.closest?.("[data-keys-own]") != null;
+}
+
 export function attachKeyboardControls(
   { document, window }: KeyboardTargets,
   actions: KeyboardActions
@@ -90,7 +101,12 @@ export function attachKeyboardControls(
     // Held keys auto-repeat. Movement doesn't care (the key set is
     // idempotent), but the one-shot actions must fire once per press —
     // holding R used to re-parse the whole tile on every repeat.
-    if (e.repeat || isTextEntry(e.target) || isControlKey(e.code, e.target)) {
+    if (
+      e.repeat ||
+      isTextEntry(e.target) ||
+      isControlKey(e.code, e.target) ||
+      ownsKeys(e.target)
+    ) {
       return;
     }
     // macOS browsers send no keyup for a key released while ⌘ is down, so a
@@ -105,6 +121,7 @@ export function attachKeyboardControls(
       return;
     }
     actions.press(e.code);
+    holdKey(e.code, true);
     // Alt is the scene's own modifier (Alt + wheel zooms, Alt + drag
     // turns): the keys still move under it, but a chord with it (as with
     // Ctrl: +V pastes, +F finds, +R reloads) fires no one-shot.
@@ -127,17 +144,22 @@ export function attachKeyboardControls(
     // release lands in a text field the user clicked into meanwhile.
     // Releasing a key that was never pressed is a no-op.
     actions.release(e.code);
+    holdKey(e.code, false);
     // A key held before ⌘ went down gets no keyup either (macOS).
     if (e.code === "MetaLeft" || e.code === "MetaRight") {
       actions.releaseAll();
+      dropKeys();
     }
   };
   // A keyup delivered to another window (Alt-Tab, a native dialog) would
   // leave the key held forever and the camera walking on its own.
-  const onBlur = () => actions.releaseAll();
+  const onBlur = () => {
+    actions.releaseAll();
+    dropKeys();
+  };
   const onVisibility = () => {
     if (document.hidden) {
-      actions.releaseAll();
+      onBlur();
     }
   };
   document.addEventListener("keydown", onKeyDown);

@@ -356,6 +356,29 @@ Kamera so, dass alles Ausgewählte im Bild ist. Jede Karte behält ihr
 eine Auswahl; ein neuntes verdrängt das älteste. Die Orte, die eine
 Antwort von *Frag die Stadt* zeigt, sind auf dieselbe Weise ausgewählt.
 
+**Mit Tastatur und Bildschirmleser:** Sobald das Bild stillsteht, sind
+die Dinge darin, die du erreichen kannst — das Ausgewählte, die Orte der
+letzten Antwort, die Stationen eines Spaziergangs, die Wahrzeichen —
+eine Liste namens *Im Bild*, die `Tab` erreicht. Der Fokus zeigt einen
+Ring und den Namen am Ding selbst; die Pfeiltasten gehen zum nächsten in
+dieser Richtung auf dem Bildschirm, die ersten Buchstaben eines Namens
+springen zu ihm, und `Enter` oder `Leertaste` befragen es wie ein Klick.
+In der Liste schreiben die Buchstaben und gehen nicht. Ein
+Bildschirmleser hört, wie viele Orte das Bild hält, wenn es auf andere
+stehen bleibt. Bis zu 24 stehen in der Liste; eines hinter einem Haus
+oder unter einer Karte fehlt.
+
+**Mehreres auf einmal, ein Entwurf, Modell:** Mit der Maus zieht ein
+Ziehen mit gedrückter `Umschalt`-Taste ein Rechteck über das Bild; die
+Orte, die es berührt, leuchten auf und kommen beim Loslassen zur
+Auswahl dazu (die Stationen eines Spaziergangs sind Ansichten, keine
+Dinge, und bleiben draußen). Ein geladener Entwurf zeigt in seiner Mitte
+einen gestrichelten Griff: Zieh daran, und der Entwurf folgt dem Zeiger
+über den Boden; in der Liste schiebt ihn `Alt` mit einer Pfeiltaste
+einen Meter in diese Richtung auf dem Bildschirm (mit `Umschalt` zehn).
+Im Modell zoomen `+` und `−` in der Liste um den Ort im Fokus, der
+stehen bleibt, und der neue Maßstab wird angesagt.
+
 ## Das Feld
 
 Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.

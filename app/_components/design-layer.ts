@@ -141,6 +141,9 @@ export interface DesignLayer {
   applyPlacementFile: (text: string) => string | null;
   /** moves, turns or lifts it */
   setPlacement: (patch: Partial<DesignPlacement>) => void;
+  /** moves it by so much easting and northing (m) from where it stands
+   *  now: steps sent faster than the HUD hears back all add up */
+  moveBy: (east: number, north: number) => void;
   /** reads it in another unit, or times a factor, about its foot */
   setScale: (scale: DesignScale) => void;
   /** sets it down in front of the player, on the ground */
@@ -633,6 +636,17 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     report();
   };
 
+  const setPlacement = (patch: Partial<DesignPlacement>) => {
+    if (!current) {
+      return;
+    }
+    const next = { ...current.placement, ...patch };
+    next.rotation = normalizeRotation(next.rotation);
+    current.placement = next;
+    current.source = "manual";
+    current.placeNote = null;
+    moved();
+  };
   return {
     load: async (files) => {
       loads += 1;
@@ -707,16 +721,15 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       }
     },
     applyPlacementFile,
-    setPlacement: (patch) => {
-      if (!current) {
-        return;
+    setPlacement,
+    moveBy: (east, north) => {
+      if (current) {
+        const { placement } = current;
+        setPlacement({
+          east: placement.east + east,
+          north: placement.north + north,
+        });
       }
-      const next = { ...current.placement, ...patch };
-      next.rotation = normalizeRotation(next.rotation);
-      current.placement = next;
-      current.source = "manual";
-      current.placeNote = null;
-      moved();
     },
     setScale: (scale) => {
       if (
