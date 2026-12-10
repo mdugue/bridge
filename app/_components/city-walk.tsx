@@ -103,7 +103,6 @@ import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
 import { useLatch, useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
-import { cn } from "cn";
 import { CardAsk } from "./card-ask";
 import type { CardAnswer, CardNarration, CardQuestion } from "./card-ask";
 import { askSelection, sameSelection } from "@/lib/city/ask-selection";
@@ -442,7 +441,8 @@ const SceneOverlays = ({
   return (
     <>
       {/* keyed: Modell's bar is its own, dismissed on its own */}
-      <ControlHintBar coarse={coarse} key={mode} model={model} />
+      {/* the bar's place is the question's while Frag die Stadt is open */}
+      {!asking && <ControlHintBar coarse={coarse} key={mode} model={model} />}
       {/* Clear of the hint bar even when it wraps to two rows on a phone.
           In Modell the joystick's place holds the instruments: the scale
           bar and the north arrow between the two quarter turns. */}
@@ -1549,7 +1549,6 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 />
               )}
               <InquiryPanel
-                besideAsk={asking && !coarse}
                 coarse={coarse}
                 narration={narration}
                 onAsk={askAbout}
@@ -1703,7 +1702,6 @@ export default CityWalk;
  * above it. The tap's ring either way.
  */
 const InquiryPanel = ({
-  besideAsk,
   coarse,
   narration,
   onAsk,
@@ -1715,8 +1713,6 @@ const InquiryPanel = ({
   onSelect,
   onShowAll,
 }: {
-  /** the chat is open on a wide screen: the card stands right of it */
-  besideAsk: boolean;
   coarse: boolean;
   /** the answer to a question this card asked */
   narration: CardNarration | null;
@@ -1804,11 +1800,9 @@ const InquiryPanel = ({
         </>
       ) : (
         <div
-          className={cn(
-            "pointer-events-none absolute inset-y-4 z-20 flex w-[min(22rem,calc(100%-2rem))] lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem] flex-col items-stretch gap-2",
-            // the chat stands bottom left: the card beside it, not under it
-            besideAsk ? "left-[25.75rem] lg:left-[27.75rem]" : "left-4"
-          )}
+          // Frag die Stadt's question stands beside this column (its
+          // ASK_DOCK takes these widths): neither moves for the other
+          className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-[min(22rem,calc(100%-2rem))] flex-col items-stretch gap-2 lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem]"
         >
           {stack(card)}
           {strip}

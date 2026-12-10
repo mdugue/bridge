@@ -18,6 +18,7 @@ import type { UIMessage } from "@tanstack/ai-react";
 import {
   ClipboardCheckIcon,
   EarIcon,
+  HistoryIcon,
   KeyRoundIcon,
   LoaderIcon,
   MapPinIcon,
@@ -104,11 +105,11 @@ import {
   TraceTitle,
 } from "@/components/ui/trace";
 import { cn } from "cn";
+import { useSidebar } from "@/components/ui/sidebar";
 import { AnswerChipRows, answerChips } from "./ask-chips";
-import { lastAnswer, useShownEffects } from "./ask-effects";
+import { lastAnswer, shownCalls, useShownEffects } from "./ask-effects";
 import type { Operate } from "./ask-effects";
 import { ASK_CARD_ATTR, pageBridge } from "./agent-bridge";
-import type { Bridge } from "./agent-bridge";
 import { namesCityView } from "@/lib/city/ask-surface";
 import type { Surface } from "@/lib/city/ask-surface";
 import { modeOf } from "@/lib/city/city-view-model";
@@ -117,7 +118,15 @@ import type { AskKey } from "./ask-key";
 import { placesShown } from "@/lib/city/ask-shown";
 import { sceneTools, showPlaces } from "./ask-scene-tools";
 import type { AskPlace, AskScene } from "./ask-scene-tools";
+import type { AskTarget } from "@/lib/city/ask-view";
 import { useSite } from "./site-context";
+import {
+  AskNotices,
+  makeNotices,
+  noticeSelected,
+  useOperatedNotice,
+} from "./ask-notices";
+import type { Notices } from "./ask-notices";
 import { VoicePicker } from "./voice-picker";
 import { useOnce } from "./use-once";
 import { EvidenceLine, evidenceSources, Weighed } from "./ask-evidence";
@@ -232,6 +241,7 @@ const AskCity = ({
   const [qaOpened, setQaOpened] = useState(false);
   // the conversation shows: a key stands and the Prüfstand is not open
   const talking = key !== null && !checking;
+  const aside = useSidebarOpen();
   const city = useSite().name;
   useEffect(
     () => () => {
@@ -252,160 +262,245 @@ const AskCity = ({
   }, [key, session]);
   // the key the conversation runs on, kept while the form is open
   const [held, setHeld] = useState(key);
+  // the whole conversation, on demand: the answer itself shows in the
+  // city, its last turn under the question (ADR 0066)
+  const [verlauf, setVerlauf] = useState(false);
+  const notices = useOnce(makeNotices);
+  useEffect(() => () => notices.dismiss(), [notices]);
   return (
     <>
       {hearing && (
-        <>
-          {/* a soft vignette, not a blackout: the city stays visible */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 z-20 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgb(0_0_0/0.28))]"
-          />
-          <PlainButton
-            aria-label="Hörmodus beenden"
-            className="pointer-events-auto absolute bottom-16 left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1.5 text-[12px] text-white/85 shadow-sm backdrop-blur-sm hover:bg-black/60"
-            data-testid="ask-hearing"
-            onClick={pressed(session, "hearingPressed")}
-            type="button"
-          >
-            Hörmodus · die Antworten werden vorgelesen · beenden
-          </PlainButton>
-        </>
+        <HearingVeil
+          coarse={coarse}
+          onEnd={pressed(session, "hearingPressed")}
+        />
       )}
       <section
         aria-label="Frag die Stadt"
-        className={cn(
-          "pointer-events-auto absolute z-30 flex flex-col rounded-xl bg-background/95 shadow-xl backdrop-blur-lg",
-          coarse
-            ? "top-3 right-16 left-3 max-h-[55dvh]"
-            : "bottom-6 left-4 h-[min(34rem,calc(100%-3rem))] w-[min(24rem,calc(100%-2rem))] lg:w-[26rem]"
-        )}
+        className="contents"
         data-testid="ask-card"
         {...{ [ASK_CARD_ATTR]: "" }}
       >
-        <header className="flex items-start gap-2 px-4 pt-3 pb-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-medium tracking-[0.14em] text-primary uppercase">
-              Frag die Stadt
-            </p>
-            <h2 className="font-heading text-base leading-tight">
-              {key
-                ? `${ASK_PROVIDER_BY_ID[key.provider].label} · ${askModel(key.provider, key.model)?.label ?? key.model}`
-                : "Mit deinem eigenen Schlüssel"}
-            </h2>
-          </div>
-          {key && qa && (
+        <div
+          className={dockClass(coarse, aside, verlauf && talking)}
+          data-testid="ask-dock"
+        >
+          <header className="flex items-start gap-2 px-4 pt-3 pb-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-medium tracking-[0.14em] text-primary uppercase">
+                Frag die Stadt
+              </p>
+              <h2 className="font-heading text-base leading-tight">
+                {key
+                  ? `${ASK_PROVIDER_BY_ID[key.provider].label} · ${askModel(key.provider, key.model)?.label ?? key.model}`
+                  : "Mit deinem eigenen Schlüssel"}
+              </h2>
+            </div>
+            {key && qa && (
+              <PlainButton
+                aria-label="Prüfstand"
+                aria-pressed={checking}
+                className={cn(
+                  "rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground",
+                  checking && "bg-muted text-foreground"
+                )}
+                data-testid="ask-qa-open"
+                onClick={() => {
+                  setQaOpened(true);
+                  setChecking((on) => !on);
+                }}
+                title="Prüfstand: alle Startfragen prüfen"
+                type="button"
+              >
+                <ClipboardCheckIcon className="size-4" />
+              </PlainButton>
+            )}
+            {key && (
+              <>
+                <VerlaufToggle
+                  on={verlauf}
+                  onToggle={() => setVerlauf((on) => !on)}
+                />
+                <PlainButton
+                  aria-label="Neues Gespräch"
+                  className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  data-testid="ask-new"
+                  onClick={() => setRound((r) => r + 1)}
+                  title="Neues Gespräch beginnen"
+                  type="button"
+                >
+                  <SquarePenIcon className="size-4" />
+                </PlainButton>
+                <PlainButton
+                  aria-label="Schlüssel ändern"
+                  className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={() => setKey(null)}
+                  title={`Schlüssel ${maskedKey(key.key)} ändern`}
+                  type="button"
+                >
+                  <KeyRoundIcon className="size-4" />
+                </PlainButton>
+              </>
+            )}
             <PlainButton
-              aria-label="Prüfstand"
-              aria-pressed={checking}
-              className={cn(
-                "rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground",
-                checking && "bg-muted text-foreground"
-              )}
-              data-testid="ask-qa-open"
-              onClick={() => {
-                setQaOpened(true);
-                setChecking((on) => !on);
-              }}
-              title="Prüfstand: alle Startfragen prüfen"
+              aria-label="Frag die Stadt schließen"
+              className="-mr-1 rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={onClose}
+              title="Schließen"
               type="button"
             >
-              <ClipboardCheckIcon className="size-4" />
+              <XIcon className="size-4" />
             </PlainButton>
-          )}
-          {key && (
-            <PlainButton
-              aria-label="Neues Gespräch"
-              className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              data-testid="ask-new"
-              onClick={() => setRound((r) => r + 1)}
-              title="Neues Gespräch beginnen"
-              type="button"
-            >
-              <SquarePenIcon className="size-4" />
-            </PlainButton>
-          )}
-          {key && (
-            <PlainButton
-              aria-label="Schlüssel ändern"
-              className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={() => setKey(null)}
-              title={`Schlüssel ${maskedKey(key.key)} ändern`}
-              type="button"
-            >
-              <KeyRoundIcon className="size-4" />
-            </PlainButton>
-          )}
-          <PlainButton
-            aria-label="Frag die Stadt schließen"
-            className="-mr-1 rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            onClick={onClose}
-            title="Schließen"
-            type="button"
-          >
-            <XIcon className="size-4" />
-          </PlainButton>
-        </header>
-        {/* once opened, the Prüfstand stays while the card is open (a run
+          </header>
+          {/* once opened, the Prüfstand stays while the card is open (a run
             goes on behind the conversation); the conversation stays behind
             it, its answer still streaming */}
-        {key && qaOpened && (
-          <div
-            className={cn(
-              "flex min-h-0 flex-1 flex-col",
-              !checking && "hidden"
-            )}
-          >
-            <Suspense fallback={null}>
-              <AskQa askKey={key} city={city} site={site} />
-            </Suspense>
-          </div>
-        )}
-        {held && (
-          // a renewed token keeps the conversation: it stays mounted, hidden,
-          // while the key is checked again (or the Prüfstand is open), and
-          // remounts only for another key
-          <div className={talking ? "contents" : "hidden"}>
-            <Conversation
-              askKey={key ?? held}
-              cardQuestion={cardQuestion}
-              onCardAnswer={onCardAnswer}
-              onCardTaken={onCardTaken}
-              paused={!talking}
-              dictation={dictation}
-              hearing={hearing}
-              key={`${held.provider}:${held.key}:${round}`}
-              onKeyProblem={() => setKey(null)}
-              onPlaces={onPlaces}
-              onSpoken={hearSpoken}
-              reading={reading}
-              scene={scene}
-              session={session}
-              site={site}
-              speech={speech}
+          {key && qaOpened && (
+            <div
+              className={cn(
+                "flex min-h-0 flex-1 flex-col",
+                !checking && "hidden"
+              )}
+            >
+              <Suspense fallback={null}>
+                <AskQa askKey={key} city={city} site={site} />
+              </Suspense>
+            </div>
+          )}
+          {held && (
+            // a renewed token keeps the conversation: it stays mounted, hidden,
+            // while the key is checked again (or the Prüfstand is open), and
+            // remounts only for another key
+            <div className={talking ? "contents" : "hidden"}>
+              <Conversation
+                askKey={key ?? held}
+                cardQuestion={cardQuestion}
+                onCardAnswer={onCardAnswer}
+                onCardTaken={onCardTaken}
+                paused={!talking}
+                dictation={dictation}
+                hearing={hearing}
+                key={`${held.provider}:${held.key}:${round}`}
+                notices={notices}
+                verlauf={verlauf}
+                onKeyProblem={() => setKey(null)}
+                onPlaces={onPlaces}
+                onSpoken={hearSpoken}
+                reading={reading}
+                scene={scene}
+                session={session}
+                site={site}
+                speech={speech}
+              />
+            </div>
+          )}
+          {!key && (
+            <KeyForm
+              // no conversation yet: the answers told ahead come first
+              intro={<AskKonserve away={held !== null} scene={scene} />}
+              // a forgotten key ends the conversation that runs on it
+              onForget={() => {
+                setHeld(null);
+                session.dispatch({ type: "keyForgotten" });
+              }}
+              onKey={(k) => {
+                writeAskKey(k);
+                setKey(k);
+                setHeld(k);
+              }}
             />
-          </div>
-        )}
-        {!key && (
-          <KeyForm
-            // no conversation yet: the answers told ahead come first
-            intro={<AskKonserve away={held !== null} scene={scene} />}
-            // a forgotten key ends the conversation that runs on it
-            onForget={() => {
-              setHeld(null);
-              session.dispatch({ type: "keyForgotten" });
-            }}
-            onKey={(k) => {
-              writeAskKey(k);
-              setKey(k);
-              setHeld(k);
-            }}
-          />
-        )}
+          )}
+        </div>
       </section>
+      <AskNotices coarse={coarse} notices={notices} tall={verlauf && talking} />
     </>
   );
 };
+
+/** The Hörmodus's veil and its way out. */
+const HearingVeil = ({
+  coarse,
+  onEnd,
+}: {
+  coarse: boolean;
+  onEnd: () => void;
+}) => (
+  <>
+    {/* a soft vignette, not a blackout: the city stays visible */}
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-20 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgb(0_0_0/0.28))]"
+    />
+    <PlainButton
+      aria-label="Hörmodus beenden"
+      className={cn(
+        "pointer-events-auto absolute left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1.5 text-[12px] text-white/85 shadow-sm backdrop-blur-sm hover:bg-black/60",
+        // the desktop's bottom holds the question, its top centre the
+        // notices (ask-notices.tsx): below them
+        coarse ? "bottom-16" : "top-16"
+      )}
+      data-testid="ask-hearing"
+      onClick={onEnd}
+      type="button"
+    >
+      Hörmodus · die Antworten werden vorgelesen · beenden
+    </PlainButton>
+  </>
+);
+
+/** The card's switch for the whole conversation. */
+const VerlaufToggle = ({
+  on,
+  onToggle,
+}: {
+  on: boolean;
+  onToggle: () => void;
+}) => (
+  <PlainButton
+    aria-label="Verlauf"
+    aria-pressed={on}
+    className={cn(
+      "rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground",
+      on && "bg-muted text-foreground"
+    )}
+    data-testid="ask-verlauf"
+    onClick={onToggle}
+    title="Das ganze Gespräch mit seinen Belegen"
+    type="button"
+  >
+    <HistoryIcon className="size-4" />
+  </PlainButton>
+);
+
+/**
+ * Where the question stands on a desktop: at the bottom, beside the
+ * selection's cards (`--stack-w`: city-walk.tsx's column, the same
+ * widths), so neither moves for the other; clear of the toolbar or the
+ * open sidebar (`--ask-right`); at least 24rem wide, over the cards'
+ * column only where the screen has no room beside it.
+ */
+const ASK_DOCK =
+  "bottom-6 right-(--ask-right) left-[max(1rem,min(calc(var(--stack-w)+2rem),calc(100%-var(--ask-right)-24rem)))] max-w-[36rem] [--stack-w:min(22rem,100%-2rem)] lg:[--stack-w:min(28rem,100%-2rem)] 2xl:[--stack-w:32rem]";
+
+/** The card's frame: on a phone at the top, on a desktop the dock. */
+function dockClass(coarse: boolean, aside: boolean, verlauf: boolean): string {
+  return cn(
+    "pointer-events-auto absolute z-30 flex flex-col rounded-xl bg-background/95 shadow-xl backdrop-blur-lg",
+    coarse && "top-3 right-16 left-3",
+    coarse && (verlauf ? "max-h-[80dvh]" : "max-h-[55dvh]"),
+    !coarse && ASK_DOCK,
+    // the whole conversation: the dock rises to the top of the screen
+    !coarse && (verlauf ? "top-16" : "max-h-[min(30rem,calc(100%-3rem))]"),
+    // the open sidebar's width (city-walk.tsx) and a gap
+    !coarse && (aside ? "[--ask-right:22.75rem]" : "[--ask-right:6rem]")
+  );
+}
+
+/** Whether the scene's sidebar stands open beside the city (desktop). */
+function useSidebarOpen(): boolean {
+  const { isMobile, open } = useSidebar();
+  return open && !isMobile;
+}
 
 // --- the key ------------------------------------------------------------------
 
@@ -750,6 +845,7 @@ const Conversation = ({
   paused,
   dictation,
   hearing,
+  notices,
   onKeyProblem,
   onPlaces,
   onSpoken,
@@ -758,6 +854,7 @@ const Conversation = ({
   session,
   site,
   speech,
+  verlauf,
 }: {
   askKey: AskKey;
   cardQuestion: CardQuestion | null;
@@ -767,6 +864,8 @@ const Conversation = ({
   paused: boolean;
   dictation: Dictation;
   hearing: boolean;
+  /** the card's notices (ask-notices.tsx) */
+  notices: Notices;
   onKeyProblem: () => void;
   onPlaces: ((places: readonly AskPlace[]) => void) | undefined;
   /** where the card's microphone hands a question to this conversation */
@@ -776,6 +875,8 @@ const Conversation = ({
   session: AskSession;
   site: string;
   speech: Speech;
+  /** the whole conversation, or its last turn only */
+  verlauf: boolean;
 }) => {
   const tools = useMemo(() => sceneTools(scene), [scene]);
   // the page's controls as the agent bridge sees them (agent-bridge.ts):
@@ -795,6 +896,13 @@ const Conversation = ({
   const briefings = useOnce(questionBriefings);
   // the question the Detailansicht asked, while its answer is written
   const cardAsked = useOnce(() => keptValue<CardQuestion | null>(null));
+  // what was selected when the question was asked: an answer that
+  // selects its places offers it back
+  const selectedBefore = useOnce(() => keptValue<readonly AskTarget[]>([]));
+  const sceneRef = useRef(scene);
+  useLayoutEffect(() => {
+    sceneRef.current = scene;
+  });
   // the conversation remounts for another key (keyed by it): fixed here
   const secret = askKey.key;
   const connection = useMemo(
@@ -880,6 +988,8 @@ const Conversation = ({
         list[n] = bridge.surface();
         surfaces.set(list);
         bridge.asked();
+        selectedBefore.set([]);
+        void rememberPicked(sceneRef.current, selectedBefore);
         void chatRef.current.sendMessage(q, { body: { voice } });
       },
       stop: () => chatRef.current.stop(),
@@ -888,9 +998,19 @@ const Conversation = ({
       session.dispatch({ type: "conversationEnded" });
       detach();
     };
-  }, [session, bridge, surfaces]);
+  }, [session, bridge, surfaces, selectedBefore]);
   const modelName =
     askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
+  // the view the answer changed: its notice is set before the loading
+  // edge's below (effects run in order), so an answer's selection notice,
+  // the newer, stands in front for its while and this one shows after it
+  const lastAnswered = turnsOf(chat.messages).at(-1);
+  useOperatedNotice(
+    notices,
+    bridge,
+    lastAnswered ? triedOut(lastAnswered.answer) : false,
+    !chat.isLoading
+  );
   // the chat's loading edges are the answer's start and end
   const wasLoading = useRef(false);
   useEffect(() => {
@@ -902,6 +1022,11 @@ const Conversation = ({
       // the answer's places, for the Stadtansicht's select and show
       const answer = turnsOf(chat.messages).at(-1)?.answer ?? [];
       onPlaces?.(placesShown(answerChips(answer).places, scene.within));
+      // its places replaced a selection: that one is a tap away
+      const before = selectedBefore.get();
+      if (!failed && before.length > 0 && selectedPlaces(answer, scene)) {
+        noticeSelected(notices, () => scene.select(before));
+      }
       session.dispatch({ type: "answerEnded", text, failed });
       // the card's question: told back once its answer has its text (a
       // scene tool's request ends without)
@@ -922,6 +1047,8 @@ const Conversation = ({
     cardAsked,
     onPlaces,
     scene,
+    notices,
+    selectedBefore,
   ]);
   // a question the Detailansicht asks, once nothing else loads (after the
   // edge above, so the session knows the last answer ended) and the key
@@ -1007,7 +1134,8 @@ const Conversation = ({
   const failure =
     chat.error && chat.error !== renewed.error ? askFailure(chat.error) : null;
   const turns = turnsOf(chat.messages);
-  const lastTurn = turns.at(-1);
+  // without the Verlauf, the last turn alone: the answer shows in the city
+  const from = verlauf ? 0 : Math.max(0, turns.length - 1);
 
   return (
     <>
@@ -1033,7 +1161,8 @@ const Conversation = ({
                   ))}
                 </div>
               )}
-              {turns.map((t, k) => {
+              {turns.slice(from).map((t, i) => {
+                const k = from + i;
                 const pending = chat.isLoading && k === turns.length - 1;
                 const chips =
                   t.answer.length > 0 ? answerChips(t.answer) : null;
@@ -1080,12 +1209,6 @@ const Conversation = ({
                   </MessageScrollerItem>
                 );
               })}
-              {!chat.isLoading && (
-                <OperatedRow
-                  bridge={bridge}
-                  trial={lastTurn ? triedOut(lastTurn.answer) : false}
-                />
-              )}
               {failure && (
                 <p className="text-[12px] text-destructive" role="alert">
                   {failure.text}{" "}
@@ -1351,37 +1474,32 @@ function triedOut(answer: readonly UIMessage[]): boolean {
   );
 }
 
-/**
- * Under an answer that changed the view through the bridge: back to the
- * visitor's own settings (the agent's changes since the question,
- * through the same setters), and for a trial also *Übernehmen*.
- */
-const OperatedRow = ({ bridge, trial }: { bridge: Bridge; trial: boolean }) => {
-  const changed = useSyncExternalStore(
-    bridge.subscribe,
-    bridge.changed,
-    () => false
-  );
-  if (!changed) {
-    return null;
+/** Keeps what is selected now, for the answer to offer back; nothing
+ *  where the scene cannot say (it is gone). */
+async function rememberPicked(
+  scene: AskScene,
+  into: { set: (value: readonly AskTarget[]) => void }
+): Promise<void> {
+  try {
+    into.set(await scene.picked());
+  } catch {
+    into.set([]);
   }
-  const handleKeep = () => bridge.keep();
-  const handleUndo = () => {
-    void bridge.undo();
-  };
-  return (
-    <div className="flex flex-wrap gap-2" data-testid="ask-operated">
-      {trial && (
-        <Button onClick={handleKeep} size="sm" variant="secondary">
-          Übernehmen
-        </Button>
-      )}
-      <Button onClick={handleUndo} size="sm" variant="outline">
-        {trial ? "Zurück" : "Zurück zu meiner Ansicht"}
-      </Button>
-    </div>
+}
+
+/** Whether an answer selected places: a `zeige` the server answered ok
+ *  with a place in the site (`showPlaces` selects only those). */
+function selectedPlaces(
+  answer: readonly UIMessage[],
+  scene: AskScene
+): boolean {
+  return shownCalls(answer).some(
+    (c) =>
+      c.name === "zeige" &&
+      Array.isArray(c.input.ziele) &&
+      placesShown(c.input.ziele as AskPlace[], scene.within).length > 0
   );
-};
+}
 
 /** A question as it is asked: trimmed, within the limit. */
 const capped = (question: string) =>
