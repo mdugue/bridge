@@ -8,7 +8,7 @@
  * server's (`ask-prompt.ts`).
  */
 import { QUESTION_CHARS } from "./ask-failure";
-import { parseAskSelection } from "./ask-selection";
+import { headerMetres, headerText, parseAskSelection } from "./ask-selection";
 import type { AskSelection } from "./ask-selection";
 import type { AskRefusalCode } from "./ask-failure";
 
@@ -206,23 +206,9 @@ export interface AskVisitor {
 /** The most characters the visitor header may carry. */
 const VISITOR_CHARS = 1000;
 const VISITOR_NUMBERS = ["hoehe_ue_nn", "blick_grad", "neigung_grad"] as const;
+/** The most characters a word of the visitor header may have. */
+const VISITOR_WORD_CHARS = 80;
 const VISITOR_WORDS = ["modus", "zeit", "stil"] as const;
-
-/** A number the visitor header may carry: finite, rounded to metres. */
-function visitorNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.round(value)
-    : undefined;
-}
-
-/** A word the visitor header may carry: a short line of text. */
-function visitorWord(value: unknown): string | undefined {
-  return typeof value === "string" &&
-    value.length <= 80 &&
-    !/[\n\r]/u.test(value)
-    ? value
-    : undefined;
-}
 
 /**
  * The visitor header, checked: a position (x, y) and what else it names
@@ -239,20 +225,20 @@ export function parseAskVisitor(raw: string | null): AskVisitor | null {
   } catch {
     return null;
   }
-  const x = visitorNumber(v?.x);
-  const y = visitorNumber(v?.y);
+  const x = headerMetres(v?.x);
+  const y = headerMetres(v?.y);
   if (x === undefined || y === undefined) {
     return null;
   }
   const out: AskVisitor = { x, y };
   for (const k of VISITOR_NUMBERS) {
-    const n = visitorNumber(v[k]);
+    const n = headerMetres(v[k]);
     if (n !== undefined) {
       out[k] = n;
     }
   }
   for (const k of VISITOR_WORDS) {
-    const w = visitorWord(v[k]);
+    const w = headerText(v[k], VISITOR_WORD_CHARS);
     if (w !== undefined) {
       out[k] = w;
     }
