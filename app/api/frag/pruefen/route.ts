@@ -81,24 +81,22 @@ const text = (t: unknown, max: number): t is string =>
 function parseCase(value: unknown): QaCase | null {
   const c = value as Partial<QaCase> | null;
   const p = c?.place;
-  if (
-    !(
-      c &&
-      p &&
-      text(c.id, 40) &&
-      text(c.kind, 12) &&
-      text(c.question, ASK_LIMITS.questionChars) &&
-      text(c.template, ASK_LIMITS.questionChars) &&
-      text(c.at, 40) &&
-      !Number.isNaN(Date.parse(c.at)) &&
-      text(p.name, 120) &&
-      finite(p.x) &&
-      finite(p.y) &&
-      finite(p.heading) &&
-      (p.ground === null || finite(p.ground)) &&
-      (p.ahead === null || text(p.ahead, 40))
-    )
-  ) {
+  if (!(
+    c &&
+    p &&
+    text(c.id, 40) &&
+    text(c.kind, 12) &&
+    text(c.question, ASK_LIMITS.questionChars) &&
+    text(c.template, ASK_LIMITS.questionChars) &&
+    text(c.at, 40) &&
+    !Number.isNaN(Date.parse(c.at)) &&
+    text(p.name, 120) &&
+    finite(p.x) &&
+    finite(p.y) &&
+    finite(p.heading) &&
+    (p.ground === null || finite(p.ground)) &&
+    (p.ahead === null || text(p.ahead, 40))
+  )) {
     return null;
   }
   return c as QaCase;
@@ -112,18 +110,16 @@ const ANSWER_CALLS = 24;
  *  capped: what the judge reads is what the case's request recorded. */
 function parseAnswer(value: unknown): QaAnswer | null {
   const a = value as Partial<QaAnswer> | null;
-  if (
-    !(
-      a &&
-      typeof a.text === "string" &&
-      a.text.length <= ANSWER_CHARS &&
-      Array.isArray(a.calls) &&
-      a.calls.length <= ANSWER_CALLS &&
-      notNegative(a.totalMs) &&
-      notNegative(a.turns) &&
-      (a.firstTextMs === null || notNegative(a.firstTextMs))
-    )
-  ) {
+  if (!(
+    a &&
+    typeof a.text === "string" &&
+    a.text.length <= ANSWER_CHARS &&
+    Array.isArray(a.calls) &&
+    a.calls.length <= ANSWER_CALLS &&
+    notNegative(a.totalMs) &&
+    notNegative(a.turns) &&
+    (a.firstTextMs === null || notNegative(a.firstTextMs))
+  )) {
     return null;
   }
   const calls = a.calls.flatMap((call) =>
