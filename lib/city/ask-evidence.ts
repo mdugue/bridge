@@ -139,6 +139,18 @@ const NOT_FACTS = new Set([
 /** A number standing alone, not inside an id or a word ("Q1743", "B170"). */
 const LONE_NUMBER = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)?(?![\p{L}\d])/gu;
 
+/** A string folded as the Stadtwissen folds names (`foldName`), with a
+ *  space at either end for a whole-word match. */
+const folded = (s: string) => ` ${foldName(s)} `;
+
+/** The names a value holds ("A; B" holds two), folded; too short or
+ *  letterless ones left out. */
+const namesOf = (v: string): string[] =>
+  v
+    .split("; ")
+    .map(folded)
+    .filter((name) => name.length >= NAME_MIN + 2 && /[a-z]/u.test(name));
+
 /** Every number the data holds and every name it knows, each with the
  *  source the nearest entry names (its `quelle`), else the source's
  *  label. Numbers inside strings count ("1726–1743"). */
@@ -149,11 +161,7 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
       out.push({ value: v, quelle });
     } else if (typeof v === "string") {
       if (said || NAME_KEYS.has(key)) {
-        for (const name of v.split("; ").map(folded)) {
-          if (name.length >= NAME_MIN + 2 && /[a-z]/u.test(name)) {
-            out.push({ value: name, quelle });
-          }
-        }
+        out.push(...namesOf(v).map((value) => ({ value, quelle })));
       }
       if (!v.includes("://")) {
         for (const m of v.matchAll(LONE_NUMBER)) {
@@ -214,9 +222,6 @@ function fits(claim: Claim, known: number): boolean {
 
 /** A string folded for a whole-word match: lower case, its words between
  *  single spaces, a space at either end. */
-/** A string folded as the Stadtwissen folds names (`foldName`), with a
- *  space at either end for a whole-word match. */
-const folded = (s: string) => ` ${foldName(s)} `;
 
 /** The sources that hold a claim, none when nothing does. */
 function sourcesFor(claim: Claim, known: readonly Known[]): string[] {
