@@ -70,13 +70,6 @@
       "source": "getsentry/plugin-claude",
       "sourceType": "github"
     },
-    "shadcn": {
-      "commit": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
-      "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",
-      "skillPath": "skills/shadcn/SKILL.md",
-      "source": "shadcn/ui",
-      "sourceType": "github"
-    },
     "tanstack-ai": {
       "commit": "cf1ee9d2efd67233daa39a32b7a559447e6b10f2",
       "computedHash": "5b4850563e94779f56813a2951fe935d95c902fc40401e534f4e62719fac6424",
@@ -138,6 +131,13 @@
       "computedHash": "d64cfe3bd54fe32a7267aa833bdfb320504747576ddc96500e44767792720e86",
       "skillPath": "skills/threejs-postprocessing/SKILL.md",
       "source": "cloudai-x/threejs-skills",
+      "sourceType": "github"
+    },
+    "ui-sdk": {
+      "commit": "b9eb6c018ba99636eca2150f9952285210bf39a9",
+      "computedHash": "5538091cb01d665527d95b848318c7653bce8dcbda85875660f8fe1286ca4c27",
+      "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
+      "source": "vercel-labs/ui",
       "sourceType": "github"
     },
     "vercel-composition-patterns": {

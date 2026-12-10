@@ -17,9 +17,9 @@ updates:
       react:
         patterns: [react, react-dom, "@types/react", "@types/react-dom"]
       tailwind:
-        patterns: [tailwindcss, "@tailwindcss/*", tw-animate-css]
-      shadcn:
-        patterns: [shadcn, "@base-ui/*"]
+        patterns: [tailwindcss, "@tailwindcss/*"]
+      ui-sdk:
+        patterns: ["@ui-sdk/*"]
       lint-and-format:
         # oxlint declares a `>=` peer on oxlint-tsgolint: bump them together.
         patterns: [oxlint, oxfmt, oxlint-tsgolint, ultracite]
