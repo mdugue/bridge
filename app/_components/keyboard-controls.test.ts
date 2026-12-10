@@ -161,7 +161,7 @@ test("a toggle group's item keeps its arrows; a toolbar's plain button does not"
   // walk/fly/Modell in the panel: its arrows move between the items
   fire("keydown", {
     code: "ArrowRight",
-    target: focused("[data-slot=toggle-group-item]", "[role=group] button"),
+    target: focused("[data-group-item]", "[role=group] button"),
   });
   // the HUD's toolbar after a click on Modell: the arrows still pan
   fire("keydown", {

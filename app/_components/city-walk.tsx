@@ -24,7 +24,6 @@ import type { CSSProperties, ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCoarsePointer } from "./use-coarse-pointer";
 import { loadPercent, loadStageStates } from "@/lib/city/load-stages";
 import { dataLayersOf } from "@/lib/city/data-layers";
@@ -68,7 +67,6 @@ import { PickSwipe } from "./pick-swipe-area";
 import { useLiveMode } from "./live-mode";
 import { LocateMessage, useHudMessage, useLocateMe } from "./locate-button";
 import type { Say } from "./locate-button";
-import { LocateOffsiteDialog } from "./locate-offsite-dialog";
 import { ModelInstruments } from "./model-instruments";
 import type { ViewMode } from "./model-rig";
 import { updatePocDebug } from "./poc-debug";
@@ -101,13 +99,26 @@ import { INITIAL_MINUTES, useSceneTime } from "./scene-time";
 import { useSite } from "./site-context";
 import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
-import { useOnce } from "./use-once";
+import { useLatch, useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
 import { cn } from "cn";
 import { CardAsk } from "./card-ask";
 import type { CardAnswer, CardNarration, CardQuestion } from "./card-ask";
 import { askSelection, sameSelection } from "@/lib/city/ask-selection";
 import type { AskSelection } from "@/lib/city/ask-selection";
+
+/**
+ * The off-site dialog: a chunk of its own (it brings the dialog), loaded
+ * when a fix first lands off the tiles.
+ */
+const LocateOffsiteDialog = dynamic(
+  async () => {
+    const { LocateOffsiteDialog: dialog } =
+      await import("./locate-offsite-dialog");
+    return dialog;
+  },
+  { ssr: false }
+);
 
 /**
  * *Frag die Stadt* (ADR 0056): the chat client, its tool schemas and the
@@ -214,9 +225,8 @@ function usePointerLocked(): boolean {
 
 /** Floating button that opens the sidebar; hidden while it is open. */
 const SettingsToggle = () => {
-  const { toggleSidebar, state, isMobile, openMobile } = useSidebar();
-  const open = isMobile ? openMobile : state === "expanded";
-  if (open) {
+  const { toggleSidebar, open, isMobile, openMobile } = useSidebar();
+  if (isMobile ? openMobile : open) {
     return null;
   }
   return (
@@ -348,7 +358,7 @@ const SceneOverlays = ({
   onToggleModel: () => void;
   onTurn: (deg: number) => void;
 }) => {
-  const { state, isMobile, openMobile } = useSidebar();
+  const { open, isMobile, openMobile } = useSidebar();
   const mode = useSceneStatus("mode");
   const inquiry = useSceneStatus("inquiry");
   const model = mode === "model";
@@ -359,7 +369,7 @@ const SceneOverlays = ({
   // On a desktop the open panel floats at the right: Modell's instruments
   // (bottom left) are its legend and stay; the walker's controls step
   // aside as before.
-  if (!isMobile && state === "expanded") {
+  if (!isMobile && open) {
     return model ? (
       <LiveModelInstruments
         className="absolute bottom-6 left-5"
@@ -493,6 +503,10 @@ const OffsiteDialog = ({
 }) => {
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const handleDismiss = locate.dismissOffsite;
+  // mounted from the first off-site fix on, so it can fade out when closed
+  if (!useLatch(locate.offsite !== null)) {
+    return null;
+  }
   return (
     <LocateOffsiteDialog
       offsite={locate.offsite}
@@ -561,12 +575,12 @@ const ShellLoadScreen = (props: {
   destination?: string;
   handedOver: boolean;
 }) => {
-  const { isMobile, state } = useSidebar();
+  const { isMobile, open } = useSidebar();
   const { fractions, skipped } = useSceneStatus("progress");
   return (
     <LoadScreen
       {...props}
-      besidePanel={!isMobile && state === "expanded"}
+      besidePanel={!isMobile && open}
       percent={loadPercent(fractions, skipped)}
       stages={loadStageStates(fractions, skipped)}
     />
@@ -1543,18 +1557,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   );
 };
 
-/**
- * The viewer under the tooltips' provider (the panel's open at once: its
- * delay). Here, not in the root layout: no other page shows a tooltip,
- * and each would load the tooltips' code for it.
- */
-const CityWalkWithTooltips = (props: Props) => (
-  <TooltipProvider>
-    <CityWalk {...props} />
-  </TooltipProvider>
-);
-
-export default CityWalkWithTooltips;
+export default CityWalk;
 
 /**
  * The asked thing's card, what else the ray met and the selection: on a
@@ -1595,6 +1598,11 @@ const InquiryPanel = ({
     return null;
   }
   const { along, inquiry, picked } = asked;
+  // the open card's × (and Esc, and the sheet swiped away) closes that
+  // card: among several picks it leaves the selection and the next comes
+  // forward; the last one closes the question
+  const closeCard =
+    picked.picks.length > 1 ? () => onRemove(picked.active) : onClose;
   const stack = (card?: ReactNode) => (
     <Suspense fallback={card ?? null}>
       <PickStack
@@ -1635,7 +1643,7 @@ const InquiryPanel = ({
         />
       }
       inquiry={inquiry}
-      onClose={onClose}
+      onClose={closeCard}
       provenanceUrl={provenanceUrl}
       sheet={coarse}
     />

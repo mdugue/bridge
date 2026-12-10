@@ -82,7 +82,7 @@ import {
   SelectContent,
   SelectGroup,
   SelectItem,
-  SelectLabel,
+  SelectGroupLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -544,14 +544,16 @@ const KeyForm = ({
             data-testid="ask-model"
           >
             <SelectValue>
-              {(id: string) => <ModelName model={askModel(def.id, id)} />}
+              {({ value }) => (
+                <ModelName model={askModel(def.id, String(value))} />
+              )}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {makersOf(def.models).map(([maker, models]) => (
               <SelectGroup key={maker}>
                 {def.models.length > models.length && (
-                  <SelectLabel>{maker}</SelectLabel>
+                  <SelectGroupLabel>{maker}</SelectGroupLabel>
                 )}
                 {models.map((m) => (
                   <SelectItem key={m.id} value={m.id}>
