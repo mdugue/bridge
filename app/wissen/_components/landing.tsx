@@ -48,8 +48,10 @@ export const Landing = ({
           <Image
             alt=""
             className="-z-20 object-cover object-[50%_68%]"
+            // the page's largest paint: ahead of the other images
+            fetchPriority="high"
             fill
-            priority
+            preload
             sizes="100vw"
             src={hero.src}
           />

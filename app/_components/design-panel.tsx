@@ -348,11 +348,9 @@ const DesignControlsView = ({
         aria-label="Drehung"
         max={180}
         min={-180}
-        onValueChange={(value) =>
-          place({ rotation: Number(Array.isArray(value) ? value[0] : value) })
-        }
+        onValueChange={(rotation) => place({ rotation })}
         step={1}
-        value={[p.rotation]}
+        value={p.rotation}
       />
       {status.scalable && (
         <ScaleControls controls={controls} ids={ids} status={status} />
