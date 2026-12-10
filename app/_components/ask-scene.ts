@@ -6,9 +6,9 @@
  */
 import { useMemo } from "react";
 import type { RefObject } from "react";
-import type { TimeChange } from "@/lib/city/ask-tools";
+import { instantAt } from "@/lib/city/city-clock";
 import { ownLightNote } from "@/lib/city/render-style";
-import { SITE_ZONE, zonedTime } from "@/lib/city/bike-counts";
+import { SITE_ZONE } from "@/lib/city/bike-counts";
 import { cardCredits } from "@/lib/city/card-lines";
 import { activeDataLayers, siteDataLayers } from "@/lib/city/data-layers";
 import { askSelection } from "@/lib/city/ask-selection";
@@ -32,42 +32,6 @@ const WHEN = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
   timeZone: SITE_ZONE,
 });
-
-const CITY_CLOCK = new Intl.DateTimeFormat("en-CA", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: SITE_ZONE,
-});
-
-/** The calendar date (YYYY-MM-DD) and time of day (HH:MM) an instant reads
- *  on the city's clock. */
-function cityClock(at: Date): { datum: string; uhrzeit: string } {
-  const part = Object.fromEntries(
-    CITY_CLOCK.formatToParts(at).map((p) => [p.type, p.value])
-  );
-  return {
-    datum: `${part.year}-${part.month}-${part.day}`,
-    uhrzeit: `${part.hour}:${part.minute}`,
-  };
-}
-
-/**
- * The instant `now` becomes under a change, in the city's clock, whichever
- * clock the visitor's device keeps: the sun stands over the city. What the
- * change leaves out stays as the city's clock reads it now; 24:00 is the
- * day's last minute, not the next day.
- */
-export function instantAt(now: Date, change: TimeChange): Date {
-  const clock = cityClock(now);
-  const [y, mo, d] = (change.datum ?? clock.datum).split("-").map(Number);
-  const asked = change.uhrzeit === "24:00" ? "23:59" : change.uhrzeit;
-  const [h, mi] = (asked ?? clock.uhrzeit).split(":").map(Number);
-  return zonedTime([y, mo, d, h, mi, 0], SITE_ZONE);
-}
 
 /** How long `was_ist_da` waits for a glide to land at most (visible ms):
  *  a 3.8 s glide moves by at most 0.05 s a frame, so a phone at 5 fps

@@ -5,9 +5,10 @@
  * provider, or the scripted model). The route (`app/api/frag/route.ts`)
  * only binds the turn's dependencies (`TurnDeps`): the adapters, the
  * Stadtwissen, the secret, the clock and the log. The Stadtwissen tools
- * and `wo_bin_ich` run here (the visitor's pose comes with the request),
- * the view-changing ones are acknowledged here and carried out by the
- * card from the stream (ask-shown.ts), and only `was_ist_da` is declared
+ * run here (the visitor's pose comes with the request), `zeige` and
+ * `bediene` are acknowledged here — `bediene` checked against the
+ * controls the card sent (ask-surface.ts) — and carried out by the card
+ * from the stream (ask-effects.ts), and only `was_ist_da` is declared
  * without a body: the loop hands it to the browser and resumes with its
  * result on the next request. Most answers so take two model turns in one
  * request. Free of the file system, the environment and the providers,
@@ -62,7 +63,9 @@ import { countIn, measure, rankIn } from "./ask-measure";
 import type { CountArea } from "./ask-measure";
 import { askSystemPrompt } from "./ask-prompt";
 import type { AskPromptSite } from "./ask-prompt";
-import { layerAnswer, showAnswer, styleAnswer, timeAnswer } from "./ask-shown";
+import { showAnswer } from "./ask-shown";
+import { operateAnswer, parseSurface, surfaceText } from "./ask-surface";
+import type { Surface } from "./ask-surface";
 import { verifyAskToken } from "./ask-token";
 import {
   BROWSER_TOOLS,
@@ -70,21 +73,18 @@ import {
   COUNT_RADIUS,
   COUNT_RADIUS_MIN,
   factsTool,
-  layerToolOf,
   lookTool,
   measureTool,
   NEAR_RADIUS,
   nearTool,
+  operateTool,
   RANK_SHOWN,
   rankTool,
   searchTool,
   SHOWN_TOOLS,
   showTool,
   sourcesTool,
-  styleTool,
   suggestTool,
-  timeTool,
-  whereTool,
 } from "./ask-tools";
 
 /** The site as the tools read it. */
@@ -179,13 +179,6 @@ export function knowledgeTools(
     factsTool.server(({ id }) => factsOf(k, id) ?? { fehler: "unbekannte id" }),
     ...countingTools(k, visitor),
     sourcesTool.server(() => ({ quellen: sourcesOf(k) })),
-    whereTool.server(
-      () =>
-        visitor ?? {
-          fehler:
-            "Die Szene lädt noch: wo der Besucher steht, ist nicht bekannt.",
-        }
-    ),
     // the chips are the card's: the server only takes them in
     suggestTool.server(() => ({
       ok: true,
@@ -197,21 +190,22 @@ export function knowledgeTools(
 
 /** The view-changing tools, acknowledged at once: the card carries each
  *  out when its result reaches the stream (app/_components/ask-effects.ts).
- *  The layer tool offers the site's layers, and is left out where it has
- *  none. The same for every request of a site, so the provider's prompt
- *  cache holds. */
-function shownTools(site: ToolSite, visitor: AskVisitor | null = null) {
-  const keys = site.layers.map((d) => d.key);
+ *  `bediene`'s steps are checked against the city's layers and the
+ *  controls the card sent (`ask-surface.ts`). The same definitions for
+ *  every request of a site, so the provider's prompt cache holds. */
+function shownTools(
+  site: ToolSite,
+  visitor: AskVisitor | null = null,
+  surface: Surface | null = null
+) {
   return [
     // framed for the visitor's screen, as the card will frame it
     showTool.server((ask) =>
       showAnswer(ask, visitor?.seitenverhaeltnis, site.holds)
     ),
-    timeTool.server((ask) => timeAnswer(ask, visitor?.stil)),
-    styleTool.server(styleAnswer),
-    ...(keys.length > 0
-      ? [layerToolOf(site.layers).server((ask) => layerAnswer(keys, ask))]
-      : []),
+    operateTool.server((ask) =>
+      operateAnswer(ask, site, surface, visitor?.stil)
+    ),
   ];
 }
 
@@ -342,6 +336,9 @@ export interface AskRun {
   /** the briefing under each question, in order, when the caller has
    *  them; without, the run looks one up for the last question */
   briefings?: readonly (Briefing | null)[];
+  /** the page's controls and the visitor's changes since the last
+   *  question, as the card sent them (ask-surface.ts) */
+  surface?: Surface | null;
 }
 
 /**
@@ -536,7 +533,14 @@ function briefed(run: AskRun): AskRun["messages"] {
     Array.from({ length: questions }, (_, i) =>
       i === questions - 1 ? runBriefing(run) : null
     );
-  return withNotesOnQuestions(rows, briefings.map(noteOf));
+  const notes = briefings.map(noteOf);
+  // the controls as they stand now: under the last question alone, never
+  // kept with the briefings the card sends back
+  if (run.surface && questions > 0) {
+    notes[questions - 1] =
+      (notes[questions - 1] ?? "") + surfaceText(run.surface);
+  }
+  return withNotesOnQuestions(rows, notes);
 }
 
 /**
@@ -599,7 +603,7 @@ export function runAsk(run: AskRun) {
     systemPrompts: [askSystemPrompt(run.site, run.today, run.voice)],
     tools: [
       ...knowledgeTools(run.knowledge, run.visitor ?? null),
-      ...shownTools(run.site, run.visitor ?? null),
+      ...shownTools(run.site, run.visitor ?? null, run.surface ?? null),
       ...(run.look ? [lookTool.server(run.look)] : BROWSER_TOOLS),
     ],
     agentLoopStrategy: (run.loop ?? new AnswerLoop()).strategy,
@@ -981,6 +985,7 @@ export async function answerTurn(
     today: new Date(deps.now()),
     visitor,
     voice: props.voice,
+    surface: parseSurface(props.bedienung),
   });
   // the host ends the function at its limit without a word: end the
   // answer a little before, with an error the visitor sees

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { instantAt } from "./ask-scene";
+import { instantAt } from "@/lib/city/city-clock";
 
 // 14:00 in Dresden on 29 October 2026, after the clocks went back (UTC+1)
 const NOW = new Date(Date.UTC(2026, 9, 29, 13, 0));

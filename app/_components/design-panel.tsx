@@ -193,11 +193,13 @@ export const DesignPanel = ({
   };
 
   return (
+    // a visitor's design stays in the page (ADR 0054): no agent reads it
     <div
       className={cn(
         "flex flex-col gap-2 border-t px-4 pt-3 pb-3.5",
         over && "bg-accent/40"
       )}
+      data-agent-hidden=""
       onDragLeave={() => setOver(false)}
       onDragOver={(e) => {
         e.preventDefault();

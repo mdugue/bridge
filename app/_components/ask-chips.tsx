@@ -5,6 +5,7 @@
  * questions it offered (`vorschlaege`). Read from the answer's tool
  * calls, so nothing is kept beside the conversation.
  */
+import { Button as PlainButton } from "@ui-sdk/react/button";
 import type { UIMessage } from "@tanstack/ai-react";
 import { MapPinIcon } from "lucide-react";
 import { nearReach } from "@/lib/city/ask-knowledge";
@@ -154,7 +155,7 @@ const PlaceRow = ({
   return (
     <fieldset aria-label="Orte" className="flex flex-wrap gap-1">
       {places.map((p, i) => (
-        <button
+        <PlainButton
           className={`${CHIP} flex items-center gap-1`}
           disabled={busy}
           // reason: the places never reorder within an answer
@@ -167,10 +168,10 @@ const PlaceRow = ({
         >
           <MapPinIcon aria-hidden className="size-3" />
           {i + 1} {p.name}
-        </button>
+        </PlainButton>
       ))}
       {places.length > 1 && (
-        <button
+        <PlainButton
           className={CHIP}
           disabled={busy}
           onClick={() => {
@@ -180,7 +181,7 @@ const PlaceRow = ({
           type="button"
         >
           Alle zeigen
-        </button>
+        </PlainButton>
       )}
     </fieldset>
   );
@@ -198,14 +199,14 @@ const ReachRow = ({
   const steps = reachSteps(near.reach);
   const step = (reach: number | null, label: string) =>
     reach === null ? null : (
-      <button
+      <PlainButton
         className={CHIP}
         disabled={busy}
         onClick={() => ask(reachQuestion(near, reach))}
         type="button"
       >
         {label} ({reach} m)
-      </button>
+      </PlainButton>
     );
   return (
     <fieldset
@@ -254,7 +255,7 @@ export const AnswerChipRows = ({
       {questions.length > 0 && (
         <fieldset aria-label="Weiterfragen" className="flex flex-wrap gap-1">
           {questions.map((q) => (
-            <button
+            <PlainButton
               className={CHIP}
               disabled={busy}
               key={q}
@@ -262,7 +263,7 @@ export const AnswerChipRows = ({
               type="button"
             >
               {q}
-            </button>
+            </PlainButton>
           ))}
         </fieldset>
       )}

@@ -1,8 +1,8 @@
 /**
  * What the card of *Frag die Stadt* (ADR 0056) does with an answer as it
- * streams in. Its view changes: the server acknowledges `zeige`,
- * `setze_zeit`, `setze_stil` and `datenschicht` at once
- * (lib/city/ask-shown.ts), and the card does
+ * streams in. Its view changes: the server acknowledges `zeige` and
+ * `bediene` at once (lib/city/ask-shown.ts, ask-surface.ts), and the card
+ * does
  * each when its result arrives — once per call, in the answer's order,
  * only where the server said ok — so the model never waits on the
  * browser for them. And its text, once finished, for reading aloud.
@@ -10,8 +10,7 @@
 import type { UIMessage } from "@tanstack/ai-react";
 import { useEffect, useRef } from "react";
 import { SHOWN_TOOLS } from "@/lib/city/ask-tools";
-import type { DataLayerKey } from "@/lib/city/data-layers";
-import type { RenderStyle } from "@/lib/city/render-style";
+import type { OperateStep } from "@/lib/city/ask-surface";
 import { showPlaces } from "./ask-scene-tools";
 import type { AskPlace, AskScene } from "./ask-scene-tools";
 
@@ -54,8 +53,15 @@ export function shownCalls(messages: readonly UIMessage[]): ShownCall[] {
   return out;
 }
 
-/** Carries one shown call out on the scene. */
-export function runShown(scene: AskScene, call: ShownCall): void {
+/** Runs a `bediene` call's steps through the page's agent bridge. */
+export type Operate = (steps: readonly OperateStep[]) => void;
+
+/** Carries one shown call out on the scene; `bediene` through `operate`. */
+export function runShown(
+  scene: AskScene,
+  call: ShownCall,
+  operate: Operate
+): void {
   const a = call.input;
   switch (call.name) {
     case "zeige": {
@@ -74,19 +80,10 @@ export function runShown(scene: AskScene, call: ShownCall): void {
       }
       break;
     }
-    case "setze_zeit": {
-      scene.setTime({
-        ...(typeof a.uhrzeit === "string" ? { uhrzeit: a.uhrzeit } : {}),
-        ...(typeof a.datum === "string" ? { datum: a.datum } : {}),
-      });
-      break;
-    }
-    case "setze_stil": {
-      scene.setStyle(a.stil as RenderStyle);
-      break;
-    }
-    case "datenschicht": {
-      scene.setLayer(a.schicht as DataLayerKey, a.an === true);
+    case "bediene": {
+      if (Array.isArray(a.schritte)) {
+        operate(a.schritte as OperateStep[]);
+      }
       break;
     }
     default: {
@@ -98,17 +95,18 @@ export function runShown(scene: AskScene, call: ShownCall): void {
 /** Carries out every shown call of the conversation once, as it arrives. */
 export function useShownEffects(
   messages: readonly UIMessage[],
-  scene: AskScene
+  scene: AskScene,
+  operate: Operate
 ): void {
   const done = useRef(new Set<string>());
   useEffect(() => {
     for (const call of shownCalls(messages)) {
       if (!done.current.has(call.id)) {
         done.current.add(call.id);
-        runShown(scene, call);
+        runShown(scene, call, operate);
       }
     }
-  }, [messages, scene]);
+  }, [messages, scene, operate]);
 }
 
 /**
