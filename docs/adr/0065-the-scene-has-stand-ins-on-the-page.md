@@ -25,15 +25,26 @@ on elements of the page only (ADR 0063).
   the buildings whose BVH is built, and never under a HUD panel. Nothing
   is projected per frame.
 - At most **24** stand-ins exist at once, picks first, then the answer's
-  places, the stops, the landmarks, the nearest first: a phone's DOM
+  places, the stops, the landmarks, the nearest first (a design's
+  handle before all): a phone's DOM
   stays small whatever the site holds (ADR 0047).
 - A stand-in takes **no pointer**: a tap, a drag or a pinch on the
-  canvas stays the canvas's. Focus shows its ring and its name.
+  canvas stays the canvas's. Focus shows its ring and its name. The one
+  exception is a loaded design's stand-in, a visible handle: a drag on
+  it moves the design over the ground (`createMove`), with the screen's
+  axes as they lie on the ground there, which the scene reports with
+  its point.
+- A mouse drag with **Shift** over the canvas is the list's lasso
+  (`createLasso`), not a look: the places it touches join the picks.
 - The list is one tab stop. The arrows go to the nearest place on
   screen that way, typing finds a place by its name, Enter or Space
   picks it as a click on it would, and the keys the list uses never also
   walk the camera. A view that settles on other places while focus is
   among them is announced.
+- In Modell, + and − in the list zoom about the place in focus through
+  the Modell rig. UI SDK's `createViewport` is not used: it pans a page
+  element, while here the scene's camera owns pan and zoom (ADR 0032),
+  which Modell already gives to drag, wheel, pinch and keys.
 - The list is a UI SDK primitive: the agent bridge reads its places as
   items and may `select` one, as it does any other part of the page.
 

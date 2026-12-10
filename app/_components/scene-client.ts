@@ -92,6 +92,7 @@ const TOLD = [
   "setFollowPosition",
   "setModelPreset",
   "setModelScale",
+  "zoomModelAt",
   "setModelShear",
   "setModelTilt",
   "setStandInPlaces",

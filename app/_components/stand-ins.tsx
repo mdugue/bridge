@@ -13,10 +13,12 @@
  * places it touches light up and become the selection when it lifts.
  * At most MAX_STAND_INS elements, whatever the site holds.
  */
+import { announce } from "@ui-sdk/core";
 import { createParts } from "@ui-sdk/react/primitive";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { cardCredits } from "@/lib/city/card-lines";
+import { scaleLabel } from "@/lib/city/model-view";
 import { inquiryCard } from "@/lib/city/inquiry";
 import { pickKey, standInPlaces } from "@/lib/city/stand-in-places";
 import type {
@@ -188,13 +190,30 @@ export function StandIns({
     }
   };
 
+  // Modell's + and − about a place: the new scale is said once it shows
+  const modelView = useSceneStatus("modelView");
+  const zoomed = useRef(false);
+  const scale = modelView?.scale;
+  useEffect(() => {
+    if (zoomed.current && scale !== undefined) {
+      zoomed.current = false;
+      announce(`Maßstab ${scaleLabel(scale)}`);
+    }
+  }, [scale]);
+  const zoom = (point: StandInPoint, zoomIn: boolean) => {
+    zoomed.current = true;
+    handleRef.current?.zoomModelAt(point.u * 2 - 1, 1 - point.v * 2, zoomIn);
+  };
+
   return (
     <Root
       aria-label={IN_VIEW_LABEL}
       className="pointer-events-none absolute inset-0 [&[data-moving]>*]:opacity-0"
       data-keys-own=""
       moving={view.moving}
+      modell={modelView !== null}
       onMoveDesign={moveDesign}
+      onZoom={zoom}
       onPickMany={pickMany}
       onSelect={select}
       picked={picked}

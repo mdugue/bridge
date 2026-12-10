@@ -79,7 +79,7 @@ const TILT_DEG_PER_PX = 0.25;
 /** A turn drag snaps to this on release. */
 const TURN_SNAP_DEG = 15;
 /** One + / − key: the scale by this factor. */
-const KEY_ZOOM = Math.SQRT2;
+export const MODEL_KEY_ZOOM = Math.SQRT2;
 /** A walker's Modell centres this far ahead (the view axis meets no ground). */
 const WALK_AHEAD_M = 150;
 /** The walk/fly camera's frustum, restored after the dolly zoom. */
@@ -746,7 +746,9 @@ export function createModelRig(opts: ModelRigOptions): ModelRig {
         );
       } else if (ZOOM_IN_KEYS.has(code) || ZOOM_OUT_KEYS.has(code)) {
         cancelGlide();
-        const factor = ZOOM_IN_KEYS.has(code) ? KEY_ZOOM : 1 / KEY_ZOOM;
+        const factor = ZOOM_IN_KEYS.has(code)
+          ? MODEL_KEY_ZOOM
+          : 1 / MODEL_KEY_ZOOM;
         glideTo(
           grounded({
             ...view,

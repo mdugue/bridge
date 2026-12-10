@@ -112,7 +112,7 @@ import { stopNicheWorker } from "./window-niche-client";
 import type { GlideOptions } from "./camera-flight";
 import { createCameraPose } from "./camera-pose";
 import type { FollowAim } from "./camera-pose";
-import { createModelRig } from "./model-rig";
+import { createModelRig, MODEL_KEY_ZOOM } from "./model-rig";
 import type { ModelHud, ModelRig, ViewMode } from "./model-rig";
 import { setViewDirection } from "./view-direction";
 import { siteMurals } from "./mural-layer";
@@ -898,6 +898,9 @@ export interface SceneApp {
   setModelPreset: (preset: ModelPresetId) => void;
   /** a scale denominator at 96 dpi (1 : n) */
   setModelScale: (denominator: number) => void;
+  /** Modell: one zoom key's step in or out, about a canvas point (NDC)
+   *  that stays where it is — a stand-in's; nothing off Modell */
+  zoomModelAt: (ndcX: number, ndcY: number, zoomIn: boolean) => void;
   /** turns Modell's view by `deg` (the rotate buttons) */
   turnModel: (deg: number) => void;
   /** turns Modell's view to a compass heading (the north arrow: 0) */
@@ -4777,6 +4780,14 @@ async function bootApp(
     setModelPreset: (preset) =>
       modelRig.owns() ? modelRig.setPreset(preset) : modelRig.enter(preset),
     setModelScale: modelRig.setScale,
+    zoomModelAt: (ndcX, ndcY, zoomIn) => {
+      if (modelRig.owns()) {
+        modelRig.zoomAt(
+          { x: ndcX, y: ndcY },
+          zoomIn ? MODEL_KEY_ZOOM : 1 / MODEL_KEY_ZOOM
+        );
+      }
+    },
     turnModel: modelRig.turnBy,
     turnModelTo: modelRig.turnTo,
     setModelTilt: modelRig.setTilt,

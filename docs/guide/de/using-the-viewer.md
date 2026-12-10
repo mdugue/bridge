@@ -368,6 +368,17 @@ Bildschirmleser hört, wie viele Orte das Bild hält, wenn es auf andere
 stehen bleibt. Bis zu 24 stehen in der Liste; eines hinter einem Haus
 oder unter einer Karte fehlt.
 
+**Mehreres auf einmal, ein Entwurf, Modell:** Mit der Maus zieht ein
+Ziehen mit gedrückter `Umschalt`-Taste ein Rechteck über das Bild; die
+Orte, die es berührt, leuchten auf und kommen beim Loslassen zur
+Auswahl dazu (die Stationen eines Spaziergangs sind Ansichten, keine
+Dinge, und bleiben draußen). Ein geladener Entwurf zeigt in seiner Mitte
+einen gestrichelten Griff: Zieh daran, und der Entwurf folgt dem Zeiger
+über den Boden; in der Liste schiebt ihn `Alt` mit einer Pfeiltaste
+einen Meter in diese Richtung auf dem Bildschirm (mit `Umschalt` zehn).
+Im Modell zoomen `+` und `−` in der Liste um den Ort im Fokus, der
+stehen bleibt, und der neue Maßstab wird angesagt.
+
 ## Das Feld
 
 Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.

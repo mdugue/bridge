@@ -10,7 +10,8 @@
  * drag with the mouse over the canvas draws a rectangle that picks every
  * place it touches (`createLasso`); a loaded design's stand-in is its
  * handle: dragged, or nudged with Alt and the arrows (a metre; with
- * Shift ten), it moves the design over the ground (`createMove`). The agent
+ * Shift ten), it moves the design over the ground (`createMove`); in
+ * Modell, + and − zoom about the place in focus, which stays put. The agent
  * bridge reads the places as the list's items and may `select` one.
  * DOM-free: the behaviours bind through the slots.
  */
@@ -47,6 +48,10 @@ export interface StandInsOptions {
   onPickMany?: (points: StandInPoint[]) => void;
   /** the design's handle moved: by so much easting and northing (m) */
   onMoveDesign?: (east: number, north: number) => void;
+  /** Modell shows the view: + and − zoom it */
+  modell?: boolean;
+  /** a zoom key in Modell, about the place in focus */
+  onZoom?: (point: StandInPoint, zoomIn: boolean) => void;
 }
 
 interface StandInsState {
@@ -79,6 +84,14 @@ const fromPoints = (points: StandInPoint[] = []) => ({
   items: points.map((p) => ({ value: p.key, label: p.label })),
 });
 
+/** The keys that zoom Modell from the list: in (true) or out. */
+const ZOOM_KEYS: Readonly<Record<string, boolean>> = {
+  "+": true,
+  "=": true,
+  "-": false,
+  "−": false,
+};
+
 /** A stand-in's place on the canvas and the drag's offset, as CSS. */
 function placeStyle(state: StandInsState, key: string): string | undefined {
   const point = state.points.find((p) => p.key === key);
@@ -98,6 +111,8 @@ export const standIns = definePrimitive({
     onSelect: "callback",
     onPickMany: "callback",
     onMoveDesign: "callback",
+    modell: "boolean",
+    onZoom: "callback",
   },
   state: (options: StandInsOptions): StandInsState => ({
     ...fromPoints(options.points),
@@ -200,6 +215,16 @@ export const standIns = definePrimitive({
       keydown(event: KeyboardEvent, el: HTMLElement) {
         const key = el.dataset.value ?? "";
         if (move.keydown(event, key)) {
+          return;
+        }
+        const zoom = ZOOM_KEYS[event.key];
+        const options = context.options();
+        if (zoom !== undefined && options.modell) {
+          const point = find(key);
+          event.preventDefault();
+          if (point) {
+            options.onZoom?.(point, zoom);
+          }
           return;
         }
         if (

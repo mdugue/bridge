@@ -89,3 +89,20 @@ test("Alt and an arrow nudge the design a metre on the ground, Shift ten; others
     [0, 10],
   ]);
 });
+
+test("in Modell + and − zoom about the place in focus; elsewhere they are typed", () => {
+  const zooms: [string, boolean][] = [];
+  const onZoom = (p: StandInPoint, zoomIn: boolean) => {
+    zooms.push([p.key, zoomIn]);
+  };
+  const el = { dataset: { value: "pick:1,2" } } as unknown as HTMLElement;
+  const modell = standIns({ id: "im-bild", points, modell: true, onZoom });
+  modell.api.keydown(key("+"), el);
+  modell.api.keydown(key("-"), el);
+  const walk = standIns({ id: "im-bild", points, onZoom });
+  walk.api.keydown(key("+"), el);
+  expect(zooms).toEqual([
+    ["pick:1,2", true],
+    ["pick:1,2", false],
+  ]);
+});
