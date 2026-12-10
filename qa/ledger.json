@@ -5,7 +5,7 @@
   "published": {
     "files": 671,
     "boot": {
-      "bytes": 39362,
+      "bytes": 39359,
       "files": 3
     },
     "tiles": {
@@ -17,7 +17,7 @@
       "files": 40
     },
     "server": {
-      "bytes": 6571929,
+      "bytes": 6560614,
       "files": 17
     },
     "kinds": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 8903,
+        "bytes": 8900,
         "files": 1
       },
       "minimap": {
@@ -73,7 +73,7 @@
       },
       "stadtwissen": {
         "class": "server",
-        "bytes": 6571743,
+        "bytes": 6560428,
         "files": 16
       },
       "tileset": {
@@ -411,11 +411,11 @@
   "browser": {
     "readWith": "chromium 159.0.8154.6, google / swiftshader",
     "firstLoad": {
-      "files": 46,
-      "gzip": 1138107,
+      "files": 44,
+      "gzip": 1113190,
       "workerOnly": {
         "files": 9,
-        "gzip": 39429
+        "gzip": 41657
       }
     },
     "phoneLiteSpawnCache": {
