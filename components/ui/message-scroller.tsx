@@ -19,11 +19,21 @@ const END_SLACK_PX = 48;
  */
 const MessageScrollerProvider = Fragment;
 
-/** Keep `el` at its end while `content` grows, unless the reader left it. */
+/** Keep `el` at its end while `content` grows, unless the reader left
+ *  it: only a scroll back up lets go (growth, and the scroll our own
+ *  pinning causes, never move the view up), and reaching the end again
+ *  takes hold. */
 function followEnd(el: HTMLElement, content: Element) {
   let atEnd = true;
+  let lastTop = el.scrollTop;
   const onScroll = () => {
-    atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= END_SLACK_PX;
+    const top = el.scrollTop;
+    if (el.scrollHeight - top - el.clientHeight <= END_SLACK_PX) {
+      atEnd = true;
+    } else if (top < lastTop) {
+      atEnd = false;
+    }
+    lastTop = top;
   };
   const grown = new ResizeObserver(() => {
     if (atEnd) {

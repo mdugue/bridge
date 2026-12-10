@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckIcon, CopyIcon, XIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ComponentProps, ElementType, ReactNode } from "react";
 import {
   Drawer,
@@ -104,6 +104,31 @@ function useTreeFacts(inquiry: Inquiry): TreeFacts | null {
   return tree && file ? treeFactsAt(file, tree.index) : null;
 }
 
+/** Another layer over the page than the card: a dialog, the phone's
+ *  panel, an open list or popover. Its Escape is its own. */
+const OTHER_LAYER =
+  '[data-slot="dialog-content"], [data-slot="drawer-content"]:not([data-variant="sheet"]), [data-slot="popover-content"], [data-slot="select-content"]';
+
+/** Escape anywhere on the page closes the card, but not from a text
+ *  field or from a layer that closes itself first. */
+function useEscape(onEscape: () => void, enabled = true) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const elsewhere =
+        isTextEntry(e.target) ||
+        (e.target instanceof Element && e.target.closest(OTHER_LAYER) !== null);
+      if (e.key === "Escape" && !elsewhere) {
+        onEscape();
+      }
+    };
+    const listen = () => {
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    };
+    return enabled ? listen() : undefined;
+  }, [onEscape, enabled]);
+}
+
 /**
  * The card of the "Befragen" mode (ADR 0042): what the data says
  * about the building someone asked, on demand only — the scene carries
@@ -137,20 +162,8 @@ export const InquiryCard = ({
     () => inquiryCard(inquiry, provenance, credits, treeFacts, landmarks),
     [inquiry, provenance, credits, treeFacts, landmarks]
   );
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // a dialog over the scene (a walk photo shown whole) closes itself
-      // first: its Escape leaves the card open
-      const inDialog =
-        e.target instanceof Element &&
-        e.target.closest('[data-slot="dialog-content"]') !== null;
-      if (e.key === "Escape" && !isTextEntry(e.target) && !inDialog) {
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // (the sheet closes itself on Escape, so that it slides away once)
+  useEscape(onClose, !sheet);
 
   if (sheet) {
     // One sheet per question: a new one asked while the last slides away
@@ -226,11 +239,19 @@ const InquirySheet = ({
   onClose: () => void;
   provenance: SiteProvenance | null;
 }) => {
-  const [open, setOpen] = useState(true);
+  // mounted closed and opened a frame later: a drawer that is open when
+  // it mounts skips its rise
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOpen(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const [snap, setSnap] = useState<DrawerSnapPoint | null>(
     SHEET_SNAP_POINTS[0] ?? null
   );
   const unfolded = snap === SHEET_SNAP_POINTS[1];
+  const close = useCallback(() => setOpen(false), []);
+  useEscape(close);
   return (
     <Drawer
       closeOnOutsidePress={false}

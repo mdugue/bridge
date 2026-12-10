@@ -137,6 +137,14 @@ const preloadCalendar = () => {
 
 /** The day on the date button, "5. März 2026" (what date-fns' `d. MMMM
  *  yyyy` in `de` wrote; the browser's own German needs no locale data). */
+/** What ends a gesture on the time slider, committed or not. */
+const GESTURE_ENDS = [
+  "pointerup",
+  "pointercancel",
+  "touchcancel",
+  "keyup",
+] as const;
+
 const DAY_LABEL = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
   month: "long",
@@ -572,24 +580,29 @@ const SunControls = ({
   // a transition) follow behind; letting go hands it over as the minute.
   const [moving, setMoving] = useState<number | null>(null);
   const shown = moving ?? minutes;
-  // A touch the system cancels ends the drag without a commit (the slider
-  // listens for the release only): hand over the minute it had reached.
+  // The slider commits only a gesture that ends on another value than it
+  // began on, and not one the system cancels: whatever ends the gesture
+  // hands over the minute it had reached, so the thumb is never left
+  // holding a minute of its own.
   const dragging = moving !== null;
   const reached = useRef<number | null>(null);
   useEffect(() => {
-    const cancel = () => {
+    const settle = () => {
       const last = reached.current;
+      reached.current = null;
       setMoving(null);
       if (last !== null) {
         updateSun(day, last);
       }
     };
     const listen = () => {
-      window.addEventListener("pointercancel", cancel);
-      window.addEventListener("touchcancel", cancel);
+      for (const type of GESTURE_ENDS) {
+        window.addEventListener(type, settle);
+      }
       return () => {
-        window.removeEventListener("pointercancel", cancel);
-        window.removeEventListener("touchcancel", cancel);
+        for (const type of GESTURE_ENDS) {
+          window.removeEventListener(type, settle);
+        }
       };
     };
     return dragging ? listen() : undefined;
@@ -656,14 +669,12 @@ const SunControls = ({
         id="sun-time"
         max={24 * 60 - 1}
         min={0}
-        onValueChange={(next, details) => {
+        onValueChange={(next) => {
           reached.current = next;
           setMoving(next);
-          // a key or the input commits in the same call: the scene takes
-          // the step from there, once
-          if (details.reason === "drag" || details.reason === "track-press") {
-            previewSun(day, next);
-          }
+          // the scene follows a drag and a held key alike; the commit
+          // comes at the release
+          previewSun(day, next);
         }}
         onValueCommit={(value) => {
           reached.current = null;

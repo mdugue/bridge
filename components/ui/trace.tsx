@@ -1,3 +1,4 @@
+/** The steps an answer took, one line each, a group of them folding. */
 import * as React from "react";
 import { cn } from "cn";
 

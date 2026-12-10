@@ -1,3 +1,4 @@
+/** A notice in the flow of a panel: a title, a text, an icon. */
 import * as React from "react";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";

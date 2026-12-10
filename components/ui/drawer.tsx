@@ -21,9 +21,7 @@ function DrawerContent({
 }: ComponentProps<typeof DrawerContentPart> & { backdrop?: boolean }) {
   return (
     <>
-      {backdrop && (
-        <DrawerBackdrop className="fixed inset-0 bg-black/80 data-hidden:hidden" />
-      )}
+      {backdrop && <DrawerBackdrop className="fixed inset-0 bg-black/80" />}
       <DrawerContentPart
         className={cn(
           "relative flex flex-col bg-popover text-xs/relaxed text-popover-foreground shadow-lg outline-none data-dragging:select-none",

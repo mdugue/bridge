@@ -117,12 +117,7 @@ function Sidebar({
 
   if (isMobile) {
     return (
-      <Drawer
-        onOpenChange={setOpenMobile}
-        open={openMobile}
-        preventEdgeSwipe
-        side="right"
-      >
+      <Drawer onOpenChange={setOpenMobile} open={openMobile} side="right">
         <DrawerContent
           className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground"
           style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE } as CSSProperties}

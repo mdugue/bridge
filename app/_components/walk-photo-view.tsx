@@ -34,7 +34,7 @@ export const PhotoView = ({
 }) => (
   <Dialog onOpenChange={onOpenChange} open={open}>
     <DialogContent
-      className="w-auto max-w-[min(calc(100vw-2rem),64rem)] gap-0 overflow-hidden bg-black p-0 text-white ring-white/10 sm:max-w-[min(calc(100vw-2rem),64rem)]"
+      className="w-fit max-w-[min(calc(100vw-2rem),64rem)] gap-0 overflow-hidden bg-black p-0 text-white ring-white/10 sm:max-w-[min(calc(100vw-2rem),64rem)]"
       data-testid="walk-photo-view"
     >
       {/* the published copy at its own size: not resized again */}
