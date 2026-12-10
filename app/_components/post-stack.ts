@@ -257,7 +257,8 @@ export interface PostStack {
   /** The loading veil this frame (load-veil.ts): the frontier's ring
    *  around the world-space point `centreX`, `centreZ`. */
   setLoadVeil: (state: VeilState, centreX: number, centreZ: number) => void;
-  /** Follows the canvas (the scene target is drawing-buffer sized). */
+  /** Follows the canvas (the scene target is drawing-buffer sized), from
+   *  the next frame drawn: never under a compile in flight. */
   setSize: () => void;
   /**
    * Modell (plan 055): a parallel view draws without depth of field, depth
@@ -1390,6 +1391,26 @@ export function createPostStack(
     await compileBuilds([scene]);
   };
 
+  // A new size frees the targets' textures, and three makes them again
+  // only as a target is next drawn into. A compile in flight keeps the
+  // scene target's render context across its awaits and takes each
+  // pipeline's formats from that context's textures: one it resumes
+  // between the free and the next frame finds none (`GPUDepthStencilState
+  // .format is required`), and three never draws with that pipeline again.
+  // So the size is taken in the frame, right before the scene is drawn
+  // into its target, with no await in between.
+  let sizeDue = false;
+  const resizeTargets = () => {
+    renderer.getDrawingBufferSize(size);
+    target.setSize(size.x, size.y);
+    beforeAa.setSize(size.x, size.y);
+    // the lens blur's targets, its copy among them (the motion blur
+    // draws there while the lens rests)
+    lensBlur?.setSize(size.x, size.y);
+    antialiasing.setSize(size);
+    outline.setSize(size.x, size.y);
+  };
+
   const stack: PostStack = {
     compile: async (root) => {
       const drawables = drawablesOf(root);
@@ -1497,6 +1518,10 @@ export function createPostStack(
     },
     setSunAltitude: (altitudeDeg) => stylize.setSunAltitude(altitudeDeg),
     render: (stepMs, moveMs = stepMs) => {
+      if (sizeDue) {
+        sizeDue = false;
+        resizeTargets();
+      }
       updateFocus(stepMs);
       stylize.update(renderer.getPixelRatio(), size);
       // The frame names its targets and ends on the canvas, never on the
@@ -1563,14 +1588,7 @@ export function createPostStack(
       settled: lensSettled(lensState, lensWanted(), lensAim),
     }),
     setSize: () => {
-      renderer.getDrawingBufferSize(size);
-      target.setSize(size.x, size.y);
-      beforeAa.setSize(size.x, size.y);
-      // the lens blur's targets, its copy among them (the motion blur
-      // draws there while the lens rests)
-      lensBlur?.setSize(size.x, size.y);
-      antialiasing.setSize(size);
-      outline.setSize(size.x, size.y);
+      sizeDue = true;
     },
     setSelection: (selection, flash) => outline.set(selection, flash),
     sceneDepth: depthTexture,

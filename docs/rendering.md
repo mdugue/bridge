@@ -2003,6 +2003,23 @@ motion blur came in (2026-10-30), never in the runs before. Not reported
 yet: find the context first (a hook on `createRenderPipelineAsync` shows
 the descriptor).
 
+One way into it is ours and closed (CITY-WALK-14, 2026-12-09, a phone's
+boot: the failure 13 ms after a step of the render resolution). A render
+target's `setSize` frees its textures, and three makes them again only
+when the target is next drawn into; a compile in flight keeps the
+target's render context across its awaits and reads each pipeline's
+formats from the backend's record of that context's textures
+(`getCurrentDepthStencilFormat`), which the free deleted. A pipeline it
+makes in between has no depth format, fails, and is marked failed for
+good: three skips every draw with it. So `PostStack.setSize` only notes
+the new size, and `render` takes it right before it draws the scene into
+its target, with no await between the free and the draw
+(`resizeTargets`). The stack's other targets (the outline's, the lens's)
+are freed there too and made again only when used; a compile into one of
+those across a resize is not covered, and not seen. Whether the cold
+start's failures above are this one too is open: they were read as a
+context without a colour target, which this is not.
+
 **three r187: an attribute whose GPU buffer failed to allocate stays
 half made** — its entry without a buffer — and the dispose of its
 geometry throws on it midway (`destroyAttribute`). *Worked around* in
