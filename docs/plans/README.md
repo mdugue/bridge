@@ -430,9 +430,9 @@ S/M/L.
     `quadXYZ` and `pushTri` keep plain numbers: point structs would allocate
     per quad, which those two exist not to do. `lineLevelsAt` and `addRail`
     stay in `rail-layer.ts`, so `tram-layer.ts` still imports it.
-    `components/ui/{dropdown-menu,input-group,kbd,spinner}.tsx` still have
-    no importer and are still here: shadcn 4.23 has no `remove` command, and
-    `components/ui/` is not edited by hand — the maintainer's call.
+    `components/ui/{dropdown-menu,input-group,kbd,spinner}.tsx` had no
+    importer and went with the move to UI SDK (ADR 0063), which made
+    `components/ui/` our code.
     `SUPPORTED_EPSG_CODES` (`crs.ts`, used nowhere) and the comment in
     `lib/city/decks.ts` that still named `rail-layer.ts` went with the
     2026-11-11 audit's first PR, whose platform cache re-keyed every
@@ -1161,8 +1161,7 @@ direction options → spikes 047–048. Vetted but **not planned** (backlog,
 S each unless noted):
 
 - **Supply chain of agent sessions.** The vendored skills run unpinned
-  tools (`.agents/skills/shadcn/SKILL.md`: `npx shadcn@latest` in
-  `allowed-tools` and a load-time `!` command; `modern-web-guidance`:
+  tools (`modern-web-guidance`:
   `npx -y …@latest`; `web-design-guidelines` WebFetches its rules from a
   `main` branch); the session hook installs Bun with `curl | bash`
   (`.claude/hooks/session-start.sh:36`, version pinned, no checksum);
@@ -1434,7 +1433,9 @@ the port (2026-09-26) made of it:
 - **`docs/architecture.md`** — rejected in 2026-09 as "documented
   decisions"; superseded by [rendering.md](../rendering.md) and the ADRs,
   which cover what it would have.
-- **Replace `date-fns` with `Intl`** — `react-day-picker` depends on it.
+- **Replace `date-fns` with `Intl`** — rejected while `react-day-picker`
+  depended on it; since ADR 0063 only `image-export.ts` imports it, so it
+  is open again.
 - **`terrain.mesh.castShadow = true`, BatchedMesh for buildings, synchronous
   CityJSON parser in the browser, fly mode with collision, global
   three-mesh-bvh prototype patching** — documented decisions or not worth

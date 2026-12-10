@@ -43,18 +43,24 @@ import {
   CardFooter,
   CardHeader,
 } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { useSidebar } from "@/components/ui/sidebar";
 import { cn } from "cn";
 import { useSpeech } from "./ask-voice";
 import { useSceneStatus } from "./scene-status";
 import { useSite } from "./site-context";
-import { useOnce } from "./use-once";
+import { useLatch, useOnce } from "./use-once";
+
+/**
+ * A photo whole, over the scene: a chunk of its own (it brings the
+ * dialog), loaded when a photo is first opened.
+ */
+const PhotoView = dynamic(
+  async () => {
+    const { PhotoView: view } = await import("./walk-photo-view");
+    return view;
+  },
+  { ssr: false }
+);
 
 /**
  * The choice of the reading voice: a chunk of its own (it brings the
@@ -457,47 +463,6 @@ const PhotoCredit = ({ photo }: { photo: WalkPhoto }) => (
   </a>
 );
 
-/** The photo whole, over the scene: the card crops it, this does not. */
-const PhotoView = ({
-  onOpenChange,
-  open,
-  photo,
-  src,
-  title,
-}: {
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
-  photo: WalkPhoto;
-  /** the published copy's URL */
-  src: string;
-  title: string;
-}) => (
-  <Dialog onOpenChange={onOpenChange} open={open}>
-    <DialogContent
-      className="w-auto max-w-[min(calc(100vw-2rem),64rem)] gap-0 overflow-hidden bg-black p-0 text-white ring-white/10 sm:max-w-[min(calc(100vw-2rem),64rem)]"
-      data-testid="walk-photo-view"
-    >
-      {/* the published copy at its own size: not resized again */}
-      <Image
-        alt={photo.caption ?? `Foto: ${title}`}
-        className="mx-auto block h-auto max-h-[calc(100dvh-8rem)] w-auto max-w-full object-contain"
-        height={photo.h}
-        src={src}
-        unoptimized
-        width={photo.w}
-      />
-      <div className="flex flex-col gap-0.5 px-4 py-2.5 font-sans">
-        <DialogTitle className="text-[13px] font-normal text-white/95">
-          {photo.caption ?? title}
-        </DialogTitle>
-        <DialogDescription className="text-[10.5px] text-white/65">
-          <PhotoCredit photo={photo} />
-        </DialogDescription>
-      </div>
-    </DialogContent>
-  </Dialog>
-);
-
 /** The photo's button: a click shows it whole; the corner says so. */
 const PhotoButton = ({
   children,
@@ -561,6 +526,8 @@ const StopPhoto = ({
   title: string;
 }) => {
   const [open, setOpen] = useState(false);
+  // the view is mounted from the first open on, so it can fade out
+  const viewed = useLatch(open);
   if (!(base && photo.src)) {
     return null;
   }
@@ -583,15 +550,16 @@ const StopPhoto = ({
       width={photo.w}
     />
   );
-  const view = (
+  const view = viewed ? (
     <PhotoView
+      credit={<PhotoCredit photo={photo} />}
       onOpenChange={setOpen}
       open={open}
       photo={photo}
       src={src}
       title={title}
     />
-  );
+  ) : null;
   if (tall) {
     return (
       <figure
