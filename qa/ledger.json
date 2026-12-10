@@ -400,8 +400,8 @@
   },
   "code": {
     "product": {
-      "total": 160912,
-      "app": 65342,
+      "total": 160906,
+      "app": 65336,
       "lib": 44884,
       "components": 1418,
       "scripts": 13803,
