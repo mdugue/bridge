@@ -151,6 +151,7 @@ import { leafLitterAt, seasonAt, seasonShiftFor } from "@/lib/city/tree-season";
 import { crownLeaf, footLitter } from "./tree-foot";
 import { bootAhead } from "./boot-ahead";
 import type { BootAhead } from "./boot-ahead";
+import { bootLine } from "./boot-line";
 import { fetchOptionalBinary, isAbortError } from "./fetch-optional";
 import { readFootprints } from "@/lib/city/footprint-pack";
 import type { FootprintPack } from "@/lib/city/footprint-pack";
@@ -1667,6 +1668,9 @@ async function bootApp(
   // Streamed before anything else until the first frame is up
   // (lib/city/stream-order.ts).
   let bootTile: string | null = spawn.id;
+  // ... and alone on the line until its first bytes are in (boot-line.ts).
+  bootLine.begin(spawn.id);
+  cleanups.push(() => bootLine.end());
   // The site's ground plate (ground-plate-layer.ts): fetched now, beside
   // the boot's first tiles, and shown under every tile without terrain.
   const plateLoad = loadGroundPlate(
@@ -4332,6 +4336,7 @@ async function bootApp(
   firstFrameShown = true;
   bootTile = null;
   // (the line was the spawn tile's until here)
+  bootLine.end();
   setStreamDownloads(stream.tiles, budget.tier, false);
   // what the stream did not take, it will not: the boot is over
   ahead.release();

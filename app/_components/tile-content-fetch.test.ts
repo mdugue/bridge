@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AheadRequest } from "./boot-ahead";
+import { bootLine } from "./boot-line";
 import type { FetchedBytes } from "./fetch-optional";
 import { ContentFetchPlugin } from "./tile-content-fetch";
 
@@ -50,4 +51,46 @@ test("the stream's end stops the boot's request a tile still waits on", async ()
   const failed = await job;
   expect(failed?.name).toBe("AbortError");
   expect(stopped()).toBe(true);
+});
+
+test("while the boot tile's first contents are on the line, another tile's content does not ask", async () => {
+  const SPAWN = "33412_5656_2_sn";
+  const far = `https://city.test/city_${SPAWN}_far.870304aa.glb.gz`;
+  const other = "https://city.test/city_33410_5656_2_sn_far.0c1d2e3f.glb.gz";
+  const farAnswer = Promise.withResolvers<FetchedBytes>();
+  // (a status no retry fixes: the answer the plugin passes on without
+  // reading the page's address, which a test has none of)
+  const gone: FetchedBytes = {
+    bytes: new Uint8Array(0),
+    ok: false,
+    status: 404,
+  };
+  const asked: string[] = [];
+  const plugin = new ContentFetchPlugin((url) => {
+    asked.push(url);
+    return {
+      abort: () => {
+        // (not stopped here)
+      },
+      got: url === far ? farAnswer.promise : Promise.resolve(gone),
+    };
+  });
+  bootLine.begin(SPAWN);
+  try {
+    const boots = plugin.fetchData(far, {});
+    const waits = plugin.fetchData(other, {});
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(asked).toEqual([far]);
+    farAnswer.resolve(gone);
+    await boots;
+    // (its ground never reports here: the boot's end frees the line)
+    bootLine.end();
+    await waits;
+    expect(asked).toEqual([far, other]);
+  } finally {
+    bootLine.end();
+    plugin.dispose();
+  }
 });
