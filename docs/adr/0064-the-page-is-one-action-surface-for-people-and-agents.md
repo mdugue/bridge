@@ -55,9 +55,9 @@ on the page.
 - **WebMCP where offered.** Where the browser has `document.modelContext`
   the page registers the bridge's tools and two Stadtwissen lookups for
   the browser's own agent; elsewhere nothing is registered.
-- **Cost.** The bridge and its history load with the chat, the palette or
-  a WebMCP browser, never with the first frame; the Stadtansicht itself
-  is on the first load.
+- **Cost.** The bridge, its history and the Stadtansicht load with the
+  chat or in a WebMCP browser, the palette when first opened, never with
+  the first frame; once there they stay.
 
 ## Alternatives
 

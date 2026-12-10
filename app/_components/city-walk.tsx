@@ -82,7 +82,6 @@ import { SceneSidebar } from "./scene-sidebar";
 import { WalkCard } from "./walk-player";
 import { useAskScene } from "./ask-scene";
 import type { AskPlace, AskScene } from "./ask-scene-tools";
-import { CityViewHost } from "./city-view-host";
 import { stepped } from "@/lib/city/pick-swipe";
 import { SidebarPace } from "./sidebar-pace";
 import { whenVisible } from "./page-visible";
@@ -130,6 +129,15 @@ const LocateOffsiteDialog = dynamic(
  * by it.)
  */
 const AskCity = dynamic(async () => await import("./ask-city"), { ssr: false });
+// the Stadtansicht (city-view-host.tsx): its chunk comes with the bridge,
+// once the chat opens or the browser offers WebMCP
+const CityViewHost = dynamic(
+  async () => {
+    const { CityViewHost: host } = await import("./city-view-host");
+    return host;
+  },
+  { ssr: false }
+);
 const CityPalette = dynamic(async () => await import("./city-palette"), {
   ssr: false,
 });
@@ -140,13 +148,33 @@ async function showOne(scene: AskScene, place: AskPlace): Promise<void> {
   await showPlaces(scene, { ziele: [place] });
 }
 
+/** Whether the bridge and the Stadtansicht are there: from the chat's
+ *  first opening, or at once where the browser offers WebMCP; they stay. */
+function useBridged(asking: boolean, site: string): boolean {
+  const [bridged, setBridged] = useState(false);
+  if (asking && !bridged) {
+    setBridged(true);
+  }
+  useEffect(() => {
+    const offer = async () => {
+      if (await offerWebMcp(site)) {
+        setBridged(true);
+      }
+    };
+    void offer();
+  }, [site]);
+  return bridged;
+}
+
 /** A browser that offers WebMCP gets the page's tools from the start
  *  (agent-bridge.ts); elsewhere the bridge comes with the chat. */
-async function offerWebMcp(site: string): Promise<void> {
-  if ("modelContext" in document) {
-    const { pageBridge } = await import("./agent-bridge");
-    pageBridge(site);
+async function offerWebMcp(site: string): Promise<boolean> {
+  if (!("modelContext" in document)) {
+    return false;
   }
+  const { pageBridge } = await import("./agent-bridge");
+  pageBridge(site);
+  return true;
 }
 
 /**
@@ -895,9 +923,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     },
     [askPlaces, askScene]
   );
-  useEffect(() => {
-    void offerWebMcp(site.id);
-  }, [site.id]);
+  const bridged = useBridged(asking, site.id);
   // the palette (city-palette.tsx): loaded when first opened
   const [searching, setSearching] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -1489,15 +1515,17 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   site={site.id}
                 />
               )}
-              <CityViewHost
-                dataLayers={site.dataLayers}
-                handleRef={handleRef}
-                look={look}
-                lookValues={lookValues}
-                onPlace={placeAsked}
-                places={askPlaces.map((p) => p.name)}
-                time={time}
-              />
+              {bridged && (
+                <CityViewHost
+                  dataLayers={site.dataLayers}
+                  handleRef={handleRef}
+                  look={look}
+                  lookValues={lookValues}
+                  onPlace={placeAsked}
+                  places={askPlaces.map((p) => p.name)}
+                  time={time}
+                />
+              )}
               {asking && (
                 <AskCity
                   cardQuestion={cardQuestion}
