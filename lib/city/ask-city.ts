@@ -8,6 +8,8 @@
  * server's (`ask-prompt.ts`).
  */
 import { QUESTION_CHARS } from "./ask-failure";
+import { headerMetres, headerText, parseAskSelection } from "./ask-selection";
+import type { AskSelection } from "./ask-selection";
 import type { AskRefusalCode } from "./ask-failure";
 
 /** A provider the chat can run on, with the visitor's key. */
@@ -197,28 +199,16 @@ export interface AskVisitor {
   ebenen?: string[];
   /** the screen's width over its height: how `zeige` frames for it */
   seitenverhaeltnis?: number;
+  /** what the Detailansicht shows, if it is open (`ask-selection.ts`) */
+  auswahl?: AskSelection;
 }
 
 /** The most characters the visitor header may carry. */
 const VISITOR_CHARS = 1000;
 const VISITOR_NUMBERS = ["hoehe_ue_nn", "blick_grad", "neigung_grad"] as const;
+/** The most characters a word of the visitor header may have. */
+const VISITOR_WORD_CHARS = 80;
 const VISITOR_WORDS = ["modus", "zeit", "stil"] as const;
-
-/** A number the visitor header may carry: finite, rounded to metres. */
-function visitorNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.round(value)
-    : undefined;
-}
-
-/** A word the visitor header may carry: a short line of text. */
-function visitorWord(value: unknown): string | undefined {
-  return typeof value === "string" &&
-    value.length <= 80 &&
-    !/[\n\r]/u.test(value)
-    ? value
-    : undefined;
-}
 
 /**
  * The visitor header, checked: a position (x, y) and what else it names
@@ -235,20 +225,20 @@ export function parseAskVisitor(raw: string | null): AskVisitor | null {
   } catch {
     return null;
   }
-  const x = visitorNumber(v?.x);
-  const y = visitorNumber(v?.y);
+  const x = headerMetres(v?.x);
+  const y = headerMetres(v?.y);
   if (x === undefined || y === undefined) {
     return null;
   }
   const out: AskVisitor = { x, y };
   for (const k of VISITOR_NUMBERS) {
-    const n = visitorNumber(v[k]);
+    const n = headerMetres(v[k]);
     if (n !== undefined) {
       out[k] = n;
     }
   }
   for (const k of VISITOR_WORDS) {
-    const w = visitorWord(v[k]);
+    const w = headerText(v[k], VISITOR_WORD_CHARS);
     if (w !== undefined) {
       out[k] = w;
     }
@@ -256,6 +246,10 @@ export function parseAskVisitor(raw: string | null): AskVisitor | null {
   const aspect = v.seitenverhaeltnis;
   if (typeof aspect === "number" && aspect >= 0.2 && aspect <= 5) {
     out.seitenverhaeltnis = Math.round(aspect * 100) / 100;
+  }
+  const auswahl = parseAskSelection(v.auswahl);
+  if (auswahl) {
+    out.auswahl = auswahl;
   }
   if (Array.isArray(v.ebenen)) {
     out.ebenen = v.ebenen
@@ -323,6 +317,8 @@ export const ASK_LIMITS = {
   results: 12,
   /** the radius the neighbourhood tool reaches (m) */
   radius: 400,
+  /** the radius a count or a ranking reaches round a point (m) */
+  countRadius: 3000,
   /** how long a checked key's token lasts (ms) */
   tokenMs: 12 * 3600 * 1000,
 } as const;
@@ -335,6 +331,9 @@ export interface AskRequestProps {
   token: string;
   /** the answers are read aloud (the Sprachführer): the prompt says so */
   voice: boolean;
+  /** the briefings the card was handed, one per question, unchecked
+   *  (`parseBriefings`) */
+  vorab?: unknown;
 }
 
 /**
@@ -346,7 +345,7 @@ export interface AskRequestProps {
 export function parseAskProps(
   props: Record<string, unknown>
 ): AskRequestProps | string {
-  const { model, provider, site, token, voice } = props;
+  const { model, provider, site, token, voice, vorab } = props;
   if (!isAskProvider(provider)) {
     return "unbekannter Anbieter";
   }
@@ -362,6 +361,7 @@ export function parseAskProps(
     site,
     token: typeof token === "string" ? token : "",
     voice: voice === true,
+    ...(vorab === undefined ? {} : { vorab }),
   };
 }
 
@@ -412,12 +412,15 @@ function messageChars(message: unknown): number {
 
 /**
  * Whether a conversation stays within the caps: a message count, the
- * whole conversation's characters and the last question's. Null when it
- * does, else the refusal's code (its words are `ASK_FAILURES`').
+ * whole conversation's characters (with what else the request adds to
+ * it, `added`: the briefings the card sends back) and the last
+ * question's. Null when it does, else the refusal's code (its words are
+ * `ASK_FAILURES`').
  */
 export function conversationProblem(
   messages: readonly unknown[],
-  question: string
+  question: string,
+  added?: unknown
 ): Extract<
   AskRefusalCode,
   "no-question" | "too-long" | "question-too-long"
@@ -428,7 +431,10 @@ export function conversationProblem(
   if (messages.length > ASK_LIMITS.messages) {
     return "too-long";
   }
-  const chars = messages.reduce<number>((n, m) => n + messageChars(m), 0);
+  const chars = messages.reduce<number>(
+    (n, m) => n + messageChars(m),
+    added === undefined ? 0 : messageChars(added)
+  );
   if (chars > ASK_LIMITS.conversationChars) {
     return "too-long";
   }

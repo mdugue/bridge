@@ -39,6 +39,12 @@ export const searchTool = toolDefinition({
 
 /** The neighbourhood's radius where the model names none (m). */
 export const NEAR_RADIUS = 120;
+/** Where `zaehle` and `rangfolge` count when the model names no radius
+ *  (m), and the least it may name. */
+export const COUNT_RADIUS = NEAR_RADIUS * 2;
+export const COUNT_RADIUS_MIN = 10;
+/** How many places a ranking lists when the model names no number. */
+export const RANK_SHOWN = 5;
 
 export const nearTool = toolDefinition({
   name: "in_der_naehe",
@@ -70,6 +76,132 @@ export const factsTool = toolDefinition({
       .min(2)
       .max(80)
       .describe("die id aus suche_stadt oder in_der_naehe"),
+  }),
+});
+
+/** Where a count or a ranking looks (the shared part of their input). */
+const countArea = {
+  x: coordinate
+    .optional()
+    .describe("Rechtswert der Mitte (m); ohne x und y: um den Besucher"),
+  y: coordinate.optional().describe("Hochwert der Mitte (m)"),
+  radius: z
+    .number()
+    .min(COUNT_RADIUS_MIN)
+    .max(ASK_LIMITS.countRadius)
+    .default(COUNT_RADIUS)
+    .describe("Umkreis in Metern"),
+  ganze_stadt: z
+    .boolean()
+    .optional()
+    .describe("true: im ganzen Stadtmodell statt im Umkreis"),
+  filter: z
+    .string()
+    .min(2)
+    .max(60)
+    .optional()
+    .describe(
+      "Nur, was so heißt oder so ist: eine Baumart („Linde“), eine Nutzung („Kirche“, „Schule“), eine Denkmalart („Brunnen“), ein Name"
+    ),
+};
+
+/** What `zaehle` and `rangfolge` count, with the card's word for each. */
+export const COUNT_LABELS = {
+  baeume: "Bäume",
+  gebaeude: "Gebäude",
+  denkmale: "Denkmale",
+  bruecken: "Brücken",
+  haltestellen: "Haltestellen",
+  wahrzeichen: "Wahrzeichen",
+} as const;
+export type CountKind = keyof typeof COUNT_LABELS;
+export const COUNT_KINDS = Object.keys(COUNT_LABELS) as [
+  CountKind,
+  ...CountKind[],
+];
+
+/** What a ranking orders by, with the card's word for each. */
+export const RANK_LABELS = {
+  hoehe: "Höhe",
+  alter: "Alter",
+  laenge: "Länge",
+} as const;
+export type RankMeasure = keyof typeof RANK_LABELS;
+export const RANK_MEASURES = Object.keys(RANK_LABELS) as [
+  RankMeasure,
+  ...RankMeasure[],
+];
+
+/** The most places a ranking lists. */
+export const RANK_MAX = 10;
+
+const countKinds = z.enum(COUNT_KINDS);
+
+export const countTool = toolDefinition({
+  name: "zaehle",
+  description:
+    "Zählt im Stadtmodell: Bäume (Baumkataster, mit Arten), Gebäude (jedes des LoD2-Modells, mit Nutzung), Denkmale und Brunnen, Brücken, Straßenbahnhaltestellen oder Wahrzeichen — um einen Punkt oder im ganzen Modell, auf Wunsch nur eine Art oder nur, was höher ist als ein Wert. Liefert die Anzahl und wovon wie viele. Für „Wie viele …?“. Zahlen nie schätzen: zählen.",
+  inputSchema: z.object({
+    was: countKinds,
+    ...countArea,
+    hoeher_als: z
+      .number()
+      .min(0)
+      .max(400)
+      .optional()
+      .describe("nur, was höher ist als so viele Meter"),
+  }),
+});
+
+export const rankTool = toolDefinition({
+  name: "rangfolge",
+  description:
+    "Die ersten Plätze nach einem Maß, mit Wert und Lage: Bäume nach Höhe oder Alter (Pflanzjahr), Gebäude nach Höhe, Wahrzeichen nach Höhe oder Alter (Entstehung), Brücken nach Länge — um einen Punkt oder im ganzen Modell. Für „das höchste …“, „die ältesten …“, „die längste …“. Die Plätze kannst du danach mit zeige zeigen; die Karte zeigt sie als Balken.",
+  inputSchema: z.object({
+    was: countKinds,
+    nach: z.enum(RANK_MEASURES),
+    ...countArea,
+    anzahl: z.number().int().min(1).max(RANK_MAX).default(RANK_SHOWN),
+    umgekehrt: z
+      .boolean()
+      .optional()
+      .describe("true: das andere Ende (die niedrigsten, jüngsten, kürzesten)"),
+  }),
+});
+
+const measurePoint = z
+  .object({
+    id: z
+      .string()
+      .min(2)
+      .max(80)
+      .optional()
+      .describe("eine id aus den anderen Werkzeugen"),
+    name: z
+      .string()
+      .min(2)
+      .max(80)
+      .optional()
+      .describe("ein Name, den das Stadtmodell kennt"),
+    x: coordinate.optional(),
+    y: coordinate.optional(),
+  })
+  .refine(
+    (p) =>
+      p.id !== undefined ||
+      p.name !== undefined ||
+      (p.x !== undefined && p.y !== undefined),
+    { message: "ein Ort braucht id, name oder x und y" }
+  )
+  .describe("ein Ort: id, Name oder x und y");
+
+export const measureTool = toolDefinition({
+  name: "miss",
+  description:
+    "Misst zwischen zwei Orten: Abstand (Luftlinie, m), Richtung (Grad und Himmelsrichtung), Gehzeit auf der Luftlinie, und wo das Modell sie kennt den Höhenunterschied des Bodens und der Spitzen. Ohne von: vom Besucher aus. Für „Wie weit ist es zu …?“, „Wie viel höher ist … als …?“.",
+  inputSchema: z.object({
+    von: measurePoint.optional(),
+    nach: measurePoint,
   }),
 });
 

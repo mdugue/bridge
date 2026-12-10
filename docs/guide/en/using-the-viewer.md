@@ -463,12 +463,30 @@ The button in the corner opens a panel with three tabs.
   helps, and answers in a few sentences with its source. Above each
   answer one line says what it looked up and did (a click lists every
   step); every answer is marked *KI* (AI), and the places it shows are
-  buttons in the text itself that fly there. The camera frames the places it names itself, mostly from
+  buttons in the text itself that fly there. Once the answer is done,
+  each sentence whose numbers, years or names stand in what it looked up
+  carries its source in small type; a sentence with a number no source
+  holds is underlined with dots: the model said that on its own. The
+  Detailansicht of a building, monument, tree or bridge offers two
+  questions about it ("Erzähl mir von diesem Gebäude.", "Was steht
+  daneben?"); a tap asks in the conversation, the model gets the
+  selection with its facts, and the answer appears, shortened, in the
+  card too, marked "Erzählt von … (KI)" (told by … (AI)). The camera frames the places it names itself, mostly from
   above at a slant, so they are seen whole; under the answer each place
   is a button (a click flies there, *Alle zeigen* shows them together
   while they lie close enough), "nearby" shows the reach it took with
   *enger* (narrower) and *weiter* (wider), and two or three follow-up
-  questions wait to be tapped. It runs on your own key from a provider (Anthropic, OpenAI,
+  questions wait to be tapped. Questions of how many, which is first
+  and how far ("How many lime trees stand here?", "Which is the tallest
+  building?", "How far is it to the Kreuzkirche?") it answers by
+  counting, ranking and measuring in the city model — every LoD2
+  building, the trees of the street-tree register, the bridges, the
+  tram stops; a ranking stands under the answer as bars, each a button
+  that flies there. Without a key, a few questions answered
+  ahead stand above the key field (those about the nearest landmark
+  first): a tap shows the answer with its sources and flies there,
+  marked "Vorab erzählt von … (KI)" (told ahead by … (AI)); every
+  sentence in it stands so in Wikidata. It runs on your own key from a provider (Anthropic, OpenAI,
   Google Gemini, OpenRouter or the Vercel AI Gateway; the picker offers
   a fast and a thorough model per maker) and at your cost, mostly under a
   cent per question; the key stays in your browser

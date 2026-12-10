@@ -38,15 +38,28 @@ load into the browser.
    city, this viewer; facts from the tools with their source; legends as
    legends; today's date). The Stadtwissen's tools run on the server
    (`ask-knowledge.ts`, over a copy the build keeps in `.stadtwissen/`),
-   and so does `wo_bin_ich`: the browser sends where the visitor stands
+   counting, ranking and measuring among them (`zaehle`, `rangfolge`,
+   `miss`, `ask-measure.ts`: a number in an answer is one the twin
+   counted; the card draws a ranking's places as bars from the tool's
+   own result), and so does `wo_bin_ich`: the browser sends where the visitor stands
    in the model with every question (`x-frag-ort`), and `in_der_naehe`
-   without a centre searches round it. The tools that change the view
+   without a centre searches round it. Before the first turn the server
+   looks up what most questions start with — the pose, the landmark
+   ahead and the ones the question names with their facts, the nearest
+   entries, and what the open Detailansicht shows (`ask-selection.ts`:
+   a building by its `gml:id`, else by its place) — and sets it under
+   the question as a briefing
+   (`ask-briefing.ts`), so a model can answer in one turn. The stream
+   hands it to the card (`frag:vorab`), which sends every question's
+   back with each request: a resumed request and the next question read
+   the earlier questions as their answers did, and the prompt cache
+   holds. The tools that change the view
    (`zeige`, the time, the style, a layer)
    are answered on the server at once (`ask-shown.ts`) and carried out
    by the card when their result reaches the stream
    (`app/_components/ask-effects.ts`); only `was_ist_da`, a ray through
-   the crosshair, interrupts the run for the browser. An answer is two
-   model turns in one request as a rule, and it ends at a turn that only
+   the crosshair, interrupts the run for the browser. An answer is one or
+   two model turns in one request as a rule, and it ends at a turn that only
    shows once it has its text (`endsWhenAnswered`) — unless the server
    refused a call of it (`ok: false`: a place off the tiles), which the
    model hears and corrects. The loop says whether the answer or the
@@ -61,11 +74,25 @@ load into the browser.
    either.
 3. **The key stays in the visitor's browser**, for the tab or, if asked,
    on the device (`frag-die-stadt`); the function forwards it to the
-   provider and scrubs it from any error it sends back.
+   provider and scrubs it from any error it sends back. Without a key,
+   the card offers the Konserve above the key form: a few questions per
+   city answered ahead, written like the walks, each sentence borne out
+   by its landmarks' Wikidata facts (`scripts/konserve.test.ts`),
+   published as `konserve.json` and played without a model, marked as
+   told ahead by its author ([konserve.md](../konserve.md)). The
+   operator pays for no answer.
 4. **The answer is marked.** The card (`app/_components/ask-city.tsx`, its
    own chunk) labels every answer *KI*, says it is generated and can be
    wrong, and lists the tools the model used (one line above the
-   answer, each step a click away).
+   answer, each step a click away). A finished answer is checked
+   sentence by sentence against what its tools returned and the
+   briefing: a sentence whose numbers, years or centuries the data
+   holds (not ids, links, positions or distances), or that names as a
+   whole word what the data names, carries its source as a
+   small mark; one with a number no source holds is underlined with
+   dots as the model's own (`lib/city/ask-evidence.ts`). A text match,
+   no second model: a paraphrase of a year reads as unsourced, a
+   name the data never had is not seen.
 5. **The answer shows its places.** `zeige` takes every place an answer
    is about (the rejected candidates too, the chosen one first) with the
    Stadtwissen's height and footprint radius; the scene frames them
@@ -111,4 +138,6 @@ load into the browser.
   twelve turns.
 - The privacy page names what is sent, to whom, and the storage key
   (ADR 0043). Generated answers show in their own card, marked
-  (ADR 0042).
+  (ADR 0042); the Detailansicht shows one only as the answer to a
+  question it asked, shortened and marked as a model's narration
+  (`card-ask.tsx`), never unasked.

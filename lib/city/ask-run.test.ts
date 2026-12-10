@@ -18,6 +18,8 @@ import {
   runAsk,
   withStoppedCallsAnswered,
   scrubbed,
+  requestBriefings,
+  withBriefingEvent,
 } from "./ask-run";
 import type { StadtwissenIndex, WissenTile } from "./stadtwissen";
 
@@ -268,6 +270,44 @@ describe("runAsk", () => {
     expect(chunks.map((c) => c.type)).not.toContain("RUN_ERROR");
   });
 
+  test("the briefing under the question lets one turn answer, show and offer follow-ups", async () => {
+    const adapter = fakeText();
+    adapter.setResponses([
+      ({ request }) => {
+        const seen = JSON.stringify(request.messages);
+        // the pose and the landmark ahead with its facts, looked up before
+        expect(seen).toContain("Vorab aus dem Stadtmodell");
+        expect(seen).toContain("George Bähr");
+        return {
+          text: "Vor dir steht die Frauenkirche von George Bähr (Wikidata).",
+          toolCalls: [
+            {
+              name: "zeige",
+              input: {
+                ziele: [{ name: "Frauenkirche", x: 411_803, y: 5_656_355 }],
+              },
+            },
+            { name: "vorschlaege", input: { fragen: ["Wie hoch ist sie?"] } },
+          ],
+        };
+      },
+      { text: "nie gefragt" },
+    ]);
+    const chunks = await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Was ist das?" }],
+        site: SITE,
+        threadId: "t6b",
+        today: new Date(2026, 9, 29),
+        visitor: { x: 411_790, y: 5_656_200, blick_grad: 5 },
+      })
+    );
+    expect(adapter.state.callCount).toBe(1);
+    expect(chunks.map((c) => c.type)).not.toContain("RUN_ERROR");
+  });
+
   test("only was_ist_da waits on the browser", async () => {
     const adapter = fakeText();
     adapter.setResponses([
@@ -358,13 +398,16 @@ describe("runAsk", () => {
             "datenschicht",
             "fakten",
             "in_der_naehe",
+            "miss",
             "quellen",
+            "rangfolge",
             "setze_stil",
             "setze_zeit",
             "suche_stadt",
             "vorschlaege",
             "was_ist_da",
             "wo_bin_ich",
+            "zaehle",
             "zeige",
           ].sort((a, b) => a.localeCompare(b))
         );
@@ -968,4 +1011,64 @@ test("a result counts only within its own answer", () => {
     "tool",
     "user",
   ]);
+});
+
+/**
+ * A run that starts and finishes, nothing between.
+ *
+ * @yields {object} its start and its end
+ */
+async function* bareRun() {
+  yield { type: EventType.RUN_STARTED, runId: "r", threadId: "t" };
+  yield { type: EventType.RUN_FINISHED, runId: "r", threadId: "t" };
+}
+
+test("the briefing reaches the card as a custom event after the run's start, once", async () => {
+  const chunks = await collect(
+    withBriefingEvent(bareRun() as AsyncIterable<StreamChunk>, {
+      frage: 0,
+      vorab: { besucher: { x: 1 } },
+    })
+  );
+  expect(chunks.map((c) => c.type)).toEqual([
+    "RUN_STARTED",
+    "CUSTOM",
+    "RUN_FINISHED",
+  ]);
+  expect(chunks[1]).toMatchObject({
+    name: "frag:vorab",
+    value: { frage: 0, vorab: { besucher: { x: 1 } } },
+  });
+  const none = await collect(
+    withBriefingEvent(bareRun() as AsyncIterable<StreamChunk>, null)
+  );
+  expect(none.map((c) => c.type)).not.toContain("CUSTOM");
+});
+
+test("a question the card holds a briefing for keeps it; only a new one gets a fresh one", () => {
+  const run = {
+    knowledge: knowledgeOf(INDEX, [TILE]),
+    site: SITE,
+    visitor: { x: 411_790, y: 5_656_200, blick_grad: 5 },
+  };
+  const two = [
+    { role: "user" as const, content: "Was ist das?" },
+    { role: "assistant" as const, content: "Die Frauenkirche." },
+    { role: "user" as const, content: "Wer baute sie?" },
+  ];
+  // a new question: the earlier one's comes back, the new one is looked up
+  const asked = requestBriefings({ ...run, messages: two }, [
+    { voraus: { name: "x" } },
+  ]);
+  expect(asked.briefings[0]).toEqual({ voraus: { name: "x" } });
+  expect(asked.fresh?.frage).toBe(1);
+  expect(asked.briefings[1]).toBe(asked.fresh?.vorab ?? null);
+  // a resumed request: both come back, nothing is looked up again, and a
+  // card's junk is none
+  const resumed = requestBriefings({ ...run, messages: two }, [
+    "junk",
+    { besucher: { x: 2 } },
+  ]);
+  expect(resumed.fresh).toBeNull();
+  expect(resumed.briefings).toEqual([null, { besucher: { x: 2 } }]);
 });

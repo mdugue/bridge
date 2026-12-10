@@ -3,9 +3,9 @@
   "site": "dresden",
   "tiles": 15,
   "published": {
-    "files": 670,
+    "files": 671,
     "boot": {
-      "bytes": 39321,
+      "bytes": 39359,
       "files": 3
     },
     "tiles": {
@@ -13,14 +13,19 @@
       "files": 611
     },
     "site": {
-      "bytes": 3519403,
-      "files": 39
+      "bytes": 3521426,
+      "files": 40
     },
     "server": {
-      "bytes": 4043361,
+      "bytes": 6560614,
       "files": 17
     },
     "kinds": {
+      "konserve": {
+        "class": "site",
+        "bytes": 2006,
+        "files": 1
+      },
       "landmark-facts": {
         "class": "site",
         "bytes": 4162,
@@ -28,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 8882,
+        "bytes": 8900,
         "files": 1
       },
       "minimap": {
@@ -68,17 +73,17 @@
       },
       "stadtwissen": {
         "class": "server",
-        "bytes": 4043175,
+        "bytes": 6560428,
         "files": 16
       },
       "tileset": {
         "class": "boot",
-        "bytes": 9179,
+        "bytes": 9199,
         "files": 1
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2040,
+        "bytes": 2057,
         "files": 1
       },
       "trams": {
@@ -395,22 +400,22 @@
   },
   "code": {
     "product": {
-      "total": 157235,
-      "app": 63717,
-      "lib": 43135,
+      "total": 159803,
+      "app": 64488,
+      "lib": 44629,
       "components": 1418,
-      "scripts": 13500,
+      "scripts": 13803,
       "pipeline/bake": 35465
     }
   },
   "browser": {
-    "readWith": "chromium 158.0.8127.88, google / swiftshader",
+    "readWith": "chromium 159.0.8154.6, google / swiftshader",
     "firstLoad": {
       "files": 48,
-      "gzip": 1115864,
+      "gzip": 1109845,
       "workerOnly": {
         "files": 9,
-        "gzip": 41490
+        "gzip": 42216
       }
     },
     "phoneLiteSpawnCache": {

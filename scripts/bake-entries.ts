@@ -127,6 +127,7 @@ export const BAKE_ENTRIES = {
     "scripts/prepare/stadtwissen.ts",
     "scripts/bake-stadtwissen.ts",
     "scripts/prepare/landmarks.ts",
+    "lib/city/stop-grouping.ts",
   ],
   /** the city in numbers (the start page) */
   siteStats: [
