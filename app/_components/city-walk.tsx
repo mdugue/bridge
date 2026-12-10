@@ -1530,6 +1530,11 @@ const InquiryPanel = ({
     return null;
   }
   const { along, inquiry, picked } = asked;
+  // the open card's × (and Esc, and the sheet swiped away) closes that
+  // card: among several picks it leaves the selection and the next comes
+  // forward; the last one closes the question
+  const closeCard =
+    picked.picks.length > 1 ? () => onRemove(picked.active) : onClose;
   const stack = (card?: ReactNode) => (
     <Suspense fallback={card ?? null}>
       <PickStack
@@ -1558,7 +1563,7 @@ const InquiryPanel = ({
   const card = (
     <InquiryCard
       inquiry={inquiry}
-      onClose={onClose}
+      onClose={closeCard}
       provenanceUrl={provenanceUrl}
       sheet={coarse}
     />

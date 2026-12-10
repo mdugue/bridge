@@ -1636,6 +1636,20 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       await expect(card).not.toContainText(centreId);
       await stack.getByTestId("pick-next").click();
       await expect(card).toContainText(centreId);
+      // the open card's × closes that card alone: the other pick stays
+      await card.getByRole("button", { name: "Karte schließen" }).click();
+      await expect(stack.getByTestId("pick-card")).toHaveCount(0);
+      await expect(card).toBeVisible();
+      await expect(card).not.toContainText(centreId);
+      // and Shift+click picks the centre's building again
+      await page.keyboard.down("Shift");
+      await page.mouse.click(
+        (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        (box?.y ?? 0) + (box?.height ?? 0) / 2
+      );
+      await page.keyboard.up("Shift");
+      await expect(stack.getByTestId("pick-count")).toHaveText("2 / 2");
+      await expect(card).toContainText(centreId);
       // a click brings it to the front, the centre's building behind
       await stack.getByTestId("pick-card").getByRole("button").first().click();
       await expect(card).not.toContainText(centreId);

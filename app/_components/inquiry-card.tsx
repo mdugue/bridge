@@ -111,9 +111,10 @@ function useTreeFacts(inquiry: Inquiry): TreeFacts | null {
  * which says nothing the card does not. A
  * non-modal landmark, not a dialog: the city stays live behind it, and the
  * next click asks the next building. Esc or the × closes it and clears
- * the mark in the scene (the hatch, the outline). It looks like the HUD's other cards (the
- * the HUD card's surface, ring and a shadow): sober, so the scene keeps the
- * colour.
+ * the mark in the scene (the hatch, the outline); among several picks
+ * it closes this card alone and the next comes forward (city-walk.tsx).
+ * It looks like the HUD's other cards (surface, ring and a shadow):
+ * sober, so the scene keeps the colour.
  */
 export const InquiryCard = ({
   inquiry,
