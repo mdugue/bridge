@@ -83,7 +83,6 @@ import { useAskScene } from "./ask-scene";
 import { stepped } from "@/lib/city/pick-swipe";
 import { SidebarPace } from "./sidebar-pace";
 import { setShownPlaces } from "./shown-places";
-import { StandIns } from "./stand-ins";
 import { whenVisible } from "./page-visible";
 import {
   afterTask,
@@ -118,6 +117,18 @@ const LocateOffsiteDialog = dynamic(
     const { LocateOffsiteDialog: dialog } =
       await import("./locate-offsite-dialog");
     return dialog;
+  },
+  { ssr: false }
+);
+
+/**
+ * The scene's stand-ins (ADR 0065): a chunk of its own, after the first
+ * load — the list stands only once the view has settled anyway.
+ */
+const StandIns = dynamic(
+  async () => {
+    const { StandIns: standIns } = await import("./stand-ins");
+    return standIns;
   },
   { ssr: false }
 );
