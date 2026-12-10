@@ -968,7 +968,7 @@ the safety levels 1, 2 and 3:
 | Real lamp lights (`LAMP_LIGHTS`, every lit fragment shades each, by day too) | 3 | 1 | as the tier |
 | Lamps lighting the walls and fountains (`STREET` in lamp-reflections.ts, a loop over each lit wall pixel at night only) | 48 | 12 | as the tier |
 | The walker's lantern (`lantern.ts`, one more light) | with a 512² cube shadow | no shadow | as the tier |
-| Tile contents at once | 5 parses, 6 downloads per origin (`STREAM_DOWNLOADS`; 3 until the boot's first frame, so the line is the spawn tile's) | 2 parses, 4 downloads per origin (3 until the first frame) | as the tier |
+| Tile contents at once | 5 parses, 6 downloads per origin (`STREAM_DOWNLOADS`; 3 until the boot's first frame, and only the spawn tile's first contents until they are in: `boot-line.ts`) | 2 parses, 4 downloads per origin (3 until the first frame) | as the tier |
 | Tile cache (GPU bytes: glTF + a tile's rasters and dressing) | 1.2–1.6 GB (1.0–1.4, 0.8–1.2, 0.6–1.0) | 150–285 MiB (118–249, 96–228, 64–196) | as the tier |
 | Memory governor (`lib/city/memory-governor.ts`) | steps at 2 / 2.5 GB (a last one 10 s past 2.5); lines × 0.9 a level, starting at step 0 (0, 1, 2) | steps at 420 / 460 MB (a last one 10 s past 460; 480 / 560 until two walk crashes); lines × 0.9 a level, starting at step 0 (1, 2, 3) | as the tier |
 
@@ -1588,6 +1588,22 @@ scene's setup. The stream takes each from there once
 (`tile-content-fetch.ts`), the tileset too, which it used to fetch a
 second time. Before, the first tile was asked for in the first frame.
 The minimap's picture is an image the sidebar loads when it shows.
+
+**The line is the boot tile's until its first bytes are in**
+(`lib/city/boot-line.ts`): its coarse ground, its far buildings and that
+ground's rasters — 4.6 MB at Dresden's start — claim the line as they
+download, and every other tile content waits (`tile-content-fetch.ts`)
+until the ground reports its rasters (`DressingPlugin`), at the latest
+until the tile has landed. The stream's order alone did not do it: three
+downloads run side by side and share the line evenly, so on 5 Mbit the far
+buildings, asked for at second 3, were there at second 17, beside the
+tile's full buildings, its fine ground and two neighbours' ground. Measured
+on the phone profile at 5 Mbit (2026-12-10, headless): the wait for the
+spawn tile 22.4 s → 10.5 s, the bytes fetched before the first frame
+16.7 MB → 7.1 MB; at 20 Mbit a desktop has those first bytes at 3.8 s
+instead of 6.6 s. A boot whose tile the stream never asks for holds
+nothing, and a ground that never reports lets go 4 s after the boot's last
+download.
 
 **The scene boots in a worker** (ADR 0061, `scene-client.ts`): the page
 starts `scene-worker.ts`, which says it runs (`alive`) and then what it

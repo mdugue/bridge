@@ -15,7 +15,8 @@
  *   2. until the first frame, what it waits for: the boot tile's coarse
  *      ground and far buildings (its fine ground parsing beside them,
  *      rasters and all, held the first frame up by a third, headless; its
- *      baked buildings twice the far ones' bytes),
+ *      baked buildings twice the far ones' bytes) — and while those are
+ *      on the line nothing else downloads at all (boot-line.ts),
  *   3. in view before out of view (the shadow camera's),
  *   4. nearer before farther, the coarse ground counted `COARSE_LEAD_M`
  *      nearer than it is: it is small (0.5 MB of glTF), and a tile with
