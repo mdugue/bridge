@@ -39,6 +39,12 @@ export const searchTool = toolDefinition({
 
 /** The neighbourhood's radius where the model names none (m). */
 export const NEAR_RADIUS = 120;
+/** Where `zaehle` and `rangfolge` count when the model names no radius
+ *  (m), and the least it may name. */
+export const COUNT_RADIUS = NEAR_RADIUS * 2;
+export const COUNT_RADIUS_MIN = 10;
+/** How many places a ranking lists when the model names no number. */
+export const RANK_SHOWN = 5;
 
 export const nearTool = toolDefinition({
   name: "in_der_naehe",
@@ -81,9 +87,9 @@ const countArea = {
   y: coordinate.optional().describe("Hochwert der Mitte (m)"),
   radius: z
     .number()
-    .min(10)
+    .min(COUNT_RADIUS_MIN)
     .max(ASK_LIMITS.countRadius)
-    .default(NEAR_RADIUS * 2)
+    .default(COUNT_RADIUS)
     .describe("Umkreis in Metern"),
   ganze_stadt: z
     .boolean()
@@ -99,14 +105,37 @@ const countArea = {
     ),
 };
 
-const countKinds = z.enum([
-  "baeume",
-  "gebaeude",
-  "denkmale",
-  "bruecken",
-  "haltestellen",
-  "wahrzeichen",
-]);
+/** What `zaehle` and `rangfolge` count, with the card's word for each. */
+export const COUNT_LABELS = {
+  baeume: "Bäume",
+  gebaeude: "Gebäude",
+  denkmale: "Denkmale",
+  bruecken: "Brücken",
+  haltestellen: "Haltestellen",
+  wahrzeichen: "Wahrzeichen",
+} as const;
+export type CountKind = keyof typeof COUNT_LABELS;
+export const COUNT_KINDS = Object.keys(COUNT_LABELS) as [
+  CountKind,
+  ...CountKind[],
+];
+
+/** What a ranking orders by, with the card's word for each. */
+export const RANK_LABELS = {
+  hoehe: "Höhe",
+  alter: "Alter",
+  laenge: "Länge",
+} as const;
+export type RankMeasure = keyof typeof RANK_LABELS;
+export const RANK_MEASURES = Object.keys(RANK_LABELS) as [
+  RankMeasure,
+  ...RankMeasure[],
+];
+
+/** The most places a ranking lists. */
+export const RANK_MAX = 10;
+
+const countKinds = z.enum(COUNT_KINDS);
 
 export const countTool = toolDefinition({
   name: "zaehle",
@@ -130,9 +159,9 @@ export const rankTool = toolDefinition({
     "Die ersten Plätze nach einem Maß, mit Wert und Lage: Bäume nach Höhe oder Alter (Pflanzjahr), Gebäude nach Höhe, Wahrzeichen nach Höhe oder Alter (Entstehung), Brücken nach Länge — um einen Punkt oder im ganzen Modell. Für „das höchste …“, „die ältesten …“, „die längste …“. Die Plätze kannst du danach mit zeige zeigen; die Karte zeigt sie als Balken.",
   inputSchema: z.object({
     was: countKinds,
-    nach: z.enum(["hoehe", "alter", "laenge"]),
+    nach: z.enum(RANK_MEASURES),
     ...countArea,
-    anzahl: z.number().int().min(1).max(10).default(5),
+    anzahl: z.number().int().min(1).max(RANK_MAX).default(RANK_SHOWN),
     umgekehrt: z
       .boolean()
       .optional()

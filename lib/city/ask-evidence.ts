@@ -131,6 +131,8 @@ const NOT_FACTS = new Set([
   "x",
   "y",
   "abstand",
+  "umkreis_m",
+  "platz",
   "blick_grad",
   "neigung_grad",
   "gebaeudeteile",

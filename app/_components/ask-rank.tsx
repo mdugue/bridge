@@ -7,6 +7,9 @@
  * to its place, as a place named in the text does. Drawn from the tool's
  * own result, never from the model's words.
  */
+import { COUNT_LABELS, RANK_LABELS, RANK_MEASURES } from "@/lib/city/ask-tools";
+import type { RankMeasure } from "@/lib/city/ask-tools";
+import { metres } from "@/lib/city/card-lines";
 import type { AskPlace } from "./ask-scene-tools";
 
 /** One place of a ranking, as the tool returns it. */
@@ -24,29 +27,12 @@ export interface RankView {
   /** what the ranking is of and where, in words */
   caption: string;
   /** what it orders by: an age bar counts the years since */
-  measure: "alter" | "hoehe" | "laenge";
+  measure: RankMeasure;
   rows: RankRow[];
 }
 
-const KINDS: Record<string, string> = {
-  baeume: "Bäume",
-  gebaeude: "Gebäude",
-  denkmale: "Denkmale",
-  bruecken: "Brücken",
-  haltestellen: "Haltestellen",
-  wahrzeichen: "Wahrzeichen",
-};
-
-const METRES = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
-
 /** The year an age bar counts to: the page's, read once. */
 const THIS_YEAR = new Date().getFullYear();
-
-const MEASURES = {
-  alter: "Alter",
-  hoehe: "Höhe",
-  laenge: "Länge",
-} as const;
 
 const isRow = (r: unknown): r is RankRow => {
   const row = r as Partial<RankRow> | null;
@@ -67,11 +53,8 @@ export function rankView(output: unknown): RankView | null {
     umkreis_m?: unknown;
     was?: unknown;
   } | null;
-  const measure = o?.nach;
-  if (
-    !Array.isArray(o?.rangfolge) ||
-    !(measure === "alter" || measure === "hoehe" || measure === "laenge")
-  ) {
+  const measure = RANK_MEASURES.find((m) => m === o?.nach);
+  if (!(Array.isArray(o?.rangfolge) && measure)) {
     return null;
   }
   const rows = o.rangfolge.filter(isRow);
@@ -82,9 +65,10 @@ export function rankView(output: unknown): RankView | null {
     typeof o.umkreis_m === "number"
       ? `im Umkreis von ${o.umkreis_m} m`
       : "im ganzen Stadtmodell";
-  const what = KINDS[String(o.was)] ?? "Orte";
+  const what =
+    COUNT_LABELS[String(o.was) as keyof typeof COUNT_LABELS] ?? "Orte";
   return {
-    caption: `${what} nach ${MEASURES[measure]}, ${where}`,
+    caption: `${what} nach ${RANK_LABELS[measure]}, ${where}`,
     measure,
     rows,
   };
@@ -116,9 +100,7 @@ export const RankBars = ({
         {view.rows.map((r) => {
           const share = barOf(view, r.wert, now) / longest;
           const label =
-            view.measure === "alter"
-              ? `seit ${r.wert}`
-              : `${METRES.format(r.wert)} m`;
+            view.measure === "alter" ? `seit ${r.wert}` : metres(r.wert);
           const place: AskPlace = {
             name: r.name,
             x: r.x,

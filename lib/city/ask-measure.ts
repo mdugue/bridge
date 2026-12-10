@@ -8,34 +8,26 @@
  * what it counted; a few entries at most, so it stays small. Pure: the
  * route loads the files (`countedOf`) and hands them in. No THREE, no DOM.
  */
-import { hitOf, searchKnowledge } from "./ask-knowledge";
+import { hitOf, knowledgeOf, searchKnowledge } from "./ask-knowledge";
 import type { Counted, Knowledge } from "./ask-knowledge";
+import { RANK_MAX } from "./ask-tools";
+import type { CountKind, RankMeasure } from "./ask-tools";
+import { towardCompass } from "./compass";
+import * as PMath from "./portable-math";
 import { foldName } from "./stadtwissen";
-import type { WissenBridge, WissenStop, WissenTile } from "./stadtwissen";
-
-/** What can be counted. */
-export const COUNT_KINDS = [
-  "baeume",
-  "gebaeude",
-  "denkmale",
-  "bruecken",
-  "haltestellen",
-  "wahrzeichen",
-] as const;
-export type CountKind = (typeof COUNT_KINDS)[number];
-
-/** What a ranking orders by. */
-export const RANK_MEASURES = ["hoehe", "alter", "laenge"] as const;
-export type RankMeasure = (typeof RANK_MEASURES)[number];
+import { SAME_STOP_M } from "./stop-grouping";
+import type {
+  StadtwissenIndex,
+  WissenBridge,
+  WissenStop,
+  WissenTile,
+} from "./stadtwissen";
 
 /** Where to count: round a point, or (null) everywhere the model reaches. */
 export type CountArea = { r: number; x: number; y: number } | null;
 
 /** How many parts of a count's breakdown a result lists. */
 const BREAKDOWN = 8;
-/** Two stops of one name within this distance are one stop (m), as the
- *  bake groups a tile's signs. */
-const SAME_STOP_M = 400;
 /** Walking pace for a straight line (m per minute, ~4.8 km/h). */
 const WALK_M_PER_MIN = 80;
 
@@ -55,9 +47,6 @@ const BRIDGE_KINDS: Record<string, string> = {
   other: "Brücke",
 };
 
-/** An AdV use that says nothing (ALKIS's "not to be specified"). */
-const NO_USE = /nicht zu spezifizieren/iu;
-
 /** Two pieces of a bridge's name within this distance are one bridge,
  *  where Wikidata does not tell them apart (m). */
 const SAME_BRIDGE_M = 1000;
@@ -71,13 +60,13 @@ function sameBridge(a: WissenBridge, b: WissenBridge): boolean {
   return (
     a.name !== undefined &&
     a.name === b.name &&
-    Math.hypot(a.x - b.x, a.y - b.y) < SAME_BRIDGE_M
+    PMath.hypot(a.x - b.x, a.y - b.y) < SAME_BRIDGE_M
   );
 }
 
 /** The bridges of all tiles, one per bridge: a bridge across two tiles
  *  is the longer of its pieces, with the Wikidata item either has. */
-function bridgesOf(tiles: readonly WissenTile[]): WissenBridge[] {
+function joinedBridges(tiles: readonly WissenTile[]): WissenBridge[] {
   const out: WissenBridge[] = [];
   for (const b of tiles.flatMap((t) => t.bridges ?? [])) {
     const i = out.findIndex((o) => sameBridge(o, b));
@@ -93,32 +82,34 @@ function bridgesOf(tiles: readonly WissenTile[]): WissenBridge[] {
 }
 
 /** The stops of all tiles, one per stop: one name near itself is one. */
-function stopsOf(tiles: readonly WissenTile[]): WissenStop[] {
+function joinedStops(tiles: readonly WissenTile[]): WissenStop[] {
   const out: WissenStop[] = [];
   for (const s of tiles.flatMap((t) => t.stops ?? [])) {
     const same = out.find(
-      (o) => o.name === s.name && Math.hypot(o.x - s.x, o.y - s.y) < SAME_STOP_M
+      (o) =>
+        o.name === s.name && PMath.hypot(o.x - s.x, o.y - s.y) < SAME_STOP_M
     );
     if (!same) {
-      out.push({ ...s });
+      out.push(s);
     }
   }
   return out;
 }
 
 /** Every root Building of the tiles. */
-function bautenOf(tiles: readonly WissenTile[]): Counted["bauten"][number][] {
+function allBauten(tiles: readonly WissenTile[]): Counted["bauten"][number][] {
   const out: Counted["bauten"][number][] = [];
   for (const t of tiles) {
     const b = t.bauten;
     for (const [i, x] of (b?.x ?? []).entries()) {
+      // the bake leaves out a use that says nothing (-1)
       const use = b?.nutzungen[b.nutzung[i]] ?? null;
       out.push({
         entry: t.buildings[b?.dir[i] ?? -1] ?? null,
         x,
         y: b?.y[i] ?? 0,
         h: (b?.h[i] ?? 0) / 10,
-        use: use && !NO_USE.test(use) ? use : null,
+        use,
       });
     }
   }
@@ -126,7 +117,7 @@ function bautenOf(tiles: readonly WissenTile[]): Counted["bauten"][number][] {
 }
 
 /** The surveyed trees of the tiles. */
-function treesOf(tiles: readonly WissenTile[]): Counted["trees"][number][] {
+function allTrees(tiles: readonly WissenTile[]): Counted["trees"][number][] {
   const out: Counted["trees"][number][] = [];
   for (const t of tiles.flatMap((tile) => (tile.trees ? [tile.trees] : []))) {
     for (const [i, x] of t.x.entries()) {
@@ -145,11 +136,19 @@ function treesOf(tiles: readonly WissenTile[]): Counted["trees"][number][] {
 /** What counting reads, from every tile's columns. */
 export function countedOf(tiles: readonly WissenTile[]): Counted {
   return {
-    bauten: bautenOf(tiles),
-    trees: treesOf(tiles),
-    bridges: bridgesOf(tiles),
-    stops: stopsOf(tiles),
+    bauten: allBauten(tiles),
+    trees: allTrees(tiles),
+    bridges: joinedBridges(tiles),
+    stops: joinedStops(tiles),
   };
+}
+
+/** A site's knowledge with what the counting tools read. */
+export function countingKnowledge(
+  index: StadtwissenIndex,
+  tiles: readonly WissenTile[]
+): Knowledge {
+  return { ...knowledgeOf(index, tiles), counted: countedOf(tiles) };
 }
 
 /** One entry as counting and ranking see it. */
@@ -250,7 +249,7 @@ function landmarkEntries(k: Knowledge): Entry[] {
 }
 
 /** The entries of a kind; null where the knowledge lacks it. */
-function entriesOf(k: Knowledge, kind: CountKind): Entry[] | null {
+function entriesBuilt(k: Knowledge, kind: CountKind): Entry[] | null {
   const c = k.counted;
   if (kind === "wahrzeichen") {
     return landmarkEntries(k);
@@ -296,22 +295,47 @@ function entriesOf(k: Knowledge, kind: CountKind): Entry[] | null {
   }));
 }
 
+/** An entry with the words a filter looks for, folded once. */
+interface Indexed extends Entry {
+  hay: string;
+}
+
+/** Each knowledge's entries by kind, built on first ask: the knowledge
+ *  is read once per server instance, its entries tens of thousands. */
+const BUILT = new WeakMap<Knowledge, Map<CountKind, Indexed[] | null>>();
+
+/** The entries of a kind, each with its filter words; null where the
+ *  knowledge lacks it. */
+function entriesOf(k: Knowledge, kind: CountKind): Indexed[] | null {
+  let byKind = BUILT.get(k);
+  if (!byKind) {
+    byKind = new Map();
+    BUILT.set(k, byKind);
+  }
+  if (!byKind.has(kind)) {
+    byKind.set(
+      kind,
+      entriesBuilt(k, kind)?.map((e) => ({
+        ...e,
+        hay: foldName(`${e.name} ${e.also ?? ""} ${e.group}`),
+      })) ?? null
+    );
+  }
+  return byKind.get(kind) ?? null;
+}
+
 /** The entries in the area that match the filter's every word. */
 function within(
-  entries: readonly Entry[],
+  entries: readonly Indexed[],
   area: CountArea,
   filter: string | undefined
-): Entry[] {
+): Indexed[] {
   const words = filter ? foldName(filter).split(" ").filter(Boolean) : [];
   return entries.filter((e) => {
-    if (area && Math.hypot(e.x - area.x, e.y - area.y) > area.r) {
+    if (area && PMath.hypot(e.x - area.x, e.y - area.y) > area.r) {
       return false;
     }
-    if (words.length === 0) {
-      return true;
-    }
-    const hay = foldName(`${e.name} ${e.also ?? ""} ${e.group}`);
-    return words.every((w) => hay.includes(w));
+    return words.every((w) => e.hay.includes(w));
   });
 }
 
@@ -334,7 +358,7 @@ const NEAREST = 5;
 /** The entries nearest the area's middle, as `zeige` takes them. */
 function nearest(found: readonly Entry[], area: { x: number; y: number }) {
   return found
-    .map((e) => ({ e, d: Math.hypot(e.x - area.x, e.y - area.y) }))
+    .map((e) => ({ e, d: PMath.hypot(e.x - area.x, e.y - area.y) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, NEAREST)
     .map(({ e, d }) => ({
@@ -467,9 +491,6 @@ export function rankIn(k: Knowledge, ask: RankAsk): Record<string, unknown> {
   };
 }
 
-/** The most places a ranking lists. */
-export const RANK_MAX = 10;
-
 /** A point a measurement names: an id, a name, a position — or the
  *  visitor, when it names none. */
 export interface MeasurePoint {
@@ -503,17 +524,34 @@ function named(k: Knowledge, name: string): Resolved | null {
   return exact ?? hits[0] ?? null;
 }
 
+/** A place an id names: a landmark, a monument, a building — or a
+ *  bridge by its Wikidata id, as long as it is wide. Null for none. */
+export function placeOfId(
+  k: Knowledge,
+  id: string
+): (Resolved & { r?: number }) | null {
+  const hit = hitOf(k, id);
+  if (hit) {
+    return hit;
+  }
+  const bridge = k.counted?.bridges.find((b) => b.wd === id);
+  return bridge
+    ? {
+        name: bridge.name ?? id,
+        x: bridge.x,
+        y: bridge.y,
+        r: Math.round(bridge.length / 2),
+      }
+    : null;
+}
+
 function resolve(
   k: Knowledge,
   p: MeasurePoint | undefined,
   visitor: { x: number; y: number } | null
 ): Resolved | string {
   if (p?.id) {
-    const bridge = k.counted?.bridges.find((b) => b.wd === p.id);
-    const bridgeAt = bridge
-      ? { name: bridge.name ?? p.id, x: bridge.x, y: bridge.y }
-      : `unbekannte id ${p.id}`;
-    return hitOf(k, p.id) ?? bridgeAt;
+    return placeOfId(k, p.id) ?? `unbekannte id ${p.id}`;
   }
   if (p?.name) {
     return named(k, p.name) ?? `„${p.name}“ kennt das Stadtmodell nicht`;
@@ -529,17 +567,6 @@ function resolve(
   }
   return { name: "Besucher", x: visitor.x, y: visitor.y };
 }
-
-const COMPASS = [
-  "Norden",
-  "Nordosten",
-  "Osten",
-  "Südosten",
-  "Süden",
-  "Südwesten",
-  "Westen",
-  "Nordwesten",
-];
 
 const pointOut = (r: Resolved) => ({
   name: r.name,
@@ -564,10 +591,10 @@ export function measure(
   }
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const d = Math.hypot(dx, dy);
+  const d = PMath.hypot(dx, dy);
   // 0 = north, clockwise (the site's grid north)
-  const bearing = (Math.atan2(dx, dy) * 180) / Math.PI;
-  const deg = Math.round((bearing + 360) % 360);
+  const bearing = (PMath.atan2(dx, dy) * 180) / Math.PI;
+  const deg = Math.round((bearing + 360) % 360) % 360;
   const both = a.z !== undefined && b.z !== undefined;
   const tops =
     both && a.h !== undefined && b.h !== undefined
@@ -579,7 +606,7 @@ export function measure(
     abstand_m: Math.round(d),
     luftlinie: true,
     richtung_grad: deg,
-    himmelsrichtung: COMPASS[Math.round(deg / 45) % 8],
+    himmelsrichtung: towardCompass(bearing),
     gehminuten_luftlinie: Math.max(1, Math.round(d / WALK_M_PER_MIN)),
     ...(both
       ? { grund_unterschied_m: Math.round((b.z ?? 0) - (a.z ?? 0)) }

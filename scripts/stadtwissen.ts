@@ -17,20 +17,19 @@
  *
  * The last three answer as Frag die Stadt's tools do (lib/city/ask-measure.ts).
  */
-import { knowledgeOf } from "../lib/city/ask-knowledge";
 import {
-  COUNT_KINDS,
-  countedOf,
   countIn,
+  countingKnowledge,
   measure,
-  RANK_MEASURES,
   rankIn,
 } from "../lib/city/ask-measure";
-import type {
-  CountArea,
-  CountKind,
-  RankMeasure,
-} from "../lib/city/ask-measure";
+import type { CountArea } from "../lib/city/ask-measure";
+import {
+  COUNT_KINDS,
+  COUNT_RADIUS,
+  RANK_MEASURES,
+} from "../lib/city/ask-tools";
+import type { CountKind, RankMeasure } from "../lib/city/ask-tools";
 import {
   matchesQuery,
   nearby,
@@ -98,7 +97,7 @@ function countArgs(words: readonly string[]): {
   const cut = words.indexOf("--");
   const head = cut === -1 ? words : words.slice(0, cut);
   const filter = cut === -1 ? undefined : words.slice(cut + 1).join(" ");
-  const [x, y, r = 240] = head.map(Number);
+  const [x, y, r = COUNT_RADIUS] = head.map(Number);
   if (head.some((w) => !Number.isFinite(Number(w))) || head.length === 1) {
     throw new Error("Mitte als x y [r] in Metern; ein Filter nach --");
   }
@@ -108,10 +107,7 @@ function countArgs(words: readonly string[]): {
   };
 }
 
-const knowledge = () => ({
-  ...knowledgeOf(index, tiles()),
-  counted: countedOf(tiles()),
-});
+const knowledge = () => countingKnowledge(index, tiles());
 const kindOf = (w: string | undefined): CountKind => {
   const kind = COUNT_KINDS.find((k) => k === w);
   if (!kind) {

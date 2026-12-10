@@ -15,8 +15,9 @@ afterAll(() => {
     process.env.TZ = runnerTz;
   }
 });
-const { bikeCard, hourEstimate, lineBearing, towardCompass, trafficCard } =
+const { bikeCard, hourEstimate, lineBearing, trafficCard } =
   await import("./inquiry-traffic");
+const { towardCompass } = await import("./compass");
 
 const lines = (sources: readonly Stated[]) => sources.map((l) => l.text);
 

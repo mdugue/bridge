@@ -14,6 +14,7 @@ import type {
   MonumentProps,
 } from "../lib/city/monuments-file";
 import * as PMath from "../lib/city/portable-math";
+import { SAME_STOP_M } from "../lib/city/stop-grouping";
 import type { OsmBuildingRow } from "../lib/city/osm-buildings-file";
 import type { LandmarkFile } from "../lib/city/landmarks";
 import type { SourceInfo } from "../lib/city/provenance";
@@ -340,7 +341,7 @@ export function stadtwissenTile(input: {
 
 /** Every root Building of the tile as columns, in the file's order, each
  *  with its row in the tile's directory where it has one. */
-export function bautenOf(
+function bautenOf(
   city: CityFile,
   directory: readonly Pick<WissenBuilding, "id">[] = []
 ): WissenBauten {
@@ -377,7 +378,7 @@ export function bautenOf(
 
 /** The tile's surveyed trees as columns; their species from the tree
  *  facts, whose rows are the trees file's (lib/city/tree-table.ts). */
-export function treesOf(
+function treesOf(
   file: { features: readonly TreeFeature[] } | undefined,
   facts: Pick<TreeFactsFile, "name" | "names"> | undefined
 ): WissenTrees {
@@ -430,7 +431,7 @@ function middleOf(line: readonly [number, number][]): {
 }
 
 /** The tile's bridges that have an axis. */
-export function bridgesOf(
+function bridgesOf(
   file: { features: readonly Pick<BridgeFeature, "properties">[] } | undefined
 ): WissenBridge[] {
   const out: WissenBridge[] = [];
@@ -456,12 +457,9 @@ export function bridgesOf(
   return out;
 }
 
-/** Two signs of one name within this distance are one stop (m). */
-export const SAME_STOP_M = 400;
-
 /** The tile's tram stops: the signs of one name near each other, at
  *  their middle. */
-export function stopsOf(
+function stopsOf(
   file: { features: readonly TramFeature[] } | undefined
 ): WissenStop[] {
   const groups: { name: string; signs: [number, number][] }[] = [];

@@ -67,12 +67,15 @@ import { verifyAskToken } from "./ask-token";
 import {
   BROWSER_TOOLS,
   countTool,
+  COUNT_RADIUS,
+  COUNT_RADIUS_MIN,
   factsTool,
   layerToolOf,
   lookTool,
   measureTool,
   NEAR_RADIUS,
   nearTool,
+  RANK_SHOWN,
   rankTool,
   searchTool,
   SHOWN_TOOLS,
@@ -104,7 +107,7 @@ function countArea(
     return "Wo der Besucher steht, ist nicht bekannt (die Szene lädt noch): nenne x und y oder ganze_stadt.";
   }
   const r = Math.min(
-    Math.max(ask.radius ?? NEAR_RADIUS * 2, 10),
+    Math.max(ask.radius ?? COUNT_RADIUS, COUNT_RADIUS_MIN),
     ASK_LIMITS.countRadius
   );
   return { x: at.x, y: at.y, r };
@@ -133,7 +136,7 @@ function countingTools(k: Knowledge, visitor: AskVisitor | null) {
             measure: ask.nach,
             area,
             filter: ask.filter,
-            count: ask.anzahl ?? 5,
+            count: ask.anzahl ?? RANK_SHOWN,
             reverse: ask.umgekehrt,
           });
     }),

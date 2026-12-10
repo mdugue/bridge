@@ -66,7 +66,12 @@ import type { WeighedSentence } from "@/lib/city/ask-evidence";
 import { mentionRuns } from "@/lib/city/ask-mentions";
 import type { MentionRun } from "@/lib/city/ask-mentions";
 import { starterQuestions } from "@/lib/city/ask-starters";
-import { NEAR_RADIUS } from "@/lib/city/ask-tools";
+import {
+  COUNT_LABELS,
+  COUNT_RADIUS,
+  NEAR_RADIUS,
+  RANK_LABELS,
+} from "@/lib/city/ask-tools";
 import { askFailure, codedRefusals } from "@/lib/city/ask-failure";
 import { createAskSession } from "@/lib/city/ask-session";
 import type { AskSession } from "@/lib/city/ask-session";
@@ -1217,31 +1222,21 @@ function toolLine(name: string, input: unknown, output?: unknown): string {
   }
 }
 
-const COUNTED: Record<string, string> = {
-  baeume: "Bäume",
-  gebaeude: "Gebäude",
-  denkmale: "Denkmale",
-  bruecken: "Brücken",
-  haltestellen: "Haltestellen",
-  wahrzeichen: "Wahrzeichen",
-};
-const RANKED: Record<string, string> = {
-  hoehe: "Höhe",
-  alter: "Alter",
-  laenge: "Länge",
-};
+/** The card's word for a tool's argument, "" for one it does not know. */
+const labelOf = (labels: Readonly<Record<string, string>>, v: unknown) =>
+  labels[argText(v)] ?? "";
 
 /** `zaehle`, `rangfolge` and `miss` in the steps of an answer. */
 function countLine(name: string, args: Record<string, unknown>): string | null {
-  const what = COUNTED[argText(args.was)] ?? "";
+  const what = labelOf(COUNT_LABELS, args.was);
   const where = args.ganze_stadt
     ? " im ganzen Stadtmodell"
-    : ` im Umkreis von ${typeof args.radius === "number" ? args.radius : NEAR_RADIUS * 2} m`;
+    : ` im Umkreis von ${typeof args.radius === "number" ? args.radius : COUNT_RADIUS} m`;
   if (name === "zaehle") {
     return `Zählt ${what}${where}`;
   }
   if (name === "rangfolge") {
-    return `Ordnet ${what} nach ${RANKED[argText(args.nach)] ?? ""}${where}`;
+    return `Ordnet ${what} nach ${labelOf(RANK_LABELS, args.nach)}${where}`;
   }
   return name === "miss" ? "Misst nach" : null;
 }

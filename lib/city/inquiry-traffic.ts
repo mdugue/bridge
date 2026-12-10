@@ -9,6 +9,7 @@
  */
 import { SITE_ZONE } from "./bike-counts";
 import type { BikeDirection } from "./bike-counts";
+import { towardCompass } from "./compass";
 import { factLines, firstText, positionKey, stated, whole } from "./card-lines";
 import type { CardHeading, InquiryCard } from "./card-lines";
 import type { TrafficFeature, TrafficMethod } from "./features";
@@ -50,24 +51,6 @@ export interface BikeInquiry {
   staleAfterMs: number;
   /** where on its street */
   where: string;
-}
-
-/** The eight compass points a direction is named by. */
-const COMPASS = [
-  "Norden",
-  "Nordosten",
-  "Osten",
-  "Südosten",
-  "Süden",
-  "Südwesten",
-  "Westen",
-  "Nordwesten",
-] as const;
-
-/** "Nordosten" for a bearing (degrees clockwise from north). */
-export function towardCompass(bearing: number): string {
-  const i = Math.round((((bearing % 360) + 360) % 360) / 45) % 8;
-  return COMPASS[i];
 }
 
 /** The bearing (degrees clockwise from grid north) from a line's first

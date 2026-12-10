@@ -38,7 +38,8 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
-import { hitOf, knowledgeOf } from "../lib/city/ask-knowledge";
+import { hitOf } from "../lib/city/ask-knowledge";
+import { countingKnowledge, placeOfId } from "../lib/city/ask-measure";
 import type { Knowledge } from "../lib/city/ask-knowledge";
 import { PLATE_N } from "../lib/city/ground-plate";
 import type { PlateExtras } from "../lib/city/ground-plate";
@@ -346,7 +347,7 @@ if (konserveFaults.length > 0) {
 // (read only where there are walks or a Konserve: Berlin has neither)
 const knowledge =
   walkFiles.length > 0 || konserveWritten
-    ? knowledgeOf(wissen.index, wissen.tiles)
+    ? countingKnowledge(wissen.index, wissen.tiles)
     : null;
 /** The Konserve with each answer's landmarks (or bridges) as the places
  *  it shows; one the bake lacks is left out (logged), its answer stays. */
@@ -355,18 +356,10 @@ function publishedKonserve(file: KonserveFile, k: Knowledge): KonserveFile {
     ...file,
     antworten: file.antworten.map((a) => {
       const places = a.orte.flatMap((id): KonservePlace[] => {
-        const hit = hitOf(k, id);
-        if (hit) {
-          const { name, x, y, z, h, r } = hit;
+        const place = placeOfId(k, id);
+        if (place) {
+          const { name, x, y, z, h, r } = place;
           return [{ name, x, y, z, h, r }];
-        }
-        // a bridge is no landmark, but the Stadtwissen knows it
-        const bridge = wissen.tiles
-          .flatMap((t) => t.bridges ?? [])
-          .find((b) => b.wd === id);
-        if (bridge) {
-          const { name = id, x, y, length } = bridge;
-          return [{ name, x, y, r: Math.round(length / 2) }];
         }
         log(
           `konserve ${a.id}: ${id} is neither landmark nor bridge, not shown`
