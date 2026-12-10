@@ -111,6 +111,7 @@ import type { GridShare, GroundUniforms, TerrainLayer } from "./terrain-layer";
 import { dressFences } from "./fence-layer";
 import { dressKerbs } from "./kerb-layer";
 import { setRasterTier } from "./raster-upload";
+import { setWireTier } from "./wire-client";
 import type { DeviceTier } from "./scene-profile";
 import { createTileRasters } from "./tile-rasters";
 import type { RasterHold, TileRasters } from "./tile-rasters";
@@ -579,19 +580,6 @@ export function cpuBytesOf(
   return out;
 }
 
-/**
- * Meshopt decode workers per tier. Each worker's WebAssembly heap grows to
- * the largest buffer it has decoded (a dense building tile's 75 MB) and
- * never shrinks, so every worker is a heap of that size on the page's
- * process for good: a phone, which the page's process memory ends (an
- * iPhone's crashes come with three's GPU count at 257 MB), keeps one — its
- * two parse slots queue their decodes, a fraction of each parse — and a
- * desktop two.
- */
-export const MESHOPT_WORKERS: Readonly<Record<DeviceTier, number>> = {
-  desktop: 2,
-  mobile: 1,
-};
 /**
  * How long a level may wait on its dressing while the tile's other level
  * stands in for it (DressingPlugin.handsOver): the wait holds one of the
@@ -2917,11 +2905,14 @@ export function createTileStream(
   const tiles = new TilesRenderer(new URL(ctx.tilesetUrl, pageView.href).href);
   orderStreaming(tiles, ctx.tier, ctx.bootTile);
   setRasterTier(ctx.tier);
+  // A tile's content travels as a mesh pack, which the fetch unpacks to a
+  // plain glb in the wire workers (wire-client.ts): two on a desktop, one
+  // on a phone, in place of meshopt's own decode workers, whose heaps a
+  // plain glb never needs.
+  setWireTier(ctx.tier);
   tiles.registerPlugin(new ContentFetchPlugin(ctx.ahead));
-  // The decoder's own workers: without them a tile's meshopt buffers (75 MB
-  // decoded for a dense building tile) decode on the main thread, inside
-  // the parse that lands it. Idempotent: a remount keeps the same workers.
-  meshoptDecoder.useWorkers(MESHOPT_WORKERS[ctx.tier]);
+  // (the decoder stays registered: a glb that still carries meshopt
+  // streams decodes on this thread)
   tiles.registerPlugin(new GltfContentPlugin(meshoptDecoder));
   // Out-of-view tiles that are still active stay drawn (shadows, turning on
   // the spot); three's own frustum culling keeps them out of the main pass.

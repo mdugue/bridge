@@ -108,6 +108,7 @@ import {
 import { stopBvhWorker } from "./bvh-client";
 import { stopGroundWorker } from "./ground-prep-client";
 import { stopNicheWorker } from "./window-niche-client";
+import { stopWireWorkers } from "./wire-client";
 import type { GlideOptions } from "./camera-flight";
 import { createCameraPose } from "./camera-pose";
 import type { FollowAim } from "./camera-pose";
@@ -1439,8 +1440,8 @@ async function teardownWhole(
   await releaseRenderer(renderer);
 }
 
-/** Before a reload, once the stream is gone: the ground, BVH and niche workers
- *  go, and their heaps with them, not when the old document is collected
+/** Before a reload, once the stream is gone: the ground, BVH, niche and wire
+ *  workers go, and their heaps with them, not when the old document is collected
  *  (the new page boots in the old one's process). Not in `releaseGpu`:
  *  there the stream lives on (the tiles still parsing send their jobs),
  *  so a stop there would start them again or, latched, move that work
@@ -1449,6 +1450,7 @@ function stopWorkers(): void {
   stopGroundWorker();
   stopBvhWorker();
   stopNicheWorker();
+  stopWireWorkers();
 }
 
 /** The renderer and its device (or its context); the canvas is the

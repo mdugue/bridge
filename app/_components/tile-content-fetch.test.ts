@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { AheadRequest } from "./boot-ahead";
 import type { FetchedBytes } from "./fetch-optional";
+import { feedPageView } from "./page-view";
 import { ContentFetchPlugin } from "./tile-content-fetch";
 
 /** A request of the boot's that never answers, and whether it was stopped. */
@@ -50,4 +51,119 @@ test("the stream's end stops the boot's request a tile still waits on", async ()
   const failed = await job;
   expect(failed?.name).toBe("AbortError");
   expect(stopped()).toBe(true);
+});
+
+test("a mesh pack the boot fetched ahead comes back as the plain glb it stands for", async () => {
+  const { MeshoptDecoder, MeshoptEncoder } = await import("meshoptimizer");
+  const { packMesh } = await import("../../scripts/mesh-pack-write");
+  const { writeMeshGlb } = await import("../../scripts/tile-glb");
+  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+  const glb = await writeMeshGlb({
+    positions: Float32Array.of(
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      4,
+      0,
+      3,
+      0,
+      0,
+      0,
+      4,
+      0,
+      3,
+      0,
+      0,
+      3
+    ),
+    normals: Float32Array.of(
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0
+    ),
+    name: "wall",
+    extras: {},
+    weld: true,
+  });
+  const pack = packMesh(glb);
+  // (the tests run without a document: the page a worker's scene is fed)
+  feedPageView({ hidden: false, href: "https://city.test/", onLine: true });
+  const plugin = new ContentFetchPlugin(() => ({
+    abort: () => {
+      // (nothing to stop: it has answered)
+    },
+    got: Promise.resolve({ ok: true, status: 200, bytes: pack }),
+  }));
+  const got = await plugin.fetchData("https://city.test/a.glbp.gz", {});
+  const bytes = new Uint8Array(got as ArrayBuffer);
+  // "glTF": what the renderer tells a glb by
+  expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("glTF");
+  expect(new TextDecoder().decode(pack.subarray(0, 4))).toBe("BRM1");
+});
+
+test("the file two packs share is fetched once and handed to both", async () => {
+  const { MeshoptDecoder, MeshoptEncoder } = await import("meshoptimizer");
+  const { packMesh, sharedViews } =
+    await import("../../scripts/mesh-pack-write");
+  const { writeMeshGlb } = await import("../../scripts/tile-glb");
+  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+  const glb = await writeMeshGlb({
+    positions: Float32Array.of(0, 0, 0, 4, 0, 0, 4, 0, 3),
+    normals: Float32Array.of(0, -1, 0, 0, -1, 0, 0, -1, 0),
+    attributes: { _FEATURE_ID_0: Float32Array.of(0, 0, 0) },
+    name: "city",
+    extras: {},
+    table: {
+      className: "building",
+      count: 1,
+      properties: { name: { type: "STRING", values: ["Haus"] } },
+    },
+  });
+  const shared = { ...sharedViews(glb), name: "a.table.gz" };
+  const pack = packMesh(glb, shared);
+  feedPageView({ hidden: false, href: "https://city.test/", onLine: true });
+  const asked: string[] = [];
+  const plugin = new ContentFetchPlugin((url) => {
+    asked.push(url);
+    return {
+      abort: () => {
+        // (it has answered)
+      },
+      got: Promise.resolve({
+        ok: true,
+        status: 200,
+        bytes: url.endsWith("a.table.gz") ? shared.blob : pack,
+      }),
+    };
+  });
+  const [far, near] = await Promise.all([
+    plugin.fetchData("https://city.test/data/a_far.glbp.gz", {}),
+    plugin.fetchData("https://city.test/data/a.glbp.gz", {}),
+  ]);
+  for (const got of [far, near]) {
+    const bytes = new Uint8Array(got as ArrayBuffer);
+    expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("glTF");
+  }
+  // beside the pack that names it, and once
+  expect(
+    asked.filter((url) => url === "https://city.test/data/a.table.gz").length
+  ).toBe(1);
 });

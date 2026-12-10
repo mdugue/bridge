@@ -14,7 +14,8 @@
  *
  * Pure: scripts/ledger.ts reads the files and hands names and bytes in.
  *
- * The wire rule: `.png`, `.webp` and `.gz` at face value; `.json` and
+ * The wire rule: `.png`, `.rpk` (a raster pack, lib/city/raster-pack.ts),
+ * `.webp` and `.gz` at face value; `.json` and
  * `.geojson` gzipped at level 6 by the pinned Bun's zlib; any other
  * extension is an error. The text figures are a stand-in kept constant so
  * that they compare over time (a host sends brotli), those of linux-x64:
@@ -23,7 +24,7 @@
 import { gzipSync } from "node:zlib";
 import { TERRAIN_RASTER_KEYS } from "./tileset";
 
-const PACKED_EXTENSIONS = [".png", ".webp", ".gz"];
+const PACKED_EXTENSIONS = [".png", ".rpk", ".webp", ".gz"];
 const TEXT_EXTENSIONS = [".json", ".geojson"];
 
 /** A published file's bytes on the wire (the head's rule). */
@@ -555,10 +556,16 @@ export interface BrowserReading {
   phone: { bytes: number; loaded: boolean; uri: string }[];
 }
 
-/** The named workers the first load waits for and counts. Not the BVH
- *  worker: it starts only when a building tile near the camera has no BVH
- *  yet, which at the spawn differs from read to read. */
-export const FIRST_LOAD_WORKERS = ["ground", "niches", "scene"] as const;
+/** The named workers the first load waits for and counts (`wire`: the
+ *  first tile's packs start it, app/_components/wire-client.ts). Not the
+ *  BVH worker: it starts only when a building tile near the camera has no
+ *  BVH yet, which at the spawn differs from read to read. */
+export const FIRST_LOAD_WORKERS = [
+  "ground",
+  "niches",
+  "scene",
+  "wire",
+] as const;
 
 interface JsWeight {
   files: number;

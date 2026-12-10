@@ -201,8 +201,10 @@ triangles with a material. The buildings of a tile are one mesh; a
 "building" is identified per vertex so that one can be demolished.
 
 **glTF** — the standard file format for 3D models, often called "the JPEG
-of 3D". The buildings and the terrain reach the browser as glTF files,
-compressed and gzipped (`.glb.gz`), so any glTF viewer can open them.
+of 3D". The build writes the buildings and the terrain as glTF files; on
+their way to the browser each is packed tighter still (`.glbp.gz`: what a
+wall and its neighbour both say is said once) and unpacked there to the
+same glTF, bit for bit.
 
 **3D Tiles** — an open standard (by the OGC, the body behind many geodata
 standards) for streaming large 3D worlds: a small index file describes a

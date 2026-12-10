@@ -44,6 +44,9 @@ bun run ledger          # qa/ledger.json: bytes, requests, the product's code
                         # lines (-- --check: CI; -- --browser: first-load JS, a
                         # phone's tile cache; -- --code: the code lines alone,
                         # no build; -- --against <ref>: them here and there)
+bun run measure -- --label <name> --url <origin>  # frame times, GPU, memory
+                        # and CPU on this machine's Chrome and GPU (--device
+                        # android; --compare <a> <b>; docs/rendering.md)
 bun run site <site>     # where a site stands (--all: every site)
 bun run fetch <site>    # downloads → data/_raw/<provider>/, sources → data/<site>/
 bun run bake <site>     # offline bakes [tile…] [--step X] [--jobs N] [--force]
@@ -187,7 +190,14 @@ ADR 0041).
   (`tile-rasters.ts`). A new file takes a schema.
 - Nothing whose alpha or values carry data goes through an image resize or
   the browser's image decoder; class rasters are NEAREST and decoded by
-  `lib/city/png-raster.ts`.
+  `lib/city/png-raster.ts`, or `lib/city/raster-pack.ts` where they
+  travel as a pack.
+- A tile's glTF and rasters travel as packs (ADR 0062): the bake still
+  writes glTF and PNG, `mesh-wire.ts` and `side-bakes.ts` publish the
+  pack. A mesh pack unpacks to the glb's bytes, proven at the build;
+  a raster arrives exactly unless `RASTER_WIRE`
+  (`scripts/raster-wire.ts`) gives its kind a `near` — a look decision,
+  changed only with plates.
 - OSM only from the local extract, never Overpass; a bake reads the network
   only at fetch time (ADR 0012).
 - No per-site look switch: derive it from the city's data (ADR 0012).

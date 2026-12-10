@@ -996,8 +996,11 @@ its 40 m error exceeds 16 px, at a distance of 40 m × H / (16 px × 2 tan
 27.5°) for a viewport H CSS px high and the 55° field of view — 2.6 km at
 1080 px, 2.1 km at an iPhone's 874; each governor step halves it.
 
-What one site tile costs (Dresden, as published; the `.glb.gz` are
-pre-gzipped glTF with meshopt compression and quantised positions):
+What one site tile costs (Dresden; the glTF figures are the baked
+`.glb.gz`, pre-gzipped glTF with meshopt compression and quantised
+positions — published, each is a mesh pack of 52–67 % of that and the
+rasters 56 % of their PNGs: ADR 0062, `docs/data-pipeline.md`, "Packs on
+the wire"):
 
 | Content | Wire size per tile | Triangles |
 |---|---|---|
@@ -1843,9 +1846,11 @@ rasters at once from `tile-rasters.ts` (`loadTerrainRasters` in
 `terrain-layer.ts` — a fine
 level names up to ten, which used to be ten round trips one after
 another on the spawn tile's critical path); only their decodes and
-uploads queue. A tile's meshopt buffers decode in the decoder's two
-workers (`MeshoptDecoder.useWorkers`), not inside the parse on the main
-thread (75 MB decoded for a dense building tile). three's async compiles
+uploads queue. A tile's content arrives as a mesh pack and is unpacked
+to its plain glb in the wire workers (`wire-client.ts`: two on a desktop,
+one on a phone, where meshopt's own decode workers stood), not inside the
+parse on the scene's thread (75 MB for a dense building tile); a raster
+pack is unpacked there too (ADR 0062). three's async compiles
 yield to the main thread between their steps with `scheduler.yield`, and
 without it — every WebKit browser, so every iPhone — with
 `requestAnimationFrame`: a node build waited nine frames whatever it
@@ -2100,6 +2105,45 @@ A differing view fails the run and its report names it: the PR's
 does a side that was not held still, a view that does not settle in
 three minutes, a pose that was not applied, a blank plate or two views
 with the same pixels.
+
+**What the viewer costs a machine is measured on that machine**
+(`bun run measure`, `scripts/measure.ts`). Neither tier above says what a
+frame costs: SwiftShader's times are a software rasteriser's. The script
+drives the installed Chrome, headed, on the machine's own GPU — or
+Chrome on an Android phone over `adb` — against a deployed origin
+(`--url`), so a production build is what is read; it needs no debug
+hook. A scenario is a view link and a held key: `boot` (the whole load),
+`still` (twenty seconds without input), `walk`, `flight`, `low` and
+`night` (thirty seconds of `W` from a fixed pose; `low` flies at 50 m,
+where the phones of the "Page died in use" reports were). Each runs five
+times in a fresh browser context, and a figure is the runs' median
+beside their lowest and highest.
+
+It reads two things that do not come from each other. The page's own
+record is the crash trail's beats (above, "Reading the heartbeat"): the
+scene's milliseconds a frame, the GPU's where the browser grants
+timestamp queries, the bytes held, the drawn megapixels. The system's
+count is DevTools' `SystemInfo.getProcessInfo` once a second — the core
+seconds each of the browser's processes was charged — and, on a desktop,
+`ps`' resident memory of the renderer, the GPU process and the browser
+together. The GPU's load is said as its milliseconds a frame times the
+frames a second, a share of each second; the frame time alone would call
+a throttled 30 fps scene as dear as a 60 fps one. `--trace` adds one run
+a scenario under Chrome's tracing (memory-infra dumps and the GPU's
+slices, for ui.perfetto.dev), kept out of the figures because tracing
+costs frames. An iPhone, which nothing drives, is read by hand:
+`--import` takes the trail copied out of Safari's Web Inspector as one
+run.
+
+`--compare <base> <head>` puts two measured folders beside each other.
+A change counts only where the two ranges of runs do not overlap;
+anything else is printed as within the spread. Folders measured on
+another adapter or screen are named as not comparable. A step of the
+memory governor or a lost device inside a run's window is listed beside
+the figures, since such a run measured another scene. The output
+is `measure/<label>/` (gitignored): every run's raw samples and
+`summary.{json,md}`. The arithmetic is `scripts/measure-stats.ts`, the
+browser read `e2e/measure.spec.ts` (run only by the script).
 
 **WebGPU's per-pipeline limits are counted** (plan 094). A pipeline with
 a ninth vertex buffer, a seventeenth attribute or more inter-stage

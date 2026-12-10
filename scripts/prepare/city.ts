@@ -53,6 +53,7 @@ import {
 } from "./context";
 import { bedsIn, shapeDigest } from "./lines";
 import { landmarkFile } from "./landmarks";
+import { publishCity } from "./mesh-wire";
 import { sideFiles } from "./side-files";
 import { offset, spawnFrame } from "./frame";
 import { groundFile, heightOver } from "./ground";
@@ -254,10 +255,13 @@ export async function bakeCity(tile: string): Promise<{
     mesh = null;
     Bun.gc(true);
   }
+  // each as it travels (mesh-wire.ts): a mesh pack of the glb, and the
+  // feature table the two share as a file of its own
+  const wire = await publishCity({ name, glb }, { name: farName, glb: farGlb });
   return {
-    far: publish(farName, farGlb),
-    file: publish(name, glb),
-    files,
+    far: wire.far,
+    file: wire.file,
+    files: { ...files, table: wire.table },
     footprints,
     maxZ,
   };

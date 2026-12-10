@@ -68,8 +68,10 @@ a material.
 OGC 3D Tiles tileset (`lib/city/tileset.ts`): per site tile the buildings
 (refine ADD) over the terrain at two levels (a 512² grid, geometric error
 40 m, replaced near the camera by an error-bounded TIN of the native DGM,
-ADR 0030). Content is glTF (meshopt, quantised,
-pre-gzipped `.glb.gz`). 3DTilesRendererJS loads and unloads it by
+ADR 0030). Content is glTF (meshopt, quantised), published as a
+gzipped mesh pack (`.glbp.gz`, ADR 0062) that the fetch unpacks to a
+plain glb in the wire workers (`wire-client.ts`, `lib/city/mesh-pack.ts`)
+before the renderer parses it. 3DTilesRendererJS loads and unloads it by
 screen-space error with an LRU cache; the sun's shadow camera is a second
 camera while the sun is up, so casters outside the view stay loaded (by
 night it is taken off the stream: it draws no shadow) — at a resolution
@@ -633,9 +635,12 @@ a per-segment along-street offset — along = offset + (position from the
 tile's NW corner)·d, exact per straight piece) picks the pattern; every
 pattern length along a street divides `SURFACE_ALONG_PERIOD` (165 m).
 Rotating patterns by the bearing about the far data origin made every bend
-a shower of arcs — don't. Both rasters are greyscale PNGs 2×/4× wide with
-the bytes interleaved, so the viewer's own decoder (`lib/city/png-raster.ts`)
-reads them exactly. *Bodendetail* and *Stadtgrün* (urban green painted as
+a shower of arcs — don't. Both rasters are baked as greyscale PNGs 2×/4×
+wide with the bytes interleaved, so the viewer's own decoder
+(`lib/city/png-raster.ts`) reads them exactly; published, a raster may be a
+raster pack instead (`lib/city/raster-pack.ts`, ADR 0062), which unpacks to
+the same interleaved bytes — exactly, but for the soft fields
+(`RASTER_WIRE`: the edge distances within a step or two). *Bodendetail* and *Stadtgrün* (urban green painted as
 meadow) are their fixed strengths (`GROUND_DETAIL`, `URBAN_GREEN`). The contour ink guards `fwidth == 0`.
 
 **Sports grounds** (`sport-ground.ts` `sportGround`, same node, after the ground
@@ -1119,10 +1124,14 @@ from the Geofabrik extract — no Overpass.
 `prepare-sites.ts` → `prepare-data.ts <site>` for every ready site, then the
 index `public/data/sites.json` the start page and `app/[site]` read): per
 site the tileset (`tileset.json`, `tileset-spawn.json`), per tile
-`city_<tile>.glb.gz`, `terrain_<tile>_l0|l1.glb.gz`, `footprints_<tile>.json`
+`city_<tile>.glbp.gz` (and its `_far` twin, with the `city_<tile>.table.gz`
+both share), `terrain_<tile>_l0|l1.glbp.gz`, `footprints_<tile>.json`
 and the side files, all content-hashed under `public/data/<site>/` with its
 `manifest.json` (and the shared `sites.json`) as the no-cache entries. `scripts/tile-glb.ts` owns the
-glTF writing (meshopt, quantisation, the feature table); the `.tif` and the
+glTF writing (meshopt, quantisation, the feature table), which the cache
+keeps as `.glb.gz`; `scripts/prepare/mesh-wire.ts` publishes each as a
+mesh pack and `side-bakes.ts` each raster as it travels (ADR 0062; a
+changed packer packs anew and re-bakes nothing). The `.tif` and the
 CityJSON are never served. It caches by content in `.cache/prepare-data`.
 
 ## Researching three.js releases
