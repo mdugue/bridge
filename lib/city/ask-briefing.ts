@@ -150,9 +150,13 @@ const SAME_PLACE_M = 12;
 /** The Stadtwissen's entry a selection is: by its id; a monument, which
  *  the card knows only by its place, as the nearest monument there. Any
  *  other kind matched by place could be its neighbour. */
-function entryOf(k: Knowledge, s: AskSelection): string | null {
-  if (s.id && factsOf(k, s.id)) {
-    return s.id;
+function entryOf(
+  k: Knowledge,
+  s: AskSelection
+): { id: string; facts: Record<string, unknown> } | null {
+  const byId = s.id ? factsOf(k, s.id) : null;
+  if (s.id && byId) {
+    return { id: s.id, facts: byId };
   }
   if (s.art !== "Denkmal" || s.x === undefined || s.y === undefined) {
     return null;
@@ -160,7 +164,8 @@ function entryOf(k: Knowledge, s: AskSelection): string | null {
   const near = nearKnowledge(k, s.x, s.y, SAME_PLACE_M).find(
     (hit) => (hit.abstand ?? 0) <= SAME_PLACE_M && hit.id.startsWith("m")
   );
-  return near?.id ?? null;
+  const facts = near ? factsOf(k, near.id) : null;
+  return near && facts ? { id: near.id, facts } : null;
 }
 
 /**
@@ -172,14 +177,14 @@ export function selectionFacts(
   k: Knowledge,
   s: AskSelection
 ): Record<string, unknown> {
-  const id = entryOf(k, s);
-  const facts = id ? factsOf(k, id) : null;
-  if (!facts) {
+  const entry = entryOf(k, s);
+  if (!entry) {
     return {
       ...s,
       hinweis: "Im Stadtwissen steht dazu nichts; nur, was die Karte zeigt.",
     };
   }
+  const { id, facts } = entry;
   const wd = typeof facts.wikidata === "string" ? facts.wikidata : null;
   const landmark = wd && wd !== id ? factsOf(k, wd) : null;
   return {

@@ -11,6 +11,8 @@
  * century rule fits, and it cannot see a name the data never had. Pure.
  */
 
+import { foldName } from "./stadtwissen";
+
 /** What a sentence was checked against: a tool's result, the briefing. */
 export interface EvidenceSource {
   /** what the card says when an entry names no source of its own */
@@ -27,7 +29,8 @@ export interface WeighedSentence {
   quellen: string[];
 }
 
-/** A value the data holds, and the source that says it. */
+/** A value the data holds (a name folded, `folded`), and the source that
+ *  says it. */
 interface Known {
   quelle: string;
   value: number | string;
@@ -150,7 +153,11 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
       out.push({ value: v, quelle });
     } else if (typeof v === "string") {
       if (said || NAME_KEYS.has(key)) {
-        out.push(...v.split("; ").map((value) => ({ value, quelle })));
+        for (const name of v.split("; ").map(folded)) {
+          if (name.length >= NAME_MIN + 2 && /[a-z]/u.test(name)) {
+            out.push({ value: name, quelle });
+          }
+        }
       }
       if (!v.includes("://")) {
         for (const m of v.matchAll(LONE_NUMBER)) {
@@ -214,11 +221,9 @@ function fits(claim: Claim, known: number): boolean {
 
 /** A string folded for a whole-word match: lower case, its words between
  *  single spaces, a space at either end. */
-const fold = (s: string) =>
-  ` ${s
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
-    .trim()} `;
+/** A string folded as the Stadtwissen folds names (`foldName`), with a
+ *  space at either end for a whole-word match. */
+const folded = (s: string) => ` ${foldName(s)} `;
 
 /** The sources that hold a claim, none when nothing does. */
 function sourcesFor(claim: Claim, known: readonly Known[]): string[] {
@@ -227,20 +232,13 @@ function sourcesFor(claim: Claim, known: readonly Known[]): string[] {
   );
 }
 
-/** The sources of the known names a sentence states. */
+/** The sources of the known names a sentence states. Known names are
+ *  folded already (`knownValues`). */
 function namesIn(sentence: string, known: readonly Known[]): string[] {
-  const text = fold(sentence);
-  return known.flatMap((k) => {
-    if (typeof k.value !== "string") {
-      return [];
-    }
-    const name = fold(k.value);
-    return name.length >= NAME_MIN + 2 &&
-      /\p{L}/u.test(name) &&
-      text.includes(name)
-      ? [k.quelle]
-      : [];
-  });
+  const text = folded(sentence);
+  return known.flatMap((k) =>
+    typeof k.value === "string" && text.includes(k.value) ? [k.quelle] : []
+  );
 }
 
 const unique = (xs: readonly string[]) => [...new Set(xs)];
