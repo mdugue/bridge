@@ -712,9 +712,13 @@ export interface SceneApp {
   /**
    * Selects what stands at each place (EPSG): the places *Frag die Stadt*
    * named. One whose tile is not loaded yet is picked when it arrives,
-   * for `PLACES_WAIT_MS`.
+   * for `PLACES_WAIT_MS`. `add`: joins them to what is picked (a lasso
+   * drawn with Shift) instead of replacing it.
    */
-  pickPlaces: (places: readonly { r?: number; x: number; y: number }[]) => void;
+  pickPlaces: (
+    places: readonly { r?: number; x: number; y: number }[],
+    add?: boolean
+  ) => void;
   /** A ring of the sun's shadow map still waits for its redraw. */
   shadowBusy: () => boolean;
   /** What the nameplate sets in the city and where (nameplate-layer.ts),
@@ -2873,7 +2877,8 @@ async function bootApp(
     }
   };
   const pickPlaces = (
-    places: readonly { r?: number; x: number; y: number }[]
+    places: readonly { r?: number; x: number; y: number }[],
+    add = false
   ) => {
     pendingPlaces = {
       points: places.map((p) => ({
@@ -2882,7 +2887,7 @@ async function bootApp(
       })),
       until: performance.now() + PLACES_WAIT_MS,
     };
-    pickPending(true);
+    pickPending(!add);
   };
   /** Modell: centres the picture on the ground under a screen point. */
   const centreAt = (ndcX: number, ndcY: number) => {

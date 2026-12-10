@@ -62,3 +62,21 @@ test("a stop stands at the point looked at, not above it", () => {
   const stop = standInPlaces(sources)[2];
   expect(stop).toMatchObject({ x: 411_100, y: 5_656_200, z: 112, h: 0 });
 });
+
+test("a picked landmark stands once, as the pick; its neighbour keeps its own", () => {
+  const landmarks = [
+    { ...sources.landmarks[0] },
+    { ...sources.landmarks[0], id: "Q2", name: "Coselpalais", x: 411_640 },
+  ];
+  const places = standInPlaces({
+    ...sources,
+    landmarks,
+    // a large block picked round the church: its reach is capped
+    picks: [
+      { pick: 0, title: "Frauenkirche", x: 411_510, y: 5_655_900, r: 300 },
+    ],
+  });
+  expect(
+    places.filter((p) => p.kind === "landmark").map((p) => p.label)
+  ).toEqual(["Coselpalais"]);
+});

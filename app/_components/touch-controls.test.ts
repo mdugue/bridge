@@ -170,6 +170,30 @@ test("a one-finger drag reports per-event deltas, not cumulative ones", () => {
   ]);
 });
 
+test("a Shift drag with the mouse draws the lasso: it does not look; its click still asks", () => {
+  const { fire, calls } = harness();
+  const mouse = { pointerType: "mouse", shiftKey: true };
+  fire("pointerdown", { ...mouse, pointerId: 1, clientX: 0, clientY: 0 });
+  fire("pointermove", { ...mouse, pointerId: 1, clientX: 40, clientY: 30 });
+  fire("pointerup", { ...mouse, pointerId: 1, clientX: 40, clientY: 30 });
+  expect(calls.look).toEqual([]);
+  fire("pointerdown", {
+    ...mouse,
+    pointerId: 2,
+    clientX: 100,
+    clientY: 100,
+    timeStamp: 1000,
+  });
+  fire("pointerup", {
+    ...mouse,
+    pointerId: 2,
+    clientX: 100,
+    clientY: 100,
+    timeStamp: 1050,
+  });
+  expect(calls.tap).toHaveLength(1);
+});
+
 test("two fingers pinch relative to their distance at pinch start", () => {
   const { fire, calls } = harness();
   fire("pointerdown", { pointerId: 1, clientX: 0, clientY: 0 });

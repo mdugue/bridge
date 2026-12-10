@@ -6,19 +6,24 @@
  * on screen that way (`spatialMove`), typing finds a place by its name
  * (`createTypeahead`), Enter or Space picks it as a click on it would,
  * and a screen reader hears how many places the view holds when it
- * settles on new ones while focus is among them (`announce`). The agent
+ * settles on new ones while focus is among them (`announce`); a Shift
+ * drag with the mouse over the canvas draws a rectangle that picks every
+ * place it touches (`createLasso`). The agent
  * bridge reads the places as the list's items and may `select` one.
  * DOM-free: the behaviours bind through the slots.
  */
 import {
   announce,
+  createLasso,
   createRovingFocus,
   createTypeahead,
   definePrimitive,
   isTypeaheadKey,
   labelOf,
+  live,
   spatialMove,
 } from "@ui-sdk/core";
+import type { LassoDraft } from "@ui-sdk/core";
 import { standInsSaid } from "@/lib/city/stand-ins";
 import type { StandInPoint } from "@/lib/city/stand-ins";
 
@@ -34,6 +39,9 @@ export interface StandInsOptions {
   picked?: string[];
   /** a place was chosen (a key press, a click, the agent) */
   onSelect?: (point: StandInPoint) => void;
+  /** the places a rectangle drawn over the canvas holds, what was picked
+   *  before among them: the selection they become */
+  onPickMany?: (points: StandInPoint[]) => void;
 }
 
 interface StandInsState {
@@ -42,6 +50,8 @@ interface StandInsState {
   moving: boolean;
   picked: string[];
   focused: string | null;
+  /** the rectangle being drawn over the canvas */
+  lasso: LassoDraft | null;
 }
 
 /** The keys the list moves with. */
@@ -67,13 +77,16 @@ export const standIns = definePrimitive({
     moving: "boolean",
     picked: "list",
     onSelect: "callback",
+    onPickMany: "callback",
   },
   state: (options: StandInsOptions): StandInsState => ({
     ...fromPoints(options.points),
     moving: options.moving ?? false,
     picked: options.picked ?? [],
     focused: null,
+    lasso: null,
   }),
+  live: ["lasso"],
   sync: (options) => ({
     ...fromPoints(options.points),
     moving: options.moving ?? false,
@@ -106,8 +119,23 @@ export const standIns = definePrimitive({
         points.find((p) => p.label.toLocaleLowerCase("de") === name)
       );
     };
+    const lasso = createLasso(context, {
+      slot: "place",
+      draft: "lasso",
+      selected: () => context.store.get().picked,
+      // a walk's stop is a view, not a thing to pick
+      selectable: (key) => !key.startsWith("stop:"),
+      set: (keys) => {
+        const { points } = context.store.get();
+        const chosen = points.filter((p) => keys.includes(p.key));
+        context.options().onPickMany?.(chosen);
+        return chosen.length > 0;
+      },
+      message: (n) => (n === 1 ? "1 Ort ausgewählt" : `${n} Orte ausgewählt`),
+    });
     return {
       roving,
+      lasso,
       /** Picks a place, as a click on it does; false where none is so. */
       select(which: string): boolean {
         const point = find(which);
@@ -145,6 +173,23 @@ export const standIns = definePrimitive({
   slots: (slot) => ({
     root: slot({
       role: "listbox",
+      // the canvas under the list takes the press (the list takes no
+      // pointer): a Shift drag there draws the rectangle over the list
+      bind: (el, part) => {
+        const canvas = el.parentElement ?? el;
+        const down = (event: PointerEvent) => {
+          if (
+            event.pointerType === "mouse" &&
+            event.button === 0 &&
+            event.shiftKey &&
+            !(event.ctrlKey || event.metaKey)
+          ) {
+            part.api.lasso.pointerdown(event, el);
+          }
+        };
+        canvas.addEventListener("pointerdown", down);
+        return () => canvas.removeEventListener("pointerdown", down);
+      },
       keys: [...LIST_KEYS],
       attrs: (state) => ({
         "aria-multiselectable": "true",
@@ -171,7 +216,15 @@ export const standIns = definePrimitive({
       press: ({ api, key }) => {
         api.select(key);
       },
+      live: live((state, { key, api }) => ({
+        "data-lassoed": api.lasso.touches(state, key) ? "" : undefined,
+      })),
       bind: (el, part) => part.api.roving.bind(el, part),
+    }),
+    /** the rectangle a Shift drag draws over the canvas */
+    lasso: slot({
+      attrs: () => ({ "aria-hidden": "true" }),
+      live: live((state, { api }) => ({ style: api.lasso.style(state) })),
     }),
   }),
   agent: { actions: ["select"] },

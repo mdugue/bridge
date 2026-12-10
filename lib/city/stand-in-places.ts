@@ -57,6 +57,14 @@ export const LANDMARK_DEFAULT_R = 80;
  *  selects what it shows, under the card's name. */
 const SAME_PLACE_M = 25;
 
+/** Whether a pick is the thing at (x, y): within `reach` of it (m). */
+const picked = (
+  picks: readonly PickedPlace[],
+  x: number,
+  y: number,
+  reach: (pick: PickedPlace) => number
+): boolean => picks.some((q) => Math.hypot(q.x - x, q.y - y) < reach(q));
+
 /** A pick's key (the stand-in's, the page's to find it again). */
 export const pickKey = (p: PickedPlace) => `pick:${at(p.x, p.y, p.title)}`;
 
@@ -77,10 +85,9 @@ export function standInPlaces(sources: StandInSources): StandInPlace[] {
     });
   }
   for (const p of sources.answer) {
-    const picked = sources.picks.some(
-      (q) => Math.hypot(q.x - p.x, q.y - p.y) < Math.max(SAME_PLACE_M, p.r ?? 0)
-    );
-    if (picked) {
+    if (
+      picked(sources.picks, p.x, p.y, () => Math.max(SAME_PLACE_M, p.r ?? 0))
+    ) {
       continue;
     }
     places.push({
@@ -108,6 +115,14 @@ export function standInPlaces(sources: StandInSources): StandInPlace[] {
     });
   }
   for (const l of sources.landmarks) {
+    // a picked landmark stands in as its pick, under the card's name: its
+    // point within the pick's footprint (a block's reach capped, so a
+    // neighbour across the square keeps its own)
+    const footprint = (q: PickedPlace) =>
+      Math.max(SAME_PLACE_M, Math.min(q.r ?? 0, LANDMARK_DEFAULT_R));
+    if (picked(sources.picks, l.x, l.y, footprint)) {
+      continue;
+    }
     places.push({
       key: `landmark:${l.id}`,
       kind: "landmark",

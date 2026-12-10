@@ -6,6 +6,9 @@ import type { TapSample } from "@/lib/city/touch";
  *  - one-pointer drag: look around ("grab the world")
  *  - two-finger pinch: move forward (spread) or back (pinch) — touch only;
  *    the fingers' midpoint comes along, and their twist (`onTwist`)
+ *  - a left-button drag with Shift: nothing here — it draws the stand-ins'
+ *    selection rectangle over the canvas (stand-ins-primitive.ts); its
+ *    click without a drag is still a Shift+click
  *  - a right-button drag, or Ctrl/⌘ + drag (`onAltDrag`, Shift held or not):
  *    Modell turns (and tilts) by it; `onDragEnd` when it, or a two-finger
  *    gesture, ends
@@ -111,6 +114,8 @@ export const LONG_PRESS_MS = 450;
 interface PointerState {
   /** a right-button / Ctrl drag (`onAltDrag`), not a look */
   alt: boolean;
+  /** a Shift + left-button mouse drag: the lasso's, not a look */
+  lasso: boolean;
   startTime: number;
   startX: number;
   startY: number;
@@ -198,6 +203,9 @@ export function attachTouchControls(
     e.pointerType === "mouse" &&
     (e.button === 2 || e.ctrlKey || e.metaKey);
 
+  const isLassoDrag = (e: PointerEvent): boolean =>
+    e.pointerType === "mouse" && e.button === 0 && e.shiftKey && !isAltDrag(e);
+
   /** the two pointers' line: its angle and midpoint (client px) */
   const pairOf = (): { angle: number; mid: { x: number; y: number } } => {
     const [a, b] = [...pointers.values()];
@@ -241,6 +249,7 @@ export function attachTouchControls(
     }
     pointers.set(e.pointerId, {
       alt: isAltDrag(e),
+      lasso: isLassoDrag(e),
       startTime: e.timeStamp,
       startX: e.clientX,
       startY: e.clientY,
@@ -286,7 +295,7 @@ export function attachTouchControls(
     if (pointers.size === 1) {
       if (state.alt) {
         callbacks.onAltDrag?.(dx, dy, e.shiftKey);
-      } else {
+      } else if (!state.lasso) {
         callbacks.onLook(dx, dy);
       }
     } else if (pointers.size === 2 && pinchStartDistance > 0) {

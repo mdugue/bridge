@@ -8,6 +8,8 @@
  * bridge reach into the 3D view (stand-ins-primitive.ts says how). They
  * take no pointer: a tap or a drag on the canvas is the canvas's. Focus
  * shows the place's ring and name; while the camera moves they fade.
+ * A Shift drag with the mouse over the canvas draws a rectangle; the
+ * places it touches light up and become the selection when it lifts.
  * At most MAX_STAND_INS elements, whatever the site holds.
  */
 import { createParts } from "@ui-sdk/react/primitive";
@@ -24,9 +26,10 @@ import { setShownPlaces, useShownPlaces } from "./shown-places";
 import { useSite } from "./site-context";
 import { IN_VIEW_LABEL, standIns } from "./stand-ins-primitive";
 
-const { Root, Place } = createParts(standIns, {
+const { Root, Place, Lasso } = createParts(standIns, {
   root: "div",
   place: "div",
+  lasso: "div",
 });
 
 const NO_STOPS: readonly StopPlace[] = [];
@@ -133,19 +136,32 @@ export function StandIns({
     }
   };
 
+  // a rectangle (drawn with Shift, so it adds) joins its places to what
+  // is picked; the picks among them stay as they are
+  const pickMany = (points: StandInPoint[]) => {
+    const keys = new Set(points.map((p) => p.key));
+    const chosen = places
+      .filter((p) => p.kind !== "pick" && keys.has(p.key))
+      .map((p) => ({ x: p.x, y: p.y, r: p.r }));
+    if (chosen.length > 0) {
+      handleRef.current?.pickPlaces(chosen, true);
+    }
+  };
+
   return (
     <Root
       aria-label={IN_VIEW_LABEL}
       className="pointer-events-none absolute inset-0 [&[data-moving]>*]:opacity-0"
       data-keys-own=""
       moving={view.moving}
+      onPickMany={pickMany}
       onSelect={select}
       picked={picked}
       points={view.points}
     >
       {view.points.map((p) => (
         <Place
-          className="group absolute size-11 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-selected:focus-visible:ring-4"
+          className="group absolute size-11 data-lassoed:opacity-100 data-lassoed:ring-2 data-lassoed:ring-primary -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-selected:focus-visible:ring-4"
           key={p.key}
           style={{ left: `${p.u * 100}%`, top: `${p.v * 100}%` }}
           value={p.key}
@@ -155,6 +171,7 @@ export function StandIns({
           </span>
         </Place>
       ))}
+      <Lasso className="rounded-sm border border-primary bg-primary/10" />
     </Root>
   );
 }
