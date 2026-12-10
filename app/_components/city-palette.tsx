@@ -58,8 +58,16 @@ async function landmarks(site: string): Promise<WissenPlace[]> {
     pending = fetch(
       `/api/wissen?site=${encodeURIComponent(site)}&was=wahrzeichen`
     )
-      .then(async (r) => (r.ok ? ((await r.json()) as WissenPlace[]) : []))
-      .catch(() => []);
+      .then(async (r) => {
+        if (!r.ok) {
+          throw new Error(`/api/wissen: ${r.status}`);
+        }
+        return (await r.json()) as WissenPlace[];
+      })
+      .catch(() => {
+        placesOf.delete(site);
+        return [];
+      });
     placesOf.set(site, pending);
   }
   return await pending;
@@ -83,18 +91,21 @@ const CityPalette = ({
 }: CityPaletteProps) => {
   const [places, setPlaces] = useState<WissenPlace[]>([]);
   const [query, setQuery] = useState("");
+  // on each opening: a list that failed is asked again
   useEffect(() => {
-    let live = true;
-    void landmarks(site).then((p) => {
-      if (live) {
-        setPlaces(p);
-      }
-      return null;
-    });
+    let live = open;
+    if (open) {
+      void landmarks(site).then((p) => {
+        if (live) {
+          setPlaces(p);
+        }
+        return null;
+      });
+    }
     return () => {
       live = false;
     };
-  }, [site]);
+  }, [site, open]);
   const run = (value: string) => {
     const [kind, ...rest] = value.split(":");
     const arg = rest.join(":");

@@ -1553,7 +1553,11 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     const events = [
       { type: "RUN_STARTED", runId: "r1", threadId: "t" },
       { type: "TOOL_CALL_START", toolCallId: "b1", toolCallName: "bediene" },
-      { type: "TOOL_CALL_ARGS", toolCallId: "b1", delta: JSON.stringify(input) },
+      {
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "b1",
+        delta: JSON.stringify(input),
+      },
       { type: "TOOL_CALL_END", toolCallId: "b1", input },
       {
         type: "TOOL_CALL_RESULT",
@@ -1594,11 +1598,12 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await expect.poll(styleNow).toBe("comic");
       // the Stadtansicht and the HUD's parts went with the question, the
       // card's own controls did not
+      // one summary per question, the last one this question's
       const bedienung = (
         sent as {
-          forwardedProps?: { bedienung?: { regler: { label: string }[] } };
+          forwardedProps?: { bedienung?: { regler: { label: string }[] }[] };
         } | null
-      )?.forwardedProps?.bedienung;
+      )?.forwardedProps?.bedienung?.at(-1);
       const labels = bedienung?.regler.map((c) => c.label) ?? [];
       expect(labels).toContain("Stadtansicht");
       expect(labels).not.toContain("Deine Frage");
@@ -1630,7 +1635,9 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await expect(
         palette.getByRole("option", { name: "Frauenkirche" })
       ).toBeVisible();
-      const search = palette.getByRole("combobox", { name: "Suchen oder fragen" });
+      const search = palette.getByRole("combobox", {
+        name: "Suchen oder fragen",
+      });
       await search.fill("Comic");
       await palette.getByRole("option", { name: "Comic", exact: true }).click();
       await expect(palette).toHaveCount(0);
@@ -1643,7 +1650,9 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await page.keyboard.press("Control+k");
       await search.fill("Wie hoch ist der Zwinger?");
       await palette
-        .getByRole("option", { name: /Frag die Stadt: „Wie hoch ist der Zwinger\?“/u })
+        .getByRole("option", {
+          name: /Frag die Stadt: „Wie hoch ist der Zwinger\?“/u,
+        })
         .click();
       const card = page.getByTestId("ask-card");
       await expect(card).toBeVisible();

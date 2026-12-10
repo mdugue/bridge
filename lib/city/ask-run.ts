@@ -64,7 +64,7 @@ import type { CountArea } from "./ask-measure";
 import { askSystemPrompt } from "./ask-prompt";
 import type { AskPromptSite } from "./ask-prompt";
 import { showAnswer } from "./ask-shown";
-import { operateAnswer, parseSurface, surfaceText } from "./ask-surface";
+import { operateAnswer, parseSurfaces, surfaceText } from "./ask-surface";
 import type { Surface } from "./ask-surface";
 import { verifyAskToken } from "./ask-token";
 import {
@@ -336,9 +336,10 @@ export interface AskRun {
   /** the briefing under each question, in order, when the caller has
    *  them; without, the run looks one up for the last question */
   briefings?: readonly (Briefing | null)[];
-  /** the page's controls and the visitor's changes since the last
-   *  question, as the card sent them (ask-surface.ts) */
-  surface?: Surface | null;
+  /** each question's page controls and the visitor's changes before it,
+   *  as the card sent them (ask-surface.ts); the last one's checks
+   *  `bediene` */
+  surfaces?: (Surface | null)[];
 }
 
 /**
@@ -534,11 +535,12 @@ function briefed(run: AskRun): AskRun["messages"] {
       i === questions - 1 ? runBriefing(run) : null
     );
   const notes = briefings.map(noteOf);
-  // the controls as they stand now: under the last question alone, never
-  // kept with the briefings the card sends back
-  if (run.surface && questions > 0) {
-    notes[questions - 1] =
-      (notes[questions - 1] ?? "") + surfaceText(run.surface);
+  // each question's controls under it, as the card sent them back: an
+  // earlier question reads as it first did
+  for (const [i, surface] of (run.surfaces ?? []).entries()) {
+    if (surface && i < questions) {
+      notes[i] = (notes[i] ?? "") + surfaceText(surface);
+    }
   }
   return withNotesOnQuestions(rows, notes);
 }
@@ -603,7 +605,11 @@ export function runAsk(run: AskRun) {
     systemPrompts: [askSystemPrompt(run.site, run.today, run.voice)],
     tools: [
       ...knowledgeTools(run.knowledge, run.visitor ?? null),
-      ...shownTools(run.site, run.visitor ?? null, run.surface ?? null),
+      ...shownTools(
+        run.site,
+        run.visitor ?? null,
+        run.surfaces?.at(-1) ?? null
+      ),
       ...(run.look ? [lookTool.server(run.look)] : BROWSER_TOOLS),
     ],
     agentLoopStrategy: (run.loop ?? new AnswerLoop()).strategy,
@@ -931,7 +937,10 @@ export async function answerTurn(
   }
   // an answer that came to nothing (a refusal) is neither sent nor counted
   const rows = withoutEmptyAnswers(params.messages);
-  const tooMuch = conversationRefusal(deps, key, rows, props.vorab);
+  const tooMuch = conversationRefusal(deps, key, rows, [
+    props.vorab,
+    props.bedienung,
+  ]);
   if (tooMuch) {
     return tooMuch;
   }
@@ -985,7 +994,7 @@ export async function answerTurn(
     today: new Date(deps.now()),
     visitor,
     voice: props.voice,
-    surface: parseSurface(props.bedienung),
+    surfaces: parseSurfaces(props.bedienung, questionCount(history.messages)),
   });
   // the host ends the function at its limit without a word: end the
   // answer a little before, with an error the visitor sees

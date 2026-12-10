@@ -97,8 +97,9 @@ const wissen = async (params: Record<string, string>) => {
   return (await r.json()) as unknown;
 };
 
-/** The Stadtwissen's lookups as tools for a browser's agent. */
-function registerKnowledge(site: string): () => void {
+/** The Stadtwissen's lookups as tools for a browser's agent, for the city
+ *  the page shows when a tool runs. */
+function registerKnowledge(siteNow: () => string): () => void {
   const context = (document as { modelContext?: ModelContext }).modelContext;
   const stop = new AbortController();
   const tools = [
@@ -114,7 +115,7 @@ function registerKnowledge(site: string): () => void {
       annotations: { readOnlyHint: true },
       execute: async (input: Record<string, unknown>) =>
         await wissen({
-          site,
+          site: siteNow(),
           was: "suche",
           q: typeof input.anfrage === "string" ? input.anfrage : "",
         }),
@@ -131,7 +132,7 @@ function registerKnowledge(site: string): () => void {
       annotations: { readOnlyHint: true },
       execute: async (input: Record<string, unknown>) =>
         await wissen({
-          site,
+          site: siteNow(),
           was: "fakten",
           id: typeof input.id === "string" ? input.id : "",
         }),
@@ -144,7 +145,10 @@ function registerKnowledge(site: string): () => void {
   return () => stop.abort();
 }
 
-function makeBridge(site: string) {
+function makeBridge(first: string) {
+  // the page outlives a city: a client-side move to another one keeps the
+  // bridge (it has no `destroy`), so the city is read when a tool runs
+  let site = first;
   const agent = createAgent({ allow });
   const history = createHistory(agent, { keys: RECORDED });
   // what the visitor changed since the last question, one line per
@@ -156,9 +160,23 @@ function makeBridge(site: string) {
     since.delete(key);
     since.set(key, before ? { ...change, previous: before.previous } : change);
   };
+  // the chat's own steps run while this counts; an agent's change outside
+  // them is the browser's own agent (WebMCP), which the model hears of
+  let chatActing = 0;
+  // whether the chat's steps ran since the question: only then Zurück
+  // (the history records a change once its owner took it, after `act`)
+  let chatOperated = false;
+  const listeners = new Set<() => void>();
+  const operated = (on: boolean) => {
+    chatOperated = on;
+    for (const l of listeners) {
+      l();
+    }
+  };
   agent.subscribe((c) => {
-    // the agent's own and the page's syncs are not the visitor's doing
-    if (c.source === "agent" || c.source === "programmatic" || inCard(c.ref)) {
+    // the chat's own steps and the page's syncs are no news to the model
+    const chats = c.source === "agent" && chatActing > 0;
+    if (chats || c.source === "programmatic" || inCard(c.ref)) {
       return;
     }
     remember({
@@ -166,17 +184,26 @@ function makeBridge(site: string) {
       key: c.key,
       value: c.value,
       previous: c.previous,
-      source: c.source,
+      source: c.source === "agent" ? "browser-agent" : c.source,
     });
   });
   const unregisterUi = registerTools(agent, { allow });
-  const unregisterKnowledge = registerKnowledge(site);
+  const unregisterKnowledge = registerKnowledge(() => site);
   const unregister = () => {
     unregisterUi();
     unregisterKnowledge();
   };
   return {
     agent,
+    /** the city the page shows now: another one starts afresh */
+    showing(next: string) {
+      if (next !== site) {
+        site = next;
+        since.clear();
+        history.clear();
+        operated(false);
+      }
+    },
     /** the controls and the changes since the last question; asking
      *  empties the changes and starts a new round of what `undo` reverts */
     surface(): Surface {
@@ -198,16 +225,23 @@ function makeBridge(site: string) {
     asked() {
       since.clear();
       history.clear();
+      operated(false);
     },
     /** runs a `bediene` call's steps; a refusal is told back next time */
     async operate(steps: readonly OperateStep[]): Promise<boolean> {
-      const result = await agent.act({
-        steps: steps.map((s) => ({
-          ref: s.ref,
-          action: s.action,
-          args: [...(s.args ?? [])],
-        })),
-      });
+      chatActing += 1;
+      const result = await agent
+        .act({
+          steps: steps.map((s) => ({
+            ref: s.ref,
+            action: s.action,
+            args: [...(s.args ?? [])],
+          })),
+        })
+        .finally(() => {
+          chatActing -= 1;
+        });
+      operated(true);
       if (!result.ok) {
         remember({
           label: "bediene",
@@ -218,15 +252,28 @@ function makeBridge(site: string) {
       }
       return result.ok;
     },
-    /** whether the agent changed something since the last question */
+    /** whether the chat's steps changed something since the question */
     changed: () =>
+      chatOperated &&
       history.entries().some((e) => e.source === "agent" && !e.reverted),
     /** keeps what the agent changed: `undo` no longer reverts it */
-    keep: () => history.clear(),
-    /** puts back what the agent changed since the last question */
+    keep: () => {
+      history.clear();
+      operated(false);
+    },
+    /** puts back what agents changed since the last question (a browser
+     *  agent's changes in the same while too: the history knows one
+     *  agent) */
     undo: async () => await history.undoSource("agent"),
     /** history listeners, for the card's Zurück */
-    subscribe: (listener: () => void) => history.subscribe(listener),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      const off = history.subscribe(listener);
+      return () => {
+        listeners.delete(listener);
+        off();
+      };
+    },
     unregister,
   };
 }
@@ -238,5 +285,6 @@ let bridge: Bridge | null = null;
 /** The page's one bridge, made on first use, for the city it shows. */
 export function pageBridge(site: string): Bridge {
   bridge ??= makeBridge(site);
+  bridge.showing(site);
   return bridge;
 }

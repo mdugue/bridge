@@ -781,7 +781,8 @@ const Conversation = ({
   // the page's controls as the agent bridge sees them (agent-bridge.ts):
   // taken when a question is asked, sent with it and its resumes
   const bridge = useOnce(() => pageBridge(site));
-  const surface = useOnce(() => keptValue<Surface | null>(null));
+  // one per question, in its order: each stands under its own question
+  const surfaces = useOnce(() => keptValue<(Surface | null)[]>([]));
   const operate = useCallback<Operate>(
     (steps) => {
       void bridge.operate(steps);
@@ -824,11 +825,11 @@ const Conversation = ({
           reconnect: { maxAttempts: 0 },
           body: {
             vorab: briefings.all(),
-            ...(surface.get() ? { bedienung: surface.get() } : {}),
+            ...(surfaces.get().length > 0 ? { bedienung: surfaces.get() } : {}),
           },
         };
       }),
-    [secret, scene, briefings, cardAsked, surface]
+    [secret, scene, briefings, cardAsked, surfaces]
   );
   // one conversation per card: the provider's prompt cache is keyed by it
   const threadId = useOnce(() => crypto.randomUUID());
@@ -854,6 +855,7 @@ const Conversation = ({
   });
   const handleClear = () => {
     briefings.clear();
+    surfaces.set([]);
     onPlaces?.([]);
     chat.clear();
   };
@@ -868,7 +870,15 @@ const Conversation = ({
       // `voice` with the question itself: a spoken one turns reading on
       // in the same tap, before forwardedProps has seen it
       send: (q, voice) => {
-        surface.set(bridge.surface());
+        const n = chatRef.current.messages.filter(
+          (m) => m.role === "user"
+        ).length;
+        const list = Array.from(
+          { length: n + 1 },
+          (_, i) => surfaces.get()[i] ?? null
+        );
+        list[n] = bridge.surface();
+        surfaces.set(list);
         bridge.asked();
         void chatRef.current.sendMessage(q, { body: { voice } });
       },
@@ -878,7 +888,7 @@ const Conversation = ({
       session.dispatch({ type: "conversationEnded" });
       detach();
     };
-  }, [session, bridge, surface]);
+  }, [session, bridge, surfaces]);
   const modelName =
     askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
   // the chat's loading edges are the answer's start and end

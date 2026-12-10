@@ -89,14 +89,17 @@ function placeNamed(
   return found;
 }
 
-/** The new clock text a `setTime` makes of the current one. */
+/** The new clock text a `setTime` makes of the current one: 24:00 reads
+ *  as the scene's clock shows it, 23:59, so the page's answer matches the
+ *  change and it stays the agent's. */
 function nextTime(now: string, text: unknown): string {
   const change = parseCityTime(text);
   if (typeof change === "string") {
     throw new Error(change);
   }
   const [datum = "", uhrzeit = ""] = now.split(" ");
-  return `${change.datum ?? datum} ${change.uhrzeit ?? uhrzeit}`;
+  const asked = change.uhrzeit === "24:00" ? "23:59" : change.uhrzeit;
+  return `${change.datum ?? datum} ${asked ?? uhrzeit}`;
 }
 
 const cityView = definePrimitive({
@@ -136,8 +139,13 @@ const cityView = definePrimitive({
       if (!Array.isArray(names)) {
         throw new TypeError("setLayers nimmt eine Liste von Datenebenen.");
       }
-      const keys = names.map((n) => layerNamed(offered(), n).key);
-      return change("layers", [...new Set(keys)], { reason: "imperative" });
+      const on = new Set(names.map((n) => layerNamed(offered(), n).key));
+      // in the city's order, as the page lists the layers that are on:
+      // another order would come back as the page's change, not the agent's
+      const keys = offered()
+        .map((l) => l.key)
+        .filter((k) => on.has(k));
+      return change("layers", keys, { reason: "imperative" });
     };
     return {
       setTime: (text: unknown) =>

@@ -3,6 +3,7 @@ import {
   controlNamed,
   operateAnswer,
   parseSurface,
+  parseSurfaces,
   SURFACE_LIMITS,
   stepProblem,
   surfaceText,
@@ -143,4 +144,18 @@ test("bediene runs no step when one is wrong, and says which", () => {
     surface
   );
   expect(good).toMatchObject({ ok: true, vorschau: true });
+});
+
+test("each question keeps its own summary, a missing one null", () => {
+  const one = {
+    regler: [],
+    seither: [
+      { label: "Bildstil", key: "value", value: "comic", source: "mouse" },
+    ],
+  };
+  const got = parseSurfaces([one, "kaputt"], 3);
+  expect(got).toHaveLength(3);
+  expect(got[0]?.seither[0]?.label).toBe("Bildstil");
+  expect(got[1]).toBeNull();
+  expect(got[2]).toBeNull();
 });

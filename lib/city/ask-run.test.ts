@@ -456,7 +456,7 @@ describe("runAsk", () => {
         knowledge: knowledgeOf(INDEX, [TILE]),
         messages: [{ role: "user", content: "Mach es bunter" }],
         site: SITE,
-        surface,
+        surfaces: [surface],
         threadId: "t7",
         today: new Date(2026, 9, 29),
       })

@@ -5,7 +5,7 @@
  * the last answer named. Rendered with the scene, so the agent bridge
  * finds it whether a sidebar or a drawer is open or not.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { RefObject } from "react";
 import { parseCityTime } from "@/lib/city/city-view-model";
 import { activeDataLayers, siteDataLayers } from "@/lib/city/data-layers";
@@ -42,7 +42,17 @@ export const CityViewHost = ({
   places: readonly string[];
   time: SceneTime;
 }) => {
-  const mode = useSceneStatus("mode");
+  const sceneMode = useSceneStatus("mode");
+  // the way of seeing a step asked for, until the scene (in its worker)
+  // reports another: a render before that would sync the old one back,
+  // and the switch would then arrive as the page's, not the agent's
+  const [asked, setAsked] = useState<{ want: string; from: string } | null>(
+    null
+  );
+  if (asked && sceneMode !== asked.from) {
+    setAsked(null);
+  }
+  const mode = asked?.want ?? sceneMode;
   const offered = useMemo(
     () =>
       siteDataLayers(dataLayers).map((d) => ({ key: d.key, label: d.label })),
@@ -65,6 +75,7 @@ export const CityViewHost = ({
       }}
       onModeChange={(next) => {
         if (MODES.has(next)) {
+          setAsked(next === sceneMode ? null : { want: next, from: sceneMode });
           handleRef.current?.setViewMode(next as ViewMode);
         }
       }}

@@ -266,14 +266,21 @@ export const showTool = toolDefinition({
 /** The most steps one `bediene` call takes. */
 export const OPERATE_STEPS = 8;
 
-/** One argument of a step: a word, a number or a yes/no. */
-const stepArg = z.union([z.string().max(200), z.number(), z.boolean()]);
+/** One argument of a step: a word, a number or a yes/no, or a short
+ *  list of words or numbers (`setLayers`' layers, a range's ends). */
+const stepWord = z.union([z.string().max(200), z.number()]);
+const stepArg = z.union([
+  z.string().max(200),
+  z.number(),
+  z.boolean(),
+  z.array(stepWord).max(24),
+]);
 
 export const operateTool = toolDefinition({
   name: "bediene",
   description: [
     "Bedient die Ansicht und das Bedienfeld des Besuchers, so wie er es mit dem Finger tut: Uhrzeit, Bildstil, Datenebenen, Gehen/Fliegen/Modell, und jeden Regler, der unter „bedienung.regler“ im Vorab-Abschnitt steht (mit ref, label, actions und Wert). Jeder Schritt nennt ref (die ref oder das label eines Reglers), action (eine seiner actions) und args.",
-    `Die ${CITY_VIEW_LABEL} (ref „${CITY_VIEW_LABEL}“) ist immer da: setTime(„20:15“ | „2026-06-21“ | „2026-06-21 20:15“, Ortszeit), setStyle(Stil), setLayer(Ebene, true|false), setMode(„walk“ | „fly“ | „model“), select(Name) und show(Name) für einen Ort aus ihren items (was gerade im Bild ist).`,
+    `Die ${CITY_VIEW_LABEL} (ref „${CITY_VIEW_LABEL}“) ist immer da: setTime(„20:15“ | „2026-06-21“ | „2026-06-21 20:15“, Ortszeit), setStyle(Stil), setLayer(Ebene, true|false), setLayers([Ebene, …]: genau diese an), setMode(„walk“ | „fly“ | „model“), select(Name) und show(Name) für einen Ort aus ihren items (was gerade im Bild ist).`,
     `Stile: ${RENDER_STYLES.map((st) => `${st.id} (${st.label}: ${st.description})`).join("; ")}.`,
     "Andere Regler: setValue(Wert aus items oder Zahl zwischen min und max), setChecked(true|false), setPressed(true|false), press().",
     "Mit vorschau=true probiert der Besucher die Änderung nur an und wählt dann Übernehmen oder Zurück: nimm das für „Wie sähe es aus, wenn …?“.",

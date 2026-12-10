@@ -33,13 +33,16 @@ on the page.
   bridge sees (`bedienung`: the controls outside the card, and what the
   visitor changed since the last question). The server checks `bediene`
   against it (`lib/city/ask-surface.ts`) and answers at once; the model
-  never waits on the browser. The summary stands under the last question
-  only and is never kept in the briefings. A step the bridge refuses
-  anyway is told back with the next question.
+  never waits on the browser. Each question's summary stands under it,
+  and the card sends every question's back with each request, as it does
+  the briefings, so an earlier question reads as it first did and the
+  prompt cache holds. A step the bridge refuses anyway, and a change the
+  browser's own agent made, are told with the next question.
 - **Back to the visitor's view.** The card records what the agent changed
   since the question (`createHistory`); *Zurück zu meiner Ansicht* undoes
   it through the same setters, and a trial (`vorschau`) offers
-  *Übernehmen* or *Zurück*. A flight is not undone.
+  *Übernehmen* or *Zurück*. A flight is not undone. The history knows one
+  agent: a browser agent's change in the same while is undone with it.
 - **What an agent must not do.** A step on a part marked
   `data-agent-confirm` is refused (the snapshot section, which copies a
   link with the camera's place); a visitor's design is

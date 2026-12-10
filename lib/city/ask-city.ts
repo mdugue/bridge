@@ -334,8 +334,8 @@ export interface AskRequestProps {
   /** the briefings the card was handed, one per question, unchecked
    *  (`parseBriefings`) */
   vorab?: unknown;
-  /** the page's controls and the visitor's changes, unchecked
-   *  (`parseSurface`) */
+  /** the page's controls and the visitor's changes, one per question,
+   *  unchecked (`parseSurfaces`) */
   bedienung?: unknown;
 }
 

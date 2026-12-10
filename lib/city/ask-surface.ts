@@ -40,7 +40,8 @@ export interface SurfaceChange {
   key: string;
   value: unknown;
   previous?: unknown;
-  /** keyboard, mouse, touch, programmatic, or abgelehnt (a refused step) */
+  /** keyboard, mouse, touch, browser-agent (the browser's own agent,
+   *  WebMCP), or abgelehnt (a refused step) */
   source: string;
 }
 
@@ -51,7 +52,7 @@ export interface Surface {
 }
 
 /** The most controls and changes a summary carries, and its characters:
- *  the conversation's own bound counts it too (`conversationProblem`). */
+ *  `parseSurface` holds the whole summary to `chars`. */
 export const SURFACE_LIMITS = {
   controls: 60,
   changes: 12,
@@ -158,19 +159,47 @@ export function parseSurface(raw: unknown): Surface | null {
     return null;
   }
   const r = raw as Record<string, unknown>;
-  const regler = (Array.isArray(r.regler) ? r.regler : [])
-    .slice(0, SURFACE_LIMITS.controls)
-    .flatMap((c) => controlOf(c) ?? []);
+  // the Stadtansicht first, wherever the page lists it: it is the last
+  // to drop
+  const parsed = (Array.isArray(r.regler) ? r.regler : []).flatMap(
+    (c) => controlOf(c) ?? []
+  );
+  const regler = [
+    ...parsed.filter((c) => namesCityView(c.label)),
+    ...parsed.filter((c) => !namesCityView(c.label)),
+  ].slice(0, SURFACE_LIMITS.controls);
   const seither = (Array.isArray(r.seither) ? r.seither : [])
     .slice(-SURFACE_LIMITS.changes)
     .flatMap((c) => changeOf(c) ?? []);
-  while (
-    regler.length > 1 &&
-    JSON.stringify({ regler, seither }).length > SURFACE_LIMITS.chars
-  ) {
+  const over = () =>
+    JSON.stringify({ regler, seither }).length > SURFACE_LIMITS.chars;
+  while (regler.length > 1 && over()) {
+    regler.pop();
+  }
+  // then the oldest changes, then the last control
+  while (seither.length > 0 && over()) {
+    seither.shift();
+  }
+  while (regler.length > 0 && over()) {
     regler.pop();
   }
   return regler.length > 0 || seither.length > 0 ? { regler, seither } : null;
+}
+
+/**
+ * The summaries a request carries, one per question in the
+ * conversation's order (null where a question had none), each checked by
+ * `parseSurface`: each stands under its own question, so an earlier
+ * question reads as it first did and the prompt cache holds.
+ */
+export function parseSurfaces(
+  raw: unknown,
+  questions: number
+): (Surface | null)[] {
+  const list = Array.isArray(raw) ? raw : [];
+  return Array.from({ length: Math.max(questions, 0) }, (_, i) =>
+    parseSurface(list[i])
+  );
 }
 
 /** Where the summary stands under the question: the server's words, not
@@ -308,6 +337,20 @@ function itemProblem(c: SurfaceControl, a: unknown): string | null {
     : `${c.label} hat diese Wahl nicht: ${c.items.map((i) => i.label).join(", ")}.`;
 }
 
+/** What is wrong with a number (or a list of numbers, a range's) for a
+ *  control with bounds. */
+function numberProblem(c: SurfaceControl, a: unknown): string | null {
+  const low = c.min ?? Number.NEGATIVE_INFINITY;
+  const high = c.max ?? Number.POSITIVE_INFINITY;
+  const values = Array.isArray(a) ? a : [a];
+  const fits = values.every(
+    (v) => typeof v === "number" && v >= low && v <= high
+  );
+  return values.length > 0 && fits
+    ? null
+    : `${c.label} nimmt eine Zahl von ${c.min ?? "−∞"} bis ${c.max ?? "∞"}.`;
+}
+
 function controlProblem(c: SurfaceControl, step: OperateStep): string | null {
   if (!c.actions.includes(step.action)) {
     return `${c.label} kann ${step.action} nicht, nur: ${c.actions.join(", ") || "nichts"}.`;
@@ -321,12 +364,9 @@ function controlProblem(c: SurfaceControl, step: OperateStep): string | null {
   if (step.action !== "setValue") {
     return null;
   }
-  if (typeof a === "number") {
-    const low = c.min ?? Number.NEGATIVE_INFINITY;
-    const high = c.max ?? Number.POSITIVE_INFINITY;
-    return a >= low && a <= high
-      ? null
-      : `${c.label} nimmt eine Zahl von ${c.min} bis ${c.max}.`;
+  const numeric = !c.items && (c.min !== undefined || c.max !== undefined);
+  if (numeric || typeof a === "number") {
+    return numberProblem(c, a);
   }
   return itemProblem(c, a);
 }
@@ -350,7 +390,10 @@ export function stepProblem(
   if (!c) {
     return `Einen Regler „${step.ref}“ gibt es gerade nicht. Die Regler stehen unter bedienung.regler; die ${CITY_VIEW_LABEL} ist immer da.`;
   }
-  return controlProblem(c, step);
+  // the Stadtansicht named by its ref reads its words by its own rules
+  return namesCityView(c.label)
+    ? cityViewProblem(step, site, surface)
+    : controlProblem(c, step);
 }
 
 /**
