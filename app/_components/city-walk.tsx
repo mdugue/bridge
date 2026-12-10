@@ -101,6 +101,11 @@ import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
 import { useLatch, useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
+import { cn } from "cn";
+import { CardAsk } from "./card-ask";
+import type { CardAnswer, CardNarration, CardQuestion } from "./card-ask";
+import { askSelection, sameSelection } from "@/lib/city/ask-selection";
+import type { AskSelection } from "@/lib/city/ask-selection";
 
 /**
  * The off-site dialog: a chunk of its own (it brings the dialog), loaded
@@ -798,7 +803,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     if (walking === null) {
       beforeWalk.current = { at: time.current(), style: look.get().style };
     }
-    setAsking(false);
+    closeAsk();
     setWalking({ index, walk });
     // the sun travels with the camera: no jump from one hour to the next
     const hour = time.glideTo(stopDate(stop, today()));
@@ -828,7 +833,18 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   // Frag die Stadt (ask-city.tsx): its card in the walk card's place, so
   // one ends the other.
   const [asking, setAsking] = useState(false);
-  const askScene = useAskScene(handleRef, look, time, site, pace);
+  const selectedInquiry = useCallback(
+    () => sceneStatus.get("inquiry")?.inquiry ?? null,
+    [sceneStatus]
+  );
+  const askScene = useAskScene(
+    handleRef,
+    look,
+    time,
+    site,
+    pace,
+    selectedInquiry
+  );
   // the selection's *Alle zeigen*: one view from the air that holds every
   // pick, framed as an answer's places are (lib/city/ask-view.ts)
   const showAllPicks = useCallback(async () => {
@@ -847,11 +863,54 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
       );
     }
   }, [askScene]);
-  const toggleAsk = () => {
-    if (!asking && walking) {
+  // a question the Detailansicht asks, until the chat takes it, and its
+  // answer told back there
+  const [cardQuestion, setCardQuestion] = useState<CardQuestion | null>(null);
+  const [narration, setNarration] = useState<CardNarration | null>(null);
+  const cardCount = useRef(0);
+  const askAbout = (text: string, about: AskSelection) => {
+    if (walking) {
       endWalk();
     }
-    setAsking((open) => !open);
+    setAsking(true);
+    cardCount.current += 1;
+    const n = cardCount.current;
+    setCardQuestion({ about, n, text });
+    setNarration({
+      about,
+      failed: false,
+      model: "",
+      n,
+      question: text,
+      text: "",
+    });
+  };
+  const handleCardAnswer = (answer: CardAnswer) => {
+    setNarration((told) =>
+      told?.n === answer.n ? { ...told, ...answer } : told
+    );
+  };
+  // the chat has the question: a chat opened again does not ask it twice
+  const handleCardTaken = (n: number) => {
+    setCardQuestion((asked) => (asked?.n === n ? null : asked));
+  };
+  // closed before it took the question (no key given): nothing is told
+  const closeAsk = () => {
+    setAsking(false);
+    if (cardQuestion) {
+      setCardQuestion(null);
+      setNarration((told) => (told?.n === cardQuestion.n ? null : told));
+    }
+  };
+  const toggleAsk = () => {
+    if (asking) {
+      closeAsk();
+      return;
+    }
+    if (walking) {
+      endWalk();
+    }
+    setAsking(true);
   };
   const endWalk = () => {
     // ended on the way: the camera stays where it is, not flying on alone
@@ -1334,8 +1393,11 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
 
               {asking && (
                 <AskCity
+                  cardQuestion={cardQuestion}
                   coarse={coarse}
-                  onClose={() => setAsking(false)}
+                  onCardAnswer={handleCardAnswer}
+                  onCardTaken={handleCardTaken}
+                  onClose={closeAsk}
                   scene={askScene}
                   site={site.id}
                 />
@@ -1351,7 +1413,10 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 />
               )}
               <InquiryPanel
+                besideAsk={asking && !coarse}
                 coarse={coarse}
+                narration={narration}
+                onAsk={askAbout}
                 onActivate={(i) => handleRef.current?.selectPick(i)}
                 onAdding={(on) => handleRef.current?.setAddingPicks(on)}
                 onClose={closeInquiry}
@@ -1501,7 +1566,10 @@ export default CityWalk;
  * above it. The tap's ring either way.
  */
 const InquiryPanel = ({
+  besideAsk,
   coarse,
+  narration,
+  onAsk,
   onActivate,
   onAdding,
   onClose,
@@ -1510,7 +1578,12 @@ const InquiryPanel = ({
   onSelect,
   onShowAll,
 }: {
+  /** the chat is open on a wide screen: the card stands right of it */
+  besideAsk: boolean;
   coarse: boolean;
+  /** the answer to a question this card asked */
+  narration: CardNarration | null;
+  onAsk: (question: string, about: AskSelection) => void;
   onActivate: (index: number) => void;
   onAdding: (on: boolean) => void;
   onClose: () => void;
@@ -1555,8 +1628,20 @@ const InquiryPanel = ({
       sheet={coarse}
     />
   );
+  const shown = askSelection(inquiry);
   const card = (
     <InquiryCard
+      ask={
+        <CardAsk
+          inquiry={inquiry}
+          narration={
+            narration && shown && sameSelection(narration.about, shown)
+              ? narration
+              : null
+          }
+          onAsk={onAsk}
+        />
+      }
       inquiry={inquiry}
       onClose={closeCard}
       provenanceUrl={provenanceUrl}
@@ -1581,7 +1666,13 @@ const InquiryPanel = ({
           </PickSwipe>
         </>
       ) : (
-        <div className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-[min(22rem,calc(100%-2rem))] lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem] flex-col items-stretch gap-2">
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-y-4 z-20 flex w-[min(22rem,calc(100%-2rem))] lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem] flex-col items-stretch gap-2",
+            // the chat stands bottom left: the card beside it, not under it
+            besideAsk ? "left-[25.75rem] lg:left-[27.75rem]" : "left-4"
+          )}
+        >
           {stack(card)}
           {strip}
         </div>

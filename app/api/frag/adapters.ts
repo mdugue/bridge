@@ -12,6 +12,7 @@ import { createOpenaiChat } from "@tanstack/ai-openai";
 import { openaiCompatibleText } from "@tanstack/ai-openai/compatible";
 import { createOpenRouterText } from "@tanstack/ai-openrouter";
 import { lastQuestion } from "@/lib/city/ask-city";
+import { questionOnly } from "@/lib/city/ask-briefing";
 import type { AskProviderId } from "@/lib/city/ask-city";
 
 /** One retry of a failed call, and no answer waits longer than this. */
@@ -73,7 +74,7 @@ const fakeStep: FakeResponseStep = ({ request }) => {
   const { messages } = request;
   const last = messages.at(-1);
   if (last?.role !== "tool") {
-    const question = lastQuestion(messages);
+    const question = questionOnly(lastQuestion(messages));
     if (/was ist (?:das|da)|vor mir/iu.test(question)) {
       return { toolCalls: [{ name: "was_ist_da", input: {} }] };
     }

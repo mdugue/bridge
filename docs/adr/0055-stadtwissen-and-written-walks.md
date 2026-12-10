@@ -20,7 +20,10 @@ memory and first load must not grow (ADR 0047).
    radius, Q-id) and the tile's named monuments (name, kind, material,
    position, the Wikidata item OSM links it to — `wd` — and the item its
    material comes from — `materialWd`; `stadtwissen_<tile>.json`,
-   `scripts/prepare/stadtwissen.ts`), and a site
+   `scripts/prepare/stadtwissen.ts`), what counting reads — every root
+   Building as columns (use, height, position), the surveyed trees
+   (species, height, planting year), the bridges (length, the Wikidata
+   item) and the tram stops — and a site
    index `stadtwissen.json`: the landmarks, an excerpt of Wikidata's
    statements about each in words, the sources with their licences. The
    excerpt is fetched once (`bun scripts/fetch-stadtwissen.ts <site>`,

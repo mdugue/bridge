@@ -491,12 +491,31 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   und antwortet in wenigen Sätzen mit ihrer Quelle. Über jeder Antwort
   steht in einer Zeile, was es nachgeschlagen und getan hat (ein Klick
   listet jeden Schritt); jede Antwort ist als *KI* gekennzeichnet, und
-  die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen. Die Kamera rahmt die genannten Orte selbst, meist von
+  die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen.
+  Ist die Antwort fertig, steht hinter jedem Satz, dessen Zahlen, Jahre
+  oder Namen im Nachgeschlagenen stehen, klein die Quelle; ein Satz mit
+  einer Zahl, die keine Quelle hält, ist gepunktet unterstrichen: Das hat
+  das Modell aus sich heraus gesagt. In der Detailansicht eines Gebäudes,
+  Denkmals, Baums oder einer Brücke stehen zwei Fragen dazu („Erzähl mir
+  von diesem Gebäude.“, „Was steht daneben?“); ein Tipp fragt im
+  Gespräch, das Modell bekommt das Ausgewählte mit seinen Fakten, und die
+  Antwort steht gekürzt auch in der Karte, als „Erzählt von … (KI)“
+  gekennzeichnet. Die Kamera rahmt die genannten Orte selbst, meist von
   schräg oben, so dass sie ganz zu sehen sind; darunter steht jeder Ort
   als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
   solange sie nah genug beieinander liegen), bei „in der Nähe“ der
   genommene Umkreis mit *enger* und *weiter*, und zwei oder drei
-  Folgefragen zum Antippen. Es läuft mit deinem eigenen Schlüssel eines Anbieters
+  Folgefragen zum Antippen. Fragen nach Anzahl, Rang und Abstand („Wie
+  viele Linden stehen hier?“, „Welches ist das höchste Gebäude?“, „Wie
+  weit ist es zur Kreuzkirche?“) beantwortet es, indem es im
+  Stadtmodell zählt, ordnet und misst — jedes LoD2-Gebäude, die Bäume
+  des Baumkatasters, die Brücken, die Straßenbahnhaltestellen; eine
+  Rangfolge steht unter der Antwort als Balken, jeder ein Knopf, der
+  hinfliegt. Ohne Schlüssel stehen über dem
+  Schlüsselfeld einige Fragen, die vorab beantwortet sind (die zum
+  nächstgelegenen Wahrzeichen zuerst): Ein Tipp zeigt die Antwort mit
+  ihren Quellen und fliegt hin, als „Vorab erzählt von … (KI)“
+  gekennzeichnet; jeder Satz darin steht so bei Wikidata. Es läuft mit deinem eigenen Schlüssel eines Anbieters
   (Anthropic, OpenAI, Google Gemini, OpenRouter oder Vercel AI Gateway;
   die Auswahl nennt je Hersteller ein schnelles und ein gründliches
   Modell) und auf deine
