@@ -266,6 +266,10 @@ uploaded; nothing it names is fetched (ADR 0054).
   no Base UI, Radix or registry CLI. State is styled from its data
   attributes, popups need no portal, `sidebar.tsx` writes no cookie.
   Class names are joined with `cn` from the `cn` package.
+- Frag die Stadt changes the view only through the agent bridge
+  (`bediene`, the Stadtansicht, ADR 0064): a new HUD control is a UI SDK
+  part with a unique name, not a new chat tool; mark what an agent must
+  not do (`data-agent-confirm`) or see (`data-agent-hidden`).
 - Conventional Commits; stage only the paths you changed.
 - A change is not done until `docs/` says so (`docs-upkeep` skill).
 

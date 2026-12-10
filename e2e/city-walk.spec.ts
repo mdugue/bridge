@@ -1535,6 +1535,134 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     expectNoErrors(errors);
   });
 
+  test("Frag die Stadt operates the view through the agent bridge and puts it back", async () => {
+    // ADR 0064: the question carries the controls the bridge sees, the
+    // Stadtansicht among them; the model's `bediene` is acknowledged by
+    // the server (here: the spec) and carried out by the card as the
+    // agent; *Zurück zu meiner Ansicht* undoes it through the same setters
+    await page.route(
+      "**/api/schluessel",
+      async (route) =>
+        await route.fulfill({
+          json: { ok: true, token: "", expires: Date.now() + 60_000 },
+        })
+    );
+    const input = {
+      schritte: [{ ref: "Stadtansicht", action: "setStyle", args: ["comic"] }],
+    };
+    const events = [
+      { type: "RUN_STARTED", runId: "r1", threadId: "t" },
+      { type: "TOOL_CALL_START", toolCallId: "b1", toolCallName: "bediene" },
+      {
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "b1",
+        delta: JSON.stringify(input),
+      },
+      { type: "TOOL_CALL_END", toolCallId: "b1", input },
+      {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m1",
+        toolCallId: "b1",
+        content: '{"ok":true}',
+        role: "tool",
+      },
+      { type: "TEXT_MESSAGE_START", messageId: "m2", role: "assistant" },
+      { type: "TEXT_MESSAGE_CONTENT", messageId: "m2", delta: "So, im Comic." },
+      { type: "TEXT_MESSAGE_END", messageId: "m2" },
+      { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
+    ];
+    let sent: unknown = null;
+    await page.route("**/api/frag", async (route) => {
+      sent = route.request().postDataJSON();
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""),
+      });
+    });
+    const styleNow = async () =>
+      await page.evaluate(() => window.__poc?.look?.get().style ?? null);
+    const before = await styleNow();
+    expect(before).not.toBe("comic");
+    await withFramesHeld(page, async () => {
+      await openSidebar(page);
+      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await page.getByTestId("ask-open").click();
+      const card = page.getByTestId("ask-card");
+      await card
+        .getByTestId("ask-key")
+        .fill("sk-ant-api03-0123456789abcdefghij");
+      await card.getByRole("button", { name: "Prüfen und loslegen" }).click();
+      await card.getByTestId("ask-input").fill("Zeig es mir als Comic");
+      await card.getByTestId("ask-input").press("Enter");
+      await expect(card).toContainText("So, im Comic.");
+      await expect.poll(styleNow).toBe("comic");
+      // the Stadtansicht and the HUD's parts went with the question, the
+      // card's own controls did not
+      // one summary per question, the last one this question's
+      const bedienung = (
+        sent as {
+          forwardedProps?: { bedienung?: { regler: { label: string }[] }[] };
+        } | null
+      )?.forwardedProps?.bedienung?.at(-1);
+      const labels = bedienung?.regler.map((c) => c.label) ?? [];
+      expect(labels).toContain("Stadtansicht");
+      expect(labels).not.toContain("Deine Frage");
+      await card
+        .getByRole("button", { name: "Zurück zu meiner Ansicht" })
+        .click();
+      await expect.poll(styleNow).toBe(before);
+      await expect(card.getByTestId("ask-operated")).toHaveCount(0);
+      await card
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+    });
+    await page.unroute("**/api/schluessel");
+    await page.unroute("**/api/frag");
+    await page.evaluate(() => sessionStorage.clear());
+    expectNoErrors(errors);
+  });
+
+  test("the palette finds places and the view's settings, and asks the rest", async () => {
+    // ADR 0064: one input — the landmarks from the key-free read route,
+    // the Stadtansicht's actions, and Frag die Stadt with what was typed
+    const styleNow = async () =>
+      await page.evaluate(() => window.__poc?.look?.get().style ?? null);
+    const before = await styleNow();
+    await withFramesHeld(page, async () => {
+      await page.keyboard.press("Control+k");
+      const palette = page.getByRole("dialog", { name: "Stadt durchsuchen" });
+      await expect(palette).toBeVisible();
+      await expect(
+        palette.getByRole("option", { name: "Frauenkirche" })
+      ).toBeVisible();
+      const search = palette.getByRole("combobox", {
+        name: "Suchen oder fragen",
+      });
+      await search.fill("Comic");
+      await palette.getByRole("option", { name: "Comic", exact: true }).click();
+      await expect(palette).toHaveCount(0);
+      await expect.poll(styleNow).toBe("comic");
+      await page.evaluate((style) => {
+        if (style) {
+          window.__poc?.look?.set({ style });
+        }
+      }, before);
+      await page.keyboard.press("Control+k");
+      await search.fill("Wie hoch ist der Zwinger?");
+      await palette
+        .getByRole("option", {
+          name: /Frag die Stadt: „Wie hoch ist der Zwinger\?“/u,
+        })
+        .click();
+      const card = page.getByTestId("ask-card");
+      await expect(card).toBeVisible();
+      await card
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+    });
+    expectNoErrors(errors);
+  });
+
   test("the data layers switch on and off from the sidebar", async () => {
     // The live bicycle counts come from the city's WFS; the spec answers
     // for it (two counters on the spawn tile), so CI never waits on the

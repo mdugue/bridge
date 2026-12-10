@@ -7,11 +7,9 @@
  * does, and the model writes on without a round trip through the
  * browser and another model turn for each.
  */
-import { SHOW_TARGETS, timeProblem } from "./ask-tools";
-import type { TimeChange } from "./ask-tools";
+import { SHOW_TARGETS } from "./ask-tools";
 import { AERIAL_REACH, frameTargets } from "./ask-view";
 import type { AskTarget } from "./ask-view";
-import { ownLightNote } from "./render-style";
 
 /** What the model gets back for a call. */
 export type ToolAnswer = Record<string, unknown>;
@@ -78,38 +76,4 @@ export function showAnswer(
         hinweis:
           "Die Orte liegen zu weit auseinander für eine Ansicht: gezeigt ist der erste, die anderen stehen als Knöpfe unter der Antwort.",
       };
-}
-
-/** `setze_zeit`'s answer: refused for a time no clock or calendar has
- *  (`timeProblem`), else the time as the scene's clock sets it — what the
- *  change leaves out stays, 24:00 the day's last minute — and why the
- *  picture will not follow where the visitor's `style` keeps its own light. */
-export function timeAnswer(change: TimeChange, style?: string): ToolAnswer {
-  const problem = timeProblem(change);
-  if (problem) {
-    return { ok: false, hinweis: problem };
-  }
-  const clock = change.uhrzeit === "24:00" ? "23:59" : change.uhrzeit;
-  const day = change.datum ?? "Tag wie bisher";
-  return {
-    ok: true,
-    zeit: clock ? `${day}, ${clock} Uhr` : `${day}, Uhrzeit wie bisher`,
-    ...ownLightNote(style),
-  };
-}
-
-/** `setze_stil`'s answer: why the picture will not follow the time, where
- *  the style keeps its own light. */
-export function styleAnswer(ask: { stil: string }): ToolAnswer {
-  return { ok: true, ...ownLightNote(ask.stil) };
-}
-
-/** `datenschicht`'s answer: whether the site has that layer at all. */
-export function layerAnswer(
-  layers: readonly string[],
-  ask: { schicht: string }
-): ToolAnswer {
-  return layers.includes(ask.schicht)
-    ? { ok: true }
-    : { ok: false, hinweis: "Diese Stadt hat diese Ebene nicht." };
 }

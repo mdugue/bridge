@@ -82,6 +82,7 @@ die Szene steht.
 | *Standort* (Werkzeugleiste unten rechts) | zu deinem echten Standort teleportieren |
 | Klick auf ein Gebäude | es befragen: eine Karte sagt, was die Daten darüber wissen |
 | `I` | befragen, was unter dem Mauszeiger steht (immersiv: in der Bildmitte) |
+| `⌘K` / `Strg+K` oder *Suchen* (Werkzeugleiste) | eine Eingabe für alles: Wahrzeichen anfliegen, Ansicht, Bildstil und Datenebenen umstellen, oder das Getippte an *Frag die Stadt* geben |
 | `R` | Gebäude unter dem Mauszeiger abreißen (immersiv: in der Bildmitte) |
 | `V` | zum nächsten Bildstil wechseln (Pastell → Comic → Film noir → Sin City → Papier → Strich → Schwarzplan) |
 | `M` | ins *Modell* wechseln, die Stadt in Parallelprojektion, und zurück (siehe [Modell](#modell-die-stadt-als-planzeichnung)) |
@@ -95,6 +96,7 @@ die Szene steht.
 | *Live* (Werkzeugleiste, nur mit Kompass) | Blick und Position folgen dir und deinem Telefon — auch im Flug —, bis du es ausschaltest, ziehst oder den Joystick nimmst |
 | *Fliegen* (Werkzeugleiste) | zwischen Gehen und Fliegen wechseln (abheben / landen) |
 | *Modell* (Werkzeugleiste) | zur Stadt in Parallelprojektion wechseln und zurück |
+| *Suchen* (Werkzeugleiste) | Wahrzeichen, Ansicht, Bildstil und Datenebenen suchen, oder die Stadt fragen |
 | Lange auf ein Gebäude drücken | es befragen |
 | ⌄ unter der Werkzeugleiste | die Leiste zu einem Knopf einklappen (⋮ klappt sie wieder auf) |
 | Höhenregler (über der Werkzeugleiste, nur im Flug) | nach oben schieben steigt, nach unten sinkt; loslassen hält die Höhe |
@@ -487,8 +489,13 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   Datenebenen der Stadt; der Stift oben beginnt ein neues Gespräch. Ein Sprachmodell sucht im Wissen des
   Stadtmodells — Namen, Adressen, Nutzung und Höhe der Gebäude, die
   Wahrzeichen mit dem, was Wikidata über sie sagt —, fliegt die Ansicht
-  zum Ort, stellt bei Bedarf Uhrzeit, Bildstil oder eine Datenebene ein
-  und antwortet in wenigen Sätzen mit ihrer Quelle. Über jeder Antwort
+  zum Ort, stellt bei Bedarf Uhrzeit, Bildstil, Ansicht, eine Datenebene
+  oder einen Regler der Seitenleiste ein — mit denselben Bedienelementen,
+  die du benutzt, und es sieht, was du seit der letzten Frage daran
+  geändert hast — und antwortet in wenigen Sätzen mit ihrer Quelle. Hat es
+  etwas umgestellt, bringt *Zurück zu meiner Ansicht* deine Einstellungen
+  zurück; „wie sähe es aus …“ stellt es nur zur Probe um, mit
+  *Übernehmen* oder *Zurück*. Über jeder Antwort
   steht in einer Zeile, was es nachgeschlagen und getan hat (ein Klick
   listet jeden Schritt); jede Antwort ist als *KI* gekennzeichnet, und
   die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen.

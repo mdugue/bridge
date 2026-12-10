@@ -178,8 +178,8 @@ export const ASK_KEY_HEADER = "x-frag-key";
 /**
  * The header that carries, with every question, where the visitor stands
  * in the model — the camera's pose, mode, scene time, style and layers,
- * never the device's location — as URI-encoded JSON. The server answers
- * `wo_bin_ich` and a nearby search round the visitor from it, so neither
+ * never the device's location — as URI-encoded JSON. The server briefs
+ * the model and rounds a nearby search on the visitor from it, so neither
  * costs a round trip through the browser and another model turn. A
  * header, not a body field: the client library sends a resumed run's
  * body without the request's own fields.
@@ -334,6 +334,9 @@ export interface AskRequestProps {
   /** the briefings the card was handed, one per question, unchecked
    *  (`parseBriefings`) */
   vorab?: unknown;
+  /** the page's controls and the visitor's changes, one per question,
+   *  unchecked (`parseSurfaces`) */
+  bedienung?: unknown;
 }
 
 /**
@@ -345,7 +348,7 @@ export interface AskRequestProps {
 export function parseAskProps(
   props: Record<string, unknown>
 ): AskRequestProps | string {
-  const { model, provider, site, token, voice, vorab } = props;
+  const { model, provider, site, token, voice, vorab, bedienung } = props;
   if (!isAskProvider(provider)) {
     return "unbekannter Anbieter";
   }
@@ -362,6 +365,7 @@ export function parseAskProps(
     token: typeof token === "string" ? token : "",
     voice: voice === true,
     ...(vorab === undefined ? {} : { vorab }),
+    ...(bedienung === undefined ? {} : { bedienung }),
   };
 }
 

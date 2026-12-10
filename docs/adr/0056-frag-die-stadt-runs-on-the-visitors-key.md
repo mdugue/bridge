@@ -41,9 +41,9 @@ load into the browser.
    counting, ranking and measuring among them (`zaehle`, `rangfolge`,
    `miss`, `ask-measure.ts`: a number in an answer is one the twin
    counted; the card draws a ranking's places as bars from the tool's
-   own result), and so does `wo_bin_ich`: the browser sends where the visitor stands
-   in the model with every question (`x-frag-ort`), and `in_der_naehe`
-   without a centre searches round it. Before the first turn the server
+   own result). The browser sends where the visitor stands in the model
+   with every question (`x-frag-ort`), and `in_der_naehe` without a
+   centre searches round it. Before the first turn the server
    looks up what most questions start with — the pose, the landmark
    ahead and the ones the question names with their facts, the nearest
    entries, and what the open Detailansicht shows (`ask-selection.ts`:
@@ -54,7 +54,8 @@ load into the browser.
    back with each request: a resumed request and the next question read
    the earlier questions as their answers did, and the prompt cache
    holds. The tools that change the view
-   (`zeige`, the time, the style, a layer)
+   (`zeige`, and `bediene`, which works the page's controls through the
+   agent bridge, ADR 0064)
    are answered on the server at once (`ask-shown.ts`) and carried out
    by the card when their result reaches the stream
    (`app/_components/ask-effects.ts`); only `was_ist_da`, a ray through

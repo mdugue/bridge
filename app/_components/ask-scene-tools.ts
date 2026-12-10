@@ -7,7 +7,7 @@
 import { clientTools } from "@tanstack/ai-client";
 import { placesShown, showAnswer } from "@/lib/city/ask-shown";
 import { lookTool } from "@/lib/city/ask-tools";
-import type { TimeChange } from "@/lib/city/ask-tools";
+import type { TimeChange } from "@/lib/city/scene-clock";
 import { AERIAL_REACH } from "@/lib/city/ask-view";
 import type { AskTarget, Framed } from "@/lib/city/ask-view";
 import type { DataLayerKey } from "@/lib/city/data-layers";

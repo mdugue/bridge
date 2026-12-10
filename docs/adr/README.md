@@ -42,12 +42,13 @@ how it is built.
 | [0060](./0060-glass-fronts-read-from-street-photos-by-an-image-model.md) | Glass fronts are read from street photos of any camera by an open image model at fetch time, never in the viewer; the photos' glass is the material where no source names one |
 | [0061](./0061-the-scene-runs-in-a-worker.md) | The scene runs in a worker on an OffscreenCanvas and touches no DOM; the page hosts it; a browser whose worker cannot draw is told so, and the page runs the same server only for debugging (`?thread=main`, `?inspect=1`) |
 | [0063](./0063-the-hud-is-built-on-ui-sdk.md) | The HUD's parts are our code on UI SDK's headless behaviours: no generated files, no second behaviour library, popups in the top layer, the phone's sheets as drawers with snap points |
+| [0064](./0064-the-page-is-one-action-surface-for-people-and-agents.md) | The page is one action surface: Frag die Stadt changes the view through UI SDK's agent bridge (`bediene`, the Stadtansicht), checked on the server from what the card sent, undone with *Zurück*; one palette; WebMCP where the browser offers it |
 
 ## Numbering
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0063; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
+highest ever used (0064; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
 
 ## Format
 

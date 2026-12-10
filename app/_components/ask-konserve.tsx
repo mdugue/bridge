@@ -7,6 +7,7 @@
  * its text, its sources, a flight to its places — marked as told ahead by
  * its author. No model, no key, no request but the site's own file.
  */
+import { Button as PlainButton } from "@ui-sdk/react/button";
 import { ArrowLeftIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isKonserve, konserveNearest } from "@/lib/city/konserve";
@@ -83,14 +84,14 @@ export const AskKonserve = ({
         className="flex flex-col gap-2 rounded-md bg-muted/50 p-3"
         data-testid="ask-konserve-answer"
       >
-        <button
+        <PlainButton
           className="inline-flex w-fit items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
           onClick={() => setOpen(null)}
           type="button"
         >
           <ArrowLeftIcon aria-hidden className="size-3" />
           Andere Fragen
-        </button>
+        </PlainButton>
         <p className="font-medium">{open.frage}</p>
         <span className="text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
           KI · vorab
@@ -136,7 +137,7 @@ export const AskKonserve = ({
       </p>
       <div className="flex flex-col gap-1">
         {shown.map((a) => (
-          <button
+          <PlainButton
             className="w-fit rounded-full border px-3 py-1 text-left text-[12px] hover:bg-accent"
             data-testid="ask-konserve-question"
             key={a.id}
@@ -144,17 +145,17 @@ export const AskKonserve = ({
             type="button"
           >
             {a.frage}
-          </button>
+          </PlainButton>
         ))}
       </div>
       {!all && konserve.antworten.length > shown.length && (
-        <button
+        <PlainButton
           className="w-fit text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2"
           onClick={() => setAll(true)}
           type="button"
         >
           Alle {konserve.antworten.length} zeigen
-        </button>
+        </PlainButton>
       )}
       <p className="mt-1 text-[12px] text-muted-foreground">
         Eigene Fragen stellst du mit deinem Schlüssel:

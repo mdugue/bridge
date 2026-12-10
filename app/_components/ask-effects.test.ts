@@ -29,10 +29,10 @@ test("the card carries out what the server said ok to, once each, in order", () 
       role: "assistant",
       parts: [
         call("1", "suche_stadt", { anfrage: "x" }, { treffer: [] }),
-        call("2", "setze_zeit", { uhrzeit: "20:00" }, { ok: true }),
-        call("3", "datenschicht", { schicht: "nope", an: true }, { ok: false }),
+        call("2", "bediene", { schritte: [] }, { ok: true }),
+        call("3", "bediene", { schritte: [] }, { ok: false }),
         call("4", "zeige", { ziele: [{ name: "A", x: 1, y: 2 }] }),
-        call("5", "setze_stil", { stil: "comic" }, { ok: true }),
+        call("5", "zeige", { ziele: [] }, { ok: true }),
       ],
     },
   ] as UIMessage[];
@@ -54,34 +54,25 @@ test("a call's id counts within its answer: a later answer's same id is another 
   expect(new Set(ids).size).toBe(2);
 });
 
-test("a time call sets the scene's clock, a layer call its layer", () => {
-  const did: unknown[] = [];
-  const scene = {
-    setTime: (change: unknown) => {
-      did.push(["zeit", change]);
-      return { zeit: "" };
+test("a bediene call hands its steps to the bridge, as the model wrote them", () => {
+  const ran: unknown[] = [];
+  const steps = [
+    { ref: "Stadtansicht", action: "setTime", args: ["20:00"] },
+    { ref: "Bildstil", action: "setValue", args: [["comic"]] },
+  ];
+  runShown(
+    {} as AskScene,
+    {
+      id: "b",
+      name: "bediene",
+      input: { schritte: steps },
+      output: { ok: true },
     },
-    setLayer: (k: string, on: boolean) => {
-      did.push(["schicht", k, on]);
-      return true;
-    },
-  } as unknown as AskScene;
-  runShown(scene, {
-    id: "t",
-    name: "setze_zeit",
-    input: { uhrzeit: "20:00", datum: "2026-12-21" },
-    output: { ok: true },
-  });
-  runShown(scene, {
-    id: "l",
-    name: "datenschicht",
-    input: { schicht: "tramLayer", an: true },
-    output: { ok: true },
-  });
-  expect(did).toEqual([
-    ["zeit", { uhrzeit: "20:00", datum: "2026-12-21" }],
-    ["schicht", "tramLayer", true],
-  ]);
+    (s) => {
+      ran.push(s);
+    }
+  );
+  expect(ran).toEqual([steps]);
 });
 
 test("an answer is read once its calls have results, chips after the text included", () => {

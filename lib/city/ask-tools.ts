@@ -1,24 +1,21 @@
 /**
- * *Frag die Stadt*'s tools (ADR 0056), defined once for both sides. The
- * server answers the Stadtwissen ones (`suche_stadt`, `in_der_naehe`,
- * `fakten`, `quellen`) and `wo_bin_ich` (from the pose the browser sends
- * with the question), and takes in the follow-up questions
- * (`vorschlaege`, the card's chips). The ones that change the view
- * (`SHOWN_TOOLS`: `zeige`, `setze_zeit`, `setze_stil`, `datenschicht`)
+ * *Frag die Stadt*'s tools (ADR 0056, 0064), defined once for both sides.
+ * The server answers the Stadtwissen ones (`suche_stadt`, `in_der_naehe`,
+ * `fakten`, `zaehle`, `rangfolge`, `miss`, `quellen`) and takes in the
+ * follow-up questions (`vorschlaege`, the card's chips). The ones that
+ * change the view (`SHOWN_TOOLS`: `zeige`, and `bediene`, which works the
+ * page's controls through the agent bridge as a visitor's finger would)
  * it acknowledges at once and the card carries out from the stream, so
- * the model writes on without waiting for the browser; only
- * `was_ist_da` — a ray through the crosshair — goes to the browser and
- * back. The server passes them to the model (`datenschicht` only where
- * the city has a layer) and never takes a tool list from the request:
- * what the model can do is fixed here.
+ * the model writes on without waiting for the browser; only `was_ist_da`
+ * — a ray through the crosshair — goes to the browser and back. The
+ * server never takes a tool list from the request: what the model can do
+ * is fixed here.
  */
 import { toolDefinition } from "@tanstack/ai";
 import { z } from "zod";
 import { ASK_LIMITS } from "./ask-city";
-import { DATA_LAYERS } from "./data-layers";
-import type { DataLayerDef, DataLayerKey } from "./data-layers";
+import { CITY_VIEW_LABEL } from "./city-view-model";
 import { RENDER_STYLES } from "./render-style";
-import type { RenderStyle } from "./render-style";
 
 const coordinate = z.number();
 
@@ -212,13 +209,6 @@ export const sourcesTool = toolDefinition({
   inputSchema: z.object({}),
 });
 
-export const whereTool = toolDefinition({
-  name: "wo_bin_ich",
-  description:
-    "Wo der Besucher gerade steht und wohin er schaut: Position (x, y), Augenhöhe über Normalnull, Blickrichtung (Grad, 0 = Norden, im Uhrzeigersinn), ob er geht, fliegt oder im Modell ist, die Szenenzeit, der Bildstil und die eingeschalteten Datenebenen.",
-  inputSchema: z.object({}),
-});
-
 export const lookTool = toolDefinition({
   name: "was_ist_da",
   description:
@@ -273,105 +263,42 @@ export const showTool = toolDefinition({
   }),
 });
 
-export const timeTool = toolDefinition({
-  name: "setze_zeit",
-  description:
-    "Stellt die Szenenzeit: die Sonne, die Schatten, Tag oder Nacht. Gib uhrzeit, datum oder beides an; was fehlt, bleibt, wie es ist.",
+/** The most steps one `bediene` call takes. */
+export const OPERATE_STEPS = 8;
+
+/** One argument of a step: a word, a number or a yes/no, or a short
+ *  list of words or numbers (`setLayers`' layers, a range's ends). */
+const stepWord = z.union([z.string().max(200), z.number()]);
+const stepArg = z.union([
+  z.string().max(200),
+  z.number(),
+  z.boolean(),
+  z.array(stepWord).max(24),
+]);
+
+export const operateTool = toolDefinition({
+  name: "bediene",
+  description: [
+    "Bedient die Ansicht und das Bedienfeld des Besuchers, so wie er es mit dem Finger tut: Uhrzeit, Bildstil, Datenebenen, Gehen/Fliegen/Modell, und jeden Regler, der unter „bedienung.regler“ im Vorab-Abschnitt steht (mit ref, label, actions und Wert). Jeder Schritt nennt ref (die ref oder das label eines Reglers), action (eine seiner actions) und args.",
+    `Die ${CITY_VIEW_LABEL} (ref „${CITY_VIEW_LABEL}“) ist immer da: setTime(„20:15“ | „2026-06-21“ | „2026-06-21 20:15“, Ortszeit), setStyle(Stil), setLayer(Ebene, true|false), setLayers([Ebene, …]: genau diese an), setMode(„walk“ | „fly“ | „model“), select(Name) und show(Name) für einen Ort aus ihren items (was gerade im Bild ist).`,
+    `Stile: ${RENDER_STYLES.map((st) => `${st.id} (${st.label}: ${st.description})`).join("; ")}.`,
+    "Andere Regler: setValue(Wert aus items oder Zahl zwischen min und max), setChecked(true|false), setPressed(true|false), press().",
+    "Mit vorschau=true probiert der Besucher die Änderung nur an und wählt dann Übernehmen oder Zurück: nimm das für „Wie sähe es aus, wenn …?“.",
+  ].join("\n"),
   inputSchema: z.object({
-    // plain patterns: the OpenAI-shaped adapters send this tool in strict
-    // mode, and no provider has been tried with zod's long ISO ones
-    // (`timeProblem` checks the values)
-    uhrzeit: z
-      .string()
-      .regex(/^\d{2}:\d{2}$/u)
-      .optional()
-      .describe("HH:MM, Ortszeit der Stadt, z. B. 18:30"),
-    datum: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/u)
-      .optional()
-      .describe("JJJJ-MM-TT"),
+    schritte: z
+      .array(
+        z.object({
+          ref: z.string().min(1).max(120),
+          action: z.string().min(1).max(40),
+          args: z.array(stepArg).max(4).default([]),
+        })
+      )
+      .min(1)
+      .max(OPERATE_STEPS),
+    vorschau: z.boolean().default(false),
   }),
 });
-
-const CLOCK_TIME = z.iso.time({ precision: -1 });
-const CALENDAR_DAY = z.iso.date();
-
-/** A change of the scene's time, as `setze_zeit` takes it. */
-export interface TimeChange {
-  /** YYYY-MM-DD */
-  datum?: string;
-  /** HH:MM */
-  uhrzeit?: string;
-}
-
-/** What the model hears for a change that sets nothing, or a time no clock
- *  or calendar has (25:00, 2026-02-31); null for a good one. 24:00 is good:
- *  the day's last minute. The first century is refused, and the year 100
- *  with it, which an offset can tip back into it: `Date` reads those years
- *  as 19xx. */
-export function timeProblem({ datum, uhrzeit }: TimeChange): string | null {
-  if (!(uhrzeit || datum)) {
-    return "Gib eine Uhrzeit oder ein Datum an.";
-  }
-  if (
-    uhrzeit &&
-    uhrzeit !== "24:00" &&
-    !CLOCK_TIME.safeParse(uhrzeit).success
-  ) {
-    return "Diese Uhrzeit gibt es nicht.";
-  }
-  if (!datum) {
-    return null;
-  }
-  if (!CALENDAR_DAY.safeParse(datum).success) {
-    return "Dieses Datum gibt es nicht.";
-  }
-  return datum < "0101" ? "So weit reicht die Szenenzeit nicht zurück." : null;
-}
-
-const STYLE_IDS = RENDER_STYLES.map((s) => s.id) as [
-  RenderStyle,
-  ...RenderStyle[],
-];
-
-export const styleTool = toolDefinition({
-  name: "setze_stil",
-  description: "Wählt den Bildstil.",
-  inputSchema: z.object({
-    stil: z
-      .enum(STYLE_IDS)
-      .describe(
-        RENDER_STYLES.map((s) => `${s.id}: ${s.label}. ${s.description}`).join(
-          "\n"
-        )
-      ),
-  }),
-});
-
-/** What the model is told of a data layer. */
-export type AskLayer = Pick<DataLayerDef, "description" | "key" | "label">;
-
-/** The layer tool, with these layers to choose from. */
-export function layerToolOf(layers: readonly AskLayer[]) {
-  const keys = layers.map((d) => d.key) as [DataLayerKey, ...DataLayerKey[]];
-  return toolDefinition({
-    name: "datenschicht",
-    description: "Schaltet eine Datenebene ein oder aus.",
-    inputSchema: z.object({
-      schicht: z
-        .enum(keys)
-        .describe(
-          layers.map((d) => `${d.key}: ${d.label}. ${d.description}`).join("\n")
-        ),
-      an: z.boolean(),
-    }),
-  });
-}
-
-/** Every layer of any city: what the card binds. The model is offered its
- *  own city's (`layerToolOf`), a subset the card's schema also takes. */
-export const layerTool = layerToolOf(DATA_LAYERS);
 
 /** The longest follow-up question a chip carries. */
 const SUGGESTION_CHARS = 70;
@@ -397,7 +324,7 @@ export const BROWSER_TOOLS = [lookTool] as const;
 /**
  * The tools that change the view: the server acknowledges each at once
  * (ask-run.ts), the card carries it out when its call arrives
- * (ask-effects.ts) — the model needs nothing back from them. The server
- * offers the layer tool with its city's layers (`layerToolOf`).
+ * (ask-effects.ts) — the model needs nothing back from them. `bediene`
+ * is checked against the controls the card sent (ask-surface.ts).
  */
-export const SHOWN_TOOLS = [showTool, timeTool, styleTool, layerTool] as const;
+export const SHOWN_TOOLS = [showTool, operateTool] as const;

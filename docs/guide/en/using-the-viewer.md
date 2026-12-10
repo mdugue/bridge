@@ -79,6 +79,7 @@ wait until the scene is up.
 | *Standort* (toolbar, bottom right) | teleport to where you really are |
 | Click on a building | ask it: a card says what the data knows about it |
 | `I` | ask what stands under the mouse pointer (immersive: at the centre) |
+| `⌘K` / `Ctrl+K` or *Suchen* (toolbar) | one input for everything: fly to a landmark, switch the way of seeing, picture style and data layers, or hand what you typed to *Frag die Stadt* |
 | `R` | demolish the building under the mouse pointer (immersive: at the centre) |
 | `V` | switch to the next picture style (Pastell → Comic → Film noir → Sin City → Papier → Strich → Schwarzplan) |
 | `M` | switch to *Modell*, the city in parallel projection, and back (see [Modell](#modell-the-city-as-a-planner-draws-it)) |
@@ -92,6 +93,7 @@ wait until the scene is up.
 | *Live* (toolbar, only with a compass) | view and position follow you and your phone — flying too — until you switch it off, drag or use the joystick |
 | *Fliegen* (toolbar) | switch between walking and flying (take off / land) |
 | *Modell* (toolbar) | switch to the city in parallel projection and back |
+| *Suchen* (toolbar) | find landmarks, ways of seeing, picture styles and data layers, or ask the city |
 | Long press on a building | ask it |
 | ⌄ under the toolbar | fold the toolbar into one button (⋮ opens it again) |
 | Altitude slider (above the toolbar, flying only) | push up to climb, down to sink; let go to hold the height |
@@ -459,8 +461,13 @@ The button in the corner opens a panel with three tabs.
   language model searches
   what the city model knows — the buildings' names, addresses, use and
   height, the landmarks with what Wikidata says of them —, flies the view
-  to the place, sets the time, picture style or a data layer where it
-  helps, and answers in a few sentences with its source. Above each
+  to the place, sets the time, picture style, way of seeing, a data
+  layer or a sidebar control where it helps — with the same controls you
+  use, seeing what you changed on them since the last question — and
+  answers in a few sentences with its source. Where it changed something,
+  *Zurück zu meiner Ansicht* (back to my view) puts your settings back;
+  "what would it look like …" changes them on trial only, with
+  *Übernehmen* (keep) or *Zurück* (back). Above each
   answer one line says what it looked up and did (a click lists every
   step); every answer is marked *KI* (AI), and the places it shows are
   buttons in the text itself that fly there. Once the answer is done,

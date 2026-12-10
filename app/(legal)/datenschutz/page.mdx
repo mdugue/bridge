@@ -242,7 +242,13 @@ Anbieter: wo du stehst und wohin du schaust, ob du gehst oder fliegst,
 die Uhrzeit der Szene, Bildstil und Ebenen, das Wahrzeichen, auf das du
 blickst, was in der Nähe steht und was deine offene Detailansicht zeigt.
 Mit jeder weiteren Anfrage schickt dein Browser das Nachgeschlagene der
-bisherigen Fragen zurück, damit das Gespräch gleich bleibt. Hast du dich mit *Standort* oder
+bisherigen Fragen zurück, damit das Gespräch gleich bleibt. Mit der
+Frage gehen außerdem die Bedienelemente der Seite mit, wie sie gerade
+stehen (Uhrzeit, Bildstil, Ebenen, Ansicht, die Regler der Seitenleiste,
+nicht dein geladener Entwurf und nichts aus dem Fragenfenster), und was
+du seit der letzten Frage daran geändert hast; auch das geht an den
+Anbieter, damit das Modell die Ansicht für dich umstellen kann. Was es
+umstellt, nimmt *Zurück zu meiner Ansicht* wieder zurück. Hast du dich mit *Standort* oder
 *Live* in die Stadt gesetzt, ist diese Stelle ungefähr dein wirklicher
 Standort. Die Seite speichert weder das Gespräch noch den Schlüssel noch
 deine Stelle und protokolliert nichts davon. Beim Prüfen eines neuen Schlüssels (`/api/schluessel`) fragt
@@ -251,6 +257,13 @@ mit deinen Fragen tut, regeln deine Vereinbarung mit ihm und seine
 Datenschutzhinweise – es ist dein Konto, und die Kosten trägst du.
 Schreib in deine Fragen nichts, was du dem Anbieter nicht anvertrauen
 willst.
+
+Die *Suche* (⌘K, Strg+K oder *Suchen*) lädt die Liste der Wahrzeichen
+der Stadt von dieser Seite (`/api/wissen`); was du eintippst, bleibt in
+deinem Browser, bis du es als Frage an *Frag die Stadt* gibst. Bietet
+dein Browser selbst einen KI-Assistenten über WebMCP an, meldet die Seite
+ihm ihre Bedienelemente und zwei Nachschlagewerkzeuge an; was dieser
+Assistent damit tut und wohin er es schickt, regelt dein Browser.
 
 Der *Prüfstand* (nur, wenn die Adresse `?pruefstand=1` trägt) stellt mit
 deinem Schlüssel alle Startfragen an vorgegebenen Orten der Stadt und lässt

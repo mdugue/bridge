@@ -7,6 +7,7 @@ import {
   BoxIcon,
   LocateFixedIcon,
   MessageCircleQuestionIcon,
+  SearchIcon,
   NavigationIcon,
   PlaneIcon,
   SlidersHorizontalIcon,
@@ -26,7 +27,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useCoarsePointer } from "./use-coarse-pointer";
 import { loadPercent, loadStageStates } from "@/lib/city/load-stages";
-import { dataLayersOf } from "@/lib/city/data-layers";
+import { dataLayersOf, siteDataLayers } from "@/lib/city/data-layers";
 import { LOOK_DEFAULTS } from "@/lib/city/look-controls";
 import { createLookState } from "@/lib/city/look-state";
 import type { CameraState } from "@/lib/city/pose";
@@ -80,6 +81,7 @@ import {
 import { SceneSidebar } from "./scene-sidebar";
 import { WalkCard } from "./walk-player";
 import { useAskScene } from "./ask-scene";
+import type { AskPlace, AskScene } from "./ask-scene-tools";
 import { stepped } from "@/lib/city/pick-swipe";
 import { SidebarPace } from "./sidebar-pace";
 import { whenVisible } from "./page-visible";
@@ -127,6 +129,53 @@ const LocateOffsiteDialog = dynamic(
  * by it.)
  */
 const AskCity = dynamic(async () => await import("./ask-city"), { ssr: false });
+// the Stadtansicht (city-view-host.tsx): its chunk comes with the bridge,
+// once the chat opens or the browser offers WebMCP
+const CityViewHost = dynamic(
+  async () => {
+    const { CityViewHost: host } = await import("./city-view-host");
+    return host;
+  },
+  { ssr: false }
+);
+const CityPalette = dynamic(async () => await import("./city-palette"), {
+  ssr: false,
+});
+
+/** Flies to one place as an answer's are framed: the card's chunk. */
+async function showOne(scene: AskScene, place: AskPlace): Promise<void> {
+  const { showPlaces } = await import("./ask-scene-tools");
+  await showPlaces(scene, { ziele: [place] });
+}
+
+/** Whether the bridge and the Stadtansicht are there: from the chat's
+ *  first opening, or at once where the browser offers WebMCP; they stay. */
+function useBridged(asking: boolean, site: string): boolean {
+  const [bridged, setBridged] = useState(false);
+  if (asking && !bridged) {
+    setBridged(true);
+  }
+  useEffect(() => {
+    const offer = async () => {
+      if (await offerWebMcp(site)) {
+        setBridged(true);
+      }
+    };
+    void offer();
+  }, [site]);
+  return bridged;
+}
+
+/** A browser that offers WebMCP gets the page's tools from the start
+ *  (agent-bridge.ts); elsewhere the bridge comes with the chat. */
+async function offerWebMcp(site: string): Promise<boolean> {
+  if (!("modelContext" in document)) {
+    return false;
+  }
+  const { pageBridge } = await import("./agent-bridge");
+  pageBridge(site);
+  return true;
+}
 
 /**
  * The selection's stack of cards: a chunk of its own, loaded with the
@@ -255,6 +304,7 @@ function sceneTools({
   locate,
   mode,
   onAsk,
+  onSearch,
   onToggleMode,
   onToggleModel,
 }: {
@@ -264,6 +314,7 @@ function sceneTools({
   locate: ReturnType<typeof useLocateMe>;
   mode: ViewMode;
   onAsk: () => void;
+  onSearch: () => void;
   onToggleMode: () => void;
   onToggleModel: () => void;
 }): HudTool[] {
@@ -317,6 +368,13 @@ function sceneTools({
       onClick: onAsk,
       title:
         "Frag die Stadt: Fragen zur Stadt, mit deinem eigenen KI-Schlüssel",
+    },
+    {
+      id: "search",
+      label: "Suchen",
+      icon: SearchIcon,
+      onClick: onSearch,
+      title: "Orte, Ansichten und Bildstile suchen, oder die Stadt fragen (⌘K)",
     }
   );
   return tools;
@@ -341,11 +399,13 @@ const SceneOverlays = ({
   onMovementMode,
   onMove,
   onNorth,
+  onSearch,
   onToggleModel,
   onTurn,
 }: {
   asking: boolean;
   coarse: boolean;
+  onSearch: () => void;
   live: ReturnType<typeof useLiveMode>;
   locate: ReturnType<typeof useLocateMe>;
   /** opens or closes Frag die Stadt */
@@ -405,6 +465,7 @@ const SceneOverlays = ({
             locate,
             mode,
             onAsk,
+            onSearch,
             onToggleMode: () => onMovementMode(flying ? "walk" : "fly"),
             onToggleModel,
           })}
@@ -845,6 +906,40 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     pace,
     selectedInquiry
   );
+  // the places the last answer named: the Stadtansicht selects or shows
+  // them for an agent (city-view.tsx)
+  const [askPlaces, setAskPlaces] = useState<readonly AskPlace[]>([]);
+  const placeAsked = useCallback(
+    (name: string, fly: boolean) => {
+      const place = askPlaces.find((p) => p.name === name);
+      if (!place) {
+        return;
+      }
+      if (!fly) {
+        askScene.select([place]);
+        return;
+      }
+      void showOne(askScene, place);
+    },
+    [askPlaces, askScene]
+  );
+  const bridged = useBridged(asking, site.id);
+  // the palette (city-palette.tsx): loaded when first opened
+  const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearching((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  if (searching && !searched) {
+    setSearched(true);
+  }
   // the selection's *Alle zeigen*: one view from the air that holds every
   // pick, framed as an answer's places are (lib/city/ask-view.ts)
   const showAllPicks = useCallback(async () => {
@@ -885,6 +980,15 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
       text: "",
     });
   };
+  // a question typed in the palette: the chat opens and asks it
+  const askTyped = (text: string) => {
+    if (walking) {
+      endWalk();
+    }
+    setAsking(true);
+    cardCount.current += 1;
+    setCardQuestion({ n: cardCount.current, text });
+  };
   const handleCardAnswer = (answer: CardAnswer) => {
     setNarration((told) =>
       told?.n === answer.n ? { ...told, ...answer } : told
@@ -897,6 +1001,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   // closed before it took the question (no key given): nothing is told
   const closeAsk = () => {
     setAsking(false);
+    setAskPlaces([]);
     if (cardQuestion) {
       setCardQuestion(null);
       setNarration((told) => (told?.n === cardQuestion.n ? null : told));
@@ -1391,6 +1496,36 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 onTab={setTab}
               />
 
+              {searched && (
+                <CityPalette
+                  layers={siteDataLayers(site.dataLayers).map((d) => ({
+                    key: d.key,
+                    label: d.label,
+                    on: lookValues[d.key],
+                  }))}
+                  onAsk={askTyped}
+                  onLayer={(key, on) => look.set({ [key]: on })}
+                  onMode={(m) => handleRef.current?.setViewMode(m)}
+                  onOpenChange={setSearching}
+                  onPlace={(p) => {
+                    void showOne(askScene, p);
+                  }}
+                  onStyle={(style) => look.set({ style })}
+                  open={searching}
+                  site={site.id}
+                />
+              )}
+              {bridged && (
+                <CityViewHost
+                  dataLayers={site.dataLayers}
+                  handleRef={handleRef}
+                  look={look}
+                  lookValues={lookValues}
+                  onPlace={placeAsked}
+                  places={askPlaces.map((p) => p.name)}
+                  time={time}
+                />
+              )}
               {asking && (
                 <AskCity
                   cardQuestion={cardQuestion}
@@ -1398,6 +1533,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   onCardAnswer={handleCardAnswer}
                   onCardTaken={handleCardTaken}
                   onClose={closeAsk}
+                  onPlaces={setAskPlaces}
                   scene={askScene}
                   site={site.id}
                 />
@@ -1444,6 +1580,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   onMovementMode={(m) => handleRef.current?.setMovementMode(m)}
                   onMove={(x, y) => handleRef.current?.setMoveInput(x, y)}
                   onNorth={() => handleRef.current?.turnModelTo(0)}
+                  onSearch={() => setSearching(true)}
                   onToggleModel={() => handleRef.current?.toggleModel()}
                   onTurn={(deg) => handleRef.current?.turnModel(deg)}
                 />

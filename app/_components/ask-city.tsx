@@ -12,6 +12,7 @@
  * showed are links in its text. The first questions read the moment
  * (`lib/city/ask-starters.ts`).
  */
+import { Button as PlainButton } from "@ui-sdk/react/button";
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
 import type { UIMessage } from "@tanstack/ai-react";
 import {
@@ -105,6 +106,12 @@ import {
 import { cn } from "cn";
 import { AnswerChipRows, answerChips } from "./ask-chips";
 import { lastAnswer, useShownEffects } from "./ask-effects";
+import type { Operate } from "./ask-effects";
+import { ASK_CARD_ATTR, pageBridge } from "./agent-bridge";
+import type { Bridge } from "./agent-bridge";
+import { namesCityView } from "@/lib/city/ask-surface";
+import type { Surface } from "@/lib/city/ask-surface";
+import { modeOf } from "@/lib/city/city-view-model";
 import { clearAskKey, readAskKey, writeAskKey } from "./ask-key";
 import type { AskKey } from "./ask-key";
 import { placesShown } from "@/lib/city/ask-shown";
@@ -150,6 +157,8 @@ interface Props {
   /** the chat has asked the card's question */
   onCardTaken?: (n: number) => void;
   onClose: () => void;
+  /** the places the last answer named, for the Stadtansicht */
+  onPlaces?: (places: readonly AskPlace[]) => void;
   scene: AskScene;
   site: string;
 }
@@ -160,6 +169,7 @@ const AskCity = ({
   onCardAnswer,
   onCardTaken,
   onClose,
+  onPlaces,
   scene,
   site,
 }: Props) => {
@@ -251,7 +261,7 @@ const AskCity = ({
             aria-hidden
             className="pointer-events-none absolute inset-0 z-20 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgb(0_0_0/0.28))]"
           />
-          <button
+          <PlainButton
             aria-label="Hörmodus beenden"
             className="pointer-events-auto absolute bottom-16 left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1.5 text-[12px] text-white/85 shadow-sm backdrop-blur-sm hover:bg-black/60"
             data-testid="ask-hearing"
@@ -259,7 +269,7 @@ const AskCity = ({
             type="button"
           >
             Hörmodus · die Antworten werden vorgelesen · beenden
-          </button>
+          </PlainButton>
         </>
       )}
       <section
@@ -271,6 +281,7 @@ const AskCity = ({
             : "bottom-6 left-4 h-[min(34rem,calc(100%-3rem))] w-[min(24rem,calc(100%-2rem))] lg:w-[26rem]"
         )}
         data-testid="ask-card"
+        {...{ [ASK_CARD_ATTR]: "" }}
       >
         <header className="flex items-start gap-2 px-4 pt-3 pb-2">
           <div className="min-w-0 flex-1">
@@ -284,7 +295,7 @@ const AskCity = ({
             </h2>
           </div>
           {key && qa && (
-            <button
+            <PlainButton
               aria-label="Prüfstand"
               aria-pressed={checking}
               className={cn(
@@ -300,10 +311,10 @@ const AskCity = ({
               type="button"
             >
               <ClipboardCheckIcon className="size-4" />
-            </button>
+            </PlainButton>
           )}
           {key && (
-            <button
+            <PlainButton
               aria-label="Neues Gespräch"
               className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               data-testid="ask-new"
@@ -312,10 +323,10 @@ const AskCity = ({
               type="button"
             >
               <SquarePenIcon className="size-4" />
-            </button>
+            </PlainButton>
           )}
           {key && (
-            <button
+            <PlainButton
               aria-label="Schlüssel ändern"
               className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               onClick={() => setKey(null)}
@@ -323,9 +334,9 @@ const AskCity = ({
               type="button"
             >
               <KeyRoundIcon className="size-4" />
-            </button>
+            </PlainButton>
           )}
-          <button
+          <PlainButton
             aria-label="Frag die Stadt schließen"
             className="-mr-1 rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
             onClick={onClose}
@@ -333,7 +344,7 @@ const AskCity = ({
             type="button"
           >
             <XIcon className="size-4" />
-          </button>
+          </PlainButton>
         </header>
         {/* once opened, the Prüfstand stays while the card is open (a run
             goes on behind the conversation); the conversation stays behind
@@ -365,6 +376,7 @@ const AskCity = ({
               hearing={hearing}
               key={`${held.provider}:${held.key}:${round}`}
               onKeyProblem={() => setKey(null)}
+              onPlaces={onPlaces}
               onSpoken={hearSpoken}
               reading={reading}
               scene={scene}
@@ -634,7 +646,7 @@ const KeyForm = ({
         {stored && (
           <>
             {" · "}
-            <button
+            <PlainButton
               className="underline underline-offset-2 hover:text-foreground"
               onClick={() => {
                 clearAskKey();
@@ -645,7 +657,7 @@ const KeyForm = ({
               type="button"
             >
               gespeicherten Schlüssel löschen
-            </button>
+            </PlainButton>
           </>
         )}
       </p>
@@ -680,7 +692,7 @@ const VoiceBar = ({
   return (
     <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2">
       {dictation.supported && (
-        <button
+        <PlainButton
           aria-pressed={dictation.listening}
           className={cn(chip, "disabled:opacity-50")}
           disabled={busy && !dictation.listening}
@@ -690,10 +702,10 @@ const VoiceBar = ({
         >
           <MicIcon className="size-3" />
           {dictation.listening ? "Ich höre …" : "Sprechen"}
-        </button>
+        </PlainButton>
       )}
       {speech.supported && (
-        <button
+        <PlainButton
           aria-pressed={reading}
           className={chip}
           onClick={pressed(session, "readingPressed")}
@@ -706,11 +718,11 @@ const VoiceBar = ({
             <VolumeXIcon className="size-3" />
           )}
           Vorlesen
-        </button>
+        </PlainButton>
       )}
       {reading && <VoicePicker className="h-6 text-[11px]" speech={speech} />}
       {speech.supported && (
-        <button
+        <PlainButton
           aria-pressed={hearing}
           className={chip}
           onClick={pressed(session, "hearingPressed")}
@@ -719,7 +731,7 @@ const VoiceBar = ({
         >
           <EarIcon className="size-3" />
           Hörmodus
-        </button>
+        </PlainButton>
       )}
       {dictation.problem && (
         <span className="text-[11px] text-destructive" role="alert">
@@ -739,6 +751,7 @@ const Conversation = ({
   dictation,
   hearing,
   onKeyProblem,
+  onPlaces,
   onSpoken,
   reading,
   scene,
@@ -755,6 +768,7 @@ const Conversation = ({
   dictation: Dictation;
   hearing: boolean;
   onKeyProblem: () => void;
+  onPlaces: ((places: readonly AskPlace[]) => void) | undefined;
   /** where the card's microphone hands a question to this conversation */
   onSpoken: (handler: (text: string) => void) => void;
   reading: boolean;
@@ -764,6 +778,17 @@ const Conversation = ({
   speech: Speech;
 }) => {
   const tools = useMemo(() => sceneTools(scene), [scene]);
+  // the page's controls as the agent bridge sees them (agent-bridge.ts):
+  // taken when a question is asked, sent with it and its resumes
+  const bridge = useOnce(() => pageBridge(site));
+  // one per question, in its order: each stands under its own question
+  const surfaces = useOnce(() => keptValue<(Surface | null)[]>([]));
+  const operate = useCallback<Operate>(
+    (steps) => {
+      void bridge.operate(steps);
+    },
+    [bridge]
+  );
   // the server's briefing for each question, in the conversation's
   // order: the answer is checked against it (ask-evidence.ts), and every
   // request sends them back so the questions read as they first did
@@ -775,7 +800,7 @@ const Conversation = ({
   const connection = useMemo(
     () =>
       // per request: where the visitor stands now goes with each question
-      // (and each resume), so the server answers `wo_bin_ich` itself
+      // (and each resume), so the server rounds a search on it
       fetchServerSentEvents("/api/frag", () => {
         // a card's question is about what the card showed when it asked,
         // whatever is open now
@@ -798,10 +823,13 @@ const Conversation = ({
           },
           // the route keeps no run to rejoin: a drop is the answer's end
           reconnect: { maxAttempts: 0 },
-          body: { vorab: briefings.all() },
+          body: {
+            vorab: briefings.all(),
+            ...(surfaces.get().length > 0 ? { bedienung: surfaces.get() } : {}),
+          },
         };
       }),
-    [secret, scene, briefings, cardAsked]
+    [secret, scene, briefings, cardAsked, surfaces]
   );
   // one conversation per card: the provider's prompt cache is keyed by it
   const threadId = useOnce(() => crypto.randomUUID());
@@ -827,6 +855,8 @@ const Conversation = ({
   });
   const handleClear = () => {
     briefings.clear();
+    surfaces.set([]);
+    onPlaces?.([]);
     chat.clear();
   };
   // the session runs this conversation's answers while it is mounted;
@@ -840,6 +870,16 @@ const Conversation = ({
       // `voice` with the question itself: a spoken one turns reading on
       // in the same tap, before forwardedProps has seen it
       send: (q, voice) => {
+        const n = chatRef.current.messages.filter(
+          (m) => m.role === "user"
+        ).length;
+        const list = Array.from(
+          { length: n + 1 },
+          (_, i) => surfaces.get()[i] ?? null
+        );
+        list[n] = bridge.surface();
+        surfaces.set(list);
+        bridge.asked();
         void chatRef.current.sendMessage(q, { body: { voice } });
       },
       stop: () => chatRef.current.stop(),
@@ -848,7 +888,7 @@ const Conversation = ({
       session.dispatch({ type: "conversationEnded" });
       detach();
     };
-  }, [session]);
+  }, [session, bridge, surfaces]);
   const modelName =
     askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
   // the chat's loading edges are the answer's start and end
@@ -859,6 +899,9 @@ const Conversation = ({
     } else if (!chat.isLoading && wasLoading.current) {
       const text = lastAnswer(chat.messages);
       const failed = chat.error !== undefined;
+      // the answer's places, for the Stadtansicht's select and show
+      const answer = turnsOf(chat.messages).at(-1)?.answer ?? [];
+      onPlaces?.(placesShown(answerChips(answer).places, scene.within));
       session.dispatch({ type: "answerEnded", text, failed });
       // the card's question: told back once its answer has its text (a
       // scene tool's request ends without)
@@ -877,6 +920,8 @@ const Conversation = ({
     onCardAnswer,
     modelName,
     cardAsked,
+    onPlaces,
+    scene,
   ]);
   // a question the Detailansicht asks, once nothing else loads (after the
   // edge above, so the session knows the last answer ended) and the key
@@ -915,7 +960,7 @@ const Conversation = ({
     },
     [cardAsked]
   );
-  useShownEffects(chat.messages, scene);
+  useShownEffects(chat.messages, scene, operate);
   const [text, setText] = useState("");
   const ask = (question: string) => {
     const q = capped(question);
@@ -962,6 +1007,7 @@ const Conversation = ({
   const failure =
     chat.error && chat.error !== renewed.error ? askFailure(chat.error) : null;
   const turns = turnsOf(chat.messages);
+  const lastTurn = turns.at(-1);
 
   return (
     <>
@@ -975,7 +1021,7 @@ const Conversation = ({
                     Was möchtest du wissen? Die Antwort zeigt dir den Ort.
                   </p>
                   {starters.map((s) => (
-                    <button
+                    <PlainButton
                       className="w-fit rounded-full border px-3 py-1 text-left text-[12px] hover:bg-accent"
                       data-testid="ask-starter"
                       key={s}
@@ -983,7 +1029,7 @@ const Conversation = ({
                       type="button"
                     >
                       {s}
-                    </button>
+                    </PlainButton>
                   ))}
                 </div>
               )}
@@ -1034,26 +1080,32 @@ const Conversation = ({
                   </MessageScrollerItem>
                 );
               })}
+              {!chat.isLoading && (
+                <OperatedRow
+                  bridge={bridge}
+                  trial={lastTurn ? triedOut(lastTurn.answer) : false}
+                />
+              )}
               {failure && (
                 <p className="text-[12px] text-destructive" role="alert">
                   {failure.text}{" "}
                   {failure.key && (
-                    <button
+                    <PlainButton
                       className="underline underline-offset-2"
                       onClick={onKeyProblem}
                       type="button"
                     >
                       Schlüssel prüfen
-                    </button>
+                    </PlainButton>
                   )}
                   {failure.reset && (
-                    <button
+                    <PlainButton
                       className="underline underline-offset-2"
                       onClick={handleClear}
                       type="button"
                     >
                       Neu beginnen
-                    </button>
+                    </PlainButton>
                   )}
                 </p>
               )}
@@ -1131,15 +1183,56 @@ function argText(value: unknown): string {
     : "";
 }
 
-/** `setze_zeit` in the trace: its time of day, or only a new date; neither
- *  while the arguments still stream in. */
-function timeLine(uhrzeit: unknown, datum: unknown): string {
-  if (uhrzeit) {
-    return datum
-      ? `Stellt das Datum um, die Uhr auf ${argText(uhrzeit)} Uhr`
-      : `Stellt die Uhr auf ${argText(uhrzeit)} Uhr`;
+const MODE_WORDS: Readonly<Record<string, string>> = {
+  walk: "Gehen",
+  fly: "Fliegen",
+  model: "Modell",
+};
+
+/** One step of `bediene` in the trace, in the card's words. */
+function stepLine(step: Record<string, unknown>): string {
+  const args: readonly unknown[] = Array.isArray(step.args) ? step.args : [];
+  const [a, b] = args;
+  if (!namesCityView(argText(step.ref))) {
+    return `Bedient „${argText(step.ref)}“`;
   }
-  return datum ? "Stellt das Datum um" : "Stellt die Zeit";
+  switch (step.action) {
+    case "setTime": {
+      return `Stellt die Zeit auf ${argText(a)}`;
+    }
+    case "setStyle": {
+      return `Wechselt den Bildstil (${argText(a)})`;
+    }
+    case "setLayer": {
+      return `${b ? "Zeigt" : "Verbirgt"} eine Datenebene`;
+    }
+    case "setLayers": {
+      return "Stellt die Datenebenen um";
+    }
+    case "setMode": {
+      return `Wechselt zu ${MODE_WORDS[argText(modeOf(a))] ?? argText(a)}`;
+    }
+    case "show": {
+      return `Fliegt zu ${argText(a)}`;
+    }
+    default: {
+      return `Wählt ${argText(a)} aus`;
+    }
+  }
+}
+
+/** `bediene` in the trace: its first step, and how many follow; a trial
+ *  says so. */
+function operateLine(args: Record<string, unknown>): string {
+  const steps = Array.isArray(args.schritte)
+    ? (args.schritte as Record<string, unknown>[])
+    : [];
+  const [first] = steps;
+  if (!first) {
+    return "Stellt die Ansicht um";
+  }
+  const more = steps.length > 1 ? ` und ${steps.length - 1} mehr` : "";
+  return `${args.vorschau ? "Zur Probe: " : ""}${stepLine(first)}${more}`;
 }
 
 /**
@@ -1200,23 +1293,14 @@ function toolLine(name: string, input: unknown, output?: unknown): string {
     case "quellen": {
       return "Liest die Quellen";
     }
-    case "wo_bin_ich": {
-      return "Schaut, wo du stehst";
-    }
     case "was_ist_da": {
       return "Fragt, was dort steht, wohin die Ansicht zeigt";
     }
     case "zeige": {
       return showLine(args, output);
     }
-    case "setze_zeit": {
-      return timeLine(args.uhrzeit, args.datum);
-    }
-    case "setze_stil": {
-      return `Wechselt den Bildstil (${argText(args.stil)})`;
-    }
-    case "datenschicht": {
-      return `${args.an ? "Zeigt" : "Verbirgt"} eine Datenebene`;
+    case "bediene": {
+      return operateLine(args);
     }
     default: {
       return countLine(name, args) ?? name;
@@ -1253,6 +1337,51 @@ function toolIcon(name: string) {
     <WrenchIcon />
   );
 }
+
+/** Whether an answer's `bediene` set something up for a trial. */
+function triedOut(answer: readonly UIMessage[]): boolean {
+  return answer.some((m) =>
+    m.parts.some(
+      (p) =>
+        p.type === "tool-call" &&
+        p.name === "bediene" &&
+        (p.input as { vorschau?: unknown } | undefined)?.vorschau === true &&
+        (p.output as { ok?: unknown } | undefined)?.ok === true
+    )
+  );
+}
+
+/**
+ * Under an answer that changed the view through the bridge: back to the
+ * visitor's own settings (the agent's changes since the question,
+ * through the same setters), and for a trial also *Übernehmen*.
+ */
+const OperatedRow = ({ bridge, trial }: { bridge: Bridge; trial: boolean }) => {
+  const changed = useSyncExternalStore(
+    bridge.subscribe,
+    bridge.changed,
+    () => false
+  );
+  if (!changed) {
+    return null;
+  }
+  const handleKeep = () => bridge.keep();
+  const handleUndo = () => {
+    void bridge.undo();
+  };
+  return (
+    <div className="flex flex-wrap gap-2" data-testid="ask-operated">
+      {trial && (
+        <Button onClick={handleKeep} size="sm" variant="secondary">
+          Übernehmen
+        </Button>
+      )}
+      <Button onClick={handleUndo} size="sm" variant="outline">
+        {trial ? "Zurück" : "Zurück zu meiner Ansicht"}
+      </Button>
+    </div>
+  );
+};
 
 /** A question as it is asked: trimmed, within the limit. */
 const capped = (question: string) =>
@@ -1319,7 +1448,6 @@ const LOOKUPS = new Set([
   "in_der_naehe",
   "fakten",
   "quellen",
-  "wo_bin_ich",
   "was_ist_da",
   "zaehle",
   "rangfolge",
@@ -1460,7 +1588,7 @@ const Linked = ({
       ) : (
         piece.runs.map((run, j) =>
           "place" in run ? (
-            <button
+            <PlainButton
               className="rounded-sm font-medium text-primary underline decoration-primary/30 decoration-dotted underline-offset-[3px] hover:decoration-solid disabled:cursor-default disabled:text-inherit disabled:no-underline"
               data-testid="ask-mention"
               disabled={onPlace === null}
@@ -1471,7 +1599,7 @@ const Linked = ({
               type="button"
             >
               {run.text}
-            </button>
+            </PlainButton>
           ) : (
             // reason: runs never reorder, the index is stable
             <span key={`${i}.${j}`}>{run.text}</span>
