@@ -3901,7 +3901,10 @@ async function bootApp(
     tier: budget.tier,
     camera: activeCamera,
     parallel: () => modelRig.parallel(),
-    unsettled: () => sunRig.shadowBusy() || !postStack.getFocusInfo().settled,
+    unsettled: () =>
+      sunRig.shadowBusy() ||
+      !postStack.getFocusInfo().settled ||
+      postStack.sizing(),
     resized: () => postStack.setSize(),
   });
   cleanups.push(capture.drop);

@@ -788,7 +788,8 @@ pipelines, the picture styles and the outline stay as they were. For its
 render the renderer's tone mapping is off and its output colour space
 linear — the plate's colours are sRGB already — and both are restored
 after; its programs are compiled in `warmView`/`warmStyles` after the
-outline's, each in its turn (`compileInTurn`).
+outline's, each in its turn (`compileInTurn`) and onto the canvas, which
+stays the target (`compileInto`).
 
 - **Lettering.** Signed distance fields of the glyphs the plate needs, no
   more: rasterised from the self-hosted faces (`app/[site]/nameplate-fonts.ts`,
@@ -987,7 +988,9 @@ within 4 s of a step down, where the GPU's timestamp queries say for two
 windows that the finer step fits under 75 % of the floor; Safari has none,
 so there it tries a step up after 8 s of calm and waits twice as long each
 time it had to come back (up to two minutes). The window after a change is
-not judged. Each step resizes the post stack's targets, hence the windows;
+not judged. Each step resizes the post stack's targets — between two
+compiles, a frame or two later if one is in flight (`betweenCompiles`,
+see "Workarounds for upstream bugs") — hence the windows;
 the trail notes every step (`resolution`), and *Bild speichern* draws at
 the tier's full resolution, the scale taken back after it.
 
@@ -1988,20 +1991,39 @@ reported yet.
 dressing* under [the frame budget](#the-frame-budget). Nothing works
 around it; report it with the first entry.
 
-**three r187 (likely a regression): a compile builds colourless
-pipelines without a depth format.** Now and then — on a cold start, at
-the boot or as Modell is entered, a run in three or so — `compileAsync`
-builds a few casters' pipelines (crowns, ground plates, clay) for a
-render context with no colour target whose depth has no GPU format, and
-three logs `Async render pipeline creation failed …
-GPUDepthStencilState: Required member is undefined`. It is the shadow
-pass or a context like it, and not our depth-only shadow map: with
-three's own map it happens as well. The frames draw on (whether the
-failed pipeline costs a caster its shadow is not checked). Nothing works
-around it; first seen after main's
-motion blur came in (2026-10-30), never in the runs before. Not reported
-yet: find the context first (a hook on `createRenderPipelineAsync` shows
-the descriptor).
+**three r187: a compile makes its pipelines from formats it read when
+it was called.** `compileAsync` takes the target's textures into its
+render context synchronously and makes each pipeline from their GPU
+formats after its awaits. A target resized meanwhile has its textures
+destroyed (`RenderTarget.setSize` disposes it) until the next frame
+draws into it, so the pipelines made in between have neither a colour
+nor a depth format (`Async render pipeline creation failed …
+GPUDepthStencilState: Required member is undefined`). On an iPhone it
+came 20–30 ms after the frame meter changed the resolution
+(`ground-lit`, `MeshStandardNodeMaterial`); the sightings at a cold
+start and as Modell was entered fit it too. *Worked around*: the post
+stack resizes its screen targets only between two compiles
+(`PostStack.setSize` through `betweenCompiles`, compile-lanes.ts), the
+frames meanwhile drawing them at the old size, and a picture waits for
+the size (`sizing`). *Once fixed* (a compile reads the formats when it
+is called, or holds its targets): `setSize` resizes at once. Not
+reported yet.
+
+**three r187: a compile's first build goes on after the call returns.**
+Each work item sets its own target as it begins, but the first one
+begins inside the call and its node build goes on in the same task
+after the vertex stage — reading the target then for the fragment's
+output (its components, whether it is the output target). A caller that
+put its previous target back as the call returned had the build made for
+that one instead: the nameplate's shadow, compiled for the canvas right
+after the selection outline's compile had left its two-channel blur
+target set (the stale target above), got a `vec2` output, and its
+canvas pipeline was refused (`The fragment stage has fewer output
+components (2) …`, then `setPipeline: invalid RenderPipeline` in its
+frames). *Worked around* by `compileInto` (compile-lanes.ts): every
+compile is started into its target and leaves it set — the frames name
+their own. *Once fixed* (the build takes the target from its work item
+throughout): nothing to undo. Not reported yet.
 
 **three r187: an attribute whose GPU buffer failed to allocate stays
 half made** — its entry without a buffer — and the dispose of its
