@@ -114,7 +114,7 @@ import {
 } from "@/lib/city/nameplate-type";
 import type { NameplateType } from "@/lib/city/nameplate-type";
 import type { RenderStyle } from "@/lib/city/render-style";
-import { compileInTurn } from "./compile-lanes";
+import { compileInto, compileInTurn } from "./compile-lanes";
 import { dropDataOnUpload } from "./raster-upload";
 import { trackTexture } from "./three-utils";
 import {
@@ -1252,7 +1252,9 @@ export function createNameplate(deps: NameplateDeps): Nameplate {
       }
     },
     // The output settings are set back as the call returns, so a frame
-    // drawn while it compiles keeps its own. three r187 keys a canvas
+    // drawn while it compiles keeps its own (the first build, which goes on
+    // after the call, reads the scene's then: held longer, they would
+    // reach the frames). three r187 keys a canvas
     // pipeline by the output colour space when the compile's work runs,
     // after its first await: the programs and shader modules warmed here
     // are the plate's, but on WebGPU the first plate makes its pipeline
@@ -1267,22 +1269,27 @@ export function createNameplate(deps: NameplateDeps): Nameplate {
             return;
           }
           const shown = [letters.visible, shadow.visible] as const;
-          const previous = renderer.getRenderTarget();
           const { toneMapping } = renderer;
           const colorSpace = renderer.outputColorSpace;
           letters.visible = true;
           shadow.visible = true;
-          renderer.setRenderTarget(null);
           renderer.toneMapping = NoToneMapping;
           renderer.outputColorSpace = LinearSRGBColorSpace;
           let compiling: Promise<void>;
           try {
-            compiling = renderer.compileAsync(scene, camera);
+            // onto the canvas, which stays the target (`compileInto`): put
+            // back to the target found set — the selection outline's
+            // two-channel blur, after its compile — the shadow's first build
+            // gave a two-component output the canvas refused
+            compiling = compileInto(
+              renderer,
+              null,
+              async () => await renderer.compileAsync(scene, camera)
+            );
           } finally {
             [letters.visible, shadow.visible] = shown;
             renderer.outputColorSpace = colorSpace;
             renderer.toneMapping = toneMapping;
-            renderer.setRenderTarget(previous);
           }
           await compiling;
         },

@@ -54,7 +54,7 @@ import {
   outlineKernel,
   outlineSpread,
 } from "@/lib/city/outline";
-import { compileInTurn } from "./compile-lanes";
+import { compileInto, compileInTurn } from "./compile-lanes";
 import type { F, V3, V4 } from "./shader-chunks";
 import { TRAFFIC_ATTRIBUTES, trafficPositionNode } from "./traffic-flow";
 import type { ViewLens } from "./view-lens";
@@ -500,8 +500,8 @@ export function createSelectionOutline(deps: {
       clean = false;
     },
     // like PostStack's compileOne: each compile in its turn
-    // (compile-lanes.ts `compileInTurn`), the target and the shape set for
-    // its call and restored right after, before a frame. Compiling against
+    // (compile-lanes.ts `compileInTurn`), the shape set for its call and
+    // restored right after, before a frame; the target set for it stays. Compiling against
     // the targets allocates them: they go in time, as after a question —
     // timed from the turn, not the ask (a queue longer than the keep had
     // freed them first, and its compile then held them for good), and none
@@ -516,19 +516,20 @@ export function createSelectionOutline(deps: {
             }
             held = true;
             lastUsed = performance.now();
-            const previous = renderer.getRenderTarget();
             const shown = [shape.visible, flow.visible] as const;
             shape.visible = true;
             flow.visible = true;
-            renderer.setRenderTarget(into);
-            // not awaited in the try: the state is restored as soon as the
-            // compile is started, as before
+            // not awaited in the try: the shapes are put back as soon as the
+            // compile is started; `into` stays the target (`compileInto`)
             let compiling: Promise<void> | undefined;
             try {
-              compiling = renderer.compileAsync(root, view);
+              compiling = compileInto(
+                renderer,
+                into,
+                async () => await renderer.compileAsync(root, view)
+              );
             } finally {
               [shape.visible, flow.visible] = shown;
-              renderer.setRenderTarget(previous);
             }
             await compiling;
           },
