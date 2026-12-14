@@ -48,6 +48,10 @@ export interface SceneCaptureContext {
   unsettled: () => boolean;
   /** the renderer's pixel ratio changed: the screen targets follow */
   resized: () => void;
+  /** whether the screen targets are yet to take the canvas's size (a
+   *  compile in flight holds the resize): a capture waits for it, as long
+   *  as it takes — drawn before, the picture is the old size stretched */
+  resizing: () => boolean;
 }
 
 /**
@@ -136,6 +140,14 @@ export function createSceneCapture(ctx: SceneCaptureContext): SceneCapture {
    *  study's new sun: one a frame), or after a bounded wait: a stream of
    *  landing tiles never holds it for good. */
   const aim = () => {
+    // the tier's resolution first: the post stack may take the size a
+    // compile later
+    if (!capture && queue.length > 0) {
+      fullResolution();
+      if (ctx.resizing()) {
+        return;
+      }
+    }
     const waiting = !capture && queue.length > 0 && ctx.unsettled();
     heldFrom = waiting ? (heldFrom ?? performance.now()) : null;
     if (heldFrom !== null && performance.now() - heldFrom < CAPTURE_HOLD_MS) {

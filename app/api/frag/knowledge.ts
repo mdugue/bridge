@@ -5,8 +5,8 @@
  */
 import { readFile } from "node:fs/promises";
 import nodePath from "node:path";
-import { knowledgeOf } from "@/lib/city/ask-knowledge";
 import type { Knowledge } from "@/lib/city/ask-knowledge";
+import { countingKnowledge } from "@/lib/city/ask-measure";
 import { STADTWISSEN_FILE } from "@/lib/city/stadtwissen";
 import type { StadtwissenIndex, WissenTile } from "@/lib/city/stadtwissen";
 
@@ -23,7 +23,7 @@ async function load(site: string): Promise<Knowledge | null> {
     const tiles = await Promise.all(
       index.tiles.map(async (t) => await read<WissenTile>(t.file))
     );
-    return knowledgeOf(index, tiles);
+    return countingKnowledge(index, tiles);
   } catch {
     return null;
   }

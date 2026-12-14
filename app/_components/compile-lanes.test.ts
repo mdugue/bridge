@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import {
+  betweenCompiles,
   compileInLanes,
+  compileInto,
   compileInTurn,
-  resizeCompileTarget,
+  compilesQueued,
 } from "./compile-lanes";
 import type { Compiling } from "./compile-lanes";
 
@@ -154,51 +156,55 @@ test("the compiles on one renderer run in turn, each once the one before has set
   expect(other.settled).toBe(true);
 });
 
-/** A target that notes its sizes, and a renderer that notes what it is
- *  asked to make again. */
-function sizedTarget() {
-  const target = {
-    width: 4,
-    height: 4,
-    sizes: [] as string[],
-    setSize(width: number, height: number) {
-      target.width = width;
-      target.height = height;
-      target.sizes.push(`${width}x${height}`);
-    },
-  };
-  const made: unknown[] = [];
-  const renderer = {
-    initRenderTarget: (which: typeof target) => {
-      made.push(which);
-    },
-  };
-  return { target, renderer, made };
-}
-
-test("a target resized while a compile is in flight gets its textures back at once, and never otherwise", async () => {
-  const { target, renderer, made } = sizedTarget();
-  // no compile: the next frame that draws into it makes them
-  resizeCompileTarget(renderer, target, 8, 8);
-  expect(target.sizes).toEqual(["8x8"]);
-  expect(made).toEqual([]);
-
-  const { step, end } = heldSteps();
-  const compiling = compileInTurn(
-    renderer,
-    async () => await step({ id: "tile", material: "m" })
+test("a change between compiles waits for the one in flight, and goes ahead of those still waiting", async () => {
+  const renderer = {};
+  const { started, step, end } = heldSteps();
+  const changes: string[] = [];
+  // none in flight: at once
+  betweenCompiles(renderer, () => {
+    changes.push("idle");
+  });
+  expect(changes).toEqual(["idle"]);
+  const first = watch(
+    compileInTurn(renderer, async () => await step(item("a")))
+  );
+  const second = watch(
+    compileInTurn(renderer, async () => await step(item("b")))
   );
   await settle();
-  // the same size disposes nothing: nothing to make again
-  resizeCompileTarget(renderer, target, 8, 8);
-  expect(made).toEqual([]);
-  // a new one, with the compile still to make its pipelines
-  resizeCompileTarget(renderer, target, 6, 6);
-  expect(target.sizes).toEqual(["8x8", "6x6"]);
-  expect(made).toEqual([target]);
+  expect(started).toEqual(["a"]);
+  betweenCompiles(renderer, () => {
+    changes.push(`resize ${started.join("")}`);
+  });
+  expect(changes).toEqual(["idle"]);
+  end("a");
+  await settle();
+  // after a, before b starts
+  expect(first.settled).toBe(true);
+  expect(changes).toEqual(["idle", "resize a"]);
+  expect(started).toEqual(["a", "b"]);
+  expect(compilesQueued(renderer)).toBe(1);
+  end("b");
+  await settle();
+  expect(second.settled).toBe(true);
+  expect(compilesQueued(renderer)).toBe(0);
+});
 
-  end("tile");
-  await compiling;
-  resizeCompileTarget(renderer, target, 5, 5);
-  expect(made).toEqual([target]);
+test("a compile is started into its target and leaves it set", async () => {
+  const set: (string | null)[] = [];
+  const renderer = {
+    setRenderTarget: (t: string | null) => {
+      set.push(t);
+    },
+  };
+  let calledWith: string | null | undefined;
+  const result = await compileInto(renderer, "mask", async () => {
+    calledWith = set.at(-1);
+    await settle();
+    return 7;
+  });
+  expect(calledWith).toBe("mask");
+  expect(result).toBe(7);
+  // nothing put back after the call
+  expect(set).toEqual(["mask"]);
 });

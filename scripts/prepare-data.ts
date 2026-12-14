@@ -22,9 +22,8 @@
  *
  * This file is the order of the steps; each step's bakes live in a module
  * of scripts/prepare/, which their bake entries name (bake-entries.ts).
- * Baked outputs are cached in `.cache/prepare-data/` (gitignored; on Vercel
- * `.next/cache/prepare-data/`, which its build cache keeps, and behind it
- * the cache every branch shares, shared-cache.ts) under a key of their
+ * Baked outputs are cached in `.cache/prepare-data/` (gitignored) under a
+ * key of their
  * inputs' contents, every module the artifact's own bake imports
  * (bake-sources.ts, walked from that bake's entry), the plumbing
  * (prepare/context.ts), the site's own config, the names they reference and
@@ -39,6 +38,9 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
+import { hitOf } from "../lib/city/ask-knowledge";
+import { countingKnowledge, placeOfId } from "../lib/city/ask-measure";
+import type { Knowledge } from "../lib/city/ask-knowledge";
 import { PLATE_N } from "../lib/city/ground-plate";
 import type { PlateExtras } from "../lib/city/ground-plate";
 import { siteLandmarks } from "../lib/city/landmarks";
@@ -53,15 +55,27 @@ import {
 import type { MinimapExtras } from "../lib/city/minimap";
 import type { MuralExtras } from "../lib/city/murals";
 import { PROVENANCE_FILE, siteProvenance } from "../lib/city/provenance";
+import { PROVENANCE_FILE_SPEC } from "../lib/city/provenance-file";
 import type { ProvenanceRecord } from "../lib/city/provenance";
 import { tileExtentOf } from "../lib/city/site";
 import {
   WALKS_DIR,
   WALKS_FILE,
+  stopPlaces,
   walkBundle,
   walkPhotoFile,
 } from "../lib/city/walks";
 import type { Walk, WalkBundle, WalksExtras } from "../lib/city/walks";
+import {
+  KONSERVE_DIR,
+  KONSERVE_FILE,
+  konserveProblems,
+} from "../lib/city/konserve";
+import type {
+  KonserveExtras,
+  KonserveFile,
+  KonservePlace,
+} from "../lib/city/konserve";
 import { groundRelief } from "../lib/city/valley-fog";
 import type { ValleyRim } from "../lib/city/valley-fog";
 import {
@@ -92,18 +106,14 @@ import {
   tramTimetableSource,
 } from "../lib/city/tram-timetable";
 import {
-  MODE,
-  OWN,
   SITE,
   TILES,
-  WARMING,
   at,
   log,
   parse,
   publish,
   publisher,
   readJson,
-  settleShared,
   since,
   started,
   utf8,
@@ -111,7 +121,6 @@ import {
 import { landmarkFile } from "./prepare/landmarks";
 import { publishSideFiles, sideFiles } from "./prepare/side-files";
 import { frame, offset } from "./prepare/frame";
-import { groundFile } from "./prepare/ground";
 import { bakeCity } from "./prepare/city";
 import { bakeTerrain, dropTerrain } from "./prepare/terrain";
 import { bakePlate } from "./prepare/plate";
@@ -138,33 +147,13 @@ function valleyRims(): ValleyRim[] {
   });
 }
 
-/** A warmer's last line: what it cached, how long it took, its peak. */
-async function warmed(what: string): Promise<never> {
-  await settleShared();
-  log(
-    `warmed ${what} in ${since(started)} ms, peak RSS ${(process.resourceUsage().maxRSS / 1024 ** 2).toFixed(2)} GiB (published nothing)`
-  );
-  process.exit(0);
-}
-
 await publishSideFiles();
-
-if (MODE.kind === "ground") {
-  for (const tile of MODE.tiles) {
-    await groundFile(tile);
-    Bun.gc(true);
-  }
-  await warmed(`the fine ground of ${MODE.tiles.join(", ")}`);
-}
 
 const baked: BakedTile[] = [];
 const footprintFiles = new Map<string, string>();
 const groundHeights: number[] = [];
 for (let i = 0; i < TILES.length; i += 1) {
   const tile = TILES[i];
-  if (!OWN.has(tile)) {
-    continue;
-  }
   let t0 = performance.now();
   const city = await bakeCity(tile);
   const cityMs = since(t0);
@@ -198,9 +187,6 @@ for (let i = 0; i < TILES.length; i += 1) {
   dropTerrain(tile);
   Bun.gc(true);
 }
-if (WARMING) {
-  await warmed(`${baked.map((t) => t.id).join(", ")} (buildings + terrain)`);
-}
 log(`baked ${TILES.length} tiles (buildings + terrain at two levels)`);
 
 const plateFile = await bakePlate(baked);
@@ -221,7 +207,7 @@ function readProvenance(): ProvenanceRecord {
     );
     return {};
   }
-  return readJson(path) as ProvenanceRecord;
+  return parseBakeFile(PROVENANCE_FILE_SPEC, readJson(path), path);
 }
 const provenance = siteProvenance(
   readProvenance(),
@@ -288,6 +274,18 @@ const walkFiles = existsSync(walksDir)
       .filter((name) => name.endsWith(".json"))
       .sort()
   : [];
+/** A walk with each stop's refs as places (`places`): the ones the
+ *  baked Stadtwissen knows by name. */
+function withPlaces(walk: Walk, knowledge: Knowledge): Walk {
+  return {
+    ...walk,
+    stops: walk.stops.map((stop) => {
+      const places = stopPlaces(stop, (id) => hitOf(knowledge, id));
+      return places.length > 0 ? { ...stop, places } : stop;
+    }),
+  };
+}
+
 /** A walk with each stop's photo published beside it (`photo.src`). The
  *  walks are checked as written (walkBundle), credits included; a stop
  *  whose copy is missing then shows none, so a preview still builds — the
@@ -315,13 +313,72 @@ function withPhotos(walk: Walk): Walk {
     }),
   };
 }
-/** The checked bundle with its photos published (checked before: a
- *  sentence about the photo stays right when only the copy is missing). */
-function publishedWalks(bundle: WalkBundle): WalkBundle {
-  return { ...bundle, walks: bundle.walks.map(withPhotos) };
+/** The checked bundle with its photos published and its refs as places
+ *  (checked before: a sentence about the photo stays right when only the
+ *  copy is missing). */
+function publishedWalks(bundle: WalkBundle, knowledge: Knowledge): WalkBundle {
+  return {
+    ...bundle,
+    walks: bundle.walks.map((w) => withPlaces(withPhotos(w), knowledge)),
+  };
 }
+
+// The Stadtwissen before the walks: a stop's refs become places the card
+// can pick by name (lib/city/walks.ts `stopPlaces`).
+const wissen = await publishStadtwissen(
+  baked.map((t) => t.id),
+  frame.epsg,
+  provenance.sources
+);
+// The Konserve (lib/city/konserve.ts): Frag die Stadt's questions
+// answered ahead, checked as written, each answer's landmarks as places.
+const konservePath = at(
+  `${siteDataDir(SITE)}/${KONSERVE_DIR}/${KONSERVE_FILE}`
+);
+const konserveWritten = existsSync(konservePath)
+  ? (readJson(konservePath) as KonserveFile)
+  : null;
+const konserveFaults = konserveWritten ? konserveProblems(konserveWritten) : [];
+if (konserveFaults.length > 0) {
+  throw new Error(
+    `${konservePath}: ${konserveFaults.join("; ")} (scripts/konserve.test.ts)`
+  );
+}
+// (read only where there are walks or a Konserve: Berlin has neither)
+const knowledge =
+  walkFiles.length > 0 || konserveWritten
+    ? countingKnowledge(wissen.index, wissen.tiles)
+    : null;
+/** The Konserve with each answer's landmarks (or bridges) as the places
+ *  it shows; one the bake lacks is left out (logged), its answer stays. */
+function publishedKonserve(file: KonserveFile, k: Knowledge): KonserveFile {
+  return {
+    ...file,
+    antworten: file.antworten.map((a) => {
+      const places = a.orte.flatMap((id): KonservePlace[] => {
+        const place = placeOfId(k, id);
+        if (place) {
+          const { name, x, y, z, h, r } = place;
+          return [{ name, x, y, z, h, r }];
+        }
+        log(
+          `konserve ${a.id}: ${id} is neither landmark nor bridge, not shown`
+        );
+        return [];
+      });
+      return places.length > 0 ? { ...a, places } : a;
+    }),
+  };
+}
+const konserve =
+  konserveWritten && knowledge
+    ? publish(
+        KONSERVE_FILE,
+        utf8(publishedKonserve(konserveWritten, knowledge))
+      )
+    : undefined;
 const walks =
-  walkFiles.length > 0
+  knowledge && walkFiles.length > 0
     ? publish(
         WALKS_FILE,
         utf8(
@@ -331,24 +388,20 @@ const walks =
               walkFiles.map(
                 (name) => readJson(nodePath.join(walksDir, name)) as Walk
               )
-            )
+            ),
+            knowledge
           )
         )
       )
     : undefined;
-
-await publishStadtwissen(
-  baked.map((t) => t.id),
-  frame.epsg,
-  provenance.sources
-);
 
 type SiteExtras = TilesetExtras &
   PlateExtras &
   LandmarkFactsExtras &
   MinimapExtras &
   MuralExtras &
-  WalksExtras;
+  WalksExtras &
+  KonserveExtras;
 
 // the minimap's picture of the site (scripts/prepare/minimap.ts)
 const map = await publishMinimap(footprintFiles);
@@ -379,6 +432,7 @@ const extras: SiteExtras = {
   })),
   ...(trams ? { trams } : {}),
   ...(walks ? { walks } : {}),
+  ...(konserve ? { konserve } : {}),
   ...(landmarkFacts ? { landmarkFacts } : {}),
   ...(muralsFile
     ? { murals: { credits: murals.map(muralCredit), file: muralsFile } }
@@ -404,10 +458,7 @@ const { artifacts, written, pruned } = publisher.finish();
 log(
   `${artifacts} artifacts in public/data/${SITE.id} (${written} new, ${pruned} pruned)`
 );
-await settleShared();
 // resourceUsage's maxRSS is in KiB
 log(
   `done in ${since(started)} ms, peak RSS ${(process.resourceUsage().maxRSS / 1024 ** 2).toFixed(2)} GiB`
 );
-// a request the shared cache gave up on may still hold a socket open
-process.exit(0);

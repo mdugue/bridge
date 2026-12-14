@@ -1,8 +1,8 @@
 import { SHADOW_RINGS } from "../lib/city/shadow-rings";
+import { Document, WebIO } from "@gltf-transform/core";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import path from "node:path";
-import { Document, WebIO } from "@gltf-transform/core";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { fromArrayBuffer } from "geotiff";
@@ -40,11 +40,25 @@ const LITE = `${SITE}?scene=lite`;
 
 /**
  * Wide enough to stay above the sidebar's 768 px mobile breakpoint (below it
- * shadcn's Sidebar becomes an off-canvas sheet and the minimap isn't
+ * the sidebar becomes an off-canvas drawer and the minimap isn't
  * reachable), small enough that the post stack isn't rasterizing a megapixel
  * per frame on the CPU.
  */
 const DESKTOP_VIEWPORT = { width: 800, height: 600 };
+
+/**
+ * The clay's budget (plan 094), which the "limits" test holds it to: the
+ * inter-stage variables it could still pass before WebGPU refuses its
+ * pipeline — of sixteen, `front_facing` takes one and the clay thirteen —
+ * (Modell's parallel camera passes one fewer: its direction to the eye
+ * is one for the whole view) — and the vertex buffers a building tile
+ * draws from, of eight. A budget,
+ * not a measurement to keep in step: a change that takes a variable or a
+ * buffer edits the number here, and its PR says what took it. three's own
+ * lighting and fog pass variables too, so a bump of three may take one.
+ */
+const CLAY_SPARE_VARIABLES = { parallel: 3, perspective: 2 } as const;
+const CLAY_VERTEX_BUFFERS = 4;
 
 /**
  * The whole-site spec's viewport. It needs no sidebar, and with several tiles
@@ -610,6 +624,82 @@ async function aimAtBuilding(page: Page): Promise<void> {
 }
 
 /**
+ * WebGPU's per-pipeline limits, counted (plan 094): past eight vertex
+ * buffers, sixteen attributes or sixteen inter-stage variables a pipeline
+ * is invalid and its mesh draws nothing, with no error a spec would see.
+ * Reads a row for every build the scene draws with under the camera that
+ * shows (pipeline-budget.ts: three's own WGSL through its public debug
+ * hook, the buffers off the geometry) and holds each to the device's
+ * limits — and the clay to its budget.
+ */
+async function expectWithinLimits(
+  target: Page,
+  expected: {
+    camera: "parallel" | "perspective";
+    /** the clay's builds that must be among the rows */
+    clay: string[];
+    /** the fewest rows: a probe that walked next to nothing has counted
+     *  nothing */
+    builds: number;
+  }
+): Promise<void> {
+  const budget = await target.evaluate(async () => {
+    const handle = window.__poc?.handle;
+    if (!handle) {
+      throw new Error("handle not published");
+    }
+    return await handle.getPipelineBudget();
+  });
+  // the device was asked for no more than WebGPU's defaults
+  expect(budget.limits).toEqual({
+    maxInterStageShaderVariables: 16,
+    maxVertexAttributes: 16,
+    maxVertexBuffers: 8,
+  });
+  const row = (r: (typeof budget.rows)[number]) =>
+    `${r.key} [${r.draw}: ${r.layout}]`;
+  expect(budget.rows.length).toBeGreaterThanOrEqual(expected.builds);
+  expect(budget.rows.every((r) => r.camera === expected.camera)).toBe(true);
+  // every build was read, and every attribute its vertex stage names is
+  // one the geometry has
+  expect(budget.unread).toBe(0);
+  expect(budget.rows.filter((r) => r.unmatched.length > 0).map(row)).toEqual(
+    []
+  );
+  expect(
+    budget.rows
+      .filter((r) => r.breaches.length > 0)
+      .map((r) => `${row(r)}: ${r.breaches.join(", ")}`)
+  ).toEqual([]);
+  const clay = budget.rows.filter((r) => r.key.split("|")[0] === "clay");
+  expect(clay.map((r) => r.key)).toEqual(expect.arrayContaining(expected.clay));
+  const spare = CLAY_SPARE_VARIABLES[expected.camera];
+  for (const r of clay) {
+    expect(`${row(r)}: ${r.spare.interStage} spare`).toBe(
+      `${row(r)}: ${spare} spare`
+    );
+    expect(`${row(r)}: ${r.vertexBuffers} buffers`).toBe(
+      `${row(r)}: ${CLAY_VERTEX_BUFFERS} buffers`
+    );
+  }
+}
+
+/** Resolves once every compile queued on the scene's renderer has run: a
+ *  tile shows after its compile wait on SwiftShader, its compile later. */
+async function compilesSettled(target: Page): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        await target.evaluate(async () => {
+          const info = await window.__poc?.handle?.getRenderInfo();
+          return info?.compilesQueued ?? -1;
+        }),
+      { timeout: slow(120_000) }
+    )
+    .toBe(0);
+}
+
+/**
  * The desktop viewer every test in the two desktop groups below reads: one
  * booted page per group. Booting is the single largest fixed cost in this
  * suite (~14 s at the full profile on four cores, ~4.5 s lite) and none of
@@ -1108,6 +1198,8 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       // animation, a frame or three, and a slow runner's SwiftShader
       // frames take seconds each (the default 5 s ran out mid-animation)
       await expect(view).toHaveCount(0, { timeout: slow(10_000) });
+      // the place the story names is a button that picks it
+      await expect(card.getByTestId("walk-mention").first()).toBeVisible();
       const first = await card.getByRole("heading").textContent();
       await card.getByTestId("walk-next").click();
       await expect(card).toContainText("Station 2 von 9");
@@ -1125,7 +1217,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     expectNoErrors(errors);
   });
 
-  test("Frag die Stadt checks a key and marks its answer as generated", async () => {
+  test("Frag die Stadt checks a key, marks its answer as generated and what bears it out", async () => {
     // ADR 0056: the key check and the answer are the server's and the
     // provider's; the spec answers for both, so CI needs no key and no
     // provider. A key the provider refuses says so; a checked one opens
@@ -1149,14 +1241,96 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     });
     const events = [
       { type: "RUN_STARTED", runId: "r1", threadId: "t" },
+      // the server's briefing, which the card checks the answer against
+      // (question 1: the refused first ask keeps its row)
+      {
+        type: "CUSTOM",
+        name: "frag:vorab",
+        value: {
+          frage: 1,
+          vorab: {
+            genannt: [
+              {
+                name: "Frauenkirche",
+                quelle: "Wikidata, LoD2",
+                aussagen: { Architekt: "George Bähr" },
+              },
+            ],
+          },
+        },
+      },
       { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" },
       {
         type: "TEXT_MESSAGE_CONTENT",
         messageId: "m1",
-        delta: "Die Frauenkirche baute George Bähr (Quelle: Wikidata).",
+        delta:
+          "Die Frauenkirche baute George Bähr (Quelle: Wikidata). Geweiht wurde sie 2005 neu.",
       },
       { type: "TEXT_MESSAGE_END", messageId: "m1" },
+      // the follow-ups, a server tool: chips under the answer
+      {
+        type: "TOOL_CALL_START",
+        toolCallId: "c1",
+        toolCallName: "vorschlaege",
+      },
+      {
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "c1",
+        delta: '{"fragen":["Wann wurde sie geweiht?"]}',
+      },
+      {
+        type: "TOOL_CALL_END",
+        toolCallId: "c1",
+        input: { fragen: ["Wann wurde sie geweiht?"] },
+      },
+      // a ranking, a server tool: its places as bars under the answer
+      { type: "TOOL_CALL_START", toolCallId: "c2", toolCallName: "rangfolge" },
+      {
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "c2",
+        delta: '{"was":"gebaeude","nach":"hoehe","ganze_stadt":true}',
+      },
+      {
+        type: "TOOL_CALL_END",
+        toolCallId: "c2",
+        input: { was: "gebaeude", nach: "hoehe", ganze_stadt: true },
+      },
       { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
+      {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m1",
+        toolCallId: "c1",
+        content: '{"ok":true}',
+        role: "tool",
+      },
+      {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m1",
+        toolCallId: "c2",
+        content: JSON.stringify({
+          was: "gebaeude",
+          nach: "hoehe",
+          einheit: "m",
+          rangfolge: [
+            {
+              platz: 1,
+              name: "Neues Rathaus",
+              wert: 100.3,
+              x: 411_900,
+              y: 5_655_900,
+            },
+            {
+              platz: 2,
+              name: "Frauenkirche",
+              wert: 94.2,
+              x: 411_803,
+              y: 5_656_355,
+            },
+          ],
+        }),
+        role: "tool",
+      },
+      { type: "RUN_FINISHED", runId: "r2", threadId: "t" },
     ];
     let asked = 0;
     await page.route("**/api/frag", async (route) => {
@@ -1184,6 +1358,10 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await card
         .getByTestId("ask-key")
         .fill("sk-ant-api03-0123456789abcdefghij");
+      // the key names its provider; the picker offers its fast model first
+      await expect(card.getByTestId("ask-model")).toContainText(
+        "Claude Haiku 5.5"
+      );
       await card.getByRole("button", { name: "Prüfen und loslegen" }).click();
       await expect(card.getByRole("alert")).toContainText("nicht an");
       // the refused check is the browser's logged 401, asked for above
@@ -1203,9 +1381,32 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await card.getByTestId("ask-input").fill("Wer baute die Frauenkirche?");
       await card.getByTestId("ask-input").press("Enter");
       await expect(card).toContainText("George Bähr");
+      // the name the briefing holds bears its sentence out; the year no
+      // source holds is marked as the model's own
+      await expect(card.getByTestId("ask-sourced")).toHaveText("Wikidata");
+      await expect(card.getByTestId("ask-unsourced")).toContainText("2005");
+      await expect(card.getByTestId("ask-evidence")).toContainText(
+        "1 Satz belegt"
+      );
+      // the ranking's places, drawn from its result
+      const rank = card.getByTestId("ask-rank");
+      await expect(rank).toContainText(
+        "Gebäude nach Höhe, im ganzen Stadtmodell"
+      );
+      await expect(rank.getByTestId("ask-rank-row")).toHaveCount(2);
+      await expect(rank.getByTestId("ask-rank-row").first()).toContainText(
+        "100,3 m"
+      );
       // (the refused answer keeps its empty, labelled row, as an
       // uncoded refusal did before: the answer's label is the last)
       await expect(card.getByText("KI", { exact: true }).last()).toBeVisible();
+      await expect(
+        card.getByRole("button", { name: "Wann wurde sie geweiht?" })
+      ).toBeVisible();
+      // a new conversation clears the card and draws new first questions
+      await card.getByTestId("ask-new").click();
+      await expect(card).not.toContainText("George Bähr");
+      await expect(card.getByTestId("ask-starter")).toHaveCount(4);
       await card
         .getByRole("button", { name: "Frag die Stadt schließen" })
         .click();
@@ -1214,6 +1415,123 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     await page.unroute("**/api/schluessel");
     await page.unroute("**/api/frag");
     await page.evaluate(() => sessionStorage.clear());
+    expectNoErrors(errors);
+  });
+
+  test("the Detailansicht asks Frag die Stadt about what it shows and tells the answer back", async () => {
+    // concept 6: a chip on the card asks in the chat; the question carries
+    // the card's building (its gml:id) with the pose, and the answer comes
+    // back into the card, marked as a model's narration
+    await page.route(
+      "**/api/schluessel",
+      async (route) =>
+        await route.fulfill({
+          json: { ok: true, token: "", expires: Date.now() + 60_000 },
+        })
+    );
+    let sent: Record<string, unknown> | null = null;
+    await page.route("**/api/frag", async (route) => {
+      const header = route.request().headers()["x-frag-ort"];
+      sent = header
+        ? (JSON.parse(decodeURIComponent(header)) as Record<string, unknown>)
+        : null;
+      const events = [
+        { type: "RUN_STARTED", runId: "r1", threadId: "t" },
+        { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" },
+        {
+          type: "TEXT_MESSAGE_CONTENT",
+          messageId: "m1",
+          delta: "Ein Wohnhaus aus dem Stadtmodell, fünf Geschosse hoch.",
+        },
+        { type: "TEXT_MESSAGE_END", messageId: "m1" },
+        { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
+      ];
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""),
+      });
+    });
+    await aimAtBuilding(page);
+    const box = await page.locator("canvas[data-engine]").boundingBox();
+    await withFramesHeld(page, async () => {
+      await page.mouse.click(
+        (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        (box?.y ?? 0) + (box?.height ?? 0) / 2
+      );
+      const inquiry = page.getByTestId("inquiry-card");
+      await expect(inquiry).toBeVisible();
+      const chip = inquiry.getByTestId("card-ask-chip").first();
+      await expect(chip).toHaveText("Erzähl mir von diesem Gebäude.");
+      await chip.click();
+      // no key yet: the chat asks for one, and the question waits
+      const ask = page.getByTestId("ask-card");
+      await ask
+        .getByTestId("ask-key")
+        .fill("sk-ant-api03-0123456789abcdefghij");
+      await ask.getByRole("button", { name: "Prüfen und loslegen" }).click();
+      await expect(ask).toContainText("Erzähl mir von diesem Gebäude.");
+      await expect(ask).toContainText("fünf Geschosse");
+      const narration = inquiry.getByTestId("card-narration");
+      // beside the chat, not under it
+      await expect(narration).toBeVisible();
+      await expect(narration).toContainText(
+        "Erzählt von Claude Haiku 5.5 (KI)"
+      );
+      await expect(narration).toContainText("fünf Geschosse");
+      expect(sent).toMatchObject({
+        auswahl: { art: "Gebäude", id: expect.stringMatching(/^DESNAT/u) },
+      });
+      await ask
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+      await page.keyboard.press("Escape");
+      await expect(inquiry).toBeHidden();
+    });
+    await page.unroute("**/api/schluessel");
+    await page.unroute("**/api/frag");
+    await page.evaluate(() => sessionStorage.clear());
+    expectNoErrors(errors);
+  });
+
+  test("Frag die Stadt answers ahead without a key", async () => {
+    // concept 1, the Konserve (data/dresden/frag/konserve.json): offered
+    // above the key form, played without a model, marked as told ahead
+    const home = await page.evaluate(
+      () => window.__poc?.handle?.getCameraState() ?? null
+    );
+    expect(home).not.toBeNull();
+    await withFramesHeld(page, async () => {
+      await openSidebar(page);
+      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await page.getByTestId("ask-open").click();
+      const card = page.getByTestId("ask-card");
+      const offered = card.getByTestId("ask-konserve-question");
+      await expect(offered).toHaveCount(4);
+      await offered.first().click();
+      const answer = card.getByTestId("ask-konserve-answer");
+      await expect(answer).toContainText(
+        "Vorab erzählt von Claude Opus 5.5 (KI)"
+      );
+      await expect(
+        answer.getByRole("link", { name: "Wikidata" })
+      ).toBeVisible();
+      await answer.getByRole("button", { name: "Andere Fragen" }).click();
+      await expect(offered.first()).toBeVisible();
+      await card
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+      await expect(card).toHaveCount(0);
+      // the answer's flight selected its place: its card goes with Escape
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("inquiry-card")).toHaveCount(0);
+    });
+    // back where the flight set out, for the tests after
+    await page.evaluate((state) => {
+      if (state) {
+        window.__poc?.handle?.applyCameraState(state);
+      }
+    }, home);
+    await waitForFrames(page, 2);
     expectNoErrors(errors);
   });
 
@@ -1319,6 +1637,55 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
  */
 test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
   bootDesktopViewer();
+
+  test("limits: every build is within WebGPU's limits, the clay two variables short", async () => {
+    // The spawn tile near the eye: its clay cuts its windows' openings
+    // (`clay|niches`), and the dressing's builds are all there.
+    await compilesSettled(page);
+    await expectWithinLimits(page, {
+      builds: 40,
+      camera: "perspective",
+      clay: ["clay|niches"],
+    });
+    // From far off the far building level shows, its clay uncut.
+    const home = await page.evaluate(() => {
+      const handle = window.__poc?.handle;
+      if (!handle) {
+        throw new Error("handle not published");
+      }
+      const state = handle.getCameraState();
+      const { x, y, z } = state.pos;
+      handle.flyTo({ x, y: y + 2500, z: z + 2500 }, { x, y, z });
+      return state;
+    });
+    try {
+      await expect
+        .poll(
+          async () => {
+            await waitForFrames(page, 2);
+            await compilesSettled(page);
+            return await page.evaluate(async () => {
+              const budget = await window.__poc?.handle?.getPipelineBudget();
+              return budget?.rows.some((r) => r.key === "clay") ?? false;
+            });
+          },
+          { timeout: slow(120_000) }
+        )
+        .toBe(true);
+      await expectWithinLimits(page, {
+        builds: 5,
+        camera: "perspective",
+        clay: ["clay"],
+      });
+    } finally {
+      // back at the spawn for the tests after
+      await page.evaluate((state) => {
+        window.__poc?.handle?.applyCameraState(state);
+      }, home);
+      await waitForFrames(page, 2);
+    }
+    expectNoErrors(errors);
+  });
 
   test("a snapshot applied mid-flight wins over the glide", async () => {
     // A scenic flight owns the camera for up to 3.8 s; a pose set from outside
@@ -1441,6 +1808,46 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       await page.keyboard.press("i");
       await expect(card).toBeVisible();
       await expect(card).not.toContainText(centreId);
+      // Shift+click adds the centre's building: two picks, the new one's
+      // card open; its × takes it out again
+      const stack = page.getByTestId("pick-stack");
+      await page.keyboard.down("Shift");
+      await page.mouse.click(
+        (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        (box?.y ?? 0) + (box?.height ?? 0) / 2
+      );
+      await page.keyboard.up("Shift");
+      // the first pick waits behind the open card, a little turned
+      await expect(stack.getByTestId("pick-card")).toHaveCount(1);
+      await expect(stack.getByTestId("pick-count")).toHaveText("2 / 2");
+      await expect(card).toContainText(centreId);
+      // the arrows leaf through the deck, round it
+      await stack.getByTestId("pick-next").click();
+      await expect(stack.getByTestId("pick-count")).toHaveText("1 / 2");
+      await expect(card).not.toContainText(centreId);
+      await stack.getByTestId("pick-next").click();
+      await expect(card).toContainText(centreId);
+      // the open card's × closes that card alone: the other pick stays
+      await card.getByRole("button", { name: "Karte schließen" }).click();
+      await expect(stack.getByTestId("pick-card")).toHaveCount(0);
+      await expect(card).toBeVisible();
+      await expect(card).not.toContainText(centreId);
+      // and Shift+click picks the centre's building again
+      await page.keyboard.down("Shift");
+      await page.mouse.click(
+        (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        (box?.y ?? 0) + (box?.height ?? 0) / 2
+      );
+      await page.keyboard.up("Shift");
+      await expect(stack.getByTestId("pick-count")).toHaveText("2 / 2");
+      await expect(card).toContainText(centreId);
+      // a click brings it to the front, the centre's building behind
+      await stack.getByTestId("pick-card").getByRole("button").first().click();
+      await expect(card).not.toContainText(centreId);
+      // × takes the centre's building out: one pick, no stack
+      await stack.getByRole("button", { name: /abwählen$/u }).click();
+      await expect(stack.getByTestId("pick-card")).toHaveCount(0);
+      await expect(card).not.toContainText(centreId);
       await page.keyboard.press("Escape");
       await expect(card).toBeHidden();
     });
@@ -1483,11 +1890,11 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     // Plan 052 phase 4: a street tree of the register, asked from above
     // and a little aside, answers with its species, where it stands and
     // the register as its source — the facts file fetched with the
-    // question.
-    const treesRes = await page.request.get(
-      await dataUrl(page, "trees_33412_5656_2_sn.geojson")
-    );
-    const trees = (await treesRes.json()) as {
+    // question. The register's source file is the build's: the viewer
+    // gets the trees as a table (lib/city/tree-table.ts).
+    const trees = JSON.parse(
+      readFileSync("data/dresden/dlm/trees_33412_5656_2_sn.geojson", "utf-8")
+    ) as {
       features: {
         geometry: { coordinates: [number, number] };
         properties: { h: number; s?: string };
@@ -1534,6 +1941,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
   });
 
   test("Modell: M enters a parallel view that turns, keeps its snapshot and leaves", async () => {
+    // (two dolly zooms, a turn, a preset's glide and two reads of the
+    // builds: more frames than the default budget)
+    test.setTimeout(slow(300_000));
     // Plan 055: the dolly zoom ends in the parallel camera; Q turns by a
     // quarter; the snapshot carries the Modell state; M glides back.
     const before = await page.evaluate(() =>
@@ -1559,6 +1969,14 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     expect(entered?.tiltDeg).toBeCloseTo(35.264, 2);
     expect((((entered?.turnDeg ?? 0) % 90) + 90) % 90).toBeCloseTo(45, 3);
     expect(entered?.scale).toBeGreaterThanOrEqual(250);
+    // limits: the parallel camera's builds are their own (three r187
+    // keys a build by the kind of camera)
+    await compilesSettled(page);
+    await expectWithinLimits(page, {
+      builds: 40,
+      camera: "parallel",
+      clay: ["clay"],
+    });
 
     await page.keyboard.press("KeyQ");
     await page.waitForFunction(
@@ -1575,6 +1993,28 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     expect(snapshot?.model?.preset).toBe("iso");
     // the perspective pose Modell leaves to stays a valid walk/fly pose
     expect(["walk", "fly"]).toContain(snapshot?.mode);
+
+    // limits: the Schnitt draws the clay from both sides, a build of its
+    // own (`clay|double`: the preset fills the cut faces, it holds no
+    // Ausschnitt). Read here, on the way out: Modell is left from it.
+    await page.evaluate(() => {
+      window.__poc?.handle?.setModelPreset("section");
+    });
+    await page.waitForFunction(
+      () => {
+        const hud = window.__poc?.handle?.getModelHud();
+        return hud?.preset === "section" && !hud.transitioning;
+      },
+      undefined,
+      { timeout: slow(90_000) }
+    );
+    await waitForFrames(page, 2);
+    await compilesSettled(page);
+    await expectWithinLimits(page, {
+      builds: 40,
+      camera: "parallel",
+      clay: ["clay|double"],
+    });
 
     await page.keyboard.press("KeyM");
     await page.waitForFunction(

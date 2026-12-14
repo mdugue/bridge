@@ -32,7 +32,8 @@ there is nothing to say, and never merges, resolves or deletes.
 - `bun scripts/open-data-watch.ts [site…] [--json]` — the providers'
   services (answered or not), Saxony's `Stand` per tile and product
   against `data/<site>/provenance.json`, the Basis-DLM's
-  `Last-Modified`, the OSM date the bakes used and BBBike's extract.
+  `Last-Modified`, the OSM date the bakes used and the BBBike extract the
+  site names (`Site.bbbike`).
   Downloads nothing. `--record` writes the current `Stand` into the
   tiles whose provenance records none (Leipzig, Grimma and Meißen were
   recorded that way on 2026-11-02): only a recorded edition can be
@@ -42,9 +43,10 @@ there is nothing to say, and never merges, resolves or deletes.
   carry no name, named or addressed buildings ≥ 8 m without
   `building:levels` (not churches, halls, towers or a landmark's parts),
   listed buildings without name or address. Writes `osm-gaps/<site>/`.
-- `bun scripts/street-photos.ts <site> [--n N] [--seed S]` — the newest
-  usable Panoramax photo in each of N 400 m cells (a street, not
-  MapComplete's close-ups; flat, aimed, placed within 6 m; the cells in an
+- `bun scripts/street-photos.ts <site> [--n N] [--seed S] [--skip FILE]`
+  — the newest usable Panoramax photo in each of N 400 m cells (a street,
+  not MapComplete's close-ups; flat, aimed, placed within 6 m; none whose
+  id FILE's text names, the earlier reports; the cells in an
   order each ISO week draws anew; needs the site prepared) as a
   snapshot at its pose and the photo, `shots/foto-<site>-<n>.json` and
   `street-photos/<site>/`. `SHOTS_SMALL=1` makes the snapshot harness

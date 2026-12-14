@@ -6,13 +6,16 @@
  * first open), so the chat client, the tool schemas and this card cost a
  * visitor nothing until they ask — and nothing of three.js is in it.
  *
- * The answers are generated and say so; each tool the model used shows
- * as a line under the answer, so the visitor sees what it looked up and
- * what it did to the view.
+ * The answers are generated and say so; the tools the model used stand
+ * in one line above the answer (a click lists each), so the visitor sees
+ * what it looked up and what it did to the view, and the places it
+ * showed are links in its text. The first questions read the moment
+ * (`lib/city/ask-starters.ts`).
  */
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
 import type { UIMessage } from "@tanstack/ai-react";
 import {
+  ClipboardCheckIcon,
   EarIcon,
   KeyRoundIcon,
   LoaderIcon,
@@ -21,13 +24,17 @@ import {
   MicIcon,
   SearchIcon,
   SendIcon,
+  SparklesIcon,
   SquareIcon,
+  SquarePenIcon,
   Volume2Icon,
   VolumeXIcon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -36,21 +43,49 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ReactNode } from "react";
 import {
   ASK_KEY_HEADER,
   ASK_LIMITS,
+  ASK_VISITOR_HEADER,
+  askModel,
+  askVisitorHeader,
   ASK_PROVIDER_BY_ID,
   ASK_PROVIDERS,
+  isAskProvider,
   maskedKey,
   plausibleKey,
   providerForKey,
 } from "@/lib/city/ask-city";
-import type { AskProviderId } from "@/lib/city/ask-city";
+import type { AskModel, AskProviderId } from "@/lib/city/ask-city";
+import { nearReach } from "@/lib/city/ask-knowledge";
+import { BRIEFING_EVENT } from "@/lib/city/ask-briefing";
+import type { BriefingEventValue } from "@/lib/city/ask-briefing";
+import { evidenceCount, weighAnswer } from "@/lib/city/ask-evidence";
+import type { WeighedSentence } from "@/lib/city/ask-evidence";
+import { mentionRuns } from "@/lib/city/ask-mentions";
+import type { MentionRun } from "@/lib/city/ask-mentions";
+import { starterQuestions } from "@/lib/city/ask-starters";
+import {
+  COUNT_LABELS,
+  COUNT_RADIUS,
+  NEAR_RADIUS,
+  RANK_LABELS,
+} from "@/lib/city/ask-tools";
 import { askFailure, codedRefusals } from "@/lib/city/ask-failure";
 import { createAskSession } from "@/lib/city/ask-session";
 import type { AskSession } from "@/lib/city/ask-session";
 import { Button } from "@/components/ui/button";
 import { Message, MessageContent } from "@/components/ui/message";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectGroupLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   MessageScroller,
   MessageScrollerContent,
@@ -58,16 +93,43 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
-import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace";
 import { cn } from "cn";
+import { AnswerChipRows, answerChips } from "./ask-chips";
+import { lastAnswer, useShownEffects } from "./ask-effects";
 import { clearAskKey, readAskKey, writeAskKey } from "./ask-key";
 import type { AskKey } from "./ask-key";
-import { sceneTools } from "./ask-scene-tools";
-import type { AskScene } from "./ask-scene-tools";
+import { placesShown } from "@/lib/city/ask-shown";
+import { sceneTools, showPlaces } from "./ask-scene-tools";
+import type { AskPlace, AskScene } from "./ask-scene-tools";
+import { useSite } from "./site-context";
+import { VoicePicker } from "./voice-picker";
+import { useOnce } from "./use-once";
+import { EvidenceLine, evidenceSources, Weighed } from "./ask-evidence";
+import { AskKonserve } from "./ask-konserve";
+import { RankBars, rankView } from "./ask-rank";
+import type { CardAnswer, CardQuestion } from "./card-ask";
 import { useDictation, useSpeech } from "./ask-voice";
 import type { Dictation, Speech } from "./ask-voice";
-import { useOnce } from "./use-once";
 
+// the Prüfstand (`?pruefstand=1`): its own chunk, only with the knob
+const AskQa = lazy(async () => await import("./ask-qa"));
+
+/** Whether the page was opened with the Prüfstand's knob. */
+function wantsQa(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("pruefstand") === "1"
+  );
+}
 /** A tap's handler: the session's event, in the tap's call stack (iOS
  *  speaks only what a tap began). */
 const pressed =
@@ -80,13 +142,27 @@ const pressed =
   };
 
 interface Props {
+  /** a question the Detailansicht asks (card-ask.tsx) */
+  cardQuestion?: CardQuestion | null;
   coarse: boolean;
+  /** the answer to it, for the Detailansicht to tell back */
+  onCardAnswer?: (answer: CardAnswer) => void;
+  /** the chat has asked the card's question */
+  onCardTaken?: (n: number) => void;
   onClose: () => void;
   scene: AskScene;
   site: string;
 }
 
-const AskCity = ({ coarse, onClose, scene, site }: Props) => {
+const AskCity = ({
+  cardQuestion = null,
+  coarse,
+  onCardAnswer,
+  onCardTaken,
+  onClose,
+  scene,
+  site,
+}: Props) => {
   const [key, setKey] = useState<AskKey | null>(() => {
     const stored = readAskKey();
     // a key checked without a token (a server not yet set up, or a local
@@ -139,6 +215,14 @@ const AskCity = ({ coarse, onClose, scene, site }: Props) => {
     session.state,
     session.state
   );
+  // a new conversation is a new card body: a new thread, new first questions
+  const [round, setRound] = useState(0);
+  const qa = useOnce(wantsQa);
+  const [checking, setChecking] = useState(false);
+  const [qaOpened, setQaOpened] = useState(false);
+  // the conversation shows: a key stands and the Prüfstand is not open
+  const talking = key !== null && !checking;
+  const city = useSite().name;
   useEffect(
     () => () => {
       session.dispatch({ type: "closed" });
@@ -195,10 +279,41 @@ const AskCity = ({ coarse, onClose, scene, site }: Props) => {
             </p>
             <h2 className="font-heading text-base leading-tight">
               {key
-                ? `${ASK_PROVIDER_BY_ID[key.provider].label} · ${ASK_PROVIDER_BY_ID[key.provider].models.find((m) => m.id === key.model)?.label ?? key.model}`
+                ? `${ASK_PROVIDER_BY_ID[key.provider].label} · ${askModel(key.provider, key.model)?.label ?? key.model}`
                 : "Mit deinem eigenen Schlüssel"}
             </h2>
           </div>
+          {key && qa && (
+            <button
+              aria-label="Prüfstand"
+              aria-pressed={checking}
+              className={cn(
+                "rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground",
+                checking && "bg-muted text-foreground"
+              )}
+              data-testid="ask-qa-open"
+              onClick={() => {
+                setQaOpened(true);
+                setChecking((on) => !on);
+              }}
+              title="Prüfstand: alle Startfragen prüfen"
+              type="button"
+            >
+              <ClipboardCheckIcon className="size-4" />
+            </button>
+          )}
+          {key && (
+            <button
+              aria-label="Neues Gespräch"
+              className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              data-testid="ask-new"
+              onClick={() => setRound((r) => r + 1)}
+              title="Neues Gespräch beginnen"
+              type="button"
+            >
+              <SquarePenIcon className="size-4" />
+            </button>
+          )}
           {key && (
             <button
               aria-label="Schlüssel ändern"
@@ -220,15 +335,35 @@ const AskCity = ({ coarse, onClose, scene, site }: Props) => {
             <XIcon className="size-4" />
           </button>
         </header>
+        {/* once opened, the Prüfstand stays while the card is open (a run
+            goes on behind the conversation); the conversation stays behind
+            it, its answer still streaming */}
+        {key && qaOpened && (
+          <div
+            className={cn(
+              "flex min-h-0 flex-1 flex-col",
+              !checking && "hidden"
+            )}
+          >
+            <Suspense fallback={null}>
+              <AskQa askKey={key} city={city} site={site} />
+            </Suspense>
+          </div>
+        )}
         {held && (
           // a renewed token keeps the conversation: it stays mounted, hidden,
-          // while the key is checked again, and remounts only for another key
-          <div className={key ? "contents" : "hidden"}>
+          // while the key is checked again (or the Prüfstand is open), and
+          // remounts only for another key
+          <div className={talking ? "contents" : "hidden"}>
             <Conversation
               askKey={key ?? held}
+              cardQuestion={cardQuestion}
+              onCardAnswer={onCardAnswer}
+              onCardTaken={onCardTaken}
+              paused={!talking}
               dictation={dictation}
               hearing={hearing}
-              key={`${held.provider}:${held.key}`}
+              key={`${held.provider}:${held.key}:${round}`}
               onKeyProblem={() => setKey(null)}
               onSpoken={hearSpoken}
               reading={reading}
@@ -241,6 +376,8 @@ const AskCity = ({ coarse, onClose, scene, site }: Props) => {
         )}
         {!key && (
           <KeyForm
+            // no conversation yet: the answers told ahead come first
+            intro={<AskKonserve away={held !== null} scene={scene} />}
             // a forgotten key ends the conversation that runs on it
             onForget={() => {
               setHeld(null);
@@ -258,14 +395,35 @@ const AskCity = ({ coarse, onClose, scene, site }: Props) => {
   );
 };
 
-export default AskCity;
-
 // --- the key ------------------------------------------------------------------
 
+/** A provider's models by maker, in the catalogue's order. */
+function makersOf(
+  models: readonly AskModel[]
+): [AskModel["maker"], AskModel[]][] {
+  const by = new Map<AskModel["maker"], AskModel[]>();
+  for (const m of models) {
+    by.set(m.maker, [...(by.get(m.maker) ?? []), m]);
+  }
+  return [...by];
+}
+
+/** A model as the picker lists it: its name, and what it is good for. */
+const ModelName = ({ model }: { model: AskModel | undefined }) =>
+  model ? (
+    <span className="flex items-baseline gap-1.5">
+      {model.label}
+      <span className="text-muted-foreground">{model.hint}</span>
+    </span>
+  ) : null;
+
 const KeyForm = ({
+  intro,
   onForget,
   onKey,
 }: {
+  /** what the card offers before a key (the Konserve) */
+  intro?: ReactNode;
   onForget: () => void;
   onKey: (key: AskKey) => void;
 }) => {
@@ -332,39 +490,81 @@ const KeyForm = ({
         void submit(e);
       }}
     >
+      {intro}
       <p className="leading-relaxed text-foreground/90">
         Frag nach Gebäuden, Plätzen und Geschichte — die Antwort zeigt dir den
         Ort im Modell. Das Sprachmodell läuft mit deinem eigenen Schlüssel und
         auf deine Kosten; eine Frage kostet meist unter einem Cent.
       </p>
-      <label className="flex flex-col gap-1">
-        <span className="text-[11px] text-muted-foreground">Anbieter</span>
-        <select
-          className="rounded-md border bg-background px-2 py-1.5"
-          onChange={(e) => pickProvider(e.target.value as AskProviderId)}
+      <div className="flex flex-col gap-1">
+        <span className="text-[11px] text-muted-foreground" id="ask-provider">
+          Woher dein Schlüssel ist
+        </span>
+        <Select
+          items={ASK_PROVIDERS.map((p) => ({ value: p.id, label: p.label }))}
+          onValueChange={(v) => {
+            if (isAskProvider(v)) {
+              pickProvider(v);
+            }
+          }}
           value={provider}
         >
-          {ASK_PROVIDERS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-[11px] text-muted-foreground">Modell</span>
-        <select
-          className="rounded-md border bg-background px-2 py-1.5"
-          onChange={(e) => setModel(e.target.value)}
+          <SelectTrigger
+            aria-labelledby="ask-provider"
+            className="w-full"
+            data-testid="ask-provider"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ASK_PROVIDERS.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <span className="text-[11px] text-muted-foreground" id="ask-model">
+          Modell
+        </span>
+        <Select
+          items={def.models.map((m) => ({ value: m.id, label: m.label }))}
+          onValueChange={(v) => {
+            if (typeof v === "string") {
+              setModel(v);
+            }
+          }}
           value={model}
         >
-          {def.models.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>
+          <SelectTrigger
+            aria-labelledby="ask-model"
+            className="w-full"
+            data-testid="ask-model"
+          >
+            <SelectValue>
+              {({ value }) => (
+                <ModelName model={askModel(def.id, String(value))} />
+              )}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {makersOf(def.models).map(([maker, models]) => (
+              <SelectGroup key={maker}>
+                {def.models.length > models.length && (
+                  <SelectGroupLabel>{maker}</SelectGroupLabel>
+                )}
+                {models.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    <ModelName model={m} />
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <label className="flex flex-col gap-1">
         <span className="text-[11px] text-muted-foreground">
           Schlüssel ({def.prefix}…) ·{" "}
@@ -455,37 +655,6 @@ const KeyForm = ({
 
 // --- the conversation -------------------------------------------------------------
 
-const SUGGESTIONS = [
-  "Was steht hier vor mir?",
-  "Zeig mir das älteste Gebäude in der Nähe.",
-  "Wie sieht es hier am Abend aus?",
-];
-
-/**
- * The text of a finished answer: its assistant messages since the last
- * question — empty while the last of them still waits on a tool (a scene
- * tool's run ends at the interrupt, and the answer comes after it).
- */
-function lastAnswer(messages: readonly UIMessage[]): string {
-  const last = messages.at(-1);
-  if (last?.role !== "assistant" || last.parts.at(-1)?.type !== "text") {
-    return "";
-  }
-  const texts: string[] = [];
-  for (
-    let i = messages.length - 1;
-    i >= 0 && messages[i].role !== "user";
-    i -= 1
-  ) {
-    texts.unshift(
-      messages[i].parts
-        .map((p) => (p.type === "text" ? p.content : ""))
-        .join(" ")
-    );
-  }
-  return texts.join(" ").trim();
-}
-
 /** Read aloud, speak a question, the Hörmodus: where the browser can. */
 const VoiceBar = ({
   busy,
@@ -539,6 +708,7 @@ const VoiceBar = ({
           Vorlesen
         </button>
       )}
+      {reading && <VoicePicker className="h-6 text-[11px]" speech={speech} />}
       {speech.supported && (
         <button
           aria-pressed={hearing}
@@ -562,6 +732,10 @@ const VoiceBar = ({
 
 const Conversation = ({
   askKey,
+  cardQuestion,
+  onCardAnswer,
+  onCardTaken,
+  paused,
   dictation,
   hearing,
   onKeyProblem,
@@ -573,6 +747,11 @@ const Conversation = ({
   speech,
 }: {
   askKey: AskKey;
+  cardQuestion: CardQuestion | null;
+  onCardAnswer: ((answer: CardAnswer) => void) | undefined;
+  onCardTaken: ((n: number) => void) | undefined;
+  /** hidden while the key is checked again: a card's question waits */
+  paused: boolean;
   dictation: Dictation;
   hearing: boolean;
   onKeyProblem: () => void;
@@ -585,25 +764,59 @@ const Conversation = ({
   speech: Speech;
 }) => {
   const tools = useMemo(() => sceneTools(scene), [scene]);
+  // the server's briefing for each question, in the conversation's
+  // order: the answer is checked against it (ask-evidence.ts), and every
+  // request sends them back so the questions read as they first did
+  const briefings = useOnce(questionBriefings);
+  // the question the Detailansicht asked, while its answer is written
+  const cardAsked = useOnce(() => keptValue<CardQuestion | null>(null));
   // the conversation remounts for another key (keyed by it): fixed here
   const secret = askKey.key;
   const connection = useMemo(
     () =>
-      fetchServerSentEvents("/api/frag", {
-        // a refusal's code reaches the card as an answer's error does
-        fetchClient: codedRefusals(fetch),
-        headers: { [ASK_KEY_HEADER]: secret },
-        // the route keeps no run to rejoin: a drop is the answer's end
-        reconnect: { maxAttempts: 0 },
+      // per request: where the visitor stands now goes with each question
+      // (and each resume), so the server answers `wo_bin_ich` itself
+      fetchServerSentEvents("/api/frag", () => {
+        // a card's question is about what the card showed when it asked,
+        // whatever is open now
+        const about = cardAsked.get()?.about;
+        const visitor = {
+          ...scene.where(),
+          seitenverhaeltnis: scene.aspect(),
+          ...(about ? { auswahl: about } : {}),
+        };
+        // a header too long for its name keeps the pose at least
+        const at =
+          askVisitorHeader(visitor) ??
+          askVisitorHeader({ ...visitor, auswahl: undefined });
+        return {
+          // a refusal's code reaches the card as an answer's error does
+          fetchClient: codedRefusals(fetch),
+          headers: {
+            [ASK_KEY_HEADER]: secret,
+            ...(at ? { [ASK_VISITOR_HEADER]: at } : {}),
+          },
+          // the route keeps no run to rejoin: a drop is the answer's end
+          reconnect: { maxAttempts: 0 },
+          body: { vorab: briefings.all() },
+        };
       }),
-    [secret]
+    [secret, scene, briefings, cardAsked]
   );
   // one conversation per card: the provider's prompt cache is keyed by it
   const threadId = useOnce(() => crypto.randomUUID());
+  // drawn once per conversation from the moment, not per render
+  const starters = useOnce(() => starterQuestions(scene.moment()));
   const chat = useChat({
     threadId,
     connection,
     tools,
+    onCustomEvent: (name, value) => {
+      const event = value as Partial<BriefingEventValue> | null;
+      if (name === BRIEFING_EVENT && typeof event?.frage === "number") {
+        briefings.set(event.frage, event.vorab);
+      }
+    },
     forwardedProps: {
       site,
       provider: askKey.provider,
@@ -612,7 +825,10 @@ const Conversation = ({
       voice: reading,
     },
   });
-  const handleClear = chat.clear;
+  const handleClear = () => {
+    briefings.clear();
+    chat.clear();
+  };
   // the session runs this conversation's answers while it is mounted;
   // its end stops the answer and the scene's waits (ask-session.ts)
   const chatRef = useRef(chat);
@@ -633,25 +849,86 @@ const Conversation = ({
       detach();
     };
   }, [session]);
+  const modelName =
+    askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
   // the chat's loading edges are the answer's start and end
   const wasLoading = useRef(false);
   useEffect(() => {
     if (chat.isLoading && !wasLoading.current) {
       session.dispatch({ type: "answerStarted" });
     } else if (!chat.isLoading && wasLoading.current) {
-      session.dispatch({
-        type: "answerEnded",
-        text: lastAnswer(chat.messages),
-        failed: chat.error !== undefined,
-      });
+      const text = lastAnswer(chat.messages);
+      const failed = chat.error !== undefined;
+      session.dispatch({ type: "answerEnded", text, failed });
+      // the card's question: told back once its answer has its text (a
+      // scene tool's request ends without)
+      const asked = cardAsked.get();
+      if (asked && (text || failed)) {
+        onCardAnswer?.({ n: asked.n, text, model: modelName, failed });
+        cardAsked.set(null);
+      }
     }
     wasLoading.current = chat.isLoading;
-  }, [chat.isLoading, chat.messages, chat.error, session]);
+  }, [
+    chat.isLoading,
+    chat.messages,
+    chat.error,
+    session,
+    onCardAnswer,
+    modelName,
+    cardAsked,
+  ]);
+  // a question the Detailansicht asks, once nothing else loads (after the
+  // edge above, so the session knows the last answer ended) and the key
+  // stands; one the session turns away waits for the next chance
+  useEffect(() => {
+    if (!cardQuestion || chat.isLoading || paused || cardAsked.get()) {
+      return;
+    }
+    const q = capped(cardQuestion.text);
+    cardAsked.set(cardQuestion);
+    if (q && session.dispatch({ type: "typed", text: q }) === "sent") {
+      onCardTaken?.(cardQuestion.n);
+    } else {
+      cardAsked.set(null);
+    }
+  }, [cardQuestion, chat.isLoading, paused, session, onCardTaken, cardAsked]);
+  // ended while its answer was written (closed, a new conversation, a
+  // new key): the card says so instead of waiting on
+  const cardAnswerRef = useRef(onCardAnswer);
+  const modelNameRef = useRef(modelName);
+  useLayoutEffect(() => {
+    cardAnswerRef.current = onCardAnswer;
+    modelNameRef.current = modelName;
+  });
+  useEffect(
+    () => () => {
+      const asked = cardAsked.get();
+      if (asked) {
+        cardAnswerRef.current?.({
+          n: asked.n,
+          text: "",
+          model: modelNameRef.current,
+          failed: true,
+        });
+      }
+    },
+    [cardAsked]
+  );
+  useShownEffects(chat.messages, scene);
   const [text, setText] = useState("");
   const ask = (question: string) => {
-    const q = question.trim().slice(0, ASK_LIMITS.questionChars);
+    const q = capped(question);
     if (q && session.dispatch({ type: "typed", text: q }) === "sent") {
       setText("");
+    }
+  };
+  // a chip's question is asked as typed, and leaves a typed draft where
+  // it is
+  const askChip = (question: string) => {
+    const q = capped(question);
+    if (q) {
+      session.dispatch({ type: "typed", text: q });
     }
   };
   // a spoken question gets a spoken answer; one heard while an answer
@@ -660,7 +937,7 @@ const Conversation = ({
   // empty or not: never over what was typed; a spoken question that is
   // asked leaves a typed draft where it is
   const askSpoken = (question: string) => {
-    const q = question.trim().slice(0, ASK_LIMITS.questionChars);
+    const q = capped(question);
     if (q && session.dispatch({ type: "spoken", text: q }) === "draft") {
       setText((t) => t || q);
     }
@@ -684,6 +961,7 @@ const Conversation = ({
   }
   const failure =
     chat.error && chat.error !== renewed.error ? askFailure(chat.error) : null;
+  const turns = turnsOf(chat.messages);
 
   return (
     <>
@@ -696,9 +974,10 @@ const Conversation = ({
                   <p className="text-foreground/90 leading-relaxed">
                     Was möchtest du wissen? Die Antwort zeigt dir den Ort.
                   </p>
-                  {SUGGESTIONS.map((s) => (
+                  {starters.map((s) => (
                     <button
                       className="w-fit rounded-full border px-3 py-1 text-left text-[12px] hover:bg-accent"
+                      data-testid="ask-starter"
                       key={s}
                       onClick={() => ask(s)}
                       type="button"
@@ -708,19 +987,53 @@ const Conversation = ({
                   ))}
                 </div>
               )}
-              {chat.messages.map((m, i) => (
-                <MessageScrollerItem key={m.id}>
-                  <ChatMessage
-                    // an answer that used the browser's tools comes as
-                    // several messages: the label marks its first
-                    labelled={chat.messages[i - 1]?.role !== "assistant"}
-                    // only the last message of a running answer still
-                    // waits on its tools; anything else was stopped
-                    live={chat.isLoading && i === chat.messages.length - 1}
-                    message={m}
-                  />
-                </MessageScrollerItem>
-              ))}
+              {turns.map((t, k) => {
+                const pending = chat.isLoading && k === turns.length - 1;
+                const chips =
+                  t.answer.length > 0 ? answerChips(t.answer) : null;
+                // those on the city, the first eight: the chips and the
+                // links in the text offer these
+                const places = placesShown(chips?.places ?? [], scene.within);
+                return (
+                  <MessageScrollerItem key={t.question?.id ?? t.answer[0].id}>
+                    {t.question && <Question message={t.question} />}
+                    {(t.answer.length > 0 || pending) && (
+                      <Answer
+                        briefing={
+                          t.question
+                            ? briefings.get(
+                                turns.slice(0, k + 1).filter((u) => u.question)
+                                  .length - 1
+                              )
+                            : undefined
+                        }
+                        messages={t.answer}
+                        onPlace={
+                          chat.isLoading
+                            ? null
+                            : (place) => {
+                                void showPlaces(scene, {
+                                  ziele: [place],
+                                  aus_der_luft: !chips?.onFoot,
+                                });
+                              }
+                        }
+                        pending={pending}
+                        places={places}
+                      />
+                    )}
+                    {chips && !pending && (
+                      <AnswerChipRows
+                        ask={askChip}
+                        busy={chat.isLoading}
+                        chips={chips}
+                        places={places}
+                        scene={scene}
+                      />
+                    )}
+                  </MessageScrollerItem>
+                );
+              })}
               {failure && (
                 <p className="text-[12px] text-destructive" role="alert">
                   {failure.text}{" "}
@@ -804,8 +1117,8 @@ const Conversation = ({
       </form>
       <p className="px-4 pb-2 text-[10px] text-muted-foreground leading-snug">
         <MessageCircleQuestionIcon aria-hidden className="mr-1 inline size-3" />
-        Antworten sind von einer KI generiert und können irren; die Werkzeuge
-        darunter zeigen, was sie nachgeschlagen hat.
+        Antworten sind von einer KI generiert und können irren; die Zeile über
+        jeder Antwort zeigt, was sie nachgeschlagen hat.
       </p>
     </>
   );
@@ -856,7 +1169,18 @@ function refusalLine(output: unknown): string | null {
     : argText(said.hinweis) || "Abgelehnt";
 }
 
-/** What a tool call says it did, in the trace under an answer. */
+/** What `zeige` showed, once the browser has run it: the places
+ *  together, or the first alone when they lie too far apart. */
+function showLine(args: Record<string, unknown>, output: unknown): string {
+  if (args.aus_der_luft === false) {
+    return "Geht hin";
+  }
+  const shown = (output as { gezeigt?: unknown } | undefined)?.gezeigt;
+  const n = Array.isArray(shown) ? shown.length : 1;
+  return n > 1 ? `Zeigt ${n} Orte` : "Fliegt hin";
+}
+
+/** What a tool call says it did, in the steps of an answer. */
 function toolLine(name: string, input: unknown, output?: unknown): string {
   const args = (input ?? {}) as Record<string, unknown>;
   const refused = refusalLine(output);
@@ -868,7 +1192,7 @@ function toolLine(name: string, input: unknown, output?: unknown): string {
       return `Sucht „${argText(args.anfrage)}“`;
     }
     case "in_der_naehe": {
-      return "Sieht sich in der Nähe um";
+      return `Sieht sich im Umkreis von ${nearReach(typeof args.radius === "number" ? args.radius : NEAR_RADIUS).buildings} m um`;
     }
     case "fakten": {
       return `Liest die Fakten zu ${argText(args.id)}`;
@@ -883,7 +1207,7 @@ function toolLine(name: string, input: unknown, output?: unknown): string {
       return "Fragt, was dort steht, wohin die Ansicht zeigt";
     }
     case "zeige": {
-      return args.aus_der_luft ? "Fliegt hin" : "Geht hin";
+      return showLine(args, output);
     }
     case "setze_zeit": {
       return timeLine(args.uhrzeit, args.datum);
@@ -895,9 +1219,28 @@ function toolLine(name: string, input: unknown, output?: unknown): string {
       return `${args.an ? "Zeigt" : "Verbirgt"} eine Datenebene`;
     }
     default: {
-      return name;
+      return countLine(name, args) ?? name;
     }
   }
+}
+
+/** The card's word for a tool's argument, "" for one it does not know. */
+const labelOf = (labels: Readonly<Record<string, string>>, v: unknown) =>
+  labels[argText(v)] ?? "";
+
+/** `zaehle`, `rangfolge` and `miss` in the steps of an answer. */
+function countLine(name: string, args: Record<string, unknown>): string | null {
+  const what = labelOf(COUNT_LABELS, args.was);
+  const where = args.ganze_stadt
+    ? " im ganzen Stadtmodell"
+    : ` im Umkreis von ${typeof args.radius === "number" ? args.radius : COUNT_RADIUS} m`;
+  if (name === "zaehle") {
+    return `Zählt ${what}${where}`;
+  }
+  if (name === "rangfolge") {
+    return `Ordnet ${what} nach ${labelOf(RANK_LABELS, args.nach)}${where}`;
+  }
+  return name === "miss" ? "Misst nach" : null;
 }
 
 function toolIcon(name: string) {
@@ -911,102 +1254,382 @@ function toolIcon(name: string) {
   );
 }
 
-/** Text with its web links clickable; nothing else is interpreted. */
-const Linked = ({ text }: { text: string }) => {
-  // a sentence's closing punctuation after a link is not part of it
-  // and a bracketed part, as in Wikipedia's „Zwinger_(Dresden)“, is
-  const parts = text.split(
-    /(?<link>https:\/\/(?:[^\s()[\]]|\([^\s()]*\))*(?:[^\s()[\].,;:!?»“”"']|\([^\s()]*\)))/gu
-  );
+/** A question as it is asked: trimmed, within the limit. */
+const capped = (question: string) =>
+  question.trim().slice(0, ASK_LIMITS.questionChars);
+
+/** A question and the messages of its answer (an answer that used the
+ *  browser's tools comes as several). */
+interface Turn {
+  answer: UIMessage[];
+  question?: UIMessage;
+}
+
+function turnsOf(messages: readonly UIMessage[]): Turn[] {
+  const turns: Turn[] = [];
+  for (const m of messages) {
+    const open = turns.at(-1);
+    if (m.role === "user" || !open) {
+      turns.push(
+        m.role === "user" ? { answer: [], question: m } : { answer: [m] }
+      );
+    } else {
+      open.answer.push(m);
+    }
+  }
+  return turns;
+}
+
+/** What the card says while the model has not answered yet. */
+const WAITING = [
+  "Fragt die Stadt …",
+  "Blättert in der Stadtchronik …",
+  "Klopft an alte Mauern …",
+  "Sortiert die Jahrhunderte …",
+  "Sucht die richtige Ecke …",
+  "Wischt den Staub von alten Plänen …",
+];
+/** How long one waiting line stands (ms). */
+const WAITING_MS = 1800;
+
+/** A line that shows at once that the question was heard, and keeps
+ *  changing while the model thinks. */
+const Waiting = () => {
+  const [n, setN] = useState(() => Math.floor(Math.random() * WAITING.length));
+  useEffect(() => {
+    const id = setInterval(
+      () => setN((k) => (k + 1) % WAITING.length),
+      WAITING_MS
+    );
+    return () => clearInterval(id);
+  }, []);
   return (
-    <>
-      {parts.map((part, i) =>
-        part.startsWith("https://") ? (
-          <a
-            className="break-all underline underline-offset-2"
-            // the same link may stand twice in an answer: its place keys it
-            // reason: parts never reorder, the index is stable
-            key={`${i}:${part}`}
-            href={part}
-            rel="noreferrer"
-            target="_blank"
-          >
-            {part}
-          </a>
-        ) : (
-          part
-        )
-      )}
-    </>
+    <TraceLine data-testid="ask-waiting" status="running">
+      <TraceIcon>
+        <SparklesIcon />
+      </TraceIcon>
+      <TraceTitle>{WAITING[n]}</TraceTitle>
+    </TraceLine>
   );
 };
 
-const ChatMessage = ({
-  labelled,
+/** What the model looked things up with (the rest acts on the view). */
+const LOOKUPS = new Set([
+  "suche_stadt",
+  "in_der_naehe",
+  "fakten",
+  "quellen",
+  "wo_bin_ich",
+  "was_ist_da",
+  "zaehle",
+  "rangfolge",
+  "miss",
+]);
+
+/** The steps of a finished answer in one line: "3× nachgeschlagen ·
+ *  gezeigt". */
+function stepsSummary(names: readonly string[]): string {
+  const lookups = names.filter((n) => LOOKUPS.has(n)).length;
+  const shown = names.includes("zeige");
+  const set = names.filter((n) => !LOOKUPS.has(n) && n !== "zeige").length;
+  return [
+    lookups > 0 && `${lookups}× nachgeschlagen`,
+    shown && "gezeigt",
+    set > 0 && `${set}× die Szene gestellt`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+interface CallPart {
+  id: string;
+  input?: unknown;
+  name: string;
+  output?: unknown;
+  state: string;
+}
+
+/** Whether a call never got its result: still running while the answer
+ *  is live, stopped otherwise. */
+function unanswered(c: CallPart): boolean {
+  return (
+    c.output === undefined &&
+    (c.state === "awaiting-input" ||
+      c.state === "input-streaming" ||
+      c.state === "input-complete")
+  );
+}
+
+/** The answer's steps as one collapsed line (the chain of thought): while
+ *  the model works, its latest step; once it writes, a summary; a click
+ *  lists them all, a stopped one marked. */
+const Steps = ({
+  calls,
   live,
-  message,
+  working,
 }: {
-  labelled: boolean;
+  calls: CallPart[];
+  /** the answer is still on its way: an open call runs, not stopped */
   live: boolean;
-  message: UIMessage;
+  working: boolean;
 }) => {
-  if (message.role === "user") {
-    return (
-      <Message align="end">
-        <MessageContent>
-          <p className="w-fit max-w-[85%] self-end rounded-lg bg-primary px-2.5 py-1.5 text-[13px] text-primary-foreground">
-            {message.parts
-              .map((p) => (p.type === "text" ? p.content : ""))
-              .join("")}
-          </p>
-        </MessageContent>
-      </Message>
+  const now = calls.at(-1);
+  const running = working && now !== undefined;
+  return (
+    <Trace data-testid="ask-steps">
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={running ? "running" : undefined}>
+            <TraceIcon>
+              {running ? toolIcon(now.name) : <SparklesIcon />}
+            </TraceIcon>
+            <TraceTitle>
+              {running
+                ? toolLine(now.name, now.input, now.output)
+                : stepsSummary(calls.map((c) => c.name))}
+            </TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent keepMounted>
+          <Trace>
+            {calls.map((c) => (
+              <TraceLine key={c.id}>
+                <TraceIcon>{toolIcon(c.name)}</TraceIcon>
+                <TraceTitle>
+                  {toolLine(c.name, c.input, c.output)}
+                  {!live && unanswered(c) && " (abgebrochen)"}
+                </TraceTitle>
+              </TraceLine>
+            ))}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  );
+};
+
+/** A paragraph's pieces: a web link, or text runs with place mentions. */
+type Piece = { url: string } | { runs: MentionRun[] };
+
+/** An answer's paragraphs as pieces, each place linked where the answer
+ *  first names it; nothing else is interpreted. */
+function piecesOf(
+  text: string,
+  places: readonly AskPlace[],
+  city: string,
+  linked: Set<number>
+): Piece[] {
+  // a sentence's closing punctuation after a link is not part of it
+  return text
+    .split(
+      // and a bracketed part, as in Wikipedia's „Zwinger_(Dresden)“, is
+      /(?<link>https:\/\/(?:[^\s()[\]]|\([^\s()]*\))*(?:[^\s()[\].,;:!?»“”"']|\([^\s()]*\)))/gu
+    )
+    .map((part) =>
+      part.startsWith("https://")
+        ? { url: part }
+        : { runs: mentionRuns(part, places, city, linked) }
     );
+}
+
+/** A paragraph with its web links clickable and the places the answer
+ *  showed as buttons that fly there. */
+const Linked = ({
+  onPlace,
+  pieces,
+  places,
+}: {
+  onPlace: ((place: AskPlace) => void) | null;
+  pieces: readonly Piece[];
+  places: readonly AskPlace[];
+}) => (
+  <>
+    {pieces.map((piece, i) =>
+      "url" in piece ? (
+        <a
+          className="break-all underline underline-offset-2"
+          // the same link may stand twice in an answer: its place keys it
+          // reason: pieces never reorder, the index is stable
+          key={`${i}:${piece.url}`}
+          href={piece.url}
+          rel="noreferrer"
+          target="_blank"
+        >
+          {piece.url}
+        </a>
+      ) : (
+        piece.runs.map((run, j) =>
+          "place" in run ? (
+            <button
+              className="rounded-sm font-medium text-primary underline decoration-primary/30 decoration-dotted underline-offset-[3px] hover:decoration-solid disabled:cursor-default disabled:text-inherit disabled:no-underline"
+              data-testid="ask-mention"
+              disabled={onPlace === null}
+              // reason: runs never reorder, the index is stable
+              key={`${i}.${j}`}
+              onClick={() => onPlace?.(places[run.place])}
+              title={`Zu ${places[run.place].name}`}
+              type="button"
+            >
+              {run.text}
+            </button>
+          ) : (
+            // reason: runs never reorder, the index is stable
+            <span key={`${i}.${j}`}>{run.text}</span>
+          )
+        )
+      )
+    )}
+  </>
+);
+
+const Question = ({ message }: { message: UIMessage }) => (
+  <Message align="end">
+    <MessageContent>
+      <p className="w-fit max-w-[85%] self-end rounded-lg bg-primary px-2.5 py-1.5 text-[13px] text-primary-foreground">
+        {message.parts
+          .map((p) => (p.type === "text" ? p.content : ""))
+          .join("")}
+      </p>
+    </MessageContent>
+  </Message>
+);
+
+/** A value the conversation keeps between renders and reads outside them
+ *  (a request's options, an effect). */
+function keptValue<T>(first: T) {
+  let value = first;
+  return {
+    get: () => value,
+    set: (next: T) => {
+      value = next;
+    },
+  };
+}
+
+/** The server's briefings of a conversation's questions, by their order
+ *  among its questions. */
+function questionBriefings() {
+  const held: unknown[] = [];
+  return {
+    all: () => [...held],
+    clear: () => {
+      held.length = 0;
+    },
+    get: (question: number) => held[question],
+    set: (question: number, briefing: unknown) => {
+      held[question] = briefing;
+    },
+  };
+}
+
+/** A finished answer's weighing, by its last message: the conversation
+ *  renders every answer for each chunk of the newest. */
+const weighings = new WeakMap<
+  UIMessage,
+  { briefing: unknown; weighed: WeighedSentence[][] }
+>();
+
+function weighedOnce(
+  messages: readonly UIMessage[],
+  briefing: unknown,
+  weigh: () => WeighedSentence[][]
+): WeighedSentence[][] {
+  const last = messages.at(-1);
+  const kept = last ? weighings.get(last) : undefined;
+  if (kept && kept.briefing === briefing) {
+    return kept.weighed;
   }
-  const calls = message.parts.filter((p) => p.type === "tool-call");
+  const weighed = weigh();
+  if (last) {
+    weighings.set(last, { briefing, weighed });
+  }
+  return weighed;
+}
+
+/** One answer: the label, its steps in one line, its text — once it is
+ *  done, each sentence marked by what bears it out (ask-evidence.ts). */
+const Answer = ({
+  briefing,
+  messages,
+  onPlace,
+  pending,
+  places,
+}: {
+  /** what the server looked up for the question before the answer */
+  briefing: unknown;
+  messages: readonly UIMessage[];
+  onPlace: ((place: AskPlace) => void) | null;
+  pending: boolean;
+  places: readonly AskPlace[];
+}) => {
+  const city = useSite().name;
+  const parts = messages.flatMap((m) => m.parts);
+  // the follow-ups are the chips under the answer, not a step of it
+  const calls = parts
+    .filter((p) => p.type === "tool-call")
+    .filter((p) => p.name !== "vorschlaege");
+  const texts = parts
+    .map((p) => (p.type === "text" ? p.content : ""))
+    .filter((t) => t.trim() !== "");
+  // still looking things up: nothing written since the last step
+  const tail = parts.at(-1);
+  const working =
+    pending && !(tail?.type === "text" && tail.content.trim() !== "");
+  // while it streams, the text as it comes; done, weighed sentence by
+  // sentence
+  const weighed = pending
+    ? texts.map((text) => [{ text, standing: "frei" as const, quellen: [] }])
+    : weighedOnce(messages, briefing, () =>
+        weighAnswer(texts, evidenceSources(parts, briefing))
+      );
+  const linked = new Set<number>();
+  const count = evidenceCount(weighed);
+  // the last ranking the answer looked up, drawn from its own result
+  const ranking = rankView(
+    calls.findLast((c) => c.name === "rangfolge")?.output
+  );
   return (
     <Message>
       <MessageContent>
-        {labelled && (
-          <span className="text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
-            KI
-          </span>
-        )}
+        <span className="text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+          KI
+        </span>
         {calls.length > 0 && (
-          <Trace>
-            {calls.map((c) => {
-              const open =
-                c.output === undefined &&
-                (c.state === "awaiting-input" ||
-                  c.state === "input-streaming" ||
-                  c.state === "input-complete");
-              return (
-                <TraceLine
-                  key={c.id}
-                  status={open && live ? "running" : undefined}
-                >
-                  <TraceIcon>{toolIcon(c.name)}</TraceIcon>
-                  <TraceTitle>
-                    {toolLine(c.name, c.input, c.output)}
-                    {open && !live && " (abgebrochen)"}
-                  </TraceTitle>
-                </TraceLine>
-              );
-            })}
-          </Trace>
+          <Steps calls={calls} live={pending} working={working} />
         )}
-        {message.parts.map((p, i) =>
-          p.type === "text" && p.content.trim() !== "" ? (
-            <p
-              className="whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90"
-              // reason: a message's parts never reorder
-              key={`t${i}`}
-            >
-              <Linked text={p.content} />
-            </p>
-          ) : null
+        {pending && texts.length === 0 && calls.length === 0 && <Waiting />}
+        {weighed.map((sentences, i) => (
+          <p
+            className="whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90"
+            // reason: a message's parts never reorder
+            key={`t${i}`}
+          >
+            {sentences.map((sentence, j) => (
+              <Weighed
+                // reason: an answer's sentences never reorder
+                key={`${i}.${j}`}
+                sentence={sentence}
+              >
+                <Linked
+                  onPlace={onPlace}
+                  pieces={piecesOf(
+                    sentence.text.trimEnd(),
+                    places,
+                    city,
+                    linked
+                  )}
+                  places={places}
+                />
+              </Weighed>
+            ))}
+          </p>
+        ))}
+        {ranking && <RankBars onPlace={onPlace} view={ranking} />}
+        {!pending && count.belegt + count.unbelegt > 0 && (
+          <EvidenceLine count={count} />
         )}
       </MessageContent>
     </Message>
   );
 };
+export default AskCity;

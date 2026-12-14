@@ -8,6 +8,7 @@ import { EventType, uiMessagesToWire } from "@tanstack/ai";
 import type { AnyTextAdapter, StreamChunk, UIMessage } from "@tanstack/ai";
 import { fakeText } from "@tanstack/ai/testing";
 import { describe, expect, test } from "bun:test";
+import { ASK_LIMITS } from "./ask-city";
 import { knowledgeOf } from "./ask-knowledge";
 import type { AskPromptSite } from "./ask-prompt";
 import { answerTurn } from "./ask-run";
@@ -211,10 +212,12 @@ describe("a refused request", () => {
       message: "Der Schlüssel muss neu geprüft werden.",
     },
     {
-      name: "41 messages",
+      name: "one message too many",
       sent: body({
         messages: uiMessagesToWire(
-          Array.from({ length: 41 }, (_, i) => question(`${i}`, "Hallo"))
+          Array.from({ length: ASK_LIMITS.messages + 1 }, (_, i) =>
+            question(`${i}`, "Hallo")
+          )
         ),
       }),
       status: 413,
@@ -368,7 +371,7 @@ test("an answer a refusal left empty is neither counted nor sent to the provider
   expect(seen).toEqual([Array.from({ length: 21 }, () => "user")]);
 });
 
-test("a scripted answer shows the place, then says so on the resume", async () => {
+test("a scripted answer looks through the browser, then says so on the resume", async () => {
   const first = fakeText();
   first.setResponses([
     {
@@ -378,7 +381,8 @@ test("a scripted answer shows the place, then says so on the resume", async () =
       // the search's hit is in what the model reads next
       expect(JSON.stringify(request.messages)).toContain("Q157229");
       return {
-        toolCalls: [{ name: "zeige", input: { x: 411_803, y: 5_656_355 } }],
+        // was_ist_da is the one tool the browser answers
+        toolCalls: [{ name: "was_ist_da", input: {} }],
       };
     },
   ]);
@@ -395,7 +399,7 @@ test("a scripted answer shows the place, then says so on the resume", async () =
   const sent = events(oneText);
   expect(
     sent.filter((e) => e.type === "TOOL_CALL_START").map((e) => e.toolCallName)
-  ).toEqual(["suche_stadt", "zeige"]);
+  ).toEqual(["suche_stadt", "was_ist_da"]);
   expect(sent.some((e) => e.type === "TOOL_CALL_RESULT")).toBe(true);
   expect(errorsOf(sent)).toEqual([]);
   const last = sent.at(-1) as {

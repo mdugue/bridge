@@ -106,7 +106,8 @@ export function attachSceneInput(
       demolish: () => keys.demolish(aim()),
       // I asks under the pointer, or at the centre in pointer lock, where
       // there is no pointer to click with.
-      inquire: () => keys.inquire(aim()),
+      // Shift+I adds it to what is picked
+      inquire: (add) => keys.inquire(aim(), add),
       cycleStyle: () => look.set({ style: nextRenderStyle(look.get().style) }),
     }
   );
@@ -157,12 +158,10 @@ export function watchPage(
 }
 
 /**
- * The HUD's panels over the canvas: those marked `data-scene-cover`, and
- * the phone's sidebar sheet, which the vendored sidebar renders without
- * our props (components/ui stays as `shadcn add` wrote it).
+ * The HUD's panels over the canvas: those marked `data-scene-cover`
+ * (the phone's sidebar drawer carries it too).
  */
-const COVER_SELECTOR =
-  "[data-scene-cover], [data-slot='sidebar'][data-mobile='true']";
+const COVER_SELECTOR = "[data-scene-cover]";
 
 /** The HUD's panels over the canvas as NDC boxes [x0, y0, x1, y1]. */
 export function coverBoxes(canvas: HTMLElement): CoverBox[] {

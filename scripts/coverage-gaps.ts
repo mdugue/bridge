@@ -12,20 +12,15 @@ import nodePath from "node:path";
 const ROOT = nodePath.join(import.meta.dir, "..");
 
 /** The sources that should show up in the report (tests excluded): the
- *  viewer, the pure core, the build step, the routes' own helpers, the
- *  site configs and the React hooks. */
+ *  viewer, the pure core, the build step, the routes' own helpers and
+ *  the site configs. */
 const SOURCE_GLOBS = [
   "app/_components/**/*.{ts,tsx}",
   "app/**/_lib/*.{ts,tsx}",
   "lib/**/*.ts",
   "scripts/*.ts",
   "sites/*.ts",
-  "hooks/*.ts",
 ];
-
-/** Vendored by `shadcn add` (regenerated, never hand-edited): no test of
- *  ours is meant to cover them. */
-const VENDORED = new Set(["hooks/use-mobile.ts"]);
 
 export interface Source {
   path: string;
@@ -72,7 +67,7 @@ export function sources(root: string): Source[] {
   const out: Source[] = [];
   for (const pattern of SOURCE_GLOBS) {
     for (const path of new Bun.Glob(pattern).scanSync({ cwd: root })) {
-      if (!isTest(path) && !VENDORED.has(path)) {
+      if (!isTest(path)) {
         const text = readFileSync(nodePath.join(root, path), "utf-8");
         out.push({ path, lines: text.split("\n").length });
       }
