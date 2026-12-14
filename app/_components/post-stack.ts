@@ -63,7 +63,12 @@ import type { LookValues } from "@/lib/city/look-controls";
 import { NAMEPLATE_TYPES } from "@/lib/city/nameplate-type";
 import { RENDER_STYLE_BY_ID } from "@/lib/city/render-style";
 import type { PaperKind, RenderStyleDef } from "@/lib/city/render-style";
-import { compileInLanes, compileInTurn } from "./compile-lanes";
+import {
+  betweenCompiles,
+  compileInLanes,
+  compileInto,
+  compileInTurn,
+} from "./compile-lanes";
 import { streamTimings } from "./stream-timing";
 import type { Compiling } from "./compile-lanes";
 import { crownsPrinted } from "./crown-season";
@@ -257,8 +262,13 @@ export interface PostStack {
   /** The loading veil this frame (load-veil.ts): the frontier's ring
    *  around the world-space point `centreX`, `centreZ`. */
   setLoadVeil: (state: VeilState, centreX: number, centreZ: number) => void;
-  /** Follows the canvas (the scene target is drawing-buffer sized). */
+  /** Follows the canvas (the scene target is drawing-buffer sized): at
+   *  once, or — a compile in flight — as soon as it has settled
+   *  (compile-lanes.ts `betweenCompiles`); the frames meanwhile draw the
+   *  targets as they were, stretched over the canvas. */
   setSize: () => void;
+  /** A size asked for and not yet taken (`setSize`). */
+  sizing: () => boolean;
   /**
    * Modell (plan 055): a parallel view draws without depth of field, depth
    * grading and vignette — far means higher up the sheet there, and a haze
@@ -970,22 +980,25 @@ export function createPostStack(
     if (stackDisposed || left(object)) {
       return;
     }
-    const previous = renderer.getRenderTarget();
     const { visible, frustumCulled } = object;
     object.visible = true;
     object.frustumCulled = false;
-    renderer.setRenderTarget(target);
-    // not awaited inside the try: the target goes back as the call returns
+    // not awaited inside the try: the drawable's flags go back as the call
+    // returns; the scene target stays set (`compileInto`)
     let compiling: Promise<void>;
     try {
       // its materials shown too: one hidden for now (drawn only after
       // dark) would compile nothing
-      compiling = withNightMaterialsShown(
-        object,
-        async () => await renderer.compileAsync(object, view, scene)
+      compiling = compileInto(
+        renderer,
+        target,
+        async () =>
+          await withNightMaterialsShown(
+            object,
+            async () => await renderer.compileAsync(object, view, scene)
+          )
       );
     } finally {
-      renderer.setRenderTarget(previous);
       object.visible = visible;
       object.frustumCulled = frustumCulled;
     }
@@ -1151,24 +1164,21 @@ export function createPostStack(
     if (stackDisposed) {
       return;
     }
-    const previous = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    // not awaited inside the try: the target goes back as the call returns
-    let compiling: Promise<void>;
-    try {
-      compiling = aloneUnder(
-        group,
-        object,
-        async () =>
-          await withNightMaterialsShown(
-            object,
-            async () => await renderer.compileAsync(group, view, scene)
-          )
-      );
-    } finally {
-      renderer.setRenderTarget(previous);
-    }
-    await compiling;
+    // the scene target stays set (`compileInto`)
+    await compileInto(
+      renderer,
+      target,
+      async () =>
+        await aloneUnder(
+          group,
+          object,
+          async () =>
+            await withNightMaterialsShown(
+              object,
+              async () => await renderer.compileAsync(group, view, scene)
+            )
+        )
+    );
   };
   const newHold = (
     group: ClippingGroup,
@@ -1351,6 +1361,8 @@ export function createPostStack(
     }
   };
 
+  /** a size asked for, waiting for the compile in flight (`setSize`) */
+  let sizeAsked = false;
   let stylesWarm: Promise<void> | null = null;
   const warmOnce = async () => {
     try {
@@ -1563,15 +1575,32 @@ export function createPostStack(
       settled: lensSettled(lensState, lensWanted(), lensAim),
     }),
     setSize: () => {
-      renderer.getDrawingBufferSize(size);
-      target.setSize(size.x, size.y);
-      beforeAa.setSize(size.x, size.y);
-      // the lens blur's targets, its copy among them (the motion blur
-      // draws there while the lens rests)
-      lensBlur?.setSize(size.x, size.y);
-      antialiasing.setSize(size);
-      outline.setSize(size.x, size.y);
+      if (sizeAsked) {
+        return;
+      }
+      sizeAsked = true;
+      // A compile in flight made its pipelines from the scene target's
+      // and the outline's textures as they were when it was called; a
+      // resize destroys them, and the pipelines it makes after would have
+      // no depth format (an upstream workaround: docs/rendering.md,
+      // "Workarounds for upstream bugs"). Taken once it settles, at the
+      // canvas's size then.
+      betweenCompiles(renderer, () => {
+        sizeAsked = false;
+        if (stackDisposed) {
+          return;
+        }
+        renderer.getDrawingBufferSize(size);
+        target.setSize(size.x, size.y);
+        beforeAa.setSize(size.x, size.y);
+        // the lens blur's targets, its copy among them (the motion blur
+        // draws there while the lens rests)
+        lensBlur?.setSize(size.x, size.y);
+        antialiasing.setSize(size);
+        outline.setSize(size.x, size.y);
+      });
     },
+    sizing: () => sizeAsked,
     setSelection: (selection, flash) => outline.set(selection, flash),
     sceneDepth: depthTexture,
     setOverlay: (next) => {

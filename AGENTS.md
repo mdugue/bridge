@@ -126,8 +126,10 @@ itself). See ADR 0005.
 - A TSL `select` and a `Loop` body are scopes: in per-pixel graphs use
   `mix`/`step`, and take what a loop reads into a `toVar()` before it.
   A packed word or a hash seed reaches the fragment as a FLAT varying.
-- Every `compileAsync` runs in its turn (`compileInTurn`), and a frame
-  names the targets it draws into — workarounds for three r187 bugs
+- Every `compileAsync` runs in its turn (`compileInTurn`), started into
+  its target and leaving it set (`compileInto`); a screen target resizes
+  only `betweenCompiles`; a frame names the targets it draws into —
+  workarounds for three r187 bugs
   (`docs/rendering.md`, "Workarounds for upstream bugs"). Builds are per
   kind of camera: Modell's parallel camera has its own
   (`PostStack.warmView`).

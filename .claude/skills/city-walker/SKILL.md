@@ -381,7 +381,10 @@ and therefore what keeps builds out of frames:
   renderer around every await inside it, and two in flight resume into
   each other's state and throw (an upstream bug, worked around until a
   release fixes it: `docs/rendering.md`, "Workarounds for upstream
-  bugs"). Within one call three compiles the GPU
+  bugs"). A compile is started through `compileInto`, which leaves its
+  target set (the first build reads it after the call returns), and the
+  post stack's screen targets resize only `betweenCompiles` (a compile
+  in flight makes its pipelines from their formats). Within one call three compiles the GPU
   pipelines side by side, so a whole set of stand-ins goes in one call
   (`PipelineAnchors.anchorAll`: the Ausschnitt's holds, Modell's warm-up)
   — never real tile objects, which a tile may free mid-call. A queued
