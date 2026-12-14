@@ -159,9 +159,9 @@ const ownColour = Fn((builder: NodeBuilder) => {
  */
 const windowGlow = Fn((builder: NodeBuilder) => {
   const { geometry } = builder;
-  if (
-    !(geometry?.hasAttribute("facade") && geometry.hasAttribute("featureId"))
-  ) {
+  if (!(
+    geometry?.hasAttribute("facade") && geometry.hasAttribute("featureId")
+  )) {
     return vec3(0);
   }
   const table = ownSlotTexture("clayObjects", OBJECT_TABLE_LIKE);

@@ -18,9 +18,9 @@ how it is built.
 | [0009](./0009-shadow-recipe.md) | Light, shadows and post: soft PCF redrawn on demand, four concentric rings, a baked horizon for the far field, a fixed lamp pool, DoF dropped while moving, AO never |
 | [0010](./0010-opaque-clay-buildings-only.md) | The look: opaque clay on a painted ground, colours within one palette, windows drawn by the shader, detail soft, water matte |
 | [0012](./0012-openstreetmap-for-what-official-data-lacks.md) | Sources: official data first, OSM and Wikidata for what it lacks, named stand-ins marked per city, no look switch per city |
-| [0018](./0018-lite-profile-for-headless-tests-real-gpu-for-visuals.md) | Headless tests run a lite profile and count frames; visuals are judged on a real GPU; the Snapshot is a validated contract |
+| [0018](./0018-lite-profile-for-headless-tests-real-gpu-for-visuals.md) | Headless tests run a lite profile and count frames; a picture is judged on a real GPU, and compared with its base in two tiers (CI's software renderer as a tripwire, a real GPU); the Snapshot is a validated contract |
 | [0021](./0021-docs-published-under-wissen-with-prerendered-diagrams.md) | docs/ is published as /wissen, and its diagrams are prerendered SVG |
-| [0024](./0024-site-streams-as-3d-tiles.md) | The build bakes each city into a 3D Tiles tileset that streams around the camera, content-hashed, first frame before the rest |
+| [0024](./0024-site-streams-as-3d-tiles.md) | The build bakes each city into a 3D Tiles tileset that streams around the camera, content-hashed, its bytes the same from every machine, first frame before the rest |
 | [0027](./0027-webgpu-renderer-and-tsl.md) | WebGPURenderer and TSL node materials, one path, public API only |
 | [0030](./0030-terrain-tin-and-wall-snap.md) | The ground: a TIN of the native DGM, its static parts baked in, every part meeting it by one set of rules |
 | [0032](./0032-camera-never-inside-a-building.md) | The camera is never below the ground or inside a building |
@@ -41,12 +41,13 @@ how it is built.
 | [0059](./0059-one-schema-per-file-a-bake-hands-over.md) | Every file a bake hands over to TypeScript has one strict zod schema; the build parses it and fails on a mismatch, a test parses every committed file, the viewer takes the types only |
 | [0060](./0060-glass-fronts-read-from-street-photos-by-an-image-model.md) | Glass fronts are read from street photos of any camera by an open image model at fetch time, never in the viewer; the photos' glass is the material where no source names one |
 | [0061](./0061-the-scene-runs-in-a-worker.md) | The scene runs in a worker on an OffscreenCanvas and touches no DOM; the page hosts it; a browser whose worker cannot draw is told so, and the page runs the same server only for debugging (`?thread=main`, `?inspect=1`) |
+| [0063](./0063-the-hud-is-built-on-ui-sdk.md) | The HUD's parts are our code on UI SDK's headless behaviours: no generated files, no second behaviour library, popups in the top layer, the phone's sheets as drawers with snap points |
 
 ## Numbering
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0061), checked against main and the open PRs' branches.
+highest ever used (0063; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
 
 ## Format
 

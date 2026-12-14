@@ -1,11 +1,16 @@
 /**
- * *Frag die Stadt*'s tools (ADR 0056), defined once for both sides: the
- * server binds the Stadtwissen ones (`suche_stadt`, `in_der_naehe`,
- * `fakten`, `quellen`), the card the scene ones (`wo_bin_ich`,
- * `was_ist_da`, `zeige`, `setze_zeit`, `setze_stil`, `datenschicht`). The
- * server passes them to the model (`datenschicht` only where the city has
- * a layer) and never takes a tool list from the request: what the model
- * can do is fixed here.
+ * *Frag die Stadt*'s tools (ADR 0056), defined once for both sides. The
+ * server answers the Stadtwissen ones (`suche_stadt`, `in_der_naehe`,
+ * `fakten`, `quellen`) and `wo_bin_ich` (from the pose the browser sends
+ * with the question), and takes in the follow-up questions
+ * (`vorschlaege`, the card's chips). The ones that change the view
+ * (`SHOWN_TOOLS`: `zeige`, `setze_zeit`, `setze_stil`, `datenschicht`)
+ * it acknowledges at once and the card carries out from the stream, so
+ * the model writes on without waiting for the browser; only
+ * `was_ist_da` — a ray through the crosshair — goes to the browser and
+ * back. The server passes them to the model (`datenschicht` only where
+ * the city has a layer) and never takes a tool list from the request:
+ * what the model can do is fixed here.
  */
 import { toolDefinition } from "@tanstack/ai";
 import { z } from "zod";
@@ -32,18 +37,31 @@ export const searchTool = toolDefinition({
   }),
 });
 
+/** The neighbourhood's radius where the model names none (m). */
+export const NEAR_RADIUS = 120;
+/** Where `zaehle` and `rangfolge` count when the model names no radius
+ *  (m), and the least it may name. */
+export const COUNT_RADIUS = NEAR_RADIUS * 2;
+export const COUNT_RADIUS_MIN = 10;
+/** How many places a ranking lists when the model names no number. */
+export const RANK_SHOWN = 5;
+
 export const nearTool = toolDefinition({
   name: "in_der_naehe",
   description:
-    "Was in der Nähe eines Punkts steht, das Nächste zuerst: Wahrzeichen, Denkmale, benannte und adressierte Gebäude, mit Abstand in Metern.",
+    "Was in der Nähe eines Punkts steht, das Nächste zuerst: Wahrzeichen (bis zum Dreifachen des Umkreises), Denkmale, benannte und adressierte Gebäude, mit Abstand in Metern. Ohne x und y um den Besucher. Sagt, um welchen Punkt und welchen Umkreis es gesucht hat.",
   inputSchema: z.object({
-    x: coordinate.describe("Rechtswert (m, nach Osten)"),
-    y: coordinate.describe("Hochwert (m, nach Norden)"),
+    x: coordinate
+      .optional()
+      .describe("Rechtswert (m, nach Osten); ohne: wo der Besucher steht"),
+    y: coordinate
+      .optional()
+      .describe("Hochwert (m, nach Norden); ohne: wo der Besucher steht"),
     radius: z
       .number()
       .min(10)
       .max(ASK_LIMITS.radius)
-      .default(120)
+      .default(NEAR_RADIUS)
       .describe("Umkreis in Metern"),
   }),
 });
@@ -58,6 +76,132 @@ export const factsTool = toolDefinition({
       .min(2)
       .max(80)
       .describe("die id aus suche_stadt oder in_der_naehe"),
+  }),
+});
+
+/** Where a count or a ranking looks (the shared part of their input). */
+const countArea = {
+  x: coordinate
+    .optional()
+    .describe("Rechtswert der Mitte (m); ohne x und y: um den Besucher"),
+  y: coordinate.optional().describe("Hochwert der Mitte (m)"),
+  radius: z
+    .number()
+    .min(COUNT_RADIUS_MIN)
+    .max(ASK_LIMITS.countRadius)
+    .default(COUNT_RADIUS)
+    .describe("Umkreis in Metern"),
+  ganze_stadt: z
+    .boolean()
+    .optional()
+    .describe("true: im ganzen Stadtmodell statt im Umkreis"),
+  filter: z
+    .string()
+    .min(2)
+    .max(60)
+    .optional()
+    .describe(
+      "Nur, was so heißt oder so ist: eine Baumart („Linde“), eine Nutzung („Kirche“, „Schule“), eine Denkmalart („Brunnen“), ein Name"
+    ),
+};
+
+/** What `zaehle` and `rangfolge` count, with the card's word for each. */
+export const COUNT_LABELS = {
+  baeume: "Bäume",
+  gebaeude: "Gebäude",
+  denkmale: "Denkmale",
+  bruecken: "Brücken",
+  haltestellen: "Haltestellen",
+  wahrzeichen: "Wahrzeichen",
+} as const;
+export type CountKind = keyof typeof COUNT_LABELS;
+export const COUNT_KINDS = Object.keys(COUNT_LABELS) as [
+  CountKind,
+  ...CountKind[],
+];
+
+/** What a ranking orders by, with the card's word for each. */
+export const RANK_LABELS = {
+  hoehe: "Höhe",
+  alter: "Alter",
+  laenge: "Länge",
+} as const;
+export type RankMeasure = keyof typeof RANK_LABELS;
+export const RANK_MEASURES = Object.keys(RANK_LABELS) as [
+  RankMeasure,
+  ...RankMeasure[],
+];
+
+/** The most places a ranking lists. */
+export const RANK_MAX = 10;
+
+const countKinds = z.enum(COUNT_KINDS);
+
+export const countTool = toolDefinition({
+  name: "zaehle",
+  description:
+    "Zählt im Stadtmodell: Bäume (Baumkataster, mit Arten), Gebäude (jedes des LoD2-Modells, mit Nutzung), Denkmale und Brunnen, Brücken, Straßenbahnhaltestellen oder Wahrzeichen — um einen Punkt oder im ganzen Modell, auf Wunsch nur eine Art oder nur, was höher ist als ein Wert. Liefert die Anzahl und wovon wie viele. Für „Wie viele …?“. Zahlen nie schätzen: zählen.",
+  inputSchema: z.object({
+    was: countKinds,
+    ...countArea,
+    hoeher_als: z
+      .number()
+      .min(0)
+      .max(400)
+      .optional()
+      .describe("nur, was höher ist als so viele Meter"),
+  }),
+});
+
+export const rankTool = toolDefinition({
+  name: "rangfolge",
+  description:
+    "Die ersten Plätze nach einem Maß, mit Wert und Lage: Bäume nach Höhe oder Alter (Pflanzjahr), Gebäude nach Höhe, Wahrzeichen nach Höhe oder Alter (Entstehung), Brücken nach Länge — um einen Punkt oder im ganzen Modell. Für „das höchste …“, „die ältesten …“, „die längste …“. Die Plätze kannst du danach mit zeige zeigen; die Karte zeigt sie als Balken.",
+  inputSchema: z.object({
+    was: countKinds,
+    nach: z.enum(RANK_MEASURES),
+    ...countArea,
+    anzahl: z.number().int().min(1).max(RANK_MAX).default(RANK_SHOWN),
+    umgekehrt: z
+      .boolean()
+      .optional()
+      .describe("true: das andere Ende (die niedrigsten, jüngsten, kürzesten)"),
+  }),
+});
+
+const measurePoint = z
+  .object({
+    id: z
+      .string()
+      .min(2)
+      .max(80)
+      .optional()
+      .describe("eine id aus den anderen Werkzeugen"),
+    name: z
+      .string()
+      .min(2)
+      .max(80)
+      .optional()
+      .describe("ein Name, den das Stadtmodell kennt"),
+    x: coordinate.optional(),
+    y: coordinate.optional(),
+  })
+  .refine(
+    (p) =>
+      p.id !== undefined ||
+      p.name !== undefined ||
+      (p.x !== undefined && p.y !== undefined),
+    { message: "ein Ort braucht id, name oder x und y" }
+  )
+  .describe("ein Ort: id, Name oder x und y");
+
+export const measureTool = toolDefinition({
+  name: "miss",
+  description:
+    "Misst zwischen zwei Orten: Abstand (Luftlinie, m), Richtung (Grad und Himmelsrichtung), Gehzeit auf der Luftlinie, und wo das Modell sie kennt den Höhenunterschied des Bodens und der Spitzen. Ohne von: vom Besucher aus. Für „Wie weit ist es zu …?“, „Wie viel höher ist … als …?“.",
+  inputSchema: z.object({
+    von: measurePoint.optional(),
+    nach: measurePoint,
   }),
 });
 
@@ -82,20 +226,50 @@ export const lookTool = toolDefinition({
   inputSchema: z.object({}),
 });
 
+/** The most places one `zeige` shows. */
+export const SHOW_TARGETS = 8;
+/** The widest footprint radius a place may name (m): what
+ *  `knowledgeOf` caps a landmark's at. */
+export const SHOW_RADIUS = 1000;
+
 export const showTool = toolDefinition({
   name: "zeige",
   description:
-    "Fliegt die Ansicht zu einem Ort und richtet den Blick darauf. Ohne aus_der_luft steht der Besucher auf der Straße davor, mit aus_der_luft sieht er von schräg oben darauf.",
+    "Fliegt die Ansicht zu einem oder mehreren Orten, so dass sie ganz und gut sichtbar im Bild stehen: die Kamera rechnet Abstand, Richtung und Neigung aus Grundriss und Höhe selbst. Unter der Antwort erscheint jeder Ort als Knopf, ein Klick fliegt hin. Gib alle Orte an, um die es geht, auch verworfene Kandidaten — den wichtigsten zuerst. Ohne aus_der_luft=false sieht der Besucher von schräg oben darauf; mit aus_der_luft=false steht er auf der Straße vor dem ersten.",
   inputSchema: z.object({
-    x: coordinate.describe("Rechtswert des Ziels"),
-    y: coordinate.describe("Hochwert des Ziels"),
-    h: z
-      .number()
-      .min(0)
-      .max(400)
-      .optional()
-      .describe("Höhe des Ziels über Grund (m)"),
-    aus_der_luft: z.boolean().default(false),
+    ziele: z
+      .array(
+        z.object({
+          name: z.string().min(1).max(200).describe("wie der Ort heißt"),
+          x: coordinate.describe("Rechtswert"),
+          y: coordinate.describe("Hochwert"),
+          z: z
+            .number()
+            .optional()
+            .describe("Grund in m über NN (aus den Werkzeugen)"),
+          h: z
+            .number()
+            .min(0)
+            .max(400)
+            .optional()
+            .describe("Höhe über Grund (m)"),
+          r: z
+            .number()
+            .min(0)
+            .max(SHOW_RADIUS)
+            .optional()
+            .describe("Radius des Grundrisses (m)"),
+        })
+      )
+      .min(1)
+      .max(ASK_LIMITS.results), // a search's whole list; the first eight are shown
+    alle: z
+      .boolean()
+      .default(true)
+      .describe(
+        "bei mehreren Orten: alle in einer Ansicht (true) oder nur den ersten (false, wenn er die Antwort ist und die anderen Vergleiche sind)"
+      ),
+    aus_der_luft: z.boolean().default(true),
   }),
 });
 
@@ -179,7 +353,7 @@ export const styleTool = toolDefinition({
 export type AskLayer = Pick<DataLayerDef, "description" | "key" | "label">;
 
 /** The layer tool, with these layers to choose from. */
-function layerToolOf(layers: readonly AskLayer[]) {
+export function layerToolOf(layers: readonly AskLayer[]) {
   const keys = layers.map((d) => d.key) as [DataLayerKey, ...DataLayerKey[]];
   return toolDefinition({
     name: "datenschicht",
@@ -196,28 +370,34 @@ function layerToolOf(layers: readonly AskLayer[]) {
 }
 
 /** Every layer of any city: what the card binds. The model is offered its
- *  own city's (`sceneToolsFor`), a subset the card's schema also takes. */
+ *  own city's (`layerToolOf`), a subset the card's schema also takes. */
 export const layerTool = layerToolOf(DATA_LAYERS);
 
-/** The tools the browser runs, by name: the card binds each. */
-export const SCENE_TOOLS = [
-  whereTool,
-  lookTool,
-  showTool,
-  timeTool,
-  styleTool,
-  layerTool,
-] as const;
+/** The longest follow-up question a chip carries. */
+const SUGGESTION_CHARS = 70;
+
+export const suggestTool = toolDefinition({
+  name: "vorschlaege",
+  description:
+    "Zeigt unter deiner Antwort bis zu drei kurze Folgefragen als Knöpfe, die der Besucher antippen kann. Rufe es am Ende jeder Antwort einmal auf, im selben Zug wie den Text der Antwort, statt Folgefragen in den Text zu schreiben.",
+  inputSchema: z.object({
+    fragen: z
+      .array(z.string().min(3).max(SUGGESTION_CHARS))
+      .min(1)
+      .max(3)
+      .describe(
+        "Folgefragen aus Sicht des Besuchers, z. B. „Wer hat sie gebaut?“"
+      ),
+  }),
+});
+
+/** The tools the browser runs and answers, by name: the card binds each. */
+export const BROWSER_TOOLS = [lookTool] as const;
 
 /**
- * The scene tools as the model is offered them in a city with these
- * layers: the layer tool with that city's layers and words, none where it
- * has no layer. The same for every request of a site, so the provider's
- * prompt cache holds.
+ * The tools that change the view: the server acknowledges each at once
+ * (ask-run.ts), the card carries it out when its call arrives
+ * (ask-effects.ts) — the model needs nothing back from them. The server
+ * offers the layer tool with its city's layers (`layerToolOf`).
  */
-export function sceneToolsFor(layers: readonly AskLayer[]) {
-  return [
-    ...SCENE_TOOLS.filter((t) => t !== layerTool),
-    ...(layers.length > 0 ? [layerToolOf(layers)] : []),
-  ];
-}
+export const SHOWN_TOOLS = [showTool, timeTool, styleTool, layerTool] as const;

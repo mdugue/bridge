@@ -12,17 +12,18 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import type { CSSProperties, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCoarsePointer } from "./use-coarse-pointer";
 import { loadPercent, loadStageStates } from "@/lib/city/load-stages";
 import { dataLayersOf } from "@/lib/city/data-layers";
@@ -62,10 +63,10 @@ import type { HudTool } from "./hud-toolbar";
 import type { ExportContext } from "./image-export";
 import { InquiryCard } from "./inquiry-card";
 import { InquiryStrip, InquiryTapRing } from "./inquiry-strip";
+import { PickSwipe } from "./pick-swipe-area";
 import { useLiveMode } from "./live-mode";
 import { LocateMessage, useHudMessage, useLocateMe } from "./locate-button";
 import type { Say } from "./locate-button";
-import { LocateOffsiteDialog } from "./locate-offsite-dialog";
 import { ModelInstruments } from "./model-instruments";
 import type { ViewMode } from "./model-rig";
 import { updatePocDebug } from "./poc-debug";
@@ -79,6 +80,7 @@ import {
 import { SceneSidebar } from "./scene-sidebar";
 import { WalkCard } from "./walk-player";
 import { useAskScene } from "./ask-scene";
+import { stepped } from "@/lib/city/pick-swipe";
 import { SidebarPace } from "./sidebar-pace";
 import { whenVisible } from "./page-visible";
 import {
@@ -97,8 +99,26 @@ import { INITIAL_MINUTES, useSceneTime } from "./scene-time";
 import { useSite } from "./site-context";
 import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
-import { useOnce } from "./use-once";
+import { useLatch, useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
+import { cn } from "cn";
+import { CardAsk } from "./card-ask";
+import type { CardAnswer, CardNarration, CardQuestion } from "./card-ask";
+import { askSelection, sameSelection } from "@/lib/city/ask-selection";
+import type { AskSelection } from "@/lib/city/ask-selection";
+
+/**
+ * The off-site dialog: a chunk of its own (it brings the dialog), loaded
+ * when a fix first lands off the tiles.
+ */
+const LocateOffsiteDialog = dynamic(
+  async () => {
+    const { LocateOffsiteDialog: dialog } =
+      await import("./locate-offsite-dialog");
+    return dialog;
+  },
+  { ssr: false }
+);
 
 /**
  * *Frag die Stadt* (ADR 0056): the chat client, its tool schemas and the
@@ -107,6 +127,16 @@ import { TEARDOWN_WAIT_MS } from "./scene-protocol";
  * by it.)
  */
 const AskCity = dynamic(async () => await import("./ask-city"), { ssr: false });
+
+/**
+ * The selection's stack of cards: a chunk of its own, loaded with the
+ * first pick (it brings `motion`); the Detailansicht stands alone until
+ * it is there.
+ */
+const PickStack = lazy(async () => {
+  const { PickStack: stack } = await import("./pick-stack");
+  return { default: stack };
+});
 
 /** A walk's glides take this much longer than a jump to a place: the
  *  stop's story starts on the way. */
@@ -195,9 +225,8 @@ function usePointerLocked(): boolean {
 
 /** Floating button that opens the sidebar; hidden while it is open. */
 const SettingsToggle = () => {
-  const { toggleSidebar, state, isMobile, openMobile } = useSidebar();
-  const open = isMobile ? openMobile : state === "expanded";
-  if (open) {
+  const { toggleSidebar, open, isMobile, openMobile } = useSidebar();
+  if (isMobile ? openMobile : open) {
     return null;
   }
   return (
@@ -329,7 +358,7 @@ const SceneOverlays = ({
   onToggleModel: () => void;
   onTurn: (deg: number) => void;
 }) => {
-  const { state, isMobile, openMobile } = useSidebar();
+  const { open, isMobile, openMobile } = useSidebar();
   const mode = useSceneStatus("mode");
   const inquiry = useSceneStatus("inquiry");
   const model = mode === "model";
@@ -340,7 +369,7 @@ const SceneOverlays = ({
   // On a desktop the open panel floats at the right: Modell's instruments
   // (bottom left) are its legend and stay; the walker's controls step
   // aside as before.
-  if (!isMobile && state === "expanded") {
+  if (!isMobile && open) {
     return model ? (
       <LiveModelInstruments
         className="absolute bottom-6 left-5"
@@ -474,6 +503,10 @@ const OffsiteDialog = ({
 }) => {
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const handleDismiss = locate.dismissOffsite;
+  // mounted from the first off-site fix on, so it can fade out when closed
+  if (!useLatch(locate.offsite !== null)) {
+    return null;
+  }
   return (
     <LocateOffsiteDialog
       offsite={locate.offsite}
@@ -542,12 +575,12 @@ const ShellLoadScreen = (props: {
   destination?: string;
   handedOver: boolean;
 }) => {
-  const { isMobile, state } = useSidebar();
+  const { isMobile, open } = useSidebar();
   const { fractions, skipped } = useSceneStatus("progress");
   return (
     <LoadScreen
       {...props}
-      besidePanel={!isMobile && state === "expanded"}
+      besidePanel={!isMobile && open}
       percent={loadPercent(fractions, skipped)}
       stages={loadStageStates(fractions, skipped)}
     />
@@ -758,7 +791,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   /**
    * Shows a walk's stop: a slow glide to its view (the card can be read,
    * or heard, on the way) — a jump only out of Modell, which no glide
-   * leaves —, today at the stop's hour, in its picture style.
+   * leaves —, today at the stop's hour, the light turning to it over the
+   * glide, in its picture style.
    */
   const showStop = (walk: Walk, index: number) => {
     const stop = walk.stops[index];
@@ -769,7 +803,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     if (walking === null) {
       beforeWalk.current = { at: time.current(), style: look.get().style };
     }
-    setAsking(false);
+    closeAsk();
     setWalking({ index, walk });
     // the sun travels with the camera: no jump from one hour to the next
     const hour = time.glideTo(stopDate(stop, today()));
@@ -799,12 +833,84 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   // Frag die Stadt (ask-city.tsx): its card in the walk card's place, so
   // one ends the other.
   const [asking, setAsking] = useState(false);
-  const askScene = useAskScene(handleRef, look, time, site, pace);
-  const toggleAsk = () => {
-    if (!asking && walking) {
+  const selectedInquiry = useCallback(
+    () => sceneStatus.get("inquiry")?.inquiry ?? null,
+    [sceneStatus]
+  );
+  const askScene = useAskScene(
+    handleRef,
+    look,
+    time,
+    site,
+    pace,
+    selectedInquiry
+  );
+  // the selection's *Alle zeigen*: one view from the air that holds every
+  // pick, framed as an answer's places are (lib/city/ask-view.ts)
+  const showAllPicks = useCallback(async () => {
+    const targets = (await handleRef.current?.pickTargets()) ?? [];
+    const framed =
+      targets.length > 0
+        ? await askScene.frameView(targets, askScene.from())
+        : null;
+    if (framed) {
+      // the eye over the ground its height was framed on; the visitor's
+      // own glide, not an answer's (`askScene.show`): the chat's stop
+      // button leaves it
+      handleRef.current?.flyToViewpoint(
+        framed.view,
+        framed.ground === undefined ? {} : { ground: framed.ground }
+      );
+    }
+  }, [askScene]);
+  // a question the Detailansicht asks, until the chat takes it, and its
+  // answer told back there
+  const [cardQuestion, setCardQuestion] = useState<CardQuestion | null>(null);
+  const [narration, setNarration] = useState<CardNarration | null>(null);
+  const cardCount = useRef(0);
+  const askAbout = (text: string, about: AskSelection) => {
+    if (walking) {
       endWalk();
     }
-    setAsking((open) => !open);
+    setAsking(true);
+    cardCount.current += 1;
+    const n = cardCount.current;
+    setCardQuestion({ about, n, text });
+    setNarration({
+      about,
+      failed: false,
+      model: "",
+      n,
+      question: text,
+      text: "",
+    });
+  };
+  const handleCardAnswer = (answer: CardAnswer) => {
+    setNarration((told) =>
+      told?.n === answer.n ? { ...told, ...answer } : told
+    );
+  };
+  // the chat has the question: a chat opened again does not ask it twice
+  const handleCardTaken = (n: number) => {
+    setCardQuestion((asked) => (asked?.n === n ? null : asked));
+  };
+  // closed before it took the question (no key given): nothing is told
+  const closeAsk = () => {
+    setAsking(false);
+    if (cardQuestion) {
+      setCardQuestion(null);
+      setNarration((told) => (told?.n === cardQuestion.n ? null : told));
+    }
+  };
+  const toggleAsk = () => {
+    if (asking) {
+      closeAsk();
+      return;
+    }
+    if (walking) {
+      endWalk();
+    }
+    setAsking(true);
   };
   const endWalk = () => {
     // ended on the way: the camera stays where it is, not flying on alone
@@ -1287,8 +1393,11 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
 
               {asking && (
                 <AskCity
+                  cardQuestion={cardQuestion}
                   coarse={coarse}
-                  onClose={() => setAsking(false)}
+                  onCardAnswer={handleCardAnswer}
+                  onCardTaken={handleCardTaken}
+                  onClose={closeAsk}
                   scene={askScene}
                   site={site.id}
                 />
@@ -1299,15 +1408,27 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   index={walking.index}
                   onClose={endWalk}
                   onIndex={(i) => showStop(walking.walk, i)}
+                  onPlace={(place) => handleRef.current?.pickPlaces([place])}
                   walk={walking.walk}
                 />
               )}
               <InquiryPanel
+                besideAsk={asking && !coarse}
                 coarse={coarse}
+                narration={narration}
+                onAsk={askAbout}
+                onActivate={(i) => handleRef.current?.selectPick(i)}
+                onAdding={(on) => handleRef.current?.setAddingPicks(on)}
                 onClose={closeInquiry}
                 onPreview={(i) => handleRef.current?.previewCandidate(i)}
+                onRemove={(i) => {
+                  handleRef.current?.removePick(i);
+                }}
                 onSelect={(i) => {
                   settle(handleRef.current?.selectCandidate(i));
+                }}
+                onShowAll={() => {
+                  void showAllPicks();
                 }}
               />
               {/* a phone's walk sheet owns the bottom: the stick and the
@@ -1436,41 +1557,69 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   );
 };
 
-/**
- * The viewer under the tooltips' provider (the panel's open at once: its
- * delay). Here, not in the root layout: no other page shows a tooltip,
- * and each would load the tooltips' code for it.
- */
-const CityWalkWithTooltips = (props: Props) => (
-  <TooltipProvider>
-    <CityWalk {...props} />
-  </TooltipProvider>
-);
-
-export default CityWalkWithTooltips;
+export default CityWalk;
 
 /**
- * The asked thing's card and what else the ray met: on a desktop one
- * column at the left, the card over the list; on a touch screen the sheet
- * with the chips above it. The tap's ring either way.
+ * The asked thing's card, what else the ray met and the selection: on a
+ * desktop one column at the left, the selection over the card over the
+ * list; on a touch screen the sheet with the chips and the selection
+ * above it. The tap's ring either way.
  */
 const InquiryPanel = ({
+  besideAsk,
   coarse,
+  narration,
+  onAsk,
+  onActivate,
+  onAdding,
   onClose,
   onPreview,
+  onRemove,
   onSelect,
+  onShowAll,
 }: {
+  /** the chat is open on a wide screen: the card stands right of it */
+  besideAsk: boolean;
   coarse: boolean;
+  /** the answer to a question this card asked */
+  narration: CardNarration | null;
+  onAsk: (question: string, about: AskSelection) => void;
+  onActivate: (index: number) => void;
+  onAdding: (on: boolean) => void;
   onClose: () => void;
   onPreview: (index: number | null) => void;
+  onRemove: (index: number) => void;
   onSelect: (index: number) => void;
+  onShowAll: () => void;
 }) => {
   const asked = useSceneStatus("inquiry");
   const provenanceUrl = useSceneStatus("site")?.provenanceUrl ?? null;
   if (!asked) {
     return null;
   }
-  const { along, inquiry } = asked;
+  const { along, inquiry, picked } = asked;
+  // the open card's × (and Esc, and the sheet swiped away) closes that
+  // card: among several picks it leaves the selection and the next comes
+  // forward; the last one closes the question
+  const closeCard =
+    picked.picks.length > 1 ? () => onRemove(picked.active) : onClose;
+  const stack = (card?: ReactNode) => (
+    <Suspense fallback={card ?? null}>
+      <PickStack
+        active={picked.active}
+        adding={picked.adding}
+        onActivate={onActivate}
+        onAdding={onAdding}
+        onRemove={onRemove}
+        onShowAll={onShowAll}
+        overStrip={along !== null}
+        picks={picked.picks}
+        sheet={coarse}
+      >
+        {card}
+      </PickStack>
+    </Suspense>
+  );
   const strip = along && (
     <InquiryStrip
       along={along}
@@ -1479,10 +1628,22 @@ const InquiryPanel = ({
       sheet={coarse}
     />
   );
+  const shown = askSelection(inquiry);
   const card = (
     <InquiryCard
+      ask={
+        <CardAsk
+          inquiry={inquiry}
+          narration={
+            narration && shown && sameSelection(narration.about, shown)
+              ? narration
+              : null
+          }
+          onAsk={onAsk}
+        />
+      }
       inquiry={inquiry}
-      onClose={onClose}
+      onClose={closeCard}
       provenanceUrl={provenanceUrl}
       sheet={coarse}
     />
@@ -1492,12 +1653,27 @@ const InquiryPanel = ({
       {along && <InquiryTapRing along={along} />}
       {coarse ? (
         <>
+          {stack()}
           {strip}
-          {card}
+          {/* a sideways swipe across the sheet leafs through the picks */}
+          <PickSwipe
+            enabled={picked.picks.length > 1}
+            onStep={(by) =>
+              onActivate(stepped(picked.active, by, picked.picks.length))
+            }
+          >
+            {card}
+          </PickSwipe>
         </>
       ) : (
-        <div className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-[min(22rem,calc(100%-2rem))] lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem] flex-col items-stretch gap-2">
-          {card}
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-y-4 z-20 flex w-[min(22rem,calc(100%-2rem))] lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem] flex-col items-stretch gap-2",
+            // the chat stands bottom left: the card beside it, not under it
+            besideAsk ? "left-[25.75rem] lg:left-[27.75rem]" : "left-4"
+          )}
+        >
+          {stack(card)}
           {strip}
         </div>
       )}

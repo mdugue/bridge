@@ -1,5 +1,5 @@
 /**
- * `bun scripts/street-photos.ts <site> [--n N] [--seed S]`: the street
+ * `bun scripts/street-photos.ts <site> [--n N] [--seed S] [--skip FILE]`: the street
  * photos the model-fault check compares the twin with (docs/routines.md,
  * the `model-faults` skill). Picks N recent Panoramax photos spread over
  * the site — one per 400 m cell, the cells drawn by the seed (by default
@@ -11,6 +11,11 @@
  * - `street-photos/<site>/foto-<n>.jpg`: the photo (2048 px wide);
  * - `street-photos/<site>/pairs.json`: who took each photo, when, under
  *   which licence, and where it is on Panoramax.
+ *
+ * `--skip FILE` leaves out every photo whose Panoramax id stands anywhere
+ * in that file's text (the reports of earlier weeks, as they are): the
+ * newest photo of a cell stays the newest for months, and one week in
+ * two picked photos an earlier report had compared already.
  *
  * Both folders are gitignored: the photos are CC BY-SA and stay out of
  * the repository. Panoramax only (ADR: no Google Street View; Mapillary's
@@ -167,10 +172,22 @@ export function lonLatBox(epsg: number, cell: Cell): number[] | null {
   ];
 }
 
-/** The newest of a cell's usable photos inside it, or null. */
+const PANORAMAX_ID =
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu;
+
+/** Every Panoramax id (a UUID) a text names, lower-cased. */
+export function idsIn(text: string): Set<string> {
+  return new Set(
+    (text.match(PANORAMAX_ID) ?? []).map((id) => id.toLowerCase())
+  );
+}
+
+/** The newest of a cell's usable photos inside it that `seen` does not
+ *  name, or null. */
 export function newestIn<T extends PanoramaxItem & { x: number; y: number }>(
   items: readonly T[],
-  cell: Cell
+  cell: Cell,
+  seen: ReadonlySet<string> = new Set()
 ): T | null {
   let best: T | null = null;
   for (const item of items) {
@@ -182,6 +199,7 @@ export function newestIn<T extends PanoramaxItem & { x: number; y: number }>(
     if (
       inside &&
       usable(item) &&
+      !seen.has(item.id.toLowerCase()) &&
       (!best || item.properties.datetime > best.properties.datetime)
     ) {
       best = item;
@@ -228,7 +246,8 @@ async function photoBytes(href: string): Promise<Uint8Array | null> {
 async function pickPhotos(
   epsg: number,
   cells: readonly Cell[],
-  n: number
+  n: number,
+  seen: ReadonlySet<string>
 ): Promise<{
   picked: (PanoramaxItem & { x: number; y: number })[];
   looked: number;
@@ -253,7 +272,7 @@ async function pickPhotos(
       const p = latLngToUtm(epsg, lat, lon);
       return p ? [{ ...item, ...p }] : [];
     });
-    const best = newestIn(items, cell);
+    const best = newestIn(items, cell, seen);
     if (best) {
       picked.push(best);
     }
@@ -269,6 +288,8 @@ async function main() {
   };
   const n = Number(flag("--n") ?? 8);
   const seed = flag("--seed") ?? isoWeek(new Date());
+  const skip = flag("--skip");
+  const seen = skip ? idsIn(readFileSync(skip, "utf-8")) : new Set<string>();
   const manifestPath = path.join(ROOT, "public/data", site.id, "manifest.json");
   if (!existsSync(manifestPath)) {
     throw new Error(
@@ -280,7 +301,8 @@ async function main() {
   const { picked, looked } = await pickPhotos(
     epsg,
     cellsInOrder(siteExtentOf(site), seed),
-    2 * n
+    2 * n,
+    seen
   );
   const heightAt = await siteDgm(
     site,

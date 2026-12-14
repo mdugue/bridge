@@ -376,7 +376,7 @@ export function serveScene(
       booted.setListening(true);
     }
     const { landmarks, latLng, mapPicture, offset, provenanceUrl } = booted;
-    const { terrainBounds, walksUrl } = booted;
+    const { konserveUrl, terrainBounds, walksUrl } = booted;
     const mirror = mirrorOf(booted);
     lastMirror = JSON.stringify(mirror);
     send({
@@ -389,6 +389,7 @@ export function serveScene(
         provenanceUrl,
         terrainBounds,
         walksUrl,
+        konserveUrl,
       },
       mirror,
     });
