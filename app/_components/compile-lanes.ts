@@ -16,19 +16,69 @@
  * walk that waits for it — none of them uploaded that drawable.
  */
 
-/**
- * The compiles in flight on each renderer, the last one queued.
- */
-const turns = new WeakMap<object, Promise<void>>();
+/** One renderer's line of compiles. */
+interface Line {
+  /** a compile's `start` has run and its compile has not settled */
+  busy: boolean;
+  /** the next start is asked for (in a microtask) */
+  asked: boolean;
+  /** the compiles waiting for their turn, oldest first: each the call
+   *  that lets it go on */
+  waiting: (() => void)[];
+  /** what waits for the compile in flight to settle, ahead of the next */
+  between: (() => void)[];
+}
 
-/** How many compiles each renderer has queued or in flight. */
-const queued = new WeakMap<object, number>();
+const lines = new WeakMap<object, Line>();
+
+function lineOf(renderer: object): Line {
+  let line = lines.get(renderer);
+  if (!line) {
+    line = { asked: false, between: [], busy: false, waiting: [] };
+    lines.set(renderer, line);
+  }
+  return line;
+}
 
 /** The compiles queued or in flight on `renderer` (a debug read: on a
  *  slow GPU a tile shows after its compile wait while its compile still
  *  waits for its turn). */
 export function compilesQueued(renderer: object): number {
-  return queued.get(renderer) ?? 0;
+  const line = lines.get(renderer);
+  return line ? line.waiting.length + (line.busy ? 1 : 0) : 0;
+}
+
+/** Runs what waited between two compiles, then starts the next one. A
+ *  change that throws stops neither the other changes nor the line: its
+ *  error is thrown on its own, outside the compile it waited for. */
+function advance(line: Line): void {
+  line.asked = false;
+  for (const run of line.between.splice(0)) {
+    try {
+      run();
+    } catch (error) {
+      queueMicrotask(() => {
+        throw error;
+      });
+    }
+  }
+  const turn = line.waiting.shift();
+  if (turn) {
+    line.busy = true;
+    turn();
+  }
+}
+
+function ask(line: Line): void {
+  if (line.busy || line.asked) {
+    return;
+  }
+  line.asked = true;
+  queueMicrotask(() => {
+    if (!line.busy) {
+      advance(line);
+    }
+  });
 }
 
 /**
@@ -54,21 +104,66 @@ export async function compileInTurn(
   renderer: object,
   start: () => Promise<void>
 ): Promise<void> {
-  const before = turns.get(renderer) ?? Promise.resolve();
-  const compiling = before.then(start);
-  turns.set(
-    renderer,
-    compiling.catch(() => {
-      // the failure reaches the caller through `compiling`; the next turn
-      // runs whether or not this one failed
-    })
-  );
-  queued.set(renderer, compilesQueued(renderer) + 1);
+  const line = lineOf(renderer);
+  // its turn: `advance` marks the line busy and lets this one go on
+  await new Promise<void>((resolve) => {
+    line.waiting.push(resolve);
+    ask(line);
+  });
   try {
-    await compiling;
+    await start();
   } finally {
-    queued.set(renderer, compilesQueued(renderer) - 1);
+    line.busy = false;
+    advance(line);
   }
+}
+
+/**
+ * Runs `change` once no compile is in flight on `renderer`: now if none
+ * is, else as soon as the one in flight settles, ahead of the compiles
+ * still waiting for their turn. For what a compile in flight reads after
+ * its first await: three r187's `compileAsync` takes the target's textures
+ * when it is called and makes each pipeline from their GPU formats later,
+ * so a target resized meanwhile — its textures destroyed, made again only
+ * by the next frame that draws into it — builds pipelines without a depth
+ * format (an upstream workaround, docs/rendering.md, "Workarounds for
+ * upstream bugs").
+ */
+export function betweenCompiles(renderer: object, change: () => void): void {
+  const line = lineOf(renderer);
+  if (line.busy) {
+    line.between.push(change);
+  } else {
+    change();
+  }
+}
+
+/** What `compileInto` needs of the renderer. */
+interface Targeted<Target> {
+  setRenderTarget: (target: Target | null) => void;
+}
+
+/**
+ * Makes `into` the target (null: the canvas) and starts the compile
+ * `call` makes, leaving `into` set: three r187's `compileAsync` sets each
+ * work item's target as it begins it, but the first item's node build goes
+ * on after the call has returned — after its vertex stage, in the same
+ * task — and reads the target then for the fragment's output (its
+ * components, the tone mapping): a target put back as the call returns
+ * was built for instead. The name plate's shadow, compiled for the canvas
+ * right after the selection outline's last compile had left its two-channel
+ * blur target set, so got a two-component output its canvas pipeline
+ * refused (an upstream workaround, docs/rendering.md, "Workarounds for
+ * upstream bugs"). Nothing has to put the target back: each frame names
+ * the targets it draws into and ends on the canvas.
+ */
+export async function compileInto<Target, T>(
+  renderer: Targeted<Target>,
+  into: Target | null,
+  call: () => Promise<T>
+): Promise<T> {
+  renderer.setRenderTarget(into);
+  return await call();
 }
 
 /** A drawable's step as the record holds it: the material it compiled
