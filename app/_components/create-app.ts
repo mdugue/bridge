@@ -3901,11 +3901,9 @@ async function bootApp(
     tier: budget.tier,
     camera: activeCamera,
     parallel: () => modelRig.parallel(),
-    unsettled: () =>
-      sunRig.shadowBusy() ||
-      !postStack.getFocusInfo().settled ||
-      postStack.sizing(),
+    unsettled: () => sunRig.shadowBusy() || !postStack.getFocusInfo().settled,
     resized: () => postStack.setSize(),
+    resizing: () => postStack.sizing(),
   });
   cleanups.push(capture.drop);
   // Each fine ground level on the rasters its distance asks for: the full

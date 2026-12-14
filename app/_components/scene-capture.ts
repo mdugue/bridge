@@ -43,12 +43,15 @@ export interface SceneCaptureContext {
   /** whether that camera is Modell's parallel one */
   parallel: () => boolean;
   /** whether the picture is still coming together (the shadow rings
-   *  redrawing, the lens growing in or focusing, the screen targets not
-   *  yet at the canvas's size): a capture waits for it,
+   *  redrawing, the lens growing in or focusing): a capture waits for it,
    *  `CAPTURE_HOLD_MS` at most */
   unsettled: () => boolean;
   /** the renderer's pixel ratio changed: the screen targets follow */
   resized: () => void;
+  /** whether the screen targets are yet to take the canvas's size (a
+   *  compile in flight holds the resize): a capture waits for it, as long
+   *  as it takes — drawn before, the picture is the old size stretched */
+  resizing: () => boolean;
 }
 
 /**
@@ -138,9 +141,12 @@ export function createSceneCapture(ctx: SceneCaptureContext): SceneCapture {
    *  landing tiles never holds it for good. */
   const aim = () => {
     // the tier's resolution first: the post stack may take the size a
-    // frame or two later (`unsettled` holds the capture for it)
+    // compile later
     if (!capture && queue.length > 0) {
       fullResolution();
+      if (ctx.resizing()) {
+        return;
+      }
     }
     const waiting = !capture && queue.length > 0 && ctx.unsettled();
     heldFrom = waiting ? (heldFrom ?? performance.now()) : null;

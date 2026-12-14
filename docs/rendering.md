@@ -2000,12 +2000,16 @@ draws into it, so the pipelines made in between have neither a colour
 nor a depth format (`Async render pipeline creation failed …
 GPUDepthStencilState: Required member is undefined`). On an iPhone it
 came 20–30 ms after the frame meter changed the resolution
-(`ground-lit`, `MeshStandardNodeMaterial`); the sightings at a cold
-start and as Modell was entered fit it too. *Worked around*: the post
+(`ground-lit`, `MeshStandardNodeMaterial`). The earlier sightings at a
+cold start and as Modell was entered (2026-10-30 on, "a context with no
+colour target", taken for the shadow pass) may be the same — both come
+with resolution steps — but were not traced: seen again with this
+workaround, they are something else. *Worked around*: the post
 stack resizes its screen targets only between two compiles
 (`PostStack.setSize` through `betweenCompiles`, compile-lanes.ts), the
-frames meanwhile drawing them at the old size, and a picture waits for
-the size (`sizing`). *Once fixed* (a compile reads the formats when it
+frames meanwhile drawing them at the old size (a compile always
+settles: on a lost device its pipelines resolve invalid), and a picture
+waits for the size (`sizing`). *Once fixed* (a compile reads the formats when it
 is called, or holds its targets): `setSize` resizes at once. Not
 reported yet.
 

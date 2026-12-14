@@ -1252,7 +1252,9 @@ export function createNameplate(deps: NameplateDeps): Nameplate {
       }
     },
     // The output settings are set back as the call returns, so a frame
-    // drawn while it compiles keeps its own. three r187 keys a canvas
+    // drawn while it compiles keeps its own (the first build, which goes on
+    // after the call, reads the scene's then: held longer, they would
+    // reach the frames). three r187 keys a canvas
     // pipeline by the output colour space when the compile's work runs,
     // after its first await: the programs and shader modules warmed here
     // are the plate's, but on WebGPU the first plate makes its pipeline
