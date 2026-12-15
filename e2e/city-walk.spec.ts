@@ -2881,7 +2881,7 @@ test.describe("mobile", { tag: "@phone" }, () => {
     );
     await withFramesHeld(phonePage, async () => {
       await phonePage
-        .getByRole("button", { name: /Fragen/ })
+        .getByRole("button", { name: /Fragen/u })
         .first()
         .tap();
       const dock = phonePage.getByTestId("ask-dock");
