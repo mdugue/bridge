@@ -866,21 +866,25 @@ const Conversation = ({
     chatRef.current = chat;
   });
   useEffect(() => {
+    const send = async (q: string, voice: boolean) => {
+      await bridge.ready();
+      const n = chatRef.current.messages.filter(
+        (m) => m.role === "user"
+      ).length;
+      const list = Array.from(
+        { length: n + 1 },
+        (_, i) => surfaces.get()[i] ?? null
+      );
+      list[n] = bridge.surface();
+      surfaces.set(list);
+      bridge.asked();
+      await chatRef.current.sendMessage(q, { body: { voice } });
+    };
     const detach = session.attachRun({
       // `voice` with the question itself: a spoken one turns reading on
       // in the same tap, before forwardedProps has seen it
       send: (q, voice) => {
-        const n = chatRef.current.messages.filter(
-          (m) => m.role === "user"
-        ).length;
-        const list = Array.from(
-          { length: n + 1 },
-          (_, i) => surfaces.get()[i] ?? null
-        );
-        list[n] = bridge.surface();
-        surfaces.set(list);
-        bridge.asked();
-        void chatRef.current.sendMessage(q, { body: { voice } });
+        void send(q, voice);
       },
       stop: () => chatRef.current.stop(),
     });

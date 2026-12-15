@@ -53,6 +53,11 @@ const inCard = (ref: string) =>
   elementOf(ref)?.closest(`[${ASK_CARD_ATTR}]`) != null;
 
 /** One snapshot entry as the summary names it. */
+/** How long a question or a step waits for the Stadtansicht, and how
+ *  often it looks. */
+const READY_WAIT_MS = 2000;
+const READY_STEP_MS = 50;
+
 function control(entry: AgentComponent): SurfaceControl {
   const value =
     entry.label === CITY_VIEW_LABEL
@@ -193,6 +198,20 @@ function makeBridge(first: string) {
     unregisterUi();
     unregisterKnowledge();
   };
+  /** Waits until the Stadtansicht is among the controls: its host loads
+   *  apart from the chat, and a question or a step before it would miss
+   *  it. Gives up after READY_WAIT_MS. */
+  const ready = async (): Promise<void> => {
+    const until = Date.now() + READY_WAIT_MS;
+    while (
+      Date.now() < until &&
+      !agent.snapshot().some((e) => e.label === CITY_VIEW_LABEL)
+    ) {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, READY_STEP_MS);
+      });
+    }
+  };
   return {
     agent,
     /** the city the page shows now: another one starts afresh */
@@ -227,8 +246,10 @@ function makeBridge(first: string) {
       history.clear();
       operated(false);
     },
+    ready,
     /** runs a `bediene` call's steps; a refusal is told back next time */
     async operate(steps: readonly OperateStep[]): Promise<boolean> {
+      await ready();
       chatActing += 1;
       const result = await agent
         .act({
