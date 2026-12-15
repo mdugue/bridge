@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import { dropKeys, holdKey } from "./lasso-press";
 import { attachTouchControls, LONG_PRESS_MS } from "./touch-controls";
 import type { TouchControlsCallbacks } from "./touch-controls";
 
@@ -168,6 +169,59 @@ test("a one-finger drag reports per-event deltas, not cumulative ones", () => {
     [10, 0],
     [5, -3],
   ]);
+});
+
+test("a Shift drag with the mouse draws the lasso: it does not look; its click still asks", () => {
+  const { fire, calls } = harness();
+  const mouse = { pointerType: "mouse", shiftKey: true };
+  fire("pointerdown", { ...mouse, pointerId: 1, clientX: 0, clientY: 0 });
+  fire("pointermove", { ...mouse, pointerId: 1, clientX: 40, clientY: 30 });
+  fire("pointerup", { ...mouse, pointerId: 1, clientX: 40, clientY: 30 });
+  expect(calls.look).toEqual([]);
+  fire("pointerdown", {
+    ...mouse,
+    pointerId: 2,
+    clientX: 100,
+    clientY: 100,
+    timeStamp: 1000,
+  });
+  fire("pointerup", {
+    ...mouse,
+    pointerId: 2,
+    clientX: 100,
+    clientY: 100,
+    timeStamp: 1050,
+  });
+  expect(calls.tap).toHaveLength(1);
+});
+
+test("Shift with a walk key held is the sprint: the drag still looks", () => {
+  const { fire, calls } = harness();
+  holdKey("KeyW", true);
+  const mouse = { pointerType: "mouse", shiftKey: true };
+  fire("pointerdown", { ...mouse, pointerId: 1, clientX: 0, clientY: 0 });
+  fire("pointermove", { ...mouse, pointerId: 1, clientX: 40, clientY: 30 });
+  dropKeys();
+  expect(calls.look.length).toBeGreaterThan(0);
+});
+
+test("a press whose capture the lasso took ends there: the next click asks", () => {
+  const { fire, calls } = harness();
+  const mouse = { pointerType: "mouse", shiftKey: true };
+  fire("pointerdown", { ...mouse, pointerId: 1, clientX: 0, clientY: 0 });
+  fire("pointermove", { ...mouse, pointerId: 1, clientX: 40, clientY: 30 });
+  fire("lostpointercapture", {
+    ...mouse,
+    pointerId: 1,
+    clientX: 40,
+    clientY: 30,
+  });
+  expect(calls.tap).toEqual([]);
+  const click = { pointerType: "mouse", pointerId: 2, clientX: 9, clientY: 9 };
+  fire("pointerdown", { ...click, timeStamp: 1000 });
+  fire("pointermove", { ...click, clientX: 10, timeStamp: 1010 });
+  fire("pointerup", { ...click, clientX: 10, timeStamp: 1050 });
+  expect(calls.tap).toHaveLength(1);
 });
 
 test("two fingers pinch relative to their distance at pinch start", () => {
