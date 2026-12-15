@@ -269,7 +269,8 @@ export function useAskScene(
       // before the scene there is nothing to frame: a wide screen's guess
       aspect: () => handleRef.current?.viewAspect() ?? 16 / 9,
       within: (x, y) => siteHoldsPoint(site, x, y),
-      select: (places) => handleRef.current?.pickPlaces(places),
+      select: (places, quiet) => handleRef.current?.pickPlaces(places, quiet),
+      picked: async () => (await handleRef.current?.pickTargets()) ?? [],
       streetView: async (place, from) =>
         (await handleRef.current?.streetViewOf(place, from)) ?? null,
       frameView: async (places, from) => {

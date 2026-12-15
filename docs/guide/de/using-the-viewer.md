@@ -493,9 +493,22 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   oder einen Regler der Seitenleiste ein — mit denselben Bedienelementen,
   die du benutzt, und es sieht, was du seit der letzten Frage daran
   geändert hast — und antwortet in wenigen Sätzen mit ihrer Quelle. Hat es
-  etwas umgestellt, bringt *Zurück zu meiner Ansicht* deine Einstellungen
-  zurück; „wie sähe es aus …“ stellt es nur zur Probe um, mit
-  *Übernehmen* oder *Zurück*. Über jeder Antwort
+  etwas umgestellt, sagt das ein Hinweis oben im Bild, und *Zurück zu
+  meiner Ansicht* bringt deine Einstellungen zurück; „wie sähe es aus …“
+  stellt es nur zur Probe um, mit *Übernehmen* oder *Zurück*. Hat die
+  Antwort ihre Orte statt deiner Auswahl ausgewählt, holt *Vorherige
+  Auswahl* im Hinweis deine zurück. Die Frage steht unten neben den
+  Karten der Auswahl, die dafür nicht zur Seite rücken, und zeigt nur
+  die letzte Antwort; die Uhr oben (*Verlauf*) zeigt das ganze
+  Gespräch. Auf dem Telefon ist die Frage ein Blatt am unteren Rand:
+  unten als Leiste mit dem Eingabefeld und einer Zeile, die sagt, was
+  gerade geschieht oder was die Antwort umgestellt hat; eine Antwort
+  hebt es zur halben Höhe, ganz oben zeigt es das ganze Gespräch, und
+  ein Tipp in die Stadt senkt es wieder. *Mehr* (···) am Eingabefeld
+  hat Vorlesen, ein neues Gespräch und den Schlüssel. Die Orte einer
+  Antwort sind in der Stadt markiert; ein Tipp auf einen davon öffnet
+  seine Karte als eigenes Blatt darüber, und ihr × führt zurück zur
+  Antwort. Über jeder Antwort
   steht in einer Zeile, was es nachgeschlagen und getan hat (ein Klick
   listet jeden Schritt); jede Antwort ist als *KI* gekennzeichnet, und
   die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen.

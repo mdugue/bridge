@@ -28,6 +28,7 @@ const STUB: AskScene = {
   setStyle: () => ({}),
   setTime: () => ({ zeit: "" }),
   select: () => {},
+  picked: async () => [],
   show: () => true,
   within: () => true,
   where: () => ({}),

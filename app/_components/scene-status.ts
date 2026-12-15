@@ -58,7 +58,13 @@ export interface AskedInquiry {
   /** everything picked (Shift+click, *Mehrere*, *Frag die Stadt*'s
    *  places), `inquiry` among them at `active`; `adding`: the card's
    *  *Mehrere* is on */
-  picked: { active: number; adding: boolean; picks: Inquiry[] };
+  picked: {
+    active: number;
+    adding: boolean;
+    picks: Inquiry[];
+    /** an answer's own selection (create-app.ts `pickPlaces`) */
+    quiet?: boolean;
+  };
 }
 
 export interface SceneStatusSlices {
@@ -316,4 +322,42 @@ export function useSceneStatus<K extends keyof SceneStatusSlices>(
   key: K
 ): SceneStatusSlices[K] {
   return useSlice(useSceneStatusStore(), key);
+}
+
+/** What Frag die Stadt asks of the Detailansicht while it is open. */
+export interface AskOver {
+  /** a question the Detailansicht asked is told there: it stays */
+  card?: boolean;
+  /** the selection a typed question was asked over: the answer has the
+   *  screen until something is selected anew */
+  hushed?: AskedInquiry | null;
+  open: boolean;
+  /** the key's form or the Prüfstand take the screen */
+  whole?: boolean;
+}
+
+/**
+ * Whether the Detailansicht shows for what is selected, on a phone, where
+ * one sheet speaks at a time: always, except over Frag die Stadt while
+ * that takes the screen (`whole`), for a selection its answer made itself
+ * (`quiet`) and for the one a typed question was asked over (`hushed`).
+ * A question the Detailansicht asked itself keeps it (`card`).
+ */
+export function detailShows(
+  inquiry: AskedInquiry | null,
+  ask: AskOver
+): boolean {
+  if (!inquiry) {
+    return false;
+  }
+  if (!ask.open) {
+    return true;
+  }
+  if (ask.whole) {
+    return false;
+  }
+  return (
+    ask.card === true ||
+    (inquiry.picked.quiet !== true && inquiry !== ask.hushed)
+  );
 }

@@ -1607,11 +1607,14 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       const labels = bedienung?.regler.map((c) => c.label) ?? [];
       expect(labels).toContain("Stadtansicht");
       expect(labels).not.toContain("Deine Frage");
-      await card
+      // the notice at the top of the screen (ask-notices.tsx) offers the
+      // visitor's own view back
+      await page
+        .getByTestId("ask-operated")
         .getByRole("button", { name: "Zurück zu meiner Ansicht" })
         .click();
       await expect.poll(styleNow).toBe(before);
-      await expect(card.getByTestId("ask-operated")).toHaveCount(0);
+      await expect(page.getByTestId("ask-operated")).toHaveCount(0);
       await card
         .getByRole("button", { name: "Frag die Stadt schließen" })
         .click();
@@ -2864,6 +2867,37 @@ test.describe("mobile", { tag: "@phone" }, () => {
       // The drawer's own close: it slides away, then the card is gone.
       await phonePage.getByRole("button", { name: "Karte schließen" }).tap();
       await expect(sheet).toHaveCount(0, { timeout: slow(10_000) });
+      await expect(phonePage.getByTestId("joystick")).toBeVisible();
+    });
+
+    // Frag die Stadt is a sheet at the bottom (ask-sheet.tsx): above its
+    // bar the scene's controls yield, its menu holds the way out.
+    await phonePage.route(
+      "**/api/schluessel",
+      async (route) =>
+        await route.fulfill({
+          json: { ok: true, token: "", expires: Date.now() + 60_000 },
+        })
+    );
+    await withFramesHeld(phonePage, async () => {
+      await phonePage
+        .getByRole("button", { name: /Fragen/u })
+        .first()
+        .tap();
+      const dock = phonePage.getByTestId("ask-dock");
+      await expect(dock).toHaveAttribute("data-variant", "sheet");
+      await dock
+        .getByTestId("ask-key")
+        .fill("sk-ant-api03-0123456789abcdefghij");
+      await dock.getByRole("button", { name: "Prüfen und loslegen" }).tap();
+      await expect(dock.getByTestId("ask-input")).toBeVisible();
+      await expect(dock.getByTestId("ask-status")).toBeVisible();
+      await expect(phonePage.getByTestId("joystick")).toHaveCount(0);
+      await dock.getByTestId("ask-more").tap();
+      await phonePage
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .tap();
+      await expect(dock).toHaveCount(0);
       await expect(phonePage.getByTestId("joystick")).toBeVisible();
     });
 

@@ -75,7 +75,12 @@ export const AskKonserve = ({
   const play = (answer: KonserveAnswer) => {
     setOpen(answer);
     if (answer.places && answer.places.length > 0) {
-      void showPlaces(scene, { ziele: answer.places, aus_der_luft: true });
+      void showPlaces(
+        scene,
+        { ziele: answer.places, aus_der_luft: true },
+        undefined,
+        true
+      );
     }
   };
   if (open) {

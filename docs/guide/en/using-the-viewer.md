@@ -465,9 +465,21 @@ The button in the corner opens a panel with three tabs.
   layer or a sidebar control where it helps — with the same controls you
   use, seeing what you changed on them since the last question — and
   answers in a few sentences with its source. Where it changed something,
-  *Zurück zu meiner Ansicht* (back to my view) puts your settings back;
-  "what would it look like …" changes them on trial only, with
-  *Übernehmen* (keep) or *Zurück* (back). Above each
+  a notice at the top says so, and *Zurück zu meiner Ansicht* (back to
+  my view) puts your settings back; "what would it look like …" changes
+  them on trial only, with *Übernehmen* (keep) or *Zurück* (back). Where
+  the answer selected its places over yours, *Vorherige Auswahl*
+  (previous selection) in the notice brings yours back. The question
+  stands at the bottom beside the selection's cards, which no longer
+  move aside for it, and shows the last answer only; the clock at its
+  top (*Verlauf*) shows the whole conversation. On a phone the question
+  is a sheet at the bottom: a bar with the field and one line that says
+  what is happening or what the answer changed; an answer raises it to
+  half the screen, at the top it shows the whole conversation, and a
+  touch on the city lowers it again. *Mehr* (···) at the field has
+  reading aloud, a new conversation and the key. An answer's places are
+  marked in the city; a tap on one opens its card as a sheet of its own
+  over the answer, and its × leads back to it. Above each
   answer one line says what it looked up and did (a click lists every
   step); every answer is marked *KI* (AI), and the places it shows are
   buttons in the text itself that fly there. Once the answer is done,
