@@ -142,6 +142,7 @@ import {
 } from "./ask-sheet";
 import type { AskSheetPorts, AskSnap, SheetNotice } from "./ask-sheet";
 import { detailShows, useSceneStatus } from "./scene-status";
+import type { AskOver } from "./scene-status";
 import type { Notices } from "./ask-notices";
 import { VoicePicker } from "./voice-picker";
 import { useOnce } from "./use-once";
@@ -184,23 +185,33 @@ interface Props {
   onClose: () => void;
   /** the places the last answer named, for the Stadtansicht */
   onPlaces?: (places: readonly AskPlace[]) => void;
-  /** a phone's sheet stands above its bar: the scene's controls yield */
-  onRaised?: (raised: boolean) => void;
+  /** what keeps a phone's Detailansicht over the sheet, or under it */
+  detail?: Pick<AskOver, "card" | "hushed">;
+  /** a question goes out: the Detailansicht's own, or one typed */
+  onQuestion?: (fromCard: boolean) => void;
+  /** a phone's sheet stands above its bar (the scene's controls yield),
+   *  and whether it takes the whole screen (the key's form) */
+  onRaised?: (raised: boolean, whole: boolean) => void;
   scene: AskScene;
   site: string;
 }
 
 const AskCity = ({
   cardQuestion = null,
-  coarse,
+  coarse: coarseNow,
+  detail,
   onCardAnswer,
   onCardTaken,
   onClose,
   onPlaces,
+  onQuestion,
   onRaised,
   scene,
   site,
 }: Props) => {
+  // sheet or card for as long as it is open: a pointer that changes (a
+  // mouse attached) would mount the conversation anew, and end it
+  const coarse = useOnce(() => coarseNow);
   const [key, setKey] = useState<AskKey | null>(() => {
     const stored = readAskKey();
     // a key checked without a token (a server not yet set up, or a local
@@ -289,7 +300,8 @@ const AskCity = ({
   const { covered, onSnap, ports, rest } = useAskSheet(
     coarse,
     talking,
-    onRaised
+    onRaised,
+    detail
   );
   const menu = key && (
     <AskMenu
@@ -372,6 +384,7 @@ const AskCity = ({
                 <Conversation
                   askKey={key ?? held}
                   cardQuestion={cardQuestion}
+                  onQuestion={onQuestion}
                   onCardAnswer={onCardAnswer}
                   onCardTaken={onCardTaken}
                   paused={!talking}
@@ -516,16 +529,22 @@ const AskHead = ({
 function useAskSheet(
   coarse: boolean,
   talking: boolean,
-  onRaised: ((raised: boolean) => void) | undefined
+  onRaised: ((raised: boolean, whole: boolean) => void) | undefined,
+  detail: Pick<AskOver, "card" | "hushed"> | undefined
 ) {
   const [snap, setSnap] = useState<AskSnap>(ASK_HALF);
   const rest = talking ? snap : ASK_FULL;
-  const covered = detailShows(useSceneStatus("inquiry"), true);
+  const whole = coarse && !talking;
+  const covered = detailShows(useSceneStatus("inquiry"), {
+    ...detail,
+    open: true,
+    whole,
+  });
   const raised = coarse && rest !== ASK_BAR && !covered;
   useEffect(() => {
-    onRaised?.(raised);
-  }, [onRaised, raised]);
-  useEffect(() => () => onRaised?.(false), [onRaised]);
+    onRaised?.(raised, whole);
+  }, [onRaised, raised, whole]);
+  useEffect(() => () => onRaised?.(false, false), [onRaised]);
   const ports = useMemo<Omit<AskSheetPorts, "menu">>(() => {
     const fromBar = () => setSnap((at) => (at === ASK_BAR ? ASK_HALF : at));
     return {
@@ -1007,6 +1026,7 @@ const VoiceBar = ({
 const Conversation = ({
   askKey,
   cardQuestion,
+  onQuestion,
   onCardAnswer,
   onCardTaken,
   paused,
@@ -1026,6 +1046,7 @@ const Conversation = ({
 }: {
   askKey: AskKey;
   cardQuestion: CardQuestion | null;
+  onQuestion: ((fromCard: boolean) => void) | undefined;
   onCardAnswer: ((answer: CardAnswer) => void) | undefined;
   onCardTaken: ((n: number) => void) | undefined;
   /** hidden while the key is checked again: a card's question waits */
@@ -1156,14 +1177,30 @@ const Conversation = ({
   useEffect(() => {
     chatRef.current = chat;
   });
+  const questionRef = useRef(onQuestion);
   useEffect(() => {
+    questionRef.current = onQuestion;
+  });
+  useEffect(() => {
+    // counts the questions and the stops: a question that waited through
+    // a stop, or past the conversation's end, is not sent
+    let turn = 0;
     const send = async (q: string, voice: boolean) => {
+      turn += 1;
+      const mine = turn;
       // the selection is read before the question goes: its answer may
       // replace it, however fast it ends (a scene that does not answer
       // holds no question back)
       selectedBefore.set([]);
       setRestore(null);
-      sheetRef.current?.onAsked();
+      if (sheetRef.current) {
+        sheetRef.current.onAsked();
+        // the keyboard goes: the bar and the answer stand over the city
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      }
+      questionRef.current?.(cardAsked.get()?.about !== undefined);
       await Promise.all([
         bridge.ready(),
         Promise.race([
@@ -1173,6 +1210,11 @@ const Conversation = ({
           }),
         ]),
       ]);
+      if (mine !== turn) {
+        // stopped while it waited: the session is told nothing loads
+        session.dispatch({ type: "answerEnded", text: "", failed: false });
+        return;
+      }
       const n = chatRef.current.messages.filter(
         (m) => m.role === "user"
       ).length;
@@ -1191,13 +1233,17 @@ const Conversation = ({
       send: (q, voice) => {
         void send(q, voice);
       },
-      stop: () => chatRef.current.stop(),
+      stop: () => {
+        turn += 1;
+        chatRef.current.stop();
+      },
     });
     return () => {
+      turn += 1;
       session.dispatch({ type: "conversationEnded" });
       detach();
     };
-  }, [session, bridge, surfaces, selectedBefore]);
+  }, [session, bridge, surfaces, selectedBefore, cardAsked]);
   const modelName =
     askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
   // the view the answer changed: its notice is set before the loading
@@ -1228,7 +1274,10 @@ const Conversation = ({
           noticeSelected(notices, back);
         }
       }
-      sheetRef.current?.onAnswered();
+      // (between a scene tool's requests the answer has not ended)
+      if (text || failed) {
+        sheetRef.current?.onAnswered();
+      }
       session.dispatch({ type: "answerEnded", text, failed });
       // the card's question: told back once its answer has its text (a
       // scene tool's request ends without)

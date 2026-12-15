@@ -104,7 +104,7 @@ export const AskSheet = ({
           "h-[92dvh] border border-b-0 border-popover text-sm dark:border-border",
           covered && "invisible"
         )}
-        data-scene-cover=""
+        data-scene-cover={covered ? undefined : ""}
         data-testid="ask-dock"
         data-variant="sheet"
         initialFocus="none"

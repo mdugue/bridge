@@ -47,6 +47,11 @@ than its text, which is the reassurance behind it.
   `detailShows`): over the open question a phone keeps its card closed,
   the places outlined in the city, until the visitor taps one of them
   or asks the scene.
+- **Which sheet speaks is one rule** (`detailShows`, `AskOver`): the
+  key's form takes the screen; a question typed over an open card
+  hands the screen to its answer until something is selected anew; a
+  question the card asked itself keeps the card, which tells the
+  answer back.
 
 ## Alternatives
 

@@ -97,6 +97,7 @@ import {
   useSceneStatus,
   useSlice,
 } from "./scene-status";
+import type { AskedInquiry, AskOver } from "./scene-status";
 import type { SceneTabId } from "./scene-tabs";
 import { StreamPill } from "./stream-pill";
 import { readStoredStyle, rememberStyle } from "./style-memory";
@@ -145,9 +146,13 @@ const CityPalette = dynamic(async () => await import("./city-palette"), {
 });
 
 /** Flies to one place as an answer's are framed: the card's chunk. */
-async function showOne(scene: AskScene, place: AskPlace): Promise<void> {
+async function showOne(
+  scene: AskScene,
+  place: AskPlace,
+  quiet = false
+): Promise<void> {
   const { showPlaces } = await import("./ask-scene-tools");
-  await showPlaces(scene, { ziele: [place] });
+  await showPlaces(scene, { ziele: [place] }, undefined, quiet);
 }
 
 /** Whether the bridge and the Stadtansicht are there: from the chat's
@@ -392,8 +397,8 @@ function sceneTools({
  * can still see.
  */
 const SceneOverlays = ({
+  askOver,
   askRaised,
-  asking,
   coarse,
   live,
   locate,
@@ -408,7 +413,7 @@ const SceneOverlays = ({
 }: {
   /** a phone's question sheet stands above its bar (ask-sheet.tsx) */
   askRaised: boolean;
-  asking: boolean;
+  askOver: AskOver;
   coarse: boolean;
   onSearch: () => void;
   live: ReturnType<typeof useLiveMode>;
@@ -424,13 +429,14 @@ const SceneOverlays = ({
   onTurn: (deg: number) => void;
 }) => {
   const { open, isMobile, openMobile } = useSidebar();
+  const asking = askOver.open;
   const mode = useSceneStatus("mode");
   const inquiry = useSceneStatus("inquiry");
   const model = mode === "model";
   // (a sheet covers the bottom of the screen on touch: the inquiry's,
   // or the question's once it stands above its bar)
   const sheetUp =
-    coarse && (detailShows(inquiry, asking) || (asking && askRaised));
+    coarse && (detailShows(inquiry, askOver) || (asking && askRaised));
   if (sheetUp || (isMobile && openMobile)) {
     return null;
   }
@@ -911,7 +917,26 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   // one ends the other.
   const [asking, setAsking] = useState(false);
   // a phone's question sheet above its bar: the scene's controls yield
-  const [askRaised, setAskRaised] = useState(false);
+  const [askSheet, setAskSheet] = useState({ raised: false, whole: false });
+  const handleAskRaised = useCallback(
+    (raised: boolean, whole: boolean) => setAskSheet({ raised, whole }),
+    []
+  );
+  // a phone's one sheet (scene-status.ts `detailShows`): the card whose
+  // question is being told stays, the selection a typed one was asked
+  // over yields to the answer
+  const [cardSpeaks, setCardSpeaks] = useState(false);
+  const [hushed, setHushed] = useState<AskedInquiry | null>(null);
+  const handleQuestion = (fromCard: boolean) => {
+    setCardSpeaks(fromCard);
+    setHushed(fromCard ? null : sceneStatus.get("inquiry"));
+  };
+  const askOver: AskOver = {
+    card: cardSpeaks,
+    hushed,
+    open: asking,
+    whole: askSheet.whole,
+  };
   const selectedInquiry = useCallback(
     () => sceneStatus.get("inquiry")?.inquiry ?? null,
     [sceneStatus]
@@ -933,13 +958,14 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
       if (!place) {
         return;
       }
+      // over the open chat the selection is the answer's own
       if (!fly) {
-        askScene.select([place]);
+        askScene.select([place], asking);
         return;
       }
-      void showOne(askScene, place);
+      void showOne(askScene, place, asking);
     },
-    [askPlaces, askScene]
+    [askPlaces, askScene, asking]
   );
   const bridged = useBridged(asking, site.id);
   // the palette (city-palette.tsx): loaded when first opened
@@ -986,6 +1012,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
       endWalk();
     }
     setAsking(true);
+    setCardSpeaks(true);
     cardCount.current += 1;
     const n = cardCount.current;
     setCardQuestion({ about, n, text });
@@ -1019,6 +1046,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   // closed before it took the question (no key given): nothing is told
   const closeAsk = () => {
     setAsking(false);
+    setCardSpeaks(false);
+    setHushed(null);
     setAskPlaces([]);
     if (cardQuestion) {
       setCardQuestion(null);
@@ -1551,8 +1580,10 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   onCardAnswer={handleCardAnswer}
                   onCardTaken={handleCardTaken}
                   onClose={closeAsk}
+                  detail={askOver}
                   onPlaces={setAskPlaces}
-                  onRaised={setAskRaised}
+                  onQuestion={handleQuestion}
+                  onRaised={handleAskRaised}
                   scene={askScene}
                   site={site.id}
                 />
@@ -1568,13 +1599,16 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 />
               )}
               <InquiryPanel
-                asking={asking}
+                askOver={askOver}
                 coarse={coarse}
                 narration={narration}
                 onAsk={askAbout}
                 onActivate={(i) => handleRef.current?.selectPick(i)}
                 onAdding={(on) => handleRef.current?.setAddingPicks(on)}
-                onClose={closeInquiry}
+                onClose={() => {
+                  setCardSpeaks(false);
+                  closeInquiry();
+                }}
                 onPreview={(i) => handleRef.current?.previewCandidate(i)}
                 onRemove={(i) => {
                   handleRef.current?.removePick(i);
@@ -1590,8 +1624,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   toolbar would stand under it (a drag still looks about) */}
               {!(coarse && walking) && (
                 <SceneOverlays
-                  askRaised={askRaised}
-                  asking={asking}
+                  askOver={askOver}
+                  askRaised={askSheet.raised}
                   coarse={coarse}
                   onAsk={toggleAsk}
                   live={live}
@@ -1723,7 +1757,7 @@ export default CityWalk;
  * and the ray's chips above it. The tap's ring either way.
  */
 const InquiryPanel = ({
-  asking,
+  askOver,
   coarse,
   narration,
   onAsk,
@@ -1735,8 +1769,8 @@ const InquiryPanel = ({
   onSelect,
   onShowAll,
 }: {
-  /** Frag die Stadt is open */
-  asking: boolean;
+  /** what Frag die Stadt asks of the card while it is open */
+  askOver: AskOver;
   coarse: boolean;
   /** the answer to a question this card asked */
   narration: CardNarration | null;
@@ -1753,7 +1787,7 @@ const InquiryPanel = ({
   const provenanceUrl = useSceneStatus("site")?.provenanceUrl ?? null;
   // a phone shows one sheet: an answer's own selection stays in the
   // city, under the answer, until one of its places is asked for
-  if (!asked || (coarse && !detailShows(asked, asking))) {
+  if (!asked || (coarse && !detailShows(asked, askOver))) {
     return null;
   }
   const { along, inquiry, picked } = asked;

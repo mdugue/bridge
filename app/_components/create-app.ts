@@ -2855,23 +2855,35 @@ async function bootApp(
   // loaded, the rest again as the stream brings tiles — for a while.
   let pendingPlaces: {
     points: { r?: number; x: number; z: number }[];
+    /** an answer's own selection */
+    quiet: boolean;
     until: number;
   } | null = null;
-  const pickPending = (replace: boolean) => {
+  const pickPending = (replace: boolean, asked = false) => {
     const pending = pendingPlaces;
     if (!pending) {
       return;
     }
     const { changed, missed } = probe.pickAt(pending.points, replace);
     const left = missed.map((i) => pending.points[i]);
+    // whose selection it is turns with the first place found: until then
+    // the selection is still the one before
+    const found = missed.length < pending.points.length;
+    const turned = found && quietPicks !== pending.quiet;
+    if (found) {
+      quietPicks = pending.quiet;
+    }
     pendingPlaces =
       left.length > 0 && performance.now() < pending.until
         ? { ...pending, points: left }
         : null;
     // a place still missed is asked on every change of the tiles: only a
-    // selection that is another now is counted and reported
+    // selection that is another now is counted and reported (and one
+    // asked for aloud, a chip's tap: its card may open again)
     if (changed) {
       sceneCounted();
+    }
+    if (changed || turned || (asked && found && !pending.quiet)) {
       report();
     }
   };
@@ -2879,20 +2891,15 @@ async function bootApp(
     places: readonly { r?: number; x: number; y: number }[],
     quiet = false
   ) => {
-    const was = quietPicks;
-    quietPicks = quiet;
     pendingPlaces = {
       points: places.map((p) => ({
         ...epsgToWorld(p.x, p.y, offset),
         r: p.r,
       })),
+      quiet,
       until: performance.now() + PLACES_WAIT_MS,
     };
-    pickPending(true);
-    // the same places asked for aloud (a chip's tap): the card may open
-    if (was !== quiet) {
-      report();
-    }
+    pickPending(true, true);
   };
   /** Modell: centres the picture on the ground under a screen point. */
   const centreAt = (ndcX: number, ndcY: number) => {
