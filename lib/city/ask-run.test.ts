@@ -82,29 +82,6 @@ async function collect(stream: AsyncIterable<unknown>): Promise<Chunk[]> {
   return chunks;
 }
 
-/** The layer tool the model is offered in a city, if any. */
-async function offeredLayerTool(site: AskPromptSite) {
-  const adapter = fakeText();
-  let tools: { name: string }[] = [];
-  adapter.setResponses([
-    ({ request }) => {
-      tools = request.tools ?? [];
-      return { text: "Hallo." };
-    },
-  ]);
-  await collect(
-    runAsk({
-      adapter,
-      knowledge: knowledgeOf(INDEX, [TILE]),
-      messages: [{ role: "user", content: "Hallo" }],
-      site,
-      threadId: "t3",
-      today: new Date(2026, 9, 29),
-    })
-  );
-  return tools.find((t) => t.name === "datenschicht");
-}
-
 describe("runAsk", () => {
   test("runs the Stadtwissen tools and acknowledges the view's: one request, no browser round trip", async () => {
     const adapter = fakeText();
@@ -241,10 +218,7 @@ describe("runAsk", () => {
     const adapter = fakeText();
     adapter.setResponses([
       {
-        toolCalls: [
-          { name: "wo_bin_ich", input: {} },
-          { name: "in_der_naehe", input: { radius: 50 } },
-        ],
+        toolCalls: [{ name: "in_der_naehe", input: { radius: 50 } }],
       },
       ({ request }) => {
         const seen = JSON.stringify(request.messages);
@@ -395,18 +369,15 @@ describe("runAsk", () => {
           .sort((a, b) => a.localeCompare(b));
         expect(tools).toEqual(
           [
-            "datenschicht",
+            "bediene",
             "fakten",
             "in_der_naehe",
             "miss",
             "quellen",
             "rangfolge",
-            "setze_stil",
-            "setze_zeit",
             "suche_stadt",
             "vorschlaege",
             "was_ist_da",
-            "wo_bin_ich",
             "zaehle",
             "zeige",
           ].sort((a, b) => a.localeCompare(b))
@@ -430,12 +401,71 @@ describe("runAsk", () => {
     expect(adapter.state.callCount).toBe(1);
   });
 
-  test("the model is offered its city's layers and no layer tool without any", async () => {
-    const schema = JSON.stringify(await offeredLayerTool(SITE));
-    expect(schema).toContain("tramLayer");
-    expect(schema).toContain("Nach dem Fahrplan");
-    expect(schema).not.toContain("bikeLayer");
-    expect(await offeredLayerTool({ ...SITE, layers: [] })).toBeUndefined();
+  test("bediene is checked against the controls the card sent, which stand under the question", async () => {
+    const surface = {
+      regler: [
+        {
+          ref: "c1",
+          component: "toggle-group",
+          label: "Bildstil",
+          actions: ["setValue"],
+          items: [{ value: "comic", label: "Comic" }],
+        },
+      ],
+      seither: [
+        { label: "Tageszeit", key: "value", value: 1200, source: "mouse" },
+      ],
+    };
+    const adapter = fakeText();
+    adapter.setResponses([
+      ({ request }) => {
+        const seen = JSON.stringify(request.messages);
+        expect(seen).toContain("[Bedienung");
+        expect(seen).toContain("Tageszeit");
+        return {
+          toolCalls: [
+            {
+              name: "bediene",
+              input: {
+                schritte: [
+                  {
+                    ref: "Stadtansicht",
+                    action: "setLayer",
+                    args: ["Bahnen", true],
+                  },
+                  { ref: "Bildstil", action: "setValue", args: ["Aquarell"] },
+                ],
+              },
+            },
+            {
+              name: "bediene",
+              input: {
+                schritte: [
+                  { ref: "Bildstil", action: "setValue", args: ["comic"] },
+                ],
+              },
+            },
+          ],
+        };
+      },
+      { text: "Erledigt." },
+    ]);
+    const chunks = await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Mach es bunter" }],
+        site: SITE,
+        surfaces: [surface],
+        threadId: "t7",
+        today: new Date(2026, 9, 29),
+      })
+    );
+    const results = chunks
+      .filter((c) => c.type === "TOOL_CALL_RESULT")
+      .map((c) => JSON.parse(String(c.content)) as { ok: boolean });
+    expect(results.map((r) => r.ok)).toEqual([false, true]);
+    expect(JSON.stringify(results[0])).toContain("Kein Schritt lief");
   });
 });
 

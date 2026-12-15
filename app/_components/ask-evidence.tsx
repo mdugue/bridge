@@ -12,10 +12,7 @@ import type { EvidenceSource, WeighedSentence } from "@/lib/city/ask-evidence";
 
 /** What the card calls a tool's result when an entry names no source. */
 const TOOL_SOURCE: Readonly<Record<string, string>> = {
-  wo_bin_ich: "Szene",
-  setze_zeit: "Szene",
-  setze_stil: "Szene",
-  datenschicht: "Szene",
+  bediene: "Szene",
 };
 
 /** The sources an answer is checked against: every tool result it got

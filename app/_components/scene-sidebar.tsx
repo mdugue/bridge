@@ -1055,7 +1055,10 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
               ready={props.ready}
             />
 
-            <div className="flex flex-col gap-2 border-t px-4 pt-3 pb-3.5">
+            <div
+              className="flex flex-col gap-2 border-t px-4 pt-3 pb-3.5"
+              data-agent-confirm="Kopiert oder setzt einen Snapshot mit dem Ort der Kamera"
+            >
               <div className="flex items-center justify-between">
                 <span className={SECTION_LABEL}>Snapshot</span>
                 <span className="text-[11px] text-muted-foreground">
