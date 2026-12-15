@@ -5,17 +5,12 @@
  * Shift+click or *Mehrere*): `PickStack` deals the Detailansichten as a
  * deck whose front card is leafed through, with *Mehrere* and *Alle
  * zeigen* over it. A chunk of its own, loaded with the first pick (it
- * brings `motion`): the viewer shows the card alone until then. The
- * touch screen's sheet is leafed by pick-swipe-area.tsx; the deck's
+ * brings `motion`): the viewer shows the card alone until then. A
+ * desktop's alone: the touch screen's sheet carries the tools itself
+ * (pick-tools.tsx) and is leafed by pick-swipe-area.tsx; the deck's
  * arithmetic is lib/city/pick-swipe.ts.
  */
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  LayersIcon,
-  ScanEyeIcon,
-  XIcon,
-} from "lucide-react";
+import { XIcon } from "lucide-react";
 import {
   animate,
   motion,
@@ -32,6 +27,7 @@ import { inquiryCard } from "@/lib/city/inquiry";
 import type { Inquiry } from "@/lib/city/inquiry";
 import { deckBehind, stepped, swipeStep } from "@/lib/city/pick-swipe";
 import { isControlKey, isTextEntry } from "./keyboard-controls";
+import { PickTools } from "./pick-tools";
 import { useSite } from "./site-context";
 
 /** The most cards that peek out behind the open one; more still count. */
@@ -80,9 +76,6 @@ function grabsText(event: PointerEvent): boolean {
  * Shift+I do — the touch screen's way, which has no Shift) and, for
  * several picks, *Alle zeigen* (one view that holds them all).
  *
- * On a touch screen the sheet is the card (`PickSwipe`,
- * pick-swipe-area.tsx, leafs it); the
- * others are small tilted cards in a row above it.
  */
 export const PickStack = ({
   active,
@@ -92,9 +85,7 @@ export const PickStack = ({
   onAdding,
   onRemove,
   onShowAll,
-  overStrip = false,
   picks,
-  sheet = false,
 }: {
   active: number;
   adding: boolean;
@@ -104,11 +95,7 @@ export const PickStack = ({
   onAdding: (on: boolean) => void;
   onRemove: (index: number) => void;
   onShowAll: () => void;
-  /** a touch screen: the candidates' chips are below, so it sits above */
-  overStrip?: boolean;
   picks: readonly Inquiry[];
-  /** a touch screen: a row of small cards above the bottom sheet */
-  sheet?: boolean;
 }) => {
   const site = useSite();
   const labels = useMemo(
@@ -209,59 +196,15 @@ export const PickStack = ({
   const behind = deckBehind(active, picks.length);
   const hidden = Math.max(0, behind.length - PEEKS);
   const tools = (
-    <div className="pointer-events-auto flex items-center gap-1 text-[11px]">
-      <button
-        aria-pressed={adding}
-        className="flex items-center gap-1 rounded-full bg-card/70 px-2.5 py-1 leading-none text-foreground/75 shadow-sm ring-1 ring-foreground/[0.06] backdrop-blur-md hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-        onClick={() => onAdding(!adding)}
-        title={
-          sheet
-            ? "Mehrere auswählen: jedes lange Drücken fügt hinzu"
-            : "Mehrere auswählen: jeder Klick fügt hinzu (oder Shift+Klick)"
-        }
-        type="button"
-      >
-        <LayersIcon aria-hidden className="size-3.5" />
-        Mehrere
-      </button>
-      {several && (
-        <button
-          className="flex items-center gap-1 rounded-full bg-card/70 px-2.5 py-1 leading-none text-foreground/75 shadow-sm ring-1 ring-foreground/[0.06] backdrop-blur-md hover:text-foreground"
-          data-testid="pick-show-all"
-          onClick={onShowAll}
-          title="Eine Ansicht, die alle Ausgewählten zeigt"
-          type="button"
-        >
-          <ScanEyeIcon aria-hidden className="size-3.5" />
-          Alle zeigen
-        </button>
-      )}
-      {several && (
-        <span className="flex items-center text-muted-foreground tabular-nums">
-          <button
-            aria-label="Vorige Auswahl"
-            className="rounded-full p-1 hover:text-foreground"
-            data-testid="pick-prev"
-            onClick={() => step(-1)}
-            type="button"
-          >
-            <ChevronLeftIcon aria-hidden className="size-3.5" />
-          </button>
-          <span data-testid="pick-count">
-            {active + 1} / {picks.length}
-          </span>
-          <button
-            aria-label="Nächste Auswahl"
-            className="rounded-full p-1 hover:text-foreground"
-            data-testid="pick-next"
-            onClick={() => step(1)}
-            type="button"
-          >
-            <ChevronRightIcon aria-hidden className="size-3.5" />
-          </button>
-        </span>
-      )}
-      {!sheet && hidden > 0 && (
+    <PickTools
+      active={active}
+      adding={adding}
+      count={picks.length}
+      onAdding={onAdding}
+      onShowAll={onShowAll}
+      onStep={step}
+    >
+      {hidden > 0 && (
         // the picks beyond the peeking cards: a click brings the next
         // forward, so every pick stays a few clicks away
         <button
@@ -273,33 +216,24 @@ export const PickStack = ({
           + {hidden} weitere
         </button>
       )}
-    </div>
+    </PickTools>
   );
   const pickCard = (i: number, depth: number) => (
     <motion.div
-      animate={
-        sheet
-          ? { rotate: tilt(depth) }
-          : {
-              y: -(depth + 1) * PEEK_PX,
-              rotate: tilt(depth),
-              // the farther back, the paler: a stack, not a list
-              filter: `brightness(${1 - depth * 0.03})`,
-            }
-      }
-      className={cn(
-        "group pointer-events-auto flex items-start gap-1.5 bg-card text-card-foreground shadow-md ring-1 ring-foreground/10",
-        sheet
-          ? "h-9 shrink-0 items-center rounded-lg px-2"
-          : "absolute inset-x-2 top-0 h-24 rounded-lg px-3 pt-1.5"
-      )}
+      animate={{
+        y: -(depth + 1) * PEEK_PX,
+        rotate: tilt(depth),
+        // the farther back, the paler: a stack, not a list
+        filter: `brightness(${1 - depth * 0.03})`,
+      }}
+      className="group pointer-events-auto absolute inset-x-2 top-0 flex h-24 items-start gap-1.5 rounded-lg bg-card px-3 pt-1.5 text-card-foreground shadow-md ring-1 ring-foreground/10"
       data-testid="pick-card"
       initial={false}
       // reason: a pick's place in the order is what it is called by
       key={`${i}:${labels[i]}`}
-      style={sheet ? undefined : { zIndex: PEEKS - depth }}
+      style={{ zIndex: PEEKS - depth }}
       transition={reduced ? { duration: 0 } : SPRING}
-      whileHover={sheet ? { y: -2 } : { y: -(depth + 1) * PEEK_PX - 6 }}
+      whileHover={{ y: -(depth + 1) * PEEK_PX - 6 }}
     >
       <button
         className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left text-[12px] leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -310,9 +244,7 @@ export const PickStack = ({
         <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] text-primary tabular-nums">
           {i + 1}
         </span>
-        <span className={cn("truncate", sheet && "max-w-[7rem]")}>
-          {labels[i]}
-        </span>
+        <span className="truncate">{labels[i]}</span>
       </button>
       <button
         aria-label={`${labels[i]} abwählen`}
@@ -324,26 +256,6 @@ export const PickStack = ({
       </button>
     </motion.div>
   );
-  if (sheet) {
-    return (
-      <div
-        className={cn(
-          "pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center gap-1.5 px-3",
-          overStrip
-            ? "bottom-[calc(8.25rem+3.75rem)]"
-            : "bottom-[calc(8.25rem+0.75rem)]"
-        )}
-        data-testid="pick-stack"
-      >
-        {several && (
-          <div className="flex max-w-full gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none]">
-            {behind.map((i, depth) => pickCard(i, depth))}
-          </div>
-        )}
-        {tools}
-      </div>
-    );
-  }
   const shown = behind.slice(0, PEEKS);
   const peek = shown.length * PEEK_PX;
   return (
