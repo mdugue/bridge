@@ -134,11 +134,12 @@ export default defineConfig({
     },
     {
       // The page's own modules: the scene's host, the crash trail, the
-      // input and export; page-view.ts is the one door to the document,
+      // input and export, the agent bridge; page-view.ts is the one door to the document,
       // and the page halves of nameplate-glyphs.ts (the letters),
       // scene-profile.ts (the budget) and gpu-support.ts (the probe) run
       // only there.
       files: [
+        "app/_components/agent-bridge.ts",
         "app/_components/ask-voice.ts",
         "app/_components/crash-reports.ts",
         "app/_components/crash-trail.ts",

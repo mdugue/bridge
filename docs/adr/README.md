@@ -43,12 +43,14 @@ how it is built.
 | [0061](./0061-the-scene-runs-in-a-worker.md) | The scene runs in a worker on an OffscreenCanvas and touches no DOM; the page hosts it; a browser whose worker cannot draw is told so, and the page runs the same server only for debugging (`?thread=main`, `?inspect=1`) |
 | [0062](./0062-tile-files-travel-as-packs.md) | A tile's glTF and rasters travel as packs: meshes lossless and proven so at the build, soft rasters within a stated step of their baked values, unpacked in workers to what the viewer parsed before |
 | [0063](./0063-the-hud-is-built-on-ui-sdk.md) | The HUD's parts are our code on UI SDK's headless behaviours: no generated files, no second behaviour library, popups in the top layer, the phone's sheets as drawers with snap points |
+| [0064](./0064-the-page-is-one-action-surface-for-people-and-agents.md) | The page is one action surface: Frag die Stadt changes the view through UI SDK's agent bridge (`bediene`, the Stadtansicht), checked on the server from what the card sent, undone with *Zurück*; one palette; WebMCP where the browser offers it |
+| [0066](./0066-frag-die-stadt-answers-in-the-city.md) | Frag die Stadt answers in the city: the question docks beside the selection's cards, shows the last turn (*Verlauf* for all), says what an answer changed in a notice with its way back |
 
 ## Numbering
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0063), checked against main and the open PRs' branches.
+highest ever used (0066), checked against main and the open PRs' branches.
 
 ## Format
 
