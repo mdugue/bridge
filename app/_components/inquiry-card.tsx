@@ -147,9 +147,12 @@ export const InquiryCard = ({
   onClose,
   provenanceUrl,
   sheet = false,
+  tools,
 }: {
   /** what the card asks *Frag die Stadt* about it (card-ask.tsx) */
   ask?: ReactNode;
+  /** the sheet's first row: the selection's tools (pick-tools.tsx) */
+  tools?: ReactNode;
   inquiry: Inquiry;
   onClose: () => void;
   provenanceUrl: string | null;
@@ -180,6 +183,7 @@ export const InquiryCard = ({
         key={inquiryKey(inquiry)}
         onClose={onClose}
         provenance={provenance}
+        tools={tools}
       />
     );
   }
@@ -220,8 +224,9 @@ function inquiryKey(inquiry: Inquiry): number {
   return key;
 }
 
-/** Folded: what and where; unfolded: three quarters of the screen. */
-const SHEET_SNAP_POINTS: DrawerSnapPoint[] = ["8.25rem", 0.75];
+/** Folded: the selection's tools, what and where; unfolded: three
+ *  quarters of the screen. (inquiry-strip.tsx stands above the fold.) */
+const SHEET_SNAP_POINTS: DrawerSnapPoint[] = ["10.5rem", 0.75];
 
 /**
  * The card as a bottom sheet for thumbs: a drawer the page stays live
@@ -229,7 +234,8 @@ const SHEET_SNAP_POINTS: DrawerSnapPoint[] = ["8.25rem", 0.75];
  * shows what the thing is and where (the building stays in view above
  * it); a swipe up, the grip or "Angaben und Quellen" unfolds the facts,
  * the id and the sources; a swipe down folds it, and closes it from the
- * fold. It follows the finger itself (`driver="pointer"`): the browser's
+ * fold. Its first row holds the selection's tools: nothing of the
+ * selection floats beside it. It follows the finger itself (`driver="pointer"`): the browser's
  * own scroll would lay a scroller over the scene. The scene's joystick
  * and toolbar step aside while it is open (city-walk.tsx).
  */
@@ -239,12 +245,14 @@ const InquirySheet = ({
   inquiry,
   onClose,
   provenance,
+  tools,
 }: {
   ask?: ReactNode;
   card: InquiryCardModel;
   inquiry: Inquiry;
   onClose: () => void;
   provenance: SiteProvenance | null;
+  tools?: ReactNode;
 }) => {
   // mounted closed and opened a frame later: a drawer that is open when
   // it mounts skips its rise
@@ -289,6 +297,7 @@ const InquirySheet = ({
           data-inquiry-scroll
           className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-[max(env(safe-area-inset-bottom),1rem)] select-text"
         >
+          {tools}
           <CardHeader
             card={card}
             closeSlot={<SheetClose />}
