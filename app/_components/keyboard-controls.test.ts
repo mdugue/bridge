@@ -171,6 +171,16 @@ test("a toggle group's item keeps its arrows; a toolbar's plain button does not"
   expect(calls).toEqual(["press:ArrowLeft"]);
 });
 
+test("among the stand-ins over the canvas, typing spells a name: W, I or 1 do nothing to the scene", () => {
+  const { fire, calls } = harness();
+  const standIn = focused("[data-keys-own]");
+  fire("keydown", { code: "KeyW", target: standIn });
+  fire("keydown", { code: "KeyI", target: standIn });
+  fire("keydown", { code: "Digit1", target: standIn });
+  fire("keyup", { code: "KeyW", target: standIn });
+  expect(calls).toEqual(["release:KeyW"]);
+});
+
 test("losing focus or being hidden releases every key", () => {
   const { fire, calls, state } = harness();
   fire("blur");
