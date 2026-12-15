@@ -42,13 +42,15 @@ how it is built.
 | [0060](./0060-glass-fronts-read-from-street-photos-by-an-image-model.md) | Glass fronts are read from street photos of any camera by an open image model at fetch time, never in the viewer; the photos' glass is the material where no source names one |
 | [0061](./0061-the-scene-runs-in-a-worker.md) | The scene runs in a worker on an OffscreenCanvas and touches no DOM; the page hosts it; a browser whose worker cannot draw is told so, and the page runs the same server only for debugging (`?thread=main`, `?inspect=1`) |
 | [0063](./0063-the-hud-is-built-on-ui-sdk.md) | The HUD's parts are our code on UI SDK's headless behaviours: no generated files, no second behaviour library, popups in the top layer, the phone's sheets as drawers with snap points |
+| [0064](./0064-the-page-is-one-action-surface-for-people-and-agents.md) | The page is one action surface: Frag die Stadt changes the view through UI SDK's agent bridge (`bediene`, the Stadtansicht), checked on the server from what the card sent, undone with *Zurück*; one palette; WebMCP where the browser offers it |
 | [0065](./0065-the-scene-has-stand-ins-on-the-page.md) | The places worth reaching in the picture have invisible stand-ins over the canvas, placed by the scene when the view settles (at most 24, never under a panel, no pointer): the keyboard, a screen reader and the agent bridge reach into the 3D view through them |
+| [0066](./0066-frag-die-stadt-answers-in-the-city.md) | Frag die Stadt answers in the city: the question docks beside the selection's cards, shows the last turn (*Verlauf* for all), says what an answer changed in a notice with its way back |
 
 ## Numbering
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0065; 0062 is taken by the tile packs' open PR, 0064 by the action surface's), checked against main and the open PRs' branches.
+highest ever used (0066; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
 
 ## Format
 

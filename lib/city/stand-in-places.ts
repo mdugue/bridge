@@ -53,7 +53,9 @@ export interface StandInSources {
   picks: readonly PickedPlace[];
   answer: readonly NamedPlace[];
   stops: readonly StopPlace[];
-  landmarks: readonly Landmark[];
+  /** the site's landmarks; with their ground (`z`) and footprint's reach
+   *  (`r`, m) where the twin's knowledge has come (wissen-landmarks.ts) */
+  landmarks: readonly (Landmark & { r?: number; z?: number })[];
 }
 
 /** A place's key from its point and name: the same thing, the same key;
@@ -147,8 +149,9 @@ export function standInPlaces(sources: StandInSources): StandInPlace[] {
     // a picked landmark stands in as its pick, under the card's name: its
     // point within the pick's footprint (a block's reach capped, so a
     // neighbour across the square keeps its own)
+    const r = l.r ?? LANDMARK_DEFAULT_R;
     const footprint = (q: PickedPlace) =>
-      Math.max(SAME_PLACE_M, Math.min(q.r ?? 0, LANDMARK_DEFAULT_R));
+      Math.max(SAME_PLACE_M, Math.min(q.r ?? 0, r));
     if (picked(sources.picks, l.x, l.y, footprint)) {
       continue;
     }
@@ -158,8 +161,9 @@ export function standInPlaces(sources: StandInSources): StandInPlace[] {
       label: l.name,
       x: l.x,
       y: l.y,
+      z: l.z,
       h: l.h,
-      r: LANDMARK_DEFAULT_R,
+      r,
     });
   }
   // one key, one place: a namesake at one address is one thing

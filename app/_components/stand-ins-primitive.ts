@@ -32,9 +32,6 @@ import { groundNudge, groundShift, standInsSaid } from "@/lib/city/stand-ins";
 import { isLassoPress } from "./lasso-press";
 import type { StandInPoint } from "@/lib/city/stand-ins";
 
-/** What the list is called: the bridge and a screen reader name it so. */
-export const IN_VIEW_LABEL = "Im Bild";
-
 export interface StandInsOptions {
   /** the places the view shows */
   points?: StandInPoint[];

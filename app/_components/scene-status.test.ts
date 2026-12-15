@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import type { MapFootprints } from "@/lib/city/minimap";
 import type { CityWalkStats } from "./create-app";
 import type { ModelHud } from "./model-rig";
+import type { AskedInquiry } from "./scene-status";
 import {
   createSceneStatus,
+  detailShows,
   NO_PROGRESS,
   sceneReports,
   withStage,
@@ -152,4 +154,23 @@ test("an inquiry is kept with what its ray met, and cleared by none", () => {
   });
   reports.onInquiry(null, null, { active: 0, adding: false, picks: [] });
   expect(status.get("inquiry")).toBeNull();
+});
+
+const picked = (quiet: boolean) =>
+  ({ picked: { quiet } }) as unknown as AskedInquiry;
+
+test("a phone's Detailansicht yields to Frag die Stadt by one rule", () => {
+  const loud = picked(false);
+  expect(detailShows(null, { open: false })).toBe(false);
+  expect(detailShows(picked(true), { open: false })).toBe(true);
+  expect(detailShows(loud, { open: true })).toBe(true);
+  // an answer's own selection, the one a typed question was asked over,
+  // and the key's form
+  expect(detailShows(picked(true), { open: true })).toBe(false);
+  expect(detailShows(loud, { hushed: loud, open: true })).toBe(false);
+  expect(detailShows(loud, { card: true, open: true, whole: true })).toBe(
+    false
+  );
+  // the card that asked keeps its place
+  expect(detailShows(picked(true), { card: true, open: true })).toBe(true);
 });

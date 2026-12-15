@@ -7,6 +7,7 @@
  * to its place, as a place named in the text does. Drawn from the tool's
  * own result, never from the model's words.
  */
+import { Button as PlainButton } from "@ui-sdk/react/button";
 import { COUNT_LABELS, RANK_LABELS, RANK_MEASURES } from "@/lib/city/ask-tools";
 import type { RankMeasure } from "@/lib/city/ask-tools";
 import { metres } from "@/lib/city/card-lines";
@@ -109,7 +110,7 @@ export const RankBars = ({
           };
           return (
             <li key={r.platz}>
-              <button
+              <PlainButton
                 className="group grid w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-sm text-left text-[11.5px] enabled:hover:bg-muted/60 disabled:cursor-default"
                 data-testid="ask-rank-row"
                 disabled={!onPlace}
@@ -130,7 +131,7 @@ export const RankBars = ({
                 <span className="text-muted-foreground tabular-nums">
                   {label}
                 </span>
-              </button>
+              </PlainButton>
             </li>
           );
         })}

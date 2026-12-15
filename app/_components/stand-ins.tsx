@@ -18,22 +18,27 @@ import { createParts } from "@ui-sdk/react/primitive";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { cardCredits } from "@/lib/city/card-lines";
+import { IN_VIEW_LABEL } from "@/lib/city/city-view-model";
 import { scaleLabel } from "@/lib/city/model-view";
 import { inquiryCard } from "@/lib/city/inquiry";
 import { pickKey, standInPlaces } from "@/lib/city/stand-in-places";
 import type {
   DesignPlace,
   PickedPlace,
+  StandInSources,
   StopPlace,
 } from "@/lib/city/stand-in-places";
 import type { StandInPoint } from "@/lib/city/stand-ins";
+import type { WissenPlace } from "@/lib/city/wissen-read";
 import type { DesignStatus } from "./design-layer";
 import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import { useSceneStatus } from "./scene-status";
 import { setShownPlaces, useShownPlaces } from "./shown-places";
+import { whenIdle } from "./main-yield";
 import { useSite } from "./site-context";
-import { IN_VIEW_LABEL, standIns } from "./stand-ins-primitive";
+import { standIns } from "./stand-ins-primitive";
+import { wissenLandmarks } from "./wissen-landmarks";
 
 const { Root, Place, Lasso } = createParts(standIns, {
   root: "div",
@@ -68,6 +73,54 @@ function designPlace(design: DesignStatus | null): DesignPlace | null {
     height,
     r: Math.hypot(width, depth) / 2,
   };
+}
+
+/** How long the page waits for an idle moment before it asks for the
+ *  landmarks' footprints anyway (ms). */
+const KNOWN_WAIT_MS = 5000;
+
+/** Reads the landmarks the twin knows and hands them on by id. */
+async function knowLandmarks(
+  site: string,
+  take: (known: ReadonlyMap<string, WissenPlace>) => void
+): Promise<void> {
+  const places = await wissenLandmarks(site);
+  take(new Map(places.map((p) => [p.id, p])));
+}
+
+/** The site's landmarks, each with its ground and footprint's reach once
+ *  the twin's knowledge has come (asked when the page is idle, after the
+ *  scene named them; until then the tileset's points alone). */
+function useKnownLandmarks(site: string): StandInSources["landmarks"] {
+  const landmarks = useSceneStatus("site")?.landmarks;
+  const [known, setKnown] = useState<ReadonlyMap<string, WissenPlace>>(
+    () => new Map()
+  );
+  const named = Boolean(landmarks?.length);
+  useEffect(() => {
+    let live = named;
+    const cancel = named
+      ? whenIdle(() => {
+          void knowLandmarks(site, (places) => {
+            if (live) {
+              setKnown(places);
+            }
+          });
+        }, KNOWN_WAIT_MS)
+      : null;
+    return () => {
+      live = false;
+      cancel?.();
+    };
+  }, [named, site]);
+  return useMemo(
+    () =>
+      (landmarks ?? []).map((l) => {
+        const k = known.get(l.id);
+        return k ? { ...l, r: k.r, z: k.z } : l;
+      }),
+    [landmarks, known]
+  );
 }
 
 /** The picks with their places (the scene's `pickTargets`, in order). */
@@ -116,7 +169,8 @@ export function StandIns({
   onStop,
 }: StandInsProps) {
   const view = useSceneStatus("standIns");
-  const landmarks = useSceneStatus("site")?.landmarks;
+  const site = useSite();
+  const landmarks = useKnownLandmarks(site.id);
   const answer = useShownPlaces();
   const picks = usePickedPlaces(handleRef);
   const loaded = useSceneStatus("design");
@@ -128,7 +182,7 @@ export function StandIns({
         picks,
         answer,
         stops,
-        landmarks: landmarks ?? [],
+        landmarks,
       }),
     [design, picks, answer, stops, landmarks]
   );
@@ -180,7 +234,7 @@ export function StandIns({
       .filter((p) => p.kind !== "pick" && keys.has(p.key))
       .map((p) => ({ x: p.x, y: p.y, r: p.r }));
     if (chosen.length > 0) {
-      handleRef.current?.pickPlaces(chosen, true);
+      handleRef.current?.pickPlaces(chosen, { add: true });
     }
   };
 

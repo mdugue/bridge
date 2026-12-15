@@ -1,6 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { dropKeys, holdKey, isLassoPress } from "./lasso-press";
 
+// another file's keys may still be held (keyboard-controls tests)
+beforeEach(dropKeys);
 afterEach(dropKeys);
 
 const press = (mods: Partial<PointerEvent> = {}) =>

@@ -9,6 +9,7 @@
  * holds its facts. Without a key the chat asks for one first, and the
  * question waits.
  */
+import { Button as PlainButton } from "@ui-sdk/react/button";
 import { SparklesIcon } from "lucide-react";
 import { askSelection, selectionQuestions } from "@/lib/city/ask-selection";
 import type { AskSelection } from "@/lib/city/ask-selection";
@@ -17,7 +18,8 @@ import type { Inquiry } from "@/lib/city/inquiry";
 /** A question a card asked, numbered so the same words asked again are
  *  a new request. */
 export interface CardQuestion {
-  about: AskSelection;
+  /** what the card showed; none for a question typed in the palette */
+  about?: AskSelection;
   n: number;
   text: string;
 }
@@ -84,7 +86,7 @@ export const CardAsk = ({
     >
       <div className="flex flex-wrap gap-1.5">
         {selectionQuestions(about).map((q) => (
-          <button
+          <PlainButton
             className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-left text-[12px] hover:bg-accent"
             data-testid="card-ask-chip"
             key={q}
@@ -93,7 +95,7 @@ export const CardAsk = ({
           >
             <SparklesIcon aria-hidden className="size-3 text-primary" />
             {q}
-          </button>
+          </PlainButton>
         ))}
       </div>
       {narration && (

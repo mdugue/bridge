@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { standInPlaces } from "./stand-in-places";
+import { LANDMARK_DEFAULT_R, standInPlaces } from "./stand-in-places";
 
 const sources = {
   picks: [
@@ -79,4 +79,23 @@ test("a picked landmark stands once, as the pick; its neighbour keeps its own", 
   expect(
     places.filter((p) => p.kind === "landmark").map((p) => p.label)
   ).toEqual(["Coselpalais"]);
+});
+
+test("a landmark the twin knows stands on its ground, with its own reach", () => {
+  const [known] = standInPlaces({
+    ...sources,
+    picks: [],
+    answer: [],
+    stops: [],
+    landmarks: [{ ...sources.landmarks[0], r: 40, z: 113 }],
+  });
+  expect(known).toMatchObject({ kind: "landmark", r: 40, z: 113 });
+  const [bare] = standInPlaces({
+    ...sources,
+    picks: [],
+    answer: [],
+    stops: [],
+  });
+  expect(bare).toMatchObject({ kind: "landmark", r: LANDMARK_DEFAULT_R });
+  expect(bare.z).toBeUndefined();
 });
