@@ -23,6 +23,7 @@ import { RENDER_STYLES } from "@/lib/city/render-style";
 import type { RenderStyle } from "@/lib/city/render-style";
 import type { WissenPlace } from "@/lib/city/wissen-read";
 import type { ViewMode } from "./model-rig";
+import { wissenLandmarks } from "./wissen-landmarks";
 
 /** A data layer of the city and whether it is on. */
 export interface PaletteLayer {
@@ -49,30 +50,6 @@ const MODES: { value: ViewMode; label: string }[] = [
   { value: "model", label: "Modell" },
 ];
 
-/** The landmarks of each site, fetched once a page. */
-const placesOf = new Map<string, Promise<WissenPlace[]>>();
-
-async function landmarks(site: string): Promise<WissenPlace[]> {
-  let pending = placesOf.get(site);
-  if (!pending) {
-    pending = fetch(
-      `/api/wissen?site=${encodeURIComponent(site)}&was=wahrzeichen`
-    )
-      .then(async (r) => {
-        if (!r.ok) {
-          throw new Error(`/api/wissen: ${r.status}`);
-        }
-        return (await r.json()) as WissenPlace[];
-      })
-      .catch(() => {
-        placesOf.delete(site);
-        return [];
-      });
-    placesOf.set(site, pending);
-  }
-  return await pending;
-}
-
 const ITEM =
   "flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] data-highlighted:bg-accent data-highlighted:text-accent-foreground";
 const GROUP_LABEL =
@@ -95,7 +72,7 @@ const CityPalette = ({
   useEffect(() => {
     let live = open;
     if (open) {
-      void landmarks(site).then((p) => {
+      void wissenLandmarks(site).then((p) => {
         if (live) {
           setPlaces(p);
         }
