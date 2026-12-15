@@ -21,9 +21,14 @@ import { cardCredits } from "@/lib/city/card-lines";
 import { IN_VIEW_LABEL } from "@/lib/city/city-view-model";
 import { scaleLabel } from "@/lib/city/model-view";
 import { inquiryCard } from "@/lib/city/inquiry";
-import { pickKey, standInPlaces } from "@/lib/city/stand-in-places";
+import {
+  answerMarks,
+  pickKey,
+  standInPlaces,
+} from "@/lib/city/stand-in-places";
 import type {
   DesignPlace,
+  NamedPlace,
   PickedPlace,
   StandInSources,
   StopPlace,
@@ -52,6 +57,9 @@ const NO_STOPS: readonly StopPlace[] = [];
 const ZOOM_SAID_MS = 1000;
 
 export interface StandInsProps {
+  /** the last answer's places, in its chips' order: each one in view
+   *  carries its chip's number over the canvas */
+  answered?: readonly NamedPlace[];
   handleRef: RefObject<CityWalkHandle | null>;
   /** the walk under way's stops, and how to go to one */
   stops?: readonly StopPlace[];
@@ -163,7 +171,10 @@ function usePickedPlaces(
   return placed;
 }
 
+const NO_PLACES: readonly NamedPlace[] = [];
+
 export function StandIns({
+  answered = NO_PLACES,
   handleRef,
   stops = NO_STOPS,
   onStop,
@@ -171,7 +182,8 @@ export function StandIns({
   const view = useSceneStatus("standIns");
   const site = useSite();
   const landmarks = useKnownLandmarks(site.id);
-  const answer = useShownPlaces();
+  const shown = useShownPlaces();
+  const answer = useMemo(() => [...answered, ...shown], [answered, shown]);
   const picks = usePickedPlaces(handleRef);
   const loaded = useSceneStatus("design");
   const design = useMemo(() => designPlace(loaded), [loaded]);
@@ -185,6 +197,10 @@ export function StandIns({
         landmarks,
       }),
     [design, picks, answer, stops, landmarks]
+  );
+  const marks = useMemo(
+    () => answerMarks(answered, places),
+    [answered, places]
   );
   useEffect(() => {
     handleRef.current?.setStandInPlaces(places);
@@ -277,10 +293,14 @@ export function StandIns({
     >
       {view.points.map((p) => (
         <Place
-          className="group absolute size-11 translate-x-[calc(var(--move-x,0px)-50%)] translate-y-[calc(var(--move-y,0px)-50%)] rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-selected:focus-visible:ring-4 data-[kind=design]:pointer-events-auto data-[kind=design]:cursor-move data-[kind=design]:border-2 data-[kind=design]:border-primary data-[kind=design]:border-dashed data-[kind=design]:bg-primary/15 data-[kind=design]:opacity-100 data-dragging:cursor-grabbing data-lassoed:opacity-100 data-lassoed:ring-2 data-lassoed:ring-primary"
+          className="group absolute data-mark:opacity-100 size-11 translate-x-[calc(var(--move-x,0px)-50%)] translate-y-[calc(var(--move-y,0px)-50%)] rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-selected:focus-visible:ring-4 data-[kind=design]:pointer-events-auto data-[kind=design]:cursor-move data-[kind=design]:border-2 data-[kind=design]:border-primary data-[kind=design]:border-dashed data-[kind=design]:bg-primary/15 data-[kind=design]:opacity-100 data-dragging:cursor-grabbing data-lassoed:opacity-100 data-lassoed:ring-2 data-lassoed:ring-primary"
+          data-mark={marks.get(p.key)}
           key={p.key}
           value={p.key}
         >
+          {marks.has(p.key) && (
+            <AnswerMark n={marks.get(p.key) ?? 0} onPress={() => select(p)} />
+          )}
           <span className="absolute top-full left-1/2 mt-2 -translate-x-1/2 whitespace-nowrap rounded-md group-data-[kind=design]:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 bg-popover px-2 py-1 text-popover-foreground text-xs shadow-md">
             {p.label}
           </span>
@@ -290,3 +310,23 @@ export function StandIns({
     </Root>
   );
 }
+
+/**
+ * An answer's place over the canvas: its chip's number on a disc at the
+ * place, which a tap selects as the chip would. The option it sits in
+ * names the place to a screen reader; the disc is only seen.
+ */
+const AnswerMark = ({ n, onPress }: { n: number; onPress: () => void }) => (
+  <span
+    aria-hidden
+    className="pointer-events-auto absolute top-1/2 left-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-2 border-background bg-primary font-semibold text-primary-foreground text-xs shadow-md"
+    data-testid="answer-mark"
+    onClick={(event) => {
+      // the option it sits in would take the click as its own press too
+      event.stopPropagation();
+      onPress();
+    }}
+  >
+    {n}
+  </span>
+);

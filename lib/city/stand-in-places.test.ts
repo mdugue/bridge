@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { LANDMARK_DEFAULT_R, standInPlaces } from "./stand-in-places";
+import {
+  answerMarks,
+  LANDMARK_DEFAULT_R,
+  standInPlaces,
+} from "./stand-in-places";
 
 const sources = {
   picks: [
@@ -98,4 +102,35 @@ test("a landmark the twin knows stands on its ground, with its own reach", () =>
   });
   expect(bare).toMatchObject({ kind: "landmark", r: LANDMARK_DEFAULT_R });
   expect(bare.z).toBeUndefined();
+});
+
+test("an answer's places carry its chips' numbers, a picked one on its pick", () => {
+  const answer = [
+    { name: "Semperoper (Antwort)", x: 411_010, y: 5_656_000 },
+    { name: "Zwinger", x: 410_900, y: 5_656_100 },
+    { name: "Nirgends", x: 0, y: 0 },
+    { name: "Frauenkirche", x: 411_500, y: 5_655_900 },
+  ];
+  const places = standInPlaces({ ...sources, answer });
+  const marks = answerMarks(answer, places);
+  const pick = places.find((p) => p.kind === "pick");
+  const zwinger = places.find((p) => p.kind === "answer");
+  expect(pick && marks.get(pick.key)).toBe(1);
+  expect(zwinger && marks.get(zwinger.key)).toBe(2);
+  expect([...marks.values()]).toEqual([1, 2, 3, 4]);
+  // the landmark stands as itself, with its height, as wanted as an
+  // answer's place, and carries the number
+  const kirche = places.filter((p) => p.label === "Frauenkirche");
+  expect(kirche.map((p) => p.kind)).toEqual(["answer"]);
+  expect(marks.get("landmark:Q1")).toBe(4);
+});
+
+test("an answer's place by a landmark a pick swallowed stands on its own", () => {
+  const places = standInPlaces({
+    picks: [{ pick: 0, title: "Schloss", x: 30, y: 0, r: 50 }],
+    answer: [{ name: "Hof", x: -20, y: 0 }],
+    stops: [],
+    landmarks: [{ id: "Q9", name: "Turm", x: 0, y: 0, h: 50, links: 1, r: 80 }],
+  });
+  expect(places.map((p) => p.key)).toContain("answer:-20,0:Hof");
 });
