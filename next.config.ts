@@ -32,7 +32,10 @@ const nextConfig: NextConfig = {
   // site, in the chat's functions only — the key is matched as a substring
   // (picomatch `contains`), so /api/frag/pruefen gets it too, and no other
   // route's path may contain it.
-  outputFileTracingIncludes: { "/api/frag": ["./.stadtwissen/**/*"] },
+  outputFileTracingIncludes: {
+    "/api/frag": ["./.stadtwissen/**/*"],
+    "/api/wissen": ["./.stadtwissen/**/*"],
+  },
   reactCompiler: true,
   experimental: {
     // The React Compiler's Rust port, run natively inside Turbopack in place

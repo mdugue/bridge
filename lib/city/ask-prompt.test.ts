@@ -14,10 +14,10 @@ test("the prompt names the site, the date and the rules", () => {
   expect(prompt).toContain("`zeige`");
 });
 
-test("the layer tool is named only where the city has layers", () => {
+test("the city's layers are named for setLayer, or that it has none", () => {
   const none = askSystemPrompt(SITE, TODAY);
   expect(none).toContain("keine Datenebenen");
-  expect(none).not.toContain("`datenschicht`");
+  expect(none).toContain("`bediene`");
 
   const some = askSystemPrompt(
     {
@@ -26,6 +26,6 @@ test("the layer tool is named only where the city has layers", () => {
     },
     TODAY
   );
-  expect(some).toContain("`datenschicht`");
+  expect(some).toContain("tramLayer");
   expect(some).not.toContain("keine Datenebenen");
 });

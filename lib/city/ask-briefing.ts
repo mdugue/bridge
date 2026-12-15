@@ -4,7 +4,7 @@
  * visitor stands and looks, the landmark ahead with its facts, what
  * stands nearest, and the landmarks the question names with theirs — and
  * hands the model under the question. Most questions start with the same
- * lookups (`wo_bin_ich`, `suche_stadt`, `in_der_naehe`, `fakten`); each
+ * lookups (where am I, `suche_stadt`, `in_der_naehe`, `fakten`); each
  * was a model turn of its own, so an answer took about four. With the
  * briefing the model can answer, show and offer follow-ups in one; the
  * tools stay for whatever it lacks. Pure: the run builds it from the
@@ -16,6 +16,7 @@ import type { Knowledge, KnowledgeHit } from "./ask-knowledge";
 import { placeLabel } from "./ask-mentions";
 import type { AskSelection } from "./ask-selection";
 import { placesAround } from "./ask-starters";
+import { SURFACE_MARK } from "./ask-surface";
 import { foldName } from "./stadtwissen";
 
 /** How many of the nearest entries the briefing lists. */
@@ -201,8 +202,10 @@ export function briefingText(b: Briefing): string {
 
 /** The visitor's own words of a question: without a briefing. */
 export function questionOnly(text: string): string {
-  const at = text.indexOf(BRIEFING_MARK);
-  return at === -1 ? text : text.slice(0, at);
+  const ats = [BRIEFING_MARK, SURFACE_MARK]
+    .map((m) => text.indexOf(m))
+    .filter((i) => i !== -1);
+  return ats.length === 0 ? text : text.slice(0, Math.min(...ats));
 }
 
 /** A note appended to one question row: to its text, or as a text part

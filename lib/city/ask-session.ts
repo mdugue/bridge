@@ -155,6 +155,10 @@ export function createAskSession(ports: AskSessionPorts): AskSession {
       speech.prime();
     }
     run.send(text, voice);
+    // on its way, before the chat says so: no second one beside it
+    loading = true;
+    stopped = false;
+    owed = null;
     return "sent";
   };
 

@@ -5,7 +5,8 @@
  * scripted one, the site's Stadtwissen, the secret, the clock and the
  * log. The key comes in the `x-frag-key` header and goes to the provider
  * and nowhere else; where the visitor stands in the model comes in
- * `x-frag-ort`, for `wo_bin_ich` and a search round them. Neither the
+ * `x-frag-ort`, for the briefing and a search round them; what the page's
+ * controls show comes in the body's `bedienung` (ADR 0064). Neither the
  * pose nor anything else of the request is kept or logged.
  */
 import {
