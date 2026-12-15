@@ -23,7 +23,7 @@ export function cityClock(at: Date): { datum: string; uhrzeit: string } {
     CITY_CLOCK.formatToParts(at).map((p) => [p.type, p.value])
   );
   return {
-    datum: `${part.year}-${part.month}-${part.day}`,
+    datum: `${part.year.padStart(4, "0")}-${part.month}-${part.day}`,
     uhrzeit: `${part.hour}:${part.minute}`,
   };
 }

@@ -418,12 +418,16 @@ export function operateAnswer(
       };
     }
   }
+  // the Stadtansicht answers to its name and to its bridge ref alike
+  const onCityView = (ref: string) =>
+    namesCityView(ref) ||
+    namesCityView(controlNamed(surface, ref)?.label ?? "");
   const styled = ask.schritte.find(
-    (s) => namesCityView(s.ref) && s.action === "setStyle"
+    (s) => onCityView(s.ref) && s.action === "setStyle"
   );
   const lightStyle = styled ? (styleOf(styled.args?.[0]) ?? style) : style;
   const timed = ask.schritte.some(
-    (s) => namesCityView(s.ref) && s.action === "setTime"
+    (s) => onCityView(s.ref) && s.action === "setTime"
   );
   return {
     ok: true,

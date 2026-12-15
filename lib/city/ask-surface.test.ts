@@ -146,6 +146,18 @@ test("bediene runs no step when one is wrong, and says which", () => {
   expect(good).toMatchObject({ ok: true, vorschau: true });
 });
 
+const step = (ref: string) =>
+  operateAnswer(
+    { schritte: [{ ref, action: "setStyle", args: ["sincity"] }] },
+    site,
+    surface
+  );
+
+test("the Stadtansicht named by its ref gets the same notes as by name", () => {
+  expect(step("c1")).toEqual(step("Stadtansicht"));
+  expect(Object.keys(step("c1")).length).toBeGreaterThan(1);
+});
+
 test("each question keeps its own summary, a missing one null", () => {
   const one = {
     regler: [],

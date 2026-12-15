@@ -20,6 +20,8 @@ export interface WissenPlace {
   y: number;
   h: number;
   z?: number;
+  /** The footprint's reach in metres, where the twin knows it. */
+  r?: number;
 }
 
 /** The answer to a read, with its status: 400 for a question it does not
@@ -37,14 +39,18 @@ export function wissenRead(
         body: [...k.landmarks]
           .sort((a, b) => b.links - a.links)
           .slice(0, WISSEN_LANDMARKS)
-          .map((l): WissenPlace => ({
-            id: l.id,
-            name: l.name,
-            x: Math.round(l.x),
-            y: Math.round(l.y),
-            h: Math.round(l.h),
-            ...(l.z === undefined ? {} : { z: Math.round(l.z) }),
-          })),
+          .map((l): WissenPlace => {
+            const r = k.landmarkRadius.get(l.id);
+            return {
+              id: l.id,
+              name: l.name,
+              x: Math.round(l.x),
+              y: Math.round(l.y),
+              h: Math.round(l.h),
+              ...(l.z === undefined ? {} : { z: Math.round(l.z) }),
+              ...(r === undefined ? {} : { r: Math.round(r) }),
+            };
+          }),
       };
     }
     case "suche": {

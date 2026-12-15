@@ -1157,35 +1157,39 @@ const Conversation = ({
     chatRef.current = chat;
   });
   useEffect(() => {
+    const send = async (q: string, voice: boolean) => {
+      // the selection is read before the question goes: its answer may
+      // replace it, however fast it ends (a scene that does not answer
+      // holds no question back)
+      selectedBefore.set([]);
+      setRestore(null);
+      sheetRef.current?.onAsked();
+      await Promise.all([
+        bridge.ready(),
+        Promise.race([
+          rememberPicked(sceneRef.current, selectedBefore),
+          new Promise((resolve) => {
+            setTimeout(resolve, PICKED_WAIT_MS);
+          }),
+        ]),
+      ]);
+      const n = chatRef.current.messages.filter(
+        (m) => m.role === "user"
+      ).length;
+      const list = Array.from(
+        { length: n + 1 },
+        (_, i) => surfaces.get()[i] ?? null
+      );
+      list[n] = bridge.surface();
+      surfaces.set(list);
+      bridge.asked();
+      await chatRef.current.sendMessage(q, { body: { voice } });
+    };
     const detach = session.attachRun({
       // `voice` with the question itself: a spoken one turns reading on
       // in the same tap, before forwardedProps has seen it
       send: (q, voice) => {
-        const n = chatRef.current.messages.filter(
-          (m) => m.role === "user"
-        ).length;
-        const list = Array.from(
-          { length: n + 1 },
-          (_, i) => surfaces.get()[i] ?? null
-        );
-        list[n] = bridge.surface();
-        surfaces.set(list);
-        bridge.asked();
-        selectedBefore.set([]);
-        setRestore(null);
-        sheetRef.current?.onAsked();
-        // the selection is read before the question goes: its answer
-        // may replace it, however fast it ends
-        void (async () => {
-          // (a scene that does not answer holds no question back)
-          await Promise.race([
-            rememberPicked(sceneRef.current, selectedBefore),
-            new Promise((resolve) => {
-              setTimeout(resolve, PICKED_WAIT_MS);
-            }),
-          ]);
-          await chatRef.current.sendMessage(q, { body: { voice } });
-        })();
+        void send(q, voice);
       },
       stop: () => chatRef.current.stop(),
     });
