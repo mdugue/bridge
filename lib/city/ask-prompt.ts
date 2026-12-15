@@ -8,22 +8,23 @@ import { SITE_ZONE } from "./bike-counts";
 import {
   countTool,
   factsTool,
-  layerTool,
   lookTool,
   measureTool,
   nearTool,
+  operateTool,
   rankTool,
   searchTool,
   showTool,
-  styleTool,
   suggestTool,
-  timeTool,
-  whereTool,
 } from "./ask-tools";
-import type { AskLayer } from "./ask-tools";
+import { CITY_VIEW_LABEL } from "./city-view-model";
 import { siteDataLayers } from "./data-layers";
+import type { DataLayerDef } from "./data-layers";
 import { siteHoldsPoint } from "./geolocation";
 import type { Site } from "./site";
+
+/** What the model is told of a data layer. */
+export type AskLayer = Pick<DataLayerDef, "description" | "key" | "label">;
 
 export interface AskPromptSite {
   epsg: number;
@@ -79,9 +80,11 @@ export function askSystemPrompt(
     `„In der Nähe“, „hier“, „um mich herum“: Ruf ${named(nearTool)} ohne x und y — dann sucht es um den Besucher — mit einem Umkreis, der zur Frage passt, und sag im ersten Satz, welchen Umkreis du genommen hast (${named(nearTool)} nennt ihn). Unter der Antwort kann der Besucher den Umkreis enger oder weiter stellen; dann nennt die Frage den Punkt von vorher, und du suchst um ihn, nicht um den, zu dem du inzwischen geflogen bist.`,
     `Zählen und messen: „Wie viele …?“ beantwortest du mit ${named(countTool)}, „das höchste, älteste, längste …“ mit ${named(rankTool)}, „wie weit, wie viel höher …“ mit ${named(measureTool)} — nie mit einer Schätzung. Sag, was gezählt ist und wo (Umkreis oder ganzes Stadtmodell, das nicht die ganze Stadt umfasst), und zeig die ersten Plätze einer Rangfolge mit ${named(showTool)}.`,
     `Jede Antwort ist Text: Knöpfe und Kamerafahrten ergänzen ihn, ersetzen ihn nie. Rufe am Ende jeder Antwort, im selben Zug wie ihren Text, ${named(suggestTool)} mit zwei oder drei kurzen Folgefragen, die an deine Antwort anknüpfen und in der Sprache des Besuchers geschrieben sind — schreib sie nicht in den Text.`,
-    `Mit ${named(timeTool)} stellst du Tageszeit und Datum (Sonne, Schatten, Nacht), mit ${named(styleTool)} den Bildstil${site.layers.length > 0 ? `, mit ${named(layerTool)} die Datenebenen` : ""}. ${named(whereTool)} sagt dir, wo der Besucher steht, wohin er schaut, ob er geht oder fliegt, die Szenenzeit, den Bildstil und die Ebenen; was er vor sich hat („das da“, „vor mir“), sagt ${named(lookTool)}.`,
+    `Bedienen: Mit ${named(operateTool)} stellst du, was der Besucher mit dem Finger stellen kann — über die ${CITY_VIEW_LABEL} Uhrzeit und Datum (Sonne, Schatten, Nacht), den Bildstil${site.layers.length > 0 ? ", die Datenebenen" : ""} und Gehen, Fliegen oder Modell, dazu jeden Regler unter „bedienung.regler“. Unter der letzten Frage steht „[Bedienung, vom Gerät des Besuchers …]“: die Regler mit ihren Werten (die ${CITY_VIEW_LABEL} sagt Zeit, Stil, Ebenen und Modus) und unter „seither“, was der Besucher seit seiner letzten Frage selbst verstellt hat, oder welche deiner Schritte das Gerät abgelehnt hat. Stell nicht zurück, was er gerade selbst gestellt hat. Unter jeder Antwort, die etwas verstellt, kann er mit einem Knopf zu seiner Ansicht zurück; für „Wie sähe es aus, wenn …?“ nimm vorschau=true. Was er vor sich hat („das da“, „vor mir“), sagt ${named(lookTool)}.`,
     `Koordinaten sind ETRS89/UTM (EPSG:${site.epsg}) in Metern: x nach Osten, y nach Norden; Höhen über Normalnull.`,
-    ...(site.layers.length > 0 ? [] : ["Diese Stadt hat keine Datenebenen."]),
+    site.layers.length > 0
+      ? `Datenebenen dieser Stadt (für setLayer): ${site.layers.map((d) => `${d.key} (${d.label}: ${d.description})`).join("; ")}.`
+      : "Diese Stadt hat keine Datenebenen.",
     `Heute ist ${DATE_DE.format(today)}. Beziehe dich auf Tag und Jahreszeit, wo es passt.`,
     "Antworte knapp: zwei bis fünf Sätze, außer man bittet um mehr. Kein Markdown außer Absätzen und einfachen Listen. Frage nie nach Schlüsseln, Passwörtern oder persönlichen Daten.",
     ...(voice
