@@ -500,7 +500,15 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   Auswahl* im Hinweis deine zurück. Die Frage steht unten neben den
   Karten der Auswahl, die dafür nicht zur Seite rücken, und zeigt nur
   die letzte Antwort; die Uhr oben (*Verlauf*) zeigt das ganze
-  Gespräch. Über jeder Antwort
+  Gespräch. Auf dem Telefon ist die Frage ein Blatt am unteren Rand:
+  unten als Leiste mit dem Eingabefeld und einer Zeile, die sagt, was
+  gerade geschieht oder was die Antwort umgestellt hat; eine Antwort
+  hebt es zur halben Höhe, ganz oben zeigt es das ganze Gespräch, und
+  ein Tipp in die Stadt senkt es wieder. *Mehr* (···) am Eingabefeld
+  hat Vorlesen, ein neues Gespräch und den Schlüssel. Die Orte einer
+  Antwort sind in der Stadt markiert; ein Tipp auf einen davon öffnet
+  seine Karte als eigenes Blatt darüber, und ihr × führt zurück zur
+  Antwort. Über jeder Antwort
   steht in einer Zeile, was es nachgeschlagen und getan hat (ein Klick
   listet jeden Schritt); jede Antwort ist als *KI* gekennzeichnet, und
   die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen.

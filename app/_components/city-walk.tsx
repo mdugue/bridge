@@ -23,6 +23,7 @@ import {
 } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useCoarsePointer } from "./use-coarse-pointer";
@@ -63,6 +64,7 @@ import { HudToolbar } from "./hud-toolbar";
 import type { HudTool } from "./hud-toolbar";
 import type { ExportContext } from "./image-export";
 import { InquiryCard } from "./inquiry-card";
+import { PickTools } from "./pick-tools";
 import { InquiryStrip, InquiryTapRing } from "./inquiry-strip";
 import { PickSwipe } from "./pick-swipe-area";
 import { useLiveMode } from "./live-mode";
@@ -88,6 +90,7 @@ import { whenVisible } from "./page-visible";
 import {
   afterTask,
   createSceneStatus,
+  detailShows,
   NO_PROGRESS,
   SceneStatusContext,
   sceneReports,
@@ -383,12 +386,13 @@ function sceneTools({
  * The overlays that belong to the scene, not to the panel: the key hints, the
  * joystick and, opposite it, the toolbar (sceneTools) with — in fly mode —
  * the altitude stick above it. All of it
- * steps aside while the inquiry sheet covers the bottom (touch) and while
+ * steps aside while a sheet covers the bottom (touch) and while
  * the sidebar is open — on a phone the sidebar is a sheet,
  * so a joystick left mounted underneath would be a dead control the player
  * can still see.
  */
 const SceneOverlays = ({
+  askRaised,
   asking,
   coarse,
   live,
@@ -402,6 +406,8 @@ const SceneOverlays = ({
   onToggleModel,
   onTurn,
 }: {
+  /** a phone's question sheet stands above its bar (ask-sheet.tsx) */
+  askRaised: boolean;
   asking: boolean;
   coarse: boolean;
   onSearch: () => void;
@@ -421,10 +427,15 @@ const SceneOverlays = ({
   const mode = useSceneStatus("mode");
   const inquiry = useSceneStatus("inquiry");
   const model = mode === "model";
-  // (the inquiry sheet covers the bottom of the screen on touch)
-  if ((coarse && inquiry !== null) || (isMobile && openMobile)) {
+  // (a sheet covers the bottom of the screen on touch: the inquiry's,
+  // or the question's once it stands above its bar)
+  const sheetUp =
+    coarse && (detailShows(inquiry, asking) || (asking && askRaised));
+  if (sheetUp || (isMobile && openMobile)) {
     return null;
   }
+  // over the question's bar on a phone
+  const lift = coarse && asking;
   // On a desktop the open panel floats at the right: Modell's instruments
   // (bottom left) are its legend and stay; the walker's controls step
   // aside as before.
@@ -446,7 +457,7 @@ const SceneOverlays = ({
       {/* Clear of the hint bar even when it wraps to two rows on a phone.
           In Modell the joystick's place holds the instruments: the scale
           bar and the north arrow between the two quarter turns. */}
-      <div className="absolute bottom-24 left-5">
+      <div className={cn("absolute left-5", lift ? "bottom-32" : "bottom-24")}>
         {model ? (
           <LiveModelInstruments onNorth={onNorth} onTurn={onTurn} />
         ) : (
@@ -455,7 +466,12 @@ const SceneOverlays = ({
       </div>
       {/* Bottom-anchored with the toolbar last, so it stays put when fly
           mode brings the altitude stick in above it. */}
-      <div className="absolute right-5 bottom-24 flex flex-col items-center gap-3">
+      <div
+        className={cn(
+          "absolute right-5 flex flex-col items-center gap-3",
+          lift ? "bottom-32" : "bottom-24"
+        )}
+      >
         {flying && <AltitudeStick onChange={onClimb} />}
         <HudToolbar
           tools={sceneTools({
@@ -894,6 +910,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   // Frag die Stadt (ask-city.tsx): its card in the walk card's place, so
   // one ends the other.
   const [asking, setAsking] = useState(false);
+  // a phone's question sheet above its bar: the scene's controls yield
+  const [askRaised, setAskRaised] = useState(false);
   const selectedInquiry = useCallback(
     () => sceneStatus.get("inquiry")?.inquiry ?? null,
     [sceneStatus]
@@ -1534,6 +1552,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   onCardTaken={handleCardTaken}
                   onClose={closeAsk}
                   onPlaces={setAskPlaces}
+                  onRaised={setAskRaised}
                   scene={askScene}
                   site={site.id}
                 />
@@ -1549,6 +1568,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 />
               )}
               <InquiryPanel
+                asking={asking}
                 coarse={coarse}
                 narration={narration}
                 onAsk={askAbout}
@@ -1570,6 +1590,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   toolbar would stand under it (a drag still looks about) */}
               {!(coarse && walking) && (
                 <SceneOverlays
+                  askRaised={askRaised}
                   asking={asking}
                   coarse={coarse}
                   onAsk={toggleAsk}
@@ -1698,10 +1719,11 @@ export default CityWalk;
 /**
  * The asked thing's card, what else the ray met and the selection: on a
  * desktop one column at the left, the selection over the card over the
- * list; on a touch screen the sheet with the chips and the selection
- * above it. The tap's ring either way.
+ * list; on a touch screen one sheet, the selection's tools its first row
+ * and the ray's chips above it. The tap's ring either way.
  */
 const InquiryPanel = ({
+  asking,
   coarse,
   narration,
   onAsk,
@@ -1713,6 +1735,8 @@ const InquiryPanel = ({
   onSelect,
   onShowAll,
 }: {
+  /** Frag die Stadt is open */
+  asking: boolean;
   coarse: boolean;
   /** the answer to a question this card asked */
   narration: CardNarration | null;
@@ -1727,7 +1751,9 @@ const InquiryPanel = ({
 }) => {
   const asked = useSceneStatus("inquiry");
   const provenanceUrl = useSceneStatus("site")?.provenanceUrl ?? null;
-  if (!asked) {
+  // a phone shows one sheet: an answer's own selection stays in the
+  // city, under the answer, until one of its places is asked for
+  if (!asked || (coarse && !detailShows(asked, asking))) {
     return null;
   }
   const { along, inquiry, picked } = asked;
@@ -1736,8 +1762,8 @@ const InquiryPanel = ({
   // forward; the last one closes the question
   const closeCard =
     picked.picks.length > 1 ? () => onRemove(picked.active) : onClose;
-  const stack = (card?: ReactNode) => (
-    <Suspense fallback={card ?? null}>
+  const stack = (card: ReactNode) => (
+    <Suspense fallback={card}>
       <PickStack
         active={picked.active}
         adding={picked.adding}
@@ -1745,9 +1771,7 @@ const InquiryPanel = ({
         onAdding={onAdding}
         onRemove={onRemove}
         onShowAll={onShowAll}
-        overStrip={along !== null}
         picks={picked.picks}
-        sheet={coarse}
       >
         {card}
       </PickStack>
@@ -1779,6 +1803,21 @@ const InquiryPanel = ({
       onClose={closeCard}
       provenanceUrl={provenanceUrl}
       sheet={coarse}
+      tools={
+        coarse && (
+          <PickTools
+            active={picked.active}
+            adding={picked.adding}
+            count={picked.picks.length}
+            onAdding={onAdding}
+            onShowAll={onShowAll}
+            onStep={(by) =>
+              onActivate(stepped(picked.active, by, picked.picks.length))
+            }
+            sheet
+          />
+        )
+      }
     />
   );
   return (
@@ -1786,7 +1825,6 @@ const InquiryPanel = ({
       {along && <InquiryTapRing along={along} />}
       {coarse ? (
         <>
-          {stack()}
           {strip}
           {/* a sideways swipe across the sheet leafs through the picks */}
           <PickSwipe

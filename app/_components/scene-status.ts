@@ -58,7 +58,13 @@ export interface AskedInquiry {
   /** everything picked (Shift+click, *Mehrere*, *Frag die Stadt*'s
    *  places), `inquiry` among them at `active`; `adding`: the card's
    *  *Mehrere* is on */
-  picked: { active: number; adding: boolean; picks: Inquiry[] };
+  picked: {
+    active: number;
+    adding: boolean;
+    picks: Inquiry[];
+    /** an answer's own selection (create-app.ts `pickPlaces`) */
+    quiet?: boolean;
+  };
 }
 
 export interface SceneStatusSlices {
@@ -316,4 +322,16 @@ export function useSceneStatus<K extends keyof SceneStatusSlices>(
   key: K
 ): SceneStatusSlices[K] {
   return useSlice(useSceneStatusStore(), key);
+}
+
+/**
+ * Whether the Detailansicht shows for what is selected: always, except
+ * over Frag die Stadt for a selection its answer made itself (`quiet`),
+ * which a phone keeps in the city until one of its places is asked for.
+ */
+export function detailShows(
+  inquiry: AskedInquiry | null,
+  asking: boolean
+): boolean {
+  return inquiry !== null && !(asking && inquiry.picked.quiet === true);
 }

@@ -21,14 +21,32 @@ than its text, which is the reassurance behind it.
   controls' hint bar is hidden; the Hörmodus's way out moves to the top.
 - **The last turn only.** The dock shows the last question with its
   answer, chips and evidence. *Verlauf* (the clock button) shows the
-  whole conversation: the dock rises to the top of the screen, and on a
-  phone the card grows.
+  whole conversation: the dock rises to the top of the screen.
 - **Notices, not rows.** What an answer did is said in one line at the
   top of the screen with its way back, through UI SDK's toasts
   (`app/_components/ask-notices.tsx`): a changed view (*Zurück zu meiner
   Ansicht*, for a trial *Übernehmen*) stays while the change does; an
   answer that selected its places over the visitor's selection offers
   *Vorherige Auswahl* for 12 s.
+
+- **On a phone one sheet speaks at a time.** The question is a bottom
+  sheet (`app/_components/ask-sheet.tsx`, UI SDK's drawer, the page live
+  behind it) whose content is the same at every height, only more of
+  it: the field and one status line (the bar), the answer and its
+  places (half), the conversation (full). It sets itself: an answer
+  raises it from the bar, a touch on the city lowers it, the field's
+  focus takes it to the top, clear of the keyboard; above the bar the
+  scene's controls yield. The notices are its status line, not toasts;
+  what is rarely needed (the voice, a new conversation, the key) is a
+  menu at the field. The Detailansicht is a sheet of its own that lies
+  over it and hides it; its × leads back. The selection's tools
+  (*Mehrere*, *Alle zeigen*, the count) are that sheet's first row
+  (`pick-tools.tsx`): nothing of the selection floats beside it.
+- **An answer's own selection is quiet.** `pickPlaces(places, quiet)`
+  marks a selection the answer made (`picked.quiet`,
+  `detailShows`): over the open question a phone keeps its card closed,
+  the places outlined in the city, until the visitor taps one of them
+  or asks the scene.
 
 ## Alternatives
 
@@ -42,5 +60,8 @@ than its text, which is the reassurance behind it.
 ## Consequences
 
 - An e2e reads the notice in the top layer, not in the card.
-- A phone keeps its card at the top and the selection's sheet at the
-  bottom; one sheet for both is open.
+- The sheets' heights are shared numbers: the question's bar
+  (`ASK_BAR`) lifts the scene's controls, the Detailansicht's fold the
+  ray's chips above it.
+- The question's field is 16 px on a phone, so its browser does not
+  zoom into it.

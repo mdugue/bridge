@@ -75,7 +75,8 @@ export function runShown(
           },
           Array.isArray(call.output.gezeigt)
             ? (call.output.gezeigt as string[])
-            : undefined
+            : undefined,
+          true
         );
       }
       break;

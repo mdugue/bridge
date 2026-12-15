@@ -557,7 +557,7 @@ export interface CityWalkOptions {
   onInquiry?: (
     inquiry: Inquiry | null,
     along: InquiryAlong | null,
-    picked: Picked & { adding: boolean }
+    picked: Picked & { adding: boolean; quiet?: boolean }
   ) => void;
   /** walk, fly or Modell (plan 055): at the start of a switch */
   onModeChange?: (mode: ViewMode) => void;
@@ -709,7 +709,11 @@ export interface SceneApp {
    * named. One whose tile is not loaded yet is picked when it arrives,
    * for `PLACES_WAIT_MS`.
    */
-  pickPlaces: (places: readonly { r?: number; x: number; y: number }[]) => void;
+  pickPlaces: (
+    places: readonly { r?: number; x: number; y: number }[],
+    /** an answer's own selection: a phone leaves its card closed */
+    quiet?: boolean
+  ) => void;
   /** A ring of the sun's shadow map still waits for its redraw. */
   shadowBusy: () => boolean;
   /** What the nameplate sets in the city and where (nameplate-layer.ts),
@@ -2778,6 +2782,9 @@ async function bootApp(
   };
   // the card's *Mehrere*: every question adds, as Shift does
   let addingPicks = false;
+  // the selection is an answer's own (`pickPlaces`), until the visitor
+  // asks, chooses or leafs: a phone keeps its card closed over the answer
+  let quietPicks = false;
   /** What the HUD shows of the selection: every pick as its card reads. */
   const selection = (): Picked => {
     const now = probe.picks();
@@ -2799,6 +2806,7 @@ async function bootApp(
     opts.onInquiry?.(inquiry, alongNow(), {
       ...now,
       adding: addingPicks,
+      quiet: quietPicks,
     });
     return inquiry;
   };
@@ -2807,6 +2815,7 @@ async function bootApp(
     add = false
   ): Inquiry | null => {
     pendingPlaces = null;
+    quietPicks = false;
     probe.ask(ndc, add);
     // its rays built the BVHs of what they reached, its outline a mesh
     sceneCounted();
@@ -2818,10 +2827,12 @@ async function bootApp(
       return null;
     }
     sceneCounted();
+    quietPicks = false;
     // the active pick is the chosen candidate now
     return report();
   };
   const selectPick = (index: number) => {
+    quietPicks = false;
     probe.activate(index);
     report();
   };
@@ -2865,8 +2876,11 @@ async function bootApp(
     }
   };
   const pickPlaces = (
-    places: readonly { r?: number; x: number; y: number }[]
+    places: readonly { r?: number; x: number; y: number }[],
+    quiet = false
   ) => {
+    const was = quietPicks;
+    quietPicks = quiet;
     pendingPlaces = {
       points: places.map((p) => ({
         ...epsgToWorld(p.x, p.y, offset),
@@ -2875,6 +2889,10 @@ async function bootApp(
       until: performance.now() + PLACES_WAIT_MS,
     };
     pickPending(true);
+    // the same places asked for aloud (a chip's tap): the card may open
+    if (was !== quiet) {
+      report();
+    }
   };
   /** Modell: centres the picture on the ground under a screen point. */
   const centreAt = (ndcX: number, ndcY: number) => {

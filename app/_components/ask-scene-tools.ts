@@ -37,7 +37,12 @@ export interface AskScene {
   within: (x: number, y: number) => boolean;
   /** selects what stands at each place (site CRS), as Shift+click does:
    *  the places an answer shows */
-  select: (places: readonly { r?: number; x: number; y: number }[]) => void;
+  select: (
+    places: readonly { r?: number; x: number; y: number }[],
+    /** the answer's own doing: a phone leaves the Detailansicht closed
+     *  over the answer until a place is asked for */
+    quiet?: boolean
+  ) => void;
   /** what is selected now, as places (site CRS): the selection an
    *  answer's own replaces, to give back */
   picked: () => Promise<readonly AskTarget[]>;
@@ -101,7 +106,9 @@ export type AskPlace = AskTarget & { name: string };
 export async function showPlaces(
   scene: AskScene,
   ask: { alle?: boolean; aus_der_luft?: boolean; ziele: readonly AskPlace[] },
-  told?: readonly string[]
+  told?: readonly string[],
+  /** the answer shows them itself (ask-effects.ts), nobody tapped */
+  quiet = false
 ): Promise<Record<string, unknown>> {
   const places = placesShown(ask.ziele, scene.within);
   const [first] = places;
@@ -110,7 +117,10 @@ export async function showPlaces(
   }
   const from = scene.from();
   const answer = showAnswer({ ...ask, ziele: places }, scene.aspect());
-  scene.select(ask.alle !== false && places.length > 1 ? places : [first]);
+  scene.select(
+    ask.alle !== false && places.length > 1 ? places : [first],
+    quiet
+  );
   if (ask.aus_der_luft === false) {
     const street = await scene.streetView(first, from);
     return street && scene.show(street) ? answer : LOADING;
