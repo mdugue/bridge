@@ -6,8 +6,8 @@
  */
 import { factsOf, searchKnowledge } from "./ask-knowledge";
 import type { Knowledge } from "./ask-knowledge";
-import { belegeOf } from "./ask-starters";
-import type { Beleg } from "./ask-starters";
+import { belegeOf } from "./starter-evidence";
+import type { Beleg } from "./starter-evidence";
 
 /** How many landmarks the palette lists at most. */
 export const WISSEN_LANDMARKS = 300;

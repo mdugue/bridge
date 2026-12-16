@@ -21,7 +21,7 @@ import { METHODS } from "@/lib/city/methods";
 import { sunDirectionEnu } from "@/lib/city/sun";
 import type { Site } from "@/lib/city/site";
 import type { AskScene } from "./ask-scene-tools";
-import { withEvidence } from "@/lib/city/ask-starters";
+import { withEvidence } from "@/lib/city/starter-evidence";
 import { wissenLandmarksNow } from "./wissen-landmarks";
 import type { CityWalkHandle, ScenePace } from "./scene-client";
 import { untilAborted } from "./fetch-optional";
