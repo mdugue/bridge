@@ -1107,11 +1107,24 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       // The look is fixed: under the picture style only the fog's slider
       // is left, in plain view.
       await expect(page.locator("#atmosphere")).toBeVisible();
+      // The page opens on the summer day; *Jetzt* sets today, and
+      // *Standardzeit* the summer day again.
+      const sunDate = page.locator("#sun-date");
+      await expect(sunDate).toContainText("18. Juli");
+      await page.locator("#sun-now").click();
+      const today = new Intl.DateTimeFormat("de-DE", {
+        day: "numeric",
+        month: "long",
+      }).format(new Date());
+      await expect(sunDate).toContainText(today);
+      await page.locator("#sun-default").click();
+      await expect(sunDate).toContainText("18. Juli");
       // A style that draws in its own light rests the date and time, and
       // says why; leaving it brings them back.
       await page.evaluate(() => window.__poc?.look?.set({ style: "figure" }));
       await expect(page.getByTestId("own-light")).toBeVisible();
       await expect(page.locator("#sun-date")).toBeDisabled();
+      await expect(page.locator("#sun-now")).toBeDisabled();
       await page.evaluate(() => window.__poc?.look?.set({ style: "pastel" }));
       await expect(page.getByTestId("own-light")).toHaveCount(0);
       await expect(page.locator("#sun-date")).toBeEnabled();
