@@ -49,6 +49,7 @@ import { restoresLook } from "@/lib/city/gpu-safety";
 import { AltitudeStick } from "./altitude-stick";
 import { BootError } from "./boot-error";
 import { AskLauncher } from "./ask-launcher";
+import { flyIntoLine } from "./prompt-flight";
 import { ControlHintBar } from "./control-hints";
 import { CrashReport } from "./crash-report";
 import { startCrashReports } from "./crash-reports";
@@ -89,6 +90,7 @@ import { stepped } from "@/lib/city/pick-swipe";
 import { SidebarPace } from "./sidebar-pace";
 import { setShownPlaces } from "./shown-places";
 import { StandIns } from "./stand-ins";
+import type { PromptedPlace } from "./stand-ins";
 import { whenVisible } from "./page-visible";
 import {
   afterTask,
@@ -1050,6 +1052,17 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     cardCount.current += 1;
     setCardQuestion({ n: cardCount.current, text });
   };
+  // a landmark's flag: the camera flies to it while the question glides
+  // into the line and is asked, not after the answer came
+  const askPrompted = (
+    question: string,
+    place: PromptedPlace,
+    flag: HTMLElement
+  ) => {
+    void showOne(askScene, place, true);
+    void flyIntoLine(flag);
+    askTyped(question);
+  };
   const handleCardAnswer = (answer: CardAnswer) => {
     setNarration((told) =>
       told?.n === answer.n ? { ...told, ...answer } : told
@@ -1548,7 +1561,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             <>
               <StandIns
                 answered={askPlaces}
-                onPrompt={askTyped}
+                onPrompt={askPrompted}
                 prompting={promptsStand(walking, coarse)}
                 handleRef={handleRef}
                 onStop={(i) => {

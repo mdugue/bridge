@@ -442,6 +442,7 @@ const AskCity = ({
               <KeyForm
                 // no conversation yet: the answers told ahead come first
                 intro={<AskKonserve away={held !== null} scene={scene} />}
+                waiting={waitingFor(cardQuestion)}
                 // a forgotten key ends the conversation that runs on it
                 onForget={() => {
                   setHeld(null);
@@ -703,13 +704,21 @@ const ModelName = ({ model }: { model: AskModel | undefined }) =>
     </span>
   ) : null;
 
+/** The question a key form holds until a key stands. */
+const waitingFor = (asked: CardQuestion | null): string | null =>
+  asked ? asked.text : null;
+
 const KeyForm = ({
   intro,
   onForget,
   onKey,
+  waiting = null,
 }: {
   /** what the card offers before a key (the Konserve) */
   intro?: ReactNode;
+  /** a question asked before a key stood (a landmark's flag): it is
+   *  asked as soon as one does */
+  waiting?: string | null;
   onForget: () => void;
   onKey: (key: AskKey) => void;
 }) => {
@@ -772,10 +781,24 @@ const KeyForm = ({
   return (
     <form
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 text-[13px]"
+      // the landmarks' flags make way while a key is asked for
+      data-key-form=""
       onSubmit={(e) => {
         void submit(e);
       }}
     >
+      {waiting && (
+        <p
+          className="rounded-lg bg-primary/8 px-3 py-2 text-[13px]"
+          data-testid="ask-pending"
+        >
+          <span className="font-medium">{waiting}</span>
+          <span className="text-muted-foreground">
+            {" "}
+            stellt Frag die Stadt, sobald dein Schlüssel steht.
+          </span>
+        </p>
+      )}
       {intro}
       <p className="leading-relaxed text-foreground/90">
         Frag nach Gebäuden, Plätzen und Geschichte — die Antwort zeigt dir den
@@ -1717,7 +1740,7 @@ const AskVeil = ({
 }) => (
   <div
     className={cn(
-      "dark pointer-events-auto relative flex min-h-0 flex-col text-center text-foreground [text-shadow:0_1px_12px_rgb(10_8_20/0.55)]",
+      "dark pointer-events-none relative flex min-h-0 flex-col text-center [&_[data-said]]:pointer-events-auto [&_[data-question]]:pointer-events-auto [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_fieldset]:pointer-events-auto text-foreground [text-shadow:0_1px_12px_rgb(10_8_20/0.55)]",
       "transition-[opacity,translate] duration-500 ease-out starting:translate-y-1.5 starting:opacity-0",
       // over the veil a place is white, underlined in the accent; a source
       // is a quiet white: magenta type does not read on the shade
@@ -2168,14 +2191,15 @@ function turnsOf(messages: readonly UIMessage[]): Turn[] {
   return turns;
 }
 
-/** What the card says while the model has not answered yet. */
+/** What the card says while the model has not answered yet: the steps
+ *  an answer goes through, in their order (what it looked up then shows
+ *  as its own lines). */
 const WAITING = [
-  "Fragt die Stadt …",
-  "Blättert in der Stadtchronik …",
-  "Klopft an alte Mauern …",
-  "Sortiert die Jahrhunderte …",
-  "Sucht die richtige Ecke …",
-  "Wischt den Staub von alten Plänen …",
+  "Liest deine Frage …",
+  "Wählt, wo es im Stadtwissen nachschaut …",
+  "Sucht Gebäude, Jahreszahlen und Namen …",
+  "Gleicht mit den Quellen ab …",
+  "Sucht den Blick auf den Ort …",
 ];
 /** How long one waiting line stands (ms). */
 const WAITING_MS = 1800;
@@ -2183,10 +2207,19 @@ const WAITING_MS = 1800;
 /** A line that shows at once that the question was heard, and keeps
  *  changing while the model thinks. */
 function useWaitingLine(on: boolean): string {
-  const [n, setN] = useState(() => Math.floor(Math.random() * WAITING.length));
+  const [n, setN] = useState(0);
+  // from the first step each time, and the last one stays
+  const [was, setWas] = useState(on);
+  if (was !== on) {
+    setWas(on);
+    setN(0);
+  }
   useEffect(() => {
     const id = on
-      ? setInterval(() => setN((k) => (k + 1) % WAITING.length), WAITING_MS)
+      ? setInterval(
+          () => setN((k) => Math.min(k + 1, WAITING.length - 1)),
+          WAITING_MS
+        )
       : undefined;
     return () => clearInterval(id);
   }, [on]);

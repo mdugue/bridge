@@ -31,7 +31,14 @@ The phone's sheets (ADR 0066) stay as they are.
   questions stand over the field. Up to three
   landmarks in view near the picture's middle carry one question each
   as a small flag (`place-prompts.ts`, from the stand-ins, ADR 0065),
-  fixed per landmark; a press asks it. They follow the view during a
+  fixed per landmark and one the twin holds the answer to (its
+  `belege`). The landmarks are the tileset's dozen and every one the
+  Stadtwissen knows something of (a few hundred), so every quarter has
+  some. While the camera moves the flags fade out; they fade back in
+  once it stands. A press flies to the place at once and lets the flag
+  glide into the line (`prompt-flight.ts`) while the question is asked;
+  without a key the key's form holds the question and asks it once a
+  key stands. They follow the view during a
   conversation too, so turning away brings new ones. Place links in the
   caption are white with a magenta underline. Not on a phone, not on a walk.
 

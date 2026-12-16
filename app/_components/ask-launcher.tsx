@@ -3,9 +3,9 @@
 /**
  * Frag die Stadt's line while nothing is asked, on a desktop (ADR 0067):
  * where the conversation will stand, a quiet field that opens it, and
- * the palette's key beside it. The talking stage takes its place.
+ * the search beside it, with its key. The talking stage takes its place.
  */
-import { MessageCircleQuestionIcon } from "lucide-react";
+import { MessageCircleQuestionIcon, SearchIcon } from "lucide-react";
 import { Button as PlainButton } from "@ui-sdk/react/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { leftTaken, stageClass } from "./ask-stage";
@@ -46,13 +46,18 @@ export const AskLauncher = ({
           <MessageCircleQuestionIcon aria-hidden className="size-4" />
           Frag die Stadt …
         </PlainButton>
+        {/* ⌘K is the search's alone: the line itself opens with a click
+            or the toolbar's Fragen */}
         <PlainButton
-          aria-label="Orte und Ansichten suchen"
-          className="mr-1.5 rounded-md border px-1.5 py-0.5 font-medium text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label="Orte, Ansichten und Bildstile suchen (⌘K)"
+          className="mr-1 flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={onSearch}
+          title="Orte, Ansichten und Bildstile suchen"
           type="button"
         >
-          ⌘K
+          <SearchIcon aria-hidden className="size-3.5" />
+          Suchen
+          <kbd className="rounded border px-1 font-sans text-[10.5px]">⌘K</kbd>
         </PlainButton>
       </div>
     </div>

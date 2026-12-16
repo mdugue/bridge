@@ -2,10 +2,12 @@
  * The first questions that stand at the city's landmarks themselves, on a
  * desktop while nothing is asked (ADR 0067): up to three of the
  * landmarks in view, near the picture's middle and apart from each other,
- * each with one question that only makes sense there. The question is
- * fixed per landmark (drawn by its name), so a still view never shuffles.
+ * each with one question that only makes sense there and that the twin
+ * holds the answer to. The question is fixed per landmark (drawn by its
+ * name), so a still view never shuffles.
  */
-import { withArticle } from "./ask-starters";
+import { NEAR, NEAR_ANY } from "./ask-starters";
+import type { Beleg } from "./starter-evidence";
 import type { StandInPoint } from "./stand-ins";
 
 /** At most this many questions stand in the picture. */
@@ -26,22 +28,24 @@ function touches(a: PlacePrompt, b: PlacePrompt): boolean {
   );
 }
 
-// questions the tools answer from the Stadtwissen and a change of view:
-// who built it, what it is named after, how it looks from above
-const TEMPLATES: readonly ((place: string) => string)[] = [
-  (p) => `Wer hat ${withArticle(p, "nom")} gebaut?`,
-  (p) => `Wonach ist ${withArticle(p, "nom")} benannt?`,
-  (p) => `Zeig mir ${withArticle(p, "acc")} von oben.`,
-];
-
-/** One landmark's question, the same each time for the same name. */
-export function placePrompt(name: string): string {
+/** One landmark's question, the same each time for the same name: one
+ *  the twin holds the answer to (its `belege`), else a look from above. */
+export function placePrompt(
+  name: string,
+  belege: readonly Beleg[] = []
+): string {
   let h = 0;
   for (const c of name) {
     h = (h * 31 + (c.codePointAt(0) ?? 0)) % 1_000_003;
   }
-  return TEMPLATES[h % TEMPLATES.length](name);
+  const beleg = belege.length > 0 ? belege[h % belege.length] : null;
+  // Wikidata's disambiguation is no part of the name: "Johanneum (Dresden)"
+  const shown = name.replace(/\s*\([^)]*\)$/u, "");
+  return beleg ? NEAR[beleg](shown) : NEAR_ANY(shown);
 }
+
+/** Without the twin's knowledge: nothing known to ask about. */
+const noBelege = (): undefined => undefined;
 
 export interface PlacePrompt {
   key: string;
@@ -51,7 +55,10 @@ export interface PlacePrompt {
 }
 
 /** The landmarks in view that carry a question, nearest the middle first. */
-export function placePrompts(points: readonly StandInPoint[]): PlacePrompt[] {
+export function placePrompts(
+  points: readonly StandInPoint[],
+  belegeOf: (key: string) => readonly Beleg[] | undefined = noBelege
+): PlacePrompt[] {
   const out: PlacePrompt[] = [];
   const middleFirst = points
     .filter(
@@ -69,7 +76,7 @@ export function placePrompts(points: readonly StandInPoint[]): PlacePrompt[] {
     }
     const prompt = {
       key: p.key,
-      question: placePrompt(p.label),
+      question: placePrompt(p.label, belegeOf(p.key)),
       u: p.u,
       v: p.v,
     };

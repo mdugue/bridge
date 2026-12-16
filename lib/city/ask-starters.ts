@@ -152,7 +152,7 @@ const AHEAD: Record<Beleg, string> = {
   baustil: "In welchem Stil ist der Bau vor mir gebaut?",
   spitzname: "Wie nennen die Leute den Bau vor mir?",
 };
-const NEAR: Record<Beleg, Template> = {
+export const NEAR: Record<Beleg, Template> = {
   architekt: (p) => `Wer hat ${withArticle(p, "acc")} entworfen?`,
   entstehung: (p) => `Wann entstand ${withArticle(p, "nom")}?`,
   benannt: (p) => `Wonach ist ${withArticle(p, "nom")} benannt?`,
@@ -160,7 +160,8 @@ const NEAR: Record<Beleg, Template> = {
   spitzname: (p) => `Welchen Spitznamen hat ${withArticle(p, "nom")}?`,
 };
 /** A nearby landmark the twin knows nothing to ask about: shown. */
-const NEAR_ANY: Template = (p) => `Zeig mir ${withArticle(p, "acc")} von oben.`;
+export const NEAR_ANY: Template = (p) =>
+  `Zeig mir ${withArticle(p, "acc")} von oben.`;
 const NO_PLACE = [
   "Was steht hier vor mir?",
   "Welche Häuser hier stehen unter Denkmalschutz?",

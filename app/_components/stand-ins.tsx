@@ -16,7 +16,7 @@
 import { announce } from "@ui-sdk/core";
 import { Button as PlainButton } from "@ui-sdk/react/button";
 import { createParts } from "@ui-sdk/react/primitive";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { cardCredits } from "@/lib/city/card-lines";
 import { IN_VIEW_LABEL } from "@/lib/city/city-view-model";
@@ -36,6 +36,7 @@ import type {
   StopPlace,
 } from "@/lib/city/stand-in-places";
 import type { StandInPoint } from "@/lib/city/stand-ins";
+import type { Beleg } from "@/lib/city/starter-evidence";
 import type { WissenPlace } from "@/lib/city/wissen-read";
 import type { DesignStatus } from "./design-layer";
 import { settle } from "./scene-client";
@@ -66,8 +67,13 @@ export interface StandInsProps {
   /** the walk under way's stops, and how to go to one */
   stops?: readonly StopPlace[];
   onStop?: (index: number) => void;
-  /** asks a landmark's first question (place-prompts.ts) */
-  onPrompt?: (question: string) => void;
+  /** asks a landmark's first question (place-prompts.ts): the place to
+   *  fly to while it is answered, and the flag it was asked at */
+  onPrompt?: (
+    question: string,
+    place: PromptedPlace,
+    flag: HTMLElement
+  ) => void;
   /** nothing asked, on a desktop: the landmarks in view carry them */
   prompting?: boolean;
 }
@@ -105,7 +111,10 @@ async function knowLandmarks(
 /** The site's landmarks, each with its ground and footprint's reach once
  *  the twin's knowledge has come (asked when the page is idle, after the
  *  scene named them; until then the tileset's points alone). */
-function useKnownLandmarks(site: string): StandInSources["landmarks"] {
+function useKnownLandmarks(site: string): {
+  landmarks: StandInSources["landmarks"];
+  known: ReadonlyMap<string, WissenPlace>;
+} {
   const landmarks = useSceneStatus("site")?.landmarks;
   const [known, setKnown] = useState<ReadonlyMap<string, WissenPlace>>(
     () => new Map()
@@ -127,14 +136,28 @@ function useKnownLandmarks(site: string): StandInSources["landmarks"] {
       cancel?.();
     };
   }, [named, site]);
-  return useMemo(
-    () =>
-      (landmarks ?? []).map((l) => {
-        const k = known.get(l.id);
-        return k ? { ...l, r: k.r, z: k.z } : l;
-      }),
-    [landmarks, known]
-  );
+  return useMemo(() => {
+    const own = (landmarks ?? []).map((l) => {
+      const k = known.get(l.id);
+      return k ? { ...l, r: k.r, z: k.z } : l;
+    });
+    // the tileset names a site's dozen most notable; the twin knows a
+    // few hundred more across the city, each with something to ask
+    const tiled = new Set(own.map((l) => l.id));
+    const more = [...known.values()]
+      .filter((k) => !tiled.has(k.id) && (k.belege?.length ?? 0) > 0)
+      .map((k) => ({
+        id: k.id,
+        name: k.name,
+        x: k.x,
+        y: k.y,
+        h: k.h,
+        z: k.z,
+        r: k.r,
+        links: 0,
+      }));
+    return { landmarks: [...own, ...more], known };
+  }, [landmarks, known]);
 }
 
 /** The picks with their places (the scene's `pickTargets`, in order). */
@@ -179,6 +202,16 @@ function usePickedPlaces(
 
 const NO_PLACES: readonly NamedPlace[] = [];
 
+/** The landmark a flag stands on, as an answer's place is. */
+export interface PromptedPlace {
+  name: string;
+  x: number;
+  y: number;
+  z?: number;
+  h?: number;
+  r?: number;
+}
+
 export function StandIns({
   answered = NO_PLACES,
   handleRef,
@@ -189,10 +222,14 @@ export function StandIns({
 }: StandInsProps) {
   const view = useSceneStatus("standIns");
   const site = useSite();
-  const landmarks = useKnownLandmarks(site.id);
+  const { landmarks, known } = useKnownLandmarks(site.id);
   const shown = useShownPlaces();
   const answer = useMemo(() => [...answered, ...shown], [answered, shown]);
   const picks = usePickedPlaces(handleRef);
+  const belegeOf = useCallback(
+    (key: string) => known.get(key.slice(key.indexOf(":") + 1))?.belege,
+    [known]
+  );
   const loaded = useSceneStatus("design");
   const design = useMemo(() => designPlace(loaded), [loaded]);
   const places = useMemo(
@@ -317,8 +354,29 @@ export function StandIns({
         ))}
         <Lasso className="rounded-sm border border-primary bg-primary/10" />
       </Root>
-      {onPrompt && prompting && !view.moving && (
-        <PromptPins onPrompt={onPrompt} points={view.points} />
+      {onPrompt && prompting && (
+        <PromptPins
+          belegeOf={belegeOf}
+          moving={view.moving}
+          onPrompt={(question, key, flag) => {
+            const place = places.find((p) => p.key === key);
+            if (place) {
+              onPrompt(
+                question,
+                {
+                  name: place.label,
+                  x: place.x,
+                  y: place.y,
+                  z: place.z,
+                  h: place.h,
+                  r: place.r,
+                },
+                flag
+              );
+            }
+          }}
+          points={view.points}
+        />
       )}
     </>
   );
@@ -327,25 +385,42 @@ export function StandIns({
 /**
  * The first questions at the landmarks: a small glass flag above each,
  * its point on the place. Outside the list: a flag is a button of its
- * own, not an option of what is in view.
+ * own, not an option of what is in view. The flags stand where the
+ * settled view placed them: while the camera moves they fade out, and
+ * fade in one after the other once it stands (a flag that stays glides
+ * to its new point unseen).
  */
 const PromptPins = ({
+  belegeOf,
+  moving,
   onPrompt,
   points,
 }: {
-  onPrompt: (question: string) => void;
+  belegeOf: (key: string) => readonly Beleg[] | undefined;
+  moving: boolean;
+  onPrompt: (question: string, key: string, flag: HTMLElement) => void;
   points: readonly StandInPoint[];
 }) => {
-  const prompts = useMemo(() => placePrompts(points), [points]);
+  const prompts = useMemo(
+    () => placePrompts(points, belegeOf),
+    [points, belegeOf]
+  );
   return (
-    <div className="pointer-events-none absolute inset-0 z-10">
-      {prompts.map((p) => (
+    <div
+      className="group/pins pointer-events-none absolute inset-0 z-10 transition-opacity duration-300 [body:has([data-key-form])_&]:opacity-0 [body:has([data-key-form])_&>*]:pointer-events-none"
+      data-moving={moving ? "" : undefined}
+    >
+      {prompts.map((p, i) => (
         <PlainButton
-          className="pointer-events-auto absolute -translate-x-1/2 -translate-y-[calc(100%+0.75rem)] whitespace-nowrap rounded-full bg-background/85 px-2.5 py-1 font-medium text-[12px] shadow-md backdrop-blur-md transition-colors after:absolute after:top-full after:left-1/2 after:-ml-1.5 after:border-x-6 after:border-x-transparent after:border-t-6 after:border-t-background/85 hover:bg-background"
+          className="pointer-events-auto absolute -translate-x-1/2 -translate-y-[calc(100%+0.75rem)] cursor-pointer whitespace-nowrap rounded-full bg-background/85 px-2.5 py-1 font-medium text-[12px] shadow-md outline-none backdrop-blur-md transition-[opacity,scale,background-color,box-shadow] delay-(--pin-delay) duration-300 ease-out after:absolute after:top-full after:left-1/2 after:-ml-1.5 after:border-x-6 after:border-x-transparent after:border-t-6 after:border-t-background/85 hover:scale-[1.06] hover:bg-background hover:shadow-lg focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.97] starting:scale-90 starting:opacity-0 group-data-moving/pins:pointer-events-none group-data-moving/pins:scale-95 group-data-moving/pins:opacity-0 group-data-moving/pins:delay-0 group-data-moving/pins:duration-150"
           data-testid="place-prompt"
           key={p.key}
-          onClick={() => onPrompt(p.question)}
-          style={{ left: `${p.u * 100}%`, top: `${p.v * 100}%` }}
+          onClick={(event) => onPrompt(p.question, p.key, event.currentTarget)}
+          style={{
+            left: `${p.u * 100}%`,
+            top: `${p.v * 100}%`,
+            ["--pin-delay" as string]: `${i * 90}ms`,
+          }}
           type="button"
         >
           {p.question}
