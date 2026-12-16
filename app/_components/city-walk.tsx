@@ -265,7 +265,7 @@ function bootFailureOf(
 
 // Evaluated once in the browser (the component is loaded with ssr: false):
 // a summer day of this year, not today; *Jetzt* sets today.
-const INITIAL_DATE = new Date(); void summerDay;
+const INITIAL_DATE = summerDay(new Date());
 
 /** A little air after the veil is gone before the heavy work resumes. */
 const STREAM_SETTLE_MS = 250;
