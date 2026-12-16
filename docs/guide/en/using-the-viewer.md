@@ -348,6 +348,11 @@ and do not walk. A screen reader hears how many places the view holds
 when it settles on others. Up to 24 are in the list; one hidden behind a
 house or under a card is left out.
 
+**The answer's places in the picture:** each place of Frag die Stadt's
+last answer that the settled view shows carries its chip's number on a
+disc where it stands; a tap selects it, as the chip would. A place the
+answer names that is picked or a landmark carries the number on that.
+
 **More at once, a design, Modell:** with the mouse, a drag with `Shift`
 held draws a rectangle over the picture; the places it touches light up
 and join the selection when you let go (a walk's stops are views, not

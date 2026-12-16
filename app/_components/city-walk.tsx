@@ -1533,6 +1533,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
           {booted && (
             <>
               <StandIns
+                answered={askPlaces}
                 handleRef={handleRef}
                 onStop={(i) => {
                   if (walking) {

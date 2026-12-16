@@ -370,6 +370,11 @@ Bildschirmleser hört, wie viele Orte das Bild hält, wenn es auf andere
 stehen bleibt. Bis zu 24 stehen in der Liste; eines hinter einem Haus
 oder unter einer Karte fehlt.
 
+**Die Orte der Antwort im Bild:** Jeder Ort der letzten Antwort von Frag
+die Stadt, den das stehende Bild zeigt, trägt die Nummer seines Chips auf
+einer Scheibe, wo er steht; ein Tipp wählt ihn aus wie der Chip. Ist der
+Ort ausgewählt oder ein Wahrzeichen, trägt das die Nummer.
+
 **Mehreres auf einmal, ein Entwurf, Modell:** Mit der Maus zieht ein
 Ziehen mit gedrückter `Umschalt`-Taste ein Rechteck über das Bild; die
 Orte, die es berührt, leuchten auf und kommen beim Loslassen zur
