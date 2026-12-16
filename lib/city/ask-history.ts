@@ -5,7 +5,8 @@
  * the next follow-ups build on the conversation instead of repeating
  * it. Each question's note is built from the rows before it alone, so an
  * earlier question reads the same in every later request (the provider's
- * prompt cache holds). Pure.
+ * prompt cache holds). Pure. (`freshQuestions`, which the card needs, is
+ * `ask-ways.ts`': this module reaches the briefing's.)
  */
 import { contentText } from "./ask-city";
 import { HISTORY_MARK, questionOnly } from "./ask-briefing";
@@ -139,21 +140,4 @@ export function historyNotes(rows: readonly unknown[]): (string | null)[] {
     }
   }
   return notes;
-}
-
-/** Folded for comparing questions: case, punctuation and spacing gone. */
-function folded(q: string): string {
-  return q
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
-/** `offered` without the questions already asked or offered before. */
-export function freshQuestions(
-  offered: readonly string[],
-  before: readonly string[]
-): string[] {
-  const seen = new Set(before.map(folded));
-  return offered.filter((q) => !seen.has(folded(q)));
 }

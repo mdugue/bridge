@@ -1,6 +1,7 @@
 // ask-history: the course so far under each question.
 import { expect, test } from "bun:test";
-import { freshQuestions, historyNotes } from "./ask-history";
+import { historyNotes } from "./ask-history";
+import { freshQuestions } from "./ask-ways";
 
 const rows = [
   { role: "user", content: "Was ist das?" },
