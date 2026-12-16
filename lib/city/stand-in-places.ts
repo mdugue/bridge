@@ -89,6 +89,15 @@ export const pickKey = (p: PickedPlace) => `pick:${at(p.x, p.y, p.title)}`;
  *  view, picks first). */
 export function standInPlaces(sources: StandInSources): StandInPlace[] {
   const places: StandInPlace[] = [];
+  // a picked landmark stands in as its pick, under the card's name: its
+  // point within the pick's footprint (a block's reach capped, so a
+  // neighbour across the square keeps its own)
+  const standing = sources.landmarks.filter((l) => {
+    const r = l.r ?? LANDMARK_DEFAULT_R;
+    const footprint = (q: PickedPlace) =>
+      Math.max(SAME_PLACE_M, Math.min(q.r ?? 0, r));
+    return !picked(sources.picks, l.x, l.y, footprint);
+  });
   const { design } = sources;
   if (design) {
     places.push({
@@ -116,8 +125,12 @@ export function standInPlaces(sources: StandInSources): StandInPlace[] {
     });
   }
   for (const p of sources.answer) {
+    // a picked place or a landmark stands as itself, with its own height
+    // and reach: the answer's bare point would hide behind its walls
+    const reach = Math.max(SAME_PLACE_M, p.r ?? 0);
     if (
-      picked(sources.picks, p.x, p.y, () => Math.max(SAME_PLACE_M, p.r ?? 0))
+      picked(sources.picks, p.x, p.y, () => reach) ||
+      standing.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < reach)
     ) {
       continue;
     }
@@ -145,19 +158,15 @@ export function standInPlaces(sources: StandInSources): StandInPlace[] {
       h: 0,
     });
   }
-  for (const l of sources.landmarks) {
-    // a picked landmark stands in as its pick, under the card's name: its
-    // point within the pick's footprint (a block's reach capped, so a
-    // neighbour across the square keeps its own)
+  for (const l of standing) {
     const r = l.r ?? LANDMARK_DEFAULT_R;
-    const footprint = (q: PickedPlace) =>
-      Math.max(SAME_PLACE_M, Math.min(q.r ?? 0, r));
-    if (picked(sources.picks, l.x, l.y, footprint)) {
-      continue;
-    }
+    // one an answer named stands as wanted as the answer's own places
+    const named = sources.answer.some(
+      (a) => Math.hypot(l.x - a.x, l.y - a.y) < Math.max(SAME_PLACE_M, a.r ?? 0)
+    );
     places.push({
       key: `landmark:${l.id}`,
-      kind: "landmark",
+      kind: named ? "answer" : "landmark",
       label: l.name,
       x: l.x,
       y: l.y,
@@ -169,4 +178,31 @@ export function standInPlaces(sources: StandInSources): StandInPlace[] {
   // one key, one place: a namesake at one address is one thing
   const keys = new Set<string>();
   return places.filter((p) => !keys.has(p.key) && keys.add(p.key));
+}
+
+/**
+ * The numbers an answer's places carry over the canvas, as its chips do:
+ * the stand-in's key of each place (its own, or the pick or landmark it
+ * is) and its number from 1, in the answer's order.
+ */
+export function answerMarks(
+  answer: readonly NamedPlace[],
+  places: readonly StandInPlace[]
+): Map<string, number> {
+  const marks = new Map<string, number>();
+  for (const [i, a] of answer.entries()) {
+    const own = places.find(
+      (p) => p.kind === "answer" && p.key === `answer:${at(a.x, a.y, a.name)}`
+    );
+    const reach = Math.max(SAME_PLACE_M, a.r ?? 0);
+    const near = (kind: StandInPlace["kind"]) =>
+      places.find(
+        (p) => p.kind === kind && Math.hypot(p.x - a.x, p.y - a.y) < reach
+      );
+    const place = own ?? near("pick") ?? near("answer");
+    if (place && !marks.has(place.key)) {
+      marks.set(place.key, i + 1);
+    }
+  }
+  return marks;
 }
