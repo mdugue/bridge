@@ -36,9 +36,9 @@ export const AskLauncher = ({
   }
   return (
     <div className={stageClass(aside, leftTaken(aside, cards, mode))}>
-      <div className="pointer-events-auto mx-auto flex w-full max-w-[36rem] items-center gap-1 rounded-3xl bg-background/90 p-1.5 shadow-lg backdrop-blur-xl">
+      <div className="pointer-events-auto mx-auto flex w-full max-w-[36rem] items-center gap-1 rounded-[1.5rem] border border-white/60 bg-background/90 p-1.5 shadow-[0_8px_30px_rgb(20_12_40/0.18)] backdrop-blur-xl">
         <PlainButton
-          className="flex h-9 flex-1 items-center gap-2 rounded-full px-3 text-left text-[13px] text-muted-foreground hover:text-foreground"
+          className="flex h-9 flex-1 items-center gap-2.5 rounded-full pr-3 pl-2.5 text-left text-[14px] text-muted-foreground/80 hover:text-foreground"
           data-testid="ask-launcher"
           onClick={onOpen}
           type="button"
@@ -48,7 +48,7 @@ export const AskLauncher = ({
         </PlainButton>
         <PlainButton
           aria-label="Orte und Ansichten suchen"
-          className="mr-1 rounded-md border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="mr-1.5 rounded-md border px-1.5 py-0.5 font-medium text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={onSearch}
           type="button"
         >

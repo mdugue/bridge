@@ -18,6 +18,7 @@ import type { UIMessage } from "@tanstack/ai-react";
 import {
   ClipboardCheckIcon,
   EarIcon,
+  ArrowUpIcon,
   HistoryIcon,
   KeyRoundIcon,
   LoaderIcon,
@@ -1520,6 +1521,7 @@ const Conversation = ({
   const send = (
     <SendButton
       disabled={text.trim() === ""}
+      round={stage !== null}
       large={sheet !== null}
       loading={chat.isLoading}
       onStop={pressed(session, "stopPressed")}
@@ -1645,11 +1647,13 @@ const AskStage = ({
         </div>
       )}
       <form
-        className="pointer-events-auto mx-auto flex w-full max-w-[36rem] items-end gap-1.5 rounded-3xl bg-background/90 p-1.5 pl-3 shadow-lg backdrop-blur-xl"
+        className="pointer-events-auto mx-auto flex w-full max-w-[36rem] items-center gap-1 rounded-[1.5rem] border border-white/60 bg-background/90 p-1.5 pl-4 shadow-[0_8px_30px_rgb(20_12_40/0.18)] backdrop-blur-xl"
         onSubmit={submit}
       >
         {field}
-        <SheetMenu>
+        {send}
+        <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+        <SheetMenu compact>
           {voice}
           <div data-menu-row>
             <SheetMenuItem
@@ -1663,10 +1667,9 @@ const AskStage = ({
           </div>
           {menu}
         </SheetMenu>
-        {send}
         <PlainButton
           aria-label="Frag die Stadt schließen"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={handleClose}
           type="button"
         >
@@ -1700,29 +1703,44 @@ const AskVeil = ({
 }) => (
   <div
     className={cn(
-      "dark pointer-events-auto relative flex min-h-0 flex-col text-center text-foreground [text-shadow:0_1px_10px_rgb(0_0_0/0.45)]",
-      "[&_[data-said]]:text-[17px] [&_[data-said]]:leading-snug [&_[data-question]]:text-[12px] [&_[data-question]]:leading-snug [&_fieldset]:justify-center",
+      "dark pointer-events-auto relative flex min-h-0 flex-col text-center text-foreground [text-shadow:0_1px_12px_rgb(10_8_20/0.55)]",
+      "transition-[opacity,translate] duration-500 ease-out starting:translate-y-1.5 starting:opacity-0",
+      "[&_[data-said]]:text-[17px] [&_[data-said]]:leading-[1.45] [&_[data-question]]:text-[12.5px] [&_[data-question]]:text-white/70 [&_fieldset]:justify-center",
       older
-        ? "max-h-[min(34rem,55vh)] [&_[data-older]]:opacity-55"
-        : "max-h-[min(16rem,40vh)]"
+        ? "max-h-[min(36rem,60vh)] [&_[data-older]]:opacity-50"
+        : "max-h-[min(22rem,45vh)]"
     )}
     data-testid="ask-veil"
   >
+    {/* wider than the screen and fading to nothing in every direction:
+        no edge of it is ever seen */}
     <div
       aria-hidden
-      className="pointer-events-none absolute -inset-x-48 -top-28 -bottom-28 -z-10 bg-[linear-gradient(to_top,rgb(22_18_34/0.8),rgb(22_18_34/0.64)_60%,rgb(22_18_34/0))] backdrop-blur-lg [mask-composite:intersect] [mask-image:radial-gradient(ellipse_60%_135%_at_50%_100%,#000_62%,transparent_92%),linear-gradient(to_top,#000_65%,transparent)]"
+      className="pointer-events-none absolute -inset-x-[100vw] -top-36 -bottom-40 -z-10 bg-[radial-gradient(min(58vw,50rem)_100%_at_50%_100%,rgb(18_15_30/0.78),rgb(18_15_30/0.58)_42%,rgb(18_15_30/0.24)_72%,transparent)] backdrop-blur-xl [mask-image:radial-gradient(min(62vw,54rem)_100%_at_50%_100%,#000_38%,transparent)]"
     />
-    {children}
+    {/* a long answer scrolls under a soft top edge, never a hard cut */}
+    <div className="flex min-h-0 flex-col pt-6 [mask-image:linear-gradient(to_bottom,transparent,#000_1.75rem)]">
+      {children}
+    </div>
   </div>
 );
 
-/** The question's field: Enter asks, Shift+Enter breaks the line. */
 /** A desktop's field takes the keys when the stage opens (a stable
  *  callback ref: it runs on mount, not on every render). */
 const focusOnMount = (el: HTMLTextAreaElement | null) => {
   el?.focus();
 };
 
+/** A phone's field is a thumb high in type its browser does not zoom
+ *  into; a desktop's pill holds one 14 px line, as tall as its buttons. */
+function fieldSize(large: boolean, pill: boolean): string {
+  if (large) {
+    return "min-h-11 py-2.5 text-base";
+  }
+  return pill ? "min-h-9 py-2 text-[14px]" : "min-h-9 py-1.5 text-[13px]";
+}
+
+/** The question's field: Enter asks, Shift+Enter breaks the line. */
 const AskField = ({
   focus = false,
   large,
@@ -1743,10 +1761,12 @@ const AskField = ({
   <textarea
     aria-label="Deine Frage"
     className={cn(
-      "max-h-28 flex-1 resize-none rounded-md px-2",
+      "max-h-28 flex-1 resize-none rounded-md",
       // the stage's pill is its frame
-      focus ? "bg-transparent outline-none" : "border bg-background",
-      large ? "min-h-11 py-2.5 text-base" : "min-h-9 py-1.5 text-[13px]"
+      focus
+        ? "self-center bg-transparent px-0 leading-5 outline-none placeholder:text-muted-foreground/80"
+        : "border bg-background px-2",
+      fieldSize(large, focus)
     )}
     data-testid="ask-input"
     maxLength={ASK_LIMITS.questionChars}
@@ -1773,16 +1793,19 @@ const SendButton = ({
   large,
   loading,
   onStop,
+  round = false,
 }: {
   disabled: boolean;
   large: boolean;
   loading: boolean;
   onStop: () => void;
+  /** a desktop's pill: a round button, its arrow up */
+  round?: boolean;
 }) =>
   loading ? (
     <Button
       aria-label="Antwort abbrechen"
-      className={cn(large && "size-11")}
+      className={cn(large && "size-11", round && "size-9 rounded-full")}
       onClick={onStop}
       size="icon-sm"
       type="button"
@@ -1793,12 +1816,16 @@ const SendButton = ({
   ) : (
     <Button
       aria-label="Fragen"
-      className={cn(large && "size-11")}
+      className={cn(
+        large && "size-11",
+        round &&
+          "size-9 rounded-full disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+      )}
       disabled={disabled}
       size="icon-sm"
       type="submit"
     >
-      <SendIcon />
+      {round ? <ArrowUpIcon /> : <SendIcon />}
     </Button>
   );
 
