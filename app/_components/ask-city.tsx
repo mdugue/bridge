@@ -142,7 +142,7 @@ import {
 } from "./ask-sheet";
 import type { AskSheetPorts, AskSnap, SheetNotice } from "./ask-sheet";
 import { detailShows, useSceneStatus } from "./scene-status";
-import { stageClass } from "./ask-stage";
+import { leftTaken, stageClass } from "./ask-stage";
 import type { AskOver } from "./scene-status";
 import type { Notices } from "./ask-notices";
 import { VoicePicker } from "./voice-picker";
@@ -275,6 +275,7 @@ const AskCity = ({
   const aside = useSidebarOpen();
   // the selection's cards stand at the left: the stage keeps clear of them
   const inquiry = useSceneStatus("inquiry");
+  const mode = useSceneStatus("mode");
   const city = useSite().name;
   useEffect(
     () => () => {
@@ -342,7 +343,7 @@ const AskCity = ({
       <div
         className={
           stage
-            ? stageClass(aside, inquiry !== null)
+            ? stageClass(aside, leftTaken(aside, inquiry !== null, mode))
             : dockClass(aside, verlauf && talking)
         }
         data-stage={stage ? "" : undefined}
@@ -1424,7 +1425,7 @@ const Conversation = ({
               const places = placesShown(chips?.places ?? [], scene.within);
               return (
                 <MessageScrollerItem
-                  data-turn=""
+                  data-older={k < turns.length - 1 ? "" : undefined}
                   key={t.question?.id ?? t.answer[0].id}
                 >
                   {t.question && (
@@ -1702,7 +1703,7 @@ const AskVeil = ({
       "dark pointer-events-auto relative flex min-h-0 flex-col text-center text-foreground [text-shadow:0_1px_10px_rgb(0_0_0/0.45)]",
       "[&_[data-said]]:text-[17px] [&_[data-said]]:leading-snug [&_[data-question]]:text-[12px] [&_[data-question]]:leading-snug [&_fieldset]:justify-center",
       older
-        ? "max-h-[min(34rem,55vh)] [&_[data-turn]:not(:last-child)]:opacity-55"
+        ? "max-h-[min(34rem,55vh)] [&_[data-older]]:opacity-55"
         : "max-h-[min(16rem,40vh)]"
     )}
     data-testid="ask-veil"

@@ -8,7 +8,7 @@
 import { MessageCircleQuestionIcon } from "lucide-react";
 import { Button as PlainButton } from "@ui-sdk/react/button";
 import { useSidebar } from "@/components/ui/sidebar";
-import { stageClass } from "./ask-stage";
+import { leftTaken, stageClass } from "./ask-stage";
 import { useSceneStatus } from "./scene-status";
 
 export const AskLauncher = ({
@@ -28,12 +28,14 @@ export const AskLauncher = ({
   onSearch: () => void;
 }) => {
   const { isMobile, open } = useSidebar();
+  const aside = open && !isMobile;
   const cards = useSceneStatus("inquiry") !== null;
+  const mode = useSceneStatus("mode");
   if (asking || coarse || walking) {
     return null;
   }
   return (
-    <div className={stageClass(open && !isMobile, cards)}>
+    <div className={stageClass(aside, leftTaken(aside, cards, mode))}>
       <div className="pointer-events-auto mx-auto flex w-full max-w-[36rem] items-center gap-1 rounded-3xl bg-background/90 p-1.5 shadow-lg backdrop-blur-xl">
         <PlainButton
           className="flex h-9 flex-1 items-center gap-2 rounded-full px-3 text-left text-[13px] text-muted-foreground hover:text-foreground"

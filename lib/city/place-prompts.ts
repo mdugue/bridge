@@ -10,15 +10,28 @@ import type { StandInPoint } from "./stand-ins";
 
 /** At most this many questions stand in the picture. */
 export const PLACE_PROMPTS = 3;
-/** How far apart two may stand (canvas widths): their labels must not touch. */
-const APART_U = 0.14;
+/** A flag's width per character of its question, in canvas widths (12 px
+ *  type on a canvas of about 1300 px), and its padding. */
+const CHAR_U = 0.0055;
+const PAD_U = 0.02;
+/** How far apart in height two flags stand clear of each other (canvas
+ *  heights): a flag is about 28 px high. */
+const APART_V = 0.06;
+
+/** Whether two flags' labels would touch: both centred on their points. */
+function touches(a: PlacePrompt, b: PlacePrompt): boolean {
+  const half = (p: PlacePrompt) => (p.question.length * CHAR_U + PAD_U) / 2;
+  return (
+    Math.abs(a.u - b.u) < half(a) + half(b) && Math.abs(a.v - b.v) < APART_V
+  );
+}
 
 // questions the tools answer from the Stadtwissen and a change of view:
 // who built it, what it is named after, how it looks from above
 const TEMPLATES: readonly ((place: string) => string)[] = [
   (p) => `Wer hat ${withArticle(p, "nom")} gebaut?`,
   (p) => `Wonach ist ${withArticle(p, "nom")} benannt?`,
-  (p) => `Zeig mir ${withArticle(p, "nom")} von oben.`,
+  (p) => `Zeig mir ${withArticle(p, "acc")} von oben.`,
 ];
 
 /** One landmark's question, the same each time for the same name. */
@@ -54,8 +67,14 @@ export function placePrompts(points: readonly StandInPoint[]): PlacePrompt[] {
     if (out.length >= PLACE_PROMPTS) {
       break;
     }
-    if (out.every((o) => Math.abs(o.u - p.u) >= APART_U)) {
-      out.push({ key: p.key, question: placePrompt(p.label), u: p.u, v: p.v });
+    const prompt = {
+      key: p.key,
+      question: placePrompt(p.label),
+      u: p.u,
+      v: p.v,
+    };
+    if (out.every((o) => !touches(o, prompt))) {
+      out.push(prompt);
     }
   }
   return out;
