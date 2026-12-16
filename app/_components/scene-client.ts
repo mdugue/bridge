@@ -9,6 +9,7 @@
  * rest are told and ordered with everything else on the channel.
  */
 import { NETWORK_PREFIX } from "@/lib/city/fetch-retry";
+import { isAllocationFailure } from "@/lib/city/gpu-allocation";
 import type { GpuLoss } from "@/lib/city/gpu-safety";
 import type { LookState } from "@/lib/city/look-state";
 import type { MapFootprints } from "@/lib/city/minimap";
@@ -34,6 +35,7 @@ import { connectPocScene } from "./poc-debug";
 import type { PocProbe } from "./poc-scene";
 import { errorFrom } from "./scene-protocol";
 import type {
+  ErrorMessage,
   GlideMessage,
   SceneInit,
   SceneMirror,
@@ -428,6 +430,39 @@ function forwardErrors(worker: Worker): void {
   });
 }
 
+/**
+ * How the page hears a rejection nobody caught in the worker. One that is
+ * the GPU refusing (lib/city/gpu-allocation.ts) is noted as the failed
+ * allocation it is — a warning, once a page, a reclaim's aftermath after
+ * a return — and not as an error: three r187 leaves the `popErrorScope`
+ * of a pipeline it makes uncaught, and a browser rejects it
+ * (OperationError) once the device is gone, so a lost GPU was reported
+ * twice, this rejection a few milliseconds ahead of the frame that failed
+ * (Sentry CITY-WALK-17). Anything else is an error with its name; an
+ * error that crossed without a stack (a DOMException has none in WebKit)
+ * keeps none, where `errorFrom` would give it this side's frames.
+ */
+export function workerRejection(
+  error: ErrorMessage
+):
+  | { kind: "alloc-failed"; detail: string }
+  | { kind: "error"; reason: Error; message: string } {
+  const named =
+    error.name === "Error" ? error.message : `${error.name}: ${error.message}`;
+  if (isAllocationFailure(error)) {
+    return { kind: "alloc-failed", detail: `worker rejection ${named}` };
+  }
+  const reason = errorFrom(error);
+  if (!error.stack) {
+    reason.stack = "";
+  }
+  return {
+    kind: "error",
+    reason,
+    message: `scene worker: unhandled rejection: ${named}`,
+  };
+}
+
 interface Pending {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
@@ -506,12 +541,16 @@ function clientOf(
       write?.(...a);
     },
     rejected: ({ error }) => {
+      const heard = workerRejection(error);
+      if (heard.kind === "alloc-failed") {
+        opts.trail?.note(heard.kind, heard.detail);
+        return;
+      }
       // as the page's own unhandled ones are heard (crash trail, Sentry)
-      const reason = errorFrom(error);
       dispatchEvent(
         new ErrorEvent("error", {
-          error: reason,
-          message: `scene worker: unhandled rejection: ${reason.message}`,
+          error: heard.reason,
+          message: heard.message,
         })
       );
     },

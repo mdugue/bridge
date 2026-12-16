@@ -51,7 +51,8 @@ three's renderers run there since r180.
 - A worker frees the page's thread, not the GPU: a long compile still
   holds the GPU process and can still stall the compositor.
 - Errors and unhandled rejections in the worker reach the page's crash
-  trail as page errors.
+  trail as page errors (a rejection that is the GPU refusing, as a
+  failed allocation: `workerRejection`).
 - A dependency that reads `window` breaks in the worker: 3DTilesRendererJS
   resolves tileset paths against `window.location`, patched to
   `globalThis.location` (`patches/3d-tiles-renderer@0.5.4.patch`) until

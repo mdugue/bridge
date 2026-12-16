@@ -1491,7 +1491,18 @@ failure card's only word. Levels: a lost device, `gpu failed` and a
 failed boot are fatal, a boot that gave up on the network (`network: …`)
 an error, a failed allocation the page survived (`alloc-failed`) a
 warning, the rest errors; `gpu reclaimed`, `memory emergency`,
-`net-retry`, `net-wait` and `safety` are breadcrumbs only. Every report
+`net-retry`, `net-wait`, `safety` and `gpu-time unread` are breadcrumbs
+only. That last one is three's caught read-back of the frame meter's GPU
+time (`THREE.Error resolving queries`, `three-console.ts`): Safari
+refuses the mapping on a return from the background, three answers with
+its last value and the meter drops it — nothing the page has to cope
+with. A rejection nobody caught in the scene worker reaches the page as
+an error, unless it is the GPU refusing (`gpu-allocation.ts`): three
+r187 leaves the `popErrorScope` of a pipeline it makes uncaught, a
+browser rejects it with an `OperationError` once the device is gone, and
+that is noted as `alloc-failed worker rejection …`, not as a second
+error beside the lost device's own report (`workerRejection`,
+`scene-client.ts`). Every report
 is tagged `safety` (the device's level), `resumed_s` (seconds since the
 page came back after at least 10 s hidden, when under a minute) and, on
 a crash, `restart_gap_s` (how soon the next page started after the
