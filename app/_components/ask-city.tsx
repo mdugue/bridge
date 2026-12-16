@@ -142,6 +142,7 @@ import {
 } from "./ask-sheet";
 import type { AskSheetPorts, AskSnap, SheetNotice } from "./ask-sheet";
 import { detailShows, useSceneStatus } from "./scene-status";
+import { stageClass } from "./ask-stage";
 import type { AskOver } from "./scene-status";
 import type { Notices } from "./ask-notices";
 import { VoicePicker } from "./voice-picker";
@@ -272,6 +273,8 @@ const AskCity = ({
   // the conversation shows: a key stands and the Prüfstand is not open
   const talking = key !== null && !checking;
   const aside = useSidebarOpen();
+  // the selection's cards stand at the left: the stage keeps clear of them
+  const inquiry = useSceneStatus("inquiry");
   const city = useSite().name;
   useEffect(
     () => () => {
@@ -319,19 +322,36 @@ const AskCity = ({
       }
     />
   );
-  const frame = (content: ReactNode) =>
-    coarse ? (
-      <AskSheet covered={covered} onClose={onClose} onSnap={onSnap} snap={rest}>
-        {content}
-      </AskSheet>
-    ) : (
+  // a desktop's conversation stands in the city itself: no card, the
+  // answer as a caption over a veil, the field below it (ADR 0067)
+  const stage = !coarse && talking;
+  const frame = (content: ReactNode) => {
+    if (coarse) {
+      return (
+        <AskSheet
+          covered={covered}
+          onClose={onClose}
+          onSnap={onSnap}
+          snap={rest}
+        >
+          {content}
+        </AskSheet>
+      );
+    }
+    return (
       <div
-        className={dockClass(aside, verlauf && talking)}
+        className={
+          stage
+            ? stageClass(aside, inquiry !== null)
+            : dockClass(aside, verlauf && talking)
+        }
+        data-stage={stage ? "" : undefined}
         data-testid="ask-dock"
       >
         {content}
       </div>
     );
+  };
   return (
     <>
       {hearing && <HearingVeil onEnd={pressed(session, "hearingPressed")} />}
@@ -346,7 +366,7 @@ const AskCity = ({
             <AskHead
               askKey={key}
               checking={checking}
-              hidden={coarse && talking}
+              hidden={talking}
               onClose={onClose}
               onKey={() => setKey(null)}
               onNew={() => setRound((r) => r + 1)}
@@ -358,8 +378,6 @@ const AskCity = ({
                     }
                   : null
               }
-              onVerlauf={() => setVerlauf((on) => !on)}
-              verlauf={verlauf}
             />
             {/* once opened, the Prüfstand stays while the card is open (a run
             goes on behind the conversation); the conversation stays behind
@@ -393,6 +411,15 @@ const AskCity = ({
                   key={`${held.provider}:${held.key}:${round}`}
                   notices={notices}
                   sheet={coarse ? { ...ports, menu } : null}
+                  stage={
+                    coarse
+                      ? null
+                      : {
+                          menu,
+                          onClose,
+                          onVerlauf: () => setVerlauf((on) => !on),
+                        }
+                  }
                   verlauf={coarse ? ports.full : verlauf}
                   onKeyProblem={() => setKey(null)}
                   onPlaces={onPlaces}
@@ -441,8 +468,6 @@ const AskHead = ({
   onKey,
   onNew,
   onQa,
-  onVerlauf,
-  verlauf,
 }: {
   askKey: AskKey | null;
   /** the Prüfstand is open */
@@ -453,73 +478,69 @@ const AskHead = ({
   onNew: () => void;
   /** opens or closes the Prüfstand, where the knob is set */
   onQa: (() => void) | null;
-  onVerlauf: () => void;
-  verlauf: boolean;
-}) => (
-  <header
-    className={cn("flex items-start gap-2 px-4 pt-3 pb-2", hidden && "hidden")}
-  >
-    <div className="min-w-0 flex-1">
-      <p className="text-[10px] font-medium tracking-[0.14em] text-primary uppercase">
-        Frag die Stadt
-      </p>
-      <h2 className="font-heading text-base leading-tight">
-        {askKey
-          ? `${ASK_PROVIDER_BY_ID[askKey.provider].label} · ${askModel(askKey.provider, askKey.model)?.label ?? askKey.model}`
-          : "Mit deinem eigenen Schlüssel"}
-      </h2>
-    </div>
-    {askKey && onQa && (
+}) =>
+  hidden ? null : (
+    <header className="flex items-start gap-2 px-4 pt-3 pb-2">
+      <div className="min-w-0 flex-1">
+        <p className="text-[10px] font-medium tracking-[0.14em] text-primary uppercase">
+          Frag die Stadt
+        </p>
+        <h2 className="font-heading text-base leading-tight">
+          {askKey
+            ? `${ASK_PROVIDER_BY_ID[askKey.provider].label} · ${askModel(askKey.provider, askKey.model)?.label ?? askKey.model}`
+            : "Mit deinem eigenen Schlüssel"}
+        </h2>
+      </div>
+      {askKey && onQa && (
+        <PlainButton
+          aria-label="Prüfstand"
+          aria-pressed={checking}
+          className={cn(
+            "rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground",
+            checking && "bg-muted text-foreground"
+          )}
+          data-testid="ask-qa-open"
+          onClick={onQa}
+          title="Prüfstand: alle Startfragen prüfen"
+          type="button"
+        >
+          <ClipboardCheckIcon className="size-4" />
+        </PlainButton>
+      )}
+      {askKey && (
+        <>
+          <PlainButton
+            aria-label="Neues Gespräch"
+            className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            data-testid="ask-new"
+            onClick={onNew}
+            title="Neues Gespräch beginnen"
+            type="button"
+          >
+            <SquarePenIcon className="size-4" />
+          </PlainButton>
+          <PlainButton
+            aria-label="Schlüssel ändern"
+            className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={onKey}
+            title={`Schlüssel ${maskedKey(askKey.key)} ändern`}
+            type="button"
+          >
+            <KeyRoundIcon className="size-4" />
+          </PlainButton>
+        </>
+      )}
       <PlainButton
-        aria-label="Prüfstand"
-        aria-pressed={checking}
-        className={cn(
-          "rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground",
-          checking && "bg-muted text-foreground"
-        )}
-        data-testid="ask-qa-open"
-        onClick={onQa}
-        title="Prüfstand: alle Startfragen prüfen"
+        aria-label="Frag die Stadt schließen"
+        className="-mr-1 rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+        onClick={onClose}
+        title="Schließen"
         type="button"
       >
-        <ClipboardCheckIcon className="size-4" />
+        <XIcon className="size-4" />
       </PlainButton>
-    )}
-    {askKey && (
-      <>
-        <VerlaufToggle on={verlauf} onToggle={onVerlauf} />
-        <PlainButton
-          aria-label="Neues Gespräch"
-          className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-          data-testid="ask-new"
-          onClick={onNew}
-          title="Neues Gespräch beginnen"
-          type="button"
-        >
-          <SquarePenIcon className="size-4" />
-        </PlainButton>
-        <PlainButton
-          aria-label="Schlüssel ändern"
-          className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-          onClick={onKey}
-          title={`Schlüssel ${maskedKey(askKey.key)} ändern`}
-          type="button"
-        >
-          <KeyRoundIcon className="size-4" />
-        </PlainButton>
-      </>
-    )}
-    <PlainButton
-      aria-label="Frag die Stadt schließen"
-      className="-mr-1 rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-      onClick={onClose}
-      title="Schließen"
-      type="button"
-    >
-      <XIcon className="size-4" />
-    </PlainButton>
-  </header>
-);
+    </header>
+  );
 
 /**
  * A phone's sheet (ask-sheet.tsx): where it rests, what the
@@ -624,30 +645,6 @@ const HearingVeil = ({ onEnd }: { onEnd: () => void }) => (
       Hörmodus · die Antworten werden vorgelesen · beenden
     </PlainButton>
   </>
-);
-
-/** The card's switch for the whole conversation. */
-const VerlaufToggle = ({
-  on,
-  onToggle,
-}: {
-  on: boolean;
-  onToggle: () => void;
-}) => (
-  <PlainButton
-    aria-label="Verlauf"
-    aria-pressed={on}
-    className={cn(
-      "rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground",
-      on && "bg-muted text-foreground"
-    )}
-    data-testid="ask-verlauf"
-    onClick={onToggle}
-    title="Das ganze Gespräch mit seinen Belegen"
-    type="button"
-  >
-    <HistoryIcon className="size-4" />
-  </PlainButton>
 );
 
 /**
@@ -1042,6 +1039,7 @@ const Conversation = ({
   sheet,
   site,
   speech,
+  stage,
   verlauf,
 }: {
   askKey: AskKey;
@@ -1066,6 +1064,9 @@ const Conversation = ({
   sheet: AskSheetPorts | null;
   site: string;
   speech: Speech;
+  /** a desktop: the stage's menu, its way out and its Verlauf; null on a
+   *  phone */
+  stage: AskStagePorts | null;
   /** the whole conversation, or its last turn only */
   verlauf: boolean;
 }) => {
@@ -1396,7 +1397,7 @@ const Conversation = ({
       <MessageScroller className="min-h-0 flex-1">
         <MessageScrollerViewport className="px-4">
           <MessageScrollerContent className="gap-4 pb-3">
-            {chat.messages.length === 0 && (
+            {chat.messages.length === 0 && !stage && (
               <div className="flex flex-col gap-2 pt-1 text-[13px]">
                 <p className="text-foreground/90 leading-relaxed">
                   Was möchtest du wissen? Die Antwort zeigt dir den Ort.
@@ -1422,8 +1423,13 @@ const Conversation = ({
               // links in the text offer these
               const places = placesShown(chips?.places ?? [], scene.within);
               return (
-                <MessageScrollerItem key={t.question?.id ?? t.answer[0].id}>
-                  {t.question && <Question message={t.question} />}
+                <MessageScrollerItem
+                  data-turn=""
+                  key={t.question?.id ?? t.answer[0].id}
+                >
+                  {t.question && (
+                    <Question message={t.question} stage={stage !== null} />
+                  )}
                   {(t.answer.length > 0 || pending) && (
                     <Answer
                       briefing={
@@ -1502,6 +1508,7 @@ const Conversation = ({
   );
   const field = (
     <AskField
+      focus={stage !== null}
       large={sheet !== null}
       onAsk={ask}
       onFocus={sheet?.onFocus}
@@ -1549,6 +1556,23 @@ const Conversation = ({
       </>
     );
   }
+  if (stage) {
+    return (
+      <AskStage
+        ask={ask}
+        field={field}
+        send={send}
+        failed={failure !== null}
+        turns={turns.length}
+        ports={stage}
+        scroller={scroller}
+        starters={starters}
+        submit={submit}
+        verlauf={verlauf}
+        voice={voice}
+      />
+    );
+  }
   return (
     <>
       {scroller}
@@ -1568,14 +1592,146 @@ const Conversation = ({
   );
 };
 
+/**
+ * A desktop's conversation (ADR 0067): the last turn as a caption over
+ * its veil, or the first questions before any, and under it the field,
+ * its menu and its way out.
+ */
+const AskStage = ({
+  ask,
+  failed,
+  field,
+  ports,
+  scroller,
+  send,
+  starters,
+  submit,
+  turns,
+  verlauf,
+  voice,
+}: {
+  ask: (question: string) => void;
+  failed: boolean;
+  field: ReactNode;
+  ports: AskStagePorts;
+  scroller: ReactNode;
+  send: ReactNode;
+  starters: readonly string[];
+  /** the conversation's turns: with one or a failure, the caption shows */
+  turns: number;
+  submit: (e: { preventDefault: () => void }) => void;
+  verlauf: boolean;
+  voice: ReactNode;
+}) => {
+  const { menu, onClose: handleClose, onVerlauf: handleVerlauf } = ports;
+  return (
+    <>
+      {turns > 0 || failed ? (
+        <AskVeil older={verlauf && turns > 1}>{scroller}</AskVeil>
+      ) : (
+        <div className="pointer-events-auto flex flex-wrap justify-center gap-2">
+          {starters.map((s) => (
+            <PlainButton
+              className="rounded-full border border-white/70 bg-background/85 px-3 py-1 text-[13px] shadow-sm backdrop-blur-md hover:bg-background"
+              data-testid="ask-starter"
+              key={s}
+              onClick={() => ask(s)}
+              type="button"
+            >
+              {s}
+            </PlainButton>
+          ))}
+        </div>
+      )}
+      <form
+        className="pointer-events-auto mx-auto flex w-full max-w-[36rem] items-end gap-1.5 rounded-3xl bg-background/90 p-1.5 pl-3 shadow-lg backdrop-blur-xl"
+        onSubmit={submit}
+      >
+        {field}
+        <SheetMenu>
+          {voice}
+          <div data-menu-row>
+            <SheetMenuItem
+              aria-pressed={verlauf}
+              data-testid="ask-verlauf"
+              icon={<HistoryIcon />}
+              onClick={handleVerlauf}
+            >
+              Verlauf
+            </SheetMenuItem>
+          </div>
+          {menu}
+        </SheetMenu>
+        {send}
+        <PlainButton
+          aria-label="Frag die Stadt schließen"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={handleClose}
+          type="button"
+        >
+          <XIcon className="size-4" />
+        </PlainButton>
+      </form>
+    </>
+  );
+};
+
+/** What a desktop's stage hands its conversation. */
+interface AskStagePorts {
+  /** the rare switches: a new conversation, the key, the Prüfstand */
+  menu: ReactNode;
+  onClose: () => void;
+  onVerlauf: () => void;
+}
+
+/**
+ * The caption's ground: no card, a soft blurred shade rising from the
+ * bottom of the screen, densest under the text and fading to nothing at
+ * its edges, with the text white over it (the theme's dark tokens). The
+ * Verlauf raises it; older turns stand fainter, like a film's credits.
+ */
+const AskVeil = ({
+  children,
+  older,
+}: {
+  children: ReactNode;
+  older: boolean;
+}) => (
+  <div
+    className={cn(
+      "dark pointer-events-auto relative flex min-h-0 flex-col text-center text-foreground [text-shadow:0_1px_10px_rgb(0_0_0/0.45)]",
+      "[&_[data-said]]:text-[17px] [&_[data-said]]:leading-snug [&_[data-question]]:text-[12px] [&_[data-question]]:leading-snug [&_fieldset]:justify-center",
+      older
+        ? "max-h-[min(34rem,55vh)] [&_[data-turn]:not(:last-child)]:opacity-55"
+        : "max-h-[min(16rem,40vh)]"
+    )}
+    data-testid="ask-veil"
+  >
+    <div
+      aria-hidden
+      className="pointer-events-none absolute -inset-x-48 -top-28 -bottom-28 -z-10 bg-[linear-gradient(to_top,rgb(22_18_34/0.8),rgb(22_18_34/0.64)_60%,rgb(22_18_34/0))] backdrop-blur-lg [mask-composite:intersect] [mask-image:radial-gradient(ellipse_60%_135%_at_50%_100%,#000_62%,transparent_92%),linear-gradient(to_top,#000_65%,transparent)]"
+    />
+    {children}
+  </div>
+);
+
 /** The question's field: Enter asks, Shift+Enter breaks the line. */
+/** A desktop's field takes the keys when the stage opens (a stable
+ *  callback ref: it runs on mount, not on every render). */
+const focusOnMount = (el: HTMLTextAreaElement | null) => {
+  el?.focus();
+};
+
 const AskField = ({
+  focus = false,
   large,
   onAsk,
   onFocus,
   onText,
   text,
 }: {
+  /** taken when it mounts: a desktop's stage, opened to ask */
+  focus?: boolean;
   /** a phone's: a thumb's height, and type its browser does not zoom into */
   large: boolean;
   onAsk: (question: string) => void;
@@ -1586,7 +1742,9 @@ const AskField = ({
   <textarea
     aria-label="Deine Frage"
     className={cn(
-      "max-h-28 flex-1 resize-none rounded-md border bg-background px-2",
+      "max-h-28 flex-1 resize-none rounded-md px-2",
+      // the stage's pill is its frame
+      focus ? "bg-transparent outline-none" : "border bg-background",
       large ? "min-h-11 py-2.5 text-base" : "min-h-9 py-1.5 text-[13px]"
     )}
     data-testid="ask-input"
@@ -1602,6 +1760,7 @@ const AskField = ({
       }
     }}
     placeholder="Frag die Stadt …"
+    ref={focus ? focusOnMount : undefined}
     rows={1}
     value={text}
   />
@@ -2144,17 +2303,31 @@ const Linked = ({
   </>
 );
 
-const Question = ({ message }: { message: UIMessage }) => (
-  <Message align="end">
-    <MessageContent>
-      <p className="w-fit max-w-[85%] self-end rounded-lg bg-primary px-2.5 py-1.5 text-[13px] text-primary-foreground">
-        {message.parts
-          .map((p) => (p.type === "text" ? p.content : ""))
-          .join("")}
-      </p>
-    </MessageContent>
-  </Message>
-);
+const Question = ({
+  message,
+  stage,
+}: {
+  message: UIMessage;
+  /** a desktop's caption: the question a quiet line over its answer */
+  stage: boolean;
+}) => {
+  const text = message.parts
+    .map((p) => (p.type === "text" ? p.content : ""))
+    .join("");
+  return stage ? (
+    <span className="block text-muted-foreground" data-question="">
+      {text}
+    </span>
+  ) : (
+    <Message align="end">
+      <MessageContent>
+        <p className="w-fit max-w-[85%] self-end rounded-lg bg-primary px-2.5 py-1.5 text-[13px] text-primary-foreground">
+          {text}
+        </p>
+      </MessageContent>
+    </Message>
+  );
+};
 
 /** A value the conversation keeps between renders and reads outside them
  *  (a request's options, an effect). */
@@ -2263,6 +2436,7 @@ const Answer = ({
         {weighed.map((sentences, i) => (
           <p
             className="whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90"
+            data-said=""
             // reason: a message's parts never reorder
             key={`t${i}`}
           >

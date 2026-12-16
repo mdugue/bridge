@@ -117,9 +117,12 @@ function rememberDismissed(key: string): void {
  */
 export const ControlHintBar = ({
   coarse,
+  lifted = false,
   model = false,
 }: {
   coarse: boolean;
+  /** a desktop's: above Frag die Stadt's line, which has the bottom */
+  lifted?: boolean;
   /** Modell's hints (plan 055), dismissed on their own */
   model?: boolean;
 }) => {
@@ -150,7 +153,12 @@ export const ControlHintBar = ({
   // touch device that is three short ones.
   const hints = hintsFor(coarse, model).filter((hint) => hint.primary);
   return (
-    <div className="pointer-events-none absolute inset-x-3 bottom-5 z-10 flex justify-center">
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-x-3 z-10 flex justify-center",
+        lifted ? "bottom-20" : "bottom-5"
+      )}
+    >
       <div
         className={cn(
           "pointer-events-auto flex max-w-full items-center gap-3 rounded-3xl bg-hud/85 py-2 pl-3.5 text-[11px] text-hud-foreground backdrop-blur-lg transition-opacity duration-300 sm:text-xs",

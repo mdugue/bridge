@@ -48,6 +48,7 @@ import { arrivalOf as recoveryArrival } from "@/lib/city/gpu-recovery";
 import { restoresLook } from "@/lib/city/gpu-safety";
 import { AltitudeStick } from "./altitude-stick";
 import { BootError } from "./boot-error";
+import { AskLauncher } from "./ask-launcher";
 import { ControlHintBar } from "./control-hints";
 import { CrashReport } from "./crash-report";
 import { startCrashReports } from "./crash-reports";
@@ -461,7 +462,14 @@ const SceneOverlays = ({
     <>
       {/* keyed: Modell's bar is its own, dismissed on its own */}
       {/* the bar's place is the question's while Frag die Stadt is open */}
-      {!asking && <ControlHintBar coarse={coarse} key={mode} model={model} />}
+      {!asking && (
+        <ControlHintBar
+          coarse={coarse}
+          key={mode}
+          lifted={!coarse}
+          model={model}
+        />
+      )}
       {/* Clear of the hint bar even when it wraps to two rows on a phone.
           In Modell the joystick's place holds the instruments: the scale
           bar and the north arrow between the two quarter turns. */}
@@ -723,6 +731,16 @@ const GpuFailure = ({
     <GpuFailureCard detail={detail} onLighter={onLighter} onReload={onReload} />
   );
 };
+
+/** The landmarks' first questions stand on a desktop while nothing is
+ *  asked or walked (stand-ins.tsx). */
+function promptsStand(
+  asking: boolean,
+  walking: unknown,
+  coarse: boolean
+): boolean {
+  return !(asking || coarse || walking);
+}
 
 const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   const site = useSite();
@@ -1534,6 +1552,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             <>
               <StandIns
                 answered={askPlaces}
+                onPrompt={askTyped}
+                prompting={promptsStand(asking, walking, coarse)}
                 handleRef={handleRef}
                 onStop={(i) => {
                   if (walking) {
@@ -1587,6 +1607,13 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   time={time}
                 />
               )}
+              <AskLauncher
+                asking={asking}
+                coarse={coarse}
+                walking={walking !== null}
+                onOpen={toggleAsk}
+                onSearch={() => setSearching(true)}
+              />
               {asking && (
                 <AskCity
                   cardQuestion={cardQuestion}
