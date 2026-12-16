@@ -128,6 +128,7 @@ export const SheetMenuItem = ({
 }) => (
   <PlainButton
     className="flex h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[14px] hover:bg-accent aria-pressed:bg-accent [&_svg]:size-4 [&_svg]:text-muted-foreground"
+    data-menu-item=""
     type="button"
     {...props}
   >
@@ -141,20 +142,37 @@ export const SheetMenuItem = ({
  * new conversation, the key, the way out and the note that the answers
  * are generated. A press on one of its rows closes it.
  */
-export const SheetMenu = ({ children }: { children: ReactNode }) => {
+export const SheetMenu = ({
+  children,
+  compact = false,
+}: {
+  children: ReactNode;
+  /** a desktop's: a quiet round button and rows sized for a pointer */
+  compact?: boolean;
+}) => {
   const [open, setOpen] = useState(false);
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger
         aria-label="Mehr"
-        className="flex size-11 shrink-0 items-center justify-center rounded-md border text-muted-foreground aria-expanded:bg-accent"
+        className={cn(
+          "flex shrink-0 items-center justify-center text-muted-foreground aria-expanded:bg-accent",
+          compact
+            ? "size-9 rounded-full hover:bg-muted hover:text-foreground aria-expanded:text-foreground"
+            : "size-11 rounded-md border"
+        )}
         data-testid="ask-more"
       >
-        <EllipsisIcon className="size-5" />
+        <EllipsisIcon className={compact ? "size-4" : "size-5"} />
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-[min(19rem,calc(100vw-1.5rem))] gap-1 p-1.5"
+        className={cn(
+          compact
+            ? "w-64 gap-0.5 rounded-xl p-1 shadow-lg [&_[data-menu-item]]:h-8 [&_[data-menu-item]]:gap-2 [&_[data-menu-item]]:rounded-lg [&_[data-menu-item]]:px-2 [&_[data-menu-item]]:text-[13px] [&_[data-menu-item]_svg]:size-3.5"
+            : "w-[min(19rem,calc(100vw-1.5rem))] gap-1 p-1.5"
+        )}
+        sideOffset={compact ? 10 : undefined}
         data-testid="ask-menu"
         onClick={(event) => {
           // a row's press is done; the voice's switches stay to be seen

@@ -494,10 +494,14 @@ The button in the corner opens a panel with three tabs.
   my view) puts your settings back; "what would it look like …" changes
   them on trial only, with *Übernehmen* (keep) or *Zurück* (back). Where
   the answer selected its places over yours, *Vorherige Auswahl*
-  (previous selection) in the notice brings yours back. The question
-  stands at the bottom beside the selection's cards, which no longer
-  move aside for it, and shows the last answer only; the clock at its
-  top (*Verlauf*) shows the whole conversation. On a phone the question
+  (previous selection) in the notice brings yours back. On a desktop a
+  line, *Frag die Stadt …*, stands at the bottom in the middle of the
+  free width; up to three landmarks in view carry a small flag with a
+  question that a click asks; they follow the view, also while talking.
+  Opened, a few first questions stand over
+  the line. The answer shows as a caption over a soft shade, the last
+  one only; *Verlauf* in the line's menu (···) shows the whole
+  conversation, the older turns fainter. On a phone the question
   is a sheet at the bottom: a bar with the field and one line that says
   what is happening or what the answer changed; an answer raises it to
   half the screen, at the top it shows the whole conversation, and a

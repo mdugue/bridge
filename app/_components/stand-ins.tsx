@@ -14,6 +14,7 @@
  * At most MAX_STAND_INS elements, whatever the site holds.
  */
 import { announce } from "@ui-sdk/core";
+import { Button as PlainButton } from "@ui-sdk/react/button";
 import { createParts } from "@ui-sdk/react/primitive";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
@@ -21,6 +22,7 @@ import { cardCredits } from "@/lib/city/card-lines";
 import { IN_VIEW_LABEL } from "@/lib/city/city-view-model";
 import { scaleLabel } from "@/lib/city/model-view";
 import { inquiryCard } from "@/lib/city/inquiry";
+import { placePrompts } from "@/lib/city/place-prompts";
 import {
   answerMarks,
   pickKey,
@@ -64,6 +66,10 @@ export interface StandInsProps {
   /** the walk under way's stops, and how to go to one */
   stops?: readonly StopPlace[];
   onStop?: (index: number) => void;
+  /** asks a landmark's first question (place-prompts.ts) */
+  onPrompt?: (question: string) => void;
+  /** nothing asked, on a desktop: the landmarks in view carry them */
+  prompting?: boolean;
 }
 
 /** The loaded design as a place to stand in for: its anchor, raised
@@ -178,6 +184,8 @@ export function StandIns({
   handleRef,
   stops = NO_STOPS,
   onStop,
+  onPrompt,
+  prompting = false,
 }: StandInsProps) {
   const view = useSceneStatus("standIns");
   const site = useSite();
@@ -278,38 +286,74 @@ export function StandIns({
   };
 
   return (
-    <Root
-      aria-label={IN_VIEW_LABEL}
-      className="pointer-events-none absolute inset-0 [&[data-moving]>*]:opacity-0"
-      data-keys-own=""
-      moving={view.moving}
-      modell={modelView !== null}
-      onMoveDesign={moveDesign}
-      onZoom={zoom}
-      onPickMany={pickMany}
-      onSelect={select}
-      picked={picked}
-      points={view.points}
-    >
-      {view.points.map((p) => (
-        <Place
-          className="group absolute data-mark:opacity-100 size-11 translate-x-[calc(var(--move-x,0px)-50%)] translate-y-[calc(var(--move-y,0px)-50%)] rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-selected:focus-visible:ring-4 data-[kind=design]:pointer-events-auto data-[kind=design]:cursor-move data-[kind=design]:border-2 data-[kind=design]:border-primary data-[kind=design]:border-dashed data-[kind=design]:bg-primary/15 data-[kind=design]:opacity-100 data-dragging:cursor-grabbing data-lassoed:opacity-100 data-lassoed:ring-2 data-lassoed:ring-primary"
-          data-mark={marks.get(p.key)}
-          key={p.key}
-          value={p.key}
-        >
-          {marks.has(p.key) && (
-            <AnswerMark n={marks.get(p.key) ?? 0} onPress={() => select(p)} />
-          )}
-          <span className="absolute top-full left-1/2 mt-2 -translate-x-1/2 whitespace-nowrap rounded-md group-data-[kind=design]:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 bg-popover px-2 py-1 text-popover-foreground text-xs shadow-md">
-            {p.label}
-          </span>
-        </Place>
-      ))}
-      <Lasso className="rounded-sm border border-primary bg-primary/10" />
-    </Root>
+    <>
+      <Root
+        aria-label={IN_VIEW_LABEL}
+        className="pointer-events-none absolute inset-0 [&[data-moving]>*]:opacity-0"
+        data-keys-own=""
+        moving={view.moving}
+        modell={modelView !== null}
+        onMoveDesign={moveDesign}
+        onZoom={zoom}
+        onPickMany={pickMany}
+        onSelect={select}
+        picked={picked}
+        points={view.points}
+      >
+        {view.points.map((p) => (
+          <Place
+            className="group absolute data-mark:opacity-100 size-11 translate-x-[calc(var(--move-x,0px)-50%)] translate-y-[calc(var(--move-y,0px)-50%)] rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-selected:focus-visible:ring-4 data-[kind=design]:pointer-events-auto data-[kind=design]:cursor-move data-[kind=design]:border-2 data-[kind=design]:border-primary data-[kind=design]:border-dashed data-[kind=design]:bg-primary/15 data-[kind=design]:opacity-100 data-dragging:cursor-grabbing data-lassoed:opacity-100 data-lassoed:ring-2 data-lassoed:ring-primary"
+            data-mark={marks.get(p.key)}
+            key={p.key}
+            value={p.key}
+          >
+            {marks.has(p.key) && (
+              <AnswerMark n={marks.get(p.key) ?? 0} onPress={() => select(p)} />
+            )}
+            <span className="absolute top-full left-1/2 mt-2 -translate-x-1/2 whitespace-nowrap rounded-md group-data-[kind=design]:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 bg-popover px-2 py-1 text-popover-foreground text-xs shadow-md">
+              {p.label}
+            </span>
+          </Place>
+        ))}
+        <Lasso className="rounded-sm border border-primary bg-primary/10" />
+      </Root>
+      {onPrompt && prompting && !view.moving && (
+        <PromptPins onPrompt={onPrompt} points={view.points} />
+      )}
+    </>
   );
 }
+
+/**
+ * The first questions at the landmarks: a small glass flag above each,
+ * its point on the place. Outside the list: a flag is a button of its
+ * own, not an option of what is in view.
+ */
+const PromptPins = ({
+  onPrompt,
+  points,
+}: {
+  onPrompt: (question: string) => void;
+  points: readonly StandInPoint[];
+}) => {
+  const prompts = useMemo(() => placePrompts(points), [points]);
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10">
+      {prompts.map((p) => (
+        <PlainButton
+          className="pointer-events-auto absolute -translate-x-1/2 -translate-y-[calc(100%+0.75rem)] whitespace-nowrap rounded-full bg-background/85 px-2.5 py-1 font-medium text-[12px] shadow-md backdrop-blur-md transition-colors after:absolute after:top-full after:left-1/2 after:-ml-1.5 after:border-x-6 after:border-x-transparent after:border-t-6 after:border-t-background/85 hover:bg-background"
+          data-testid="place-prompt"
+          key={p.key}
+          onClick={() => onPrompt(p.question)}
+          style={{ left: `${p.u * 100}%`, top: `${p.v * 100}%` }}
+          type="button"
+        >
+          {p.question}
+        </PlainButton>
+      ))}
+    </div>
+  );
+};
 
 /**
  * An answer's place over the canvas: its chip's number on a disc at the

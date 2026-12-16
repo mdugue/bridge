@@ -13,15 +13,11 @@ than its text, which is the reassurance behind it.
 
 ## Decision
 
-- **The question stands beside the cards.** On a desktop the card is a
-  dock at the bottom, right of the selection's column (the same widths)
-  and left of the toolbar or the open sidebar; the cards never move for
-  it. Where the screen has no room beside the column, the dock covers
-  the column rather than shrink below 24rem. While it is open the
-  controls' hint bar is hidden; the Hörmodus's way out moves to the top.
-- **The last turn only.** The dock shows the last question with its
-  answer, chips and evidence. *Verlauf* (the clock button) shows the
-  whole conversation: the dock rises to the top of the screen.
+- **On a desktop, a line and a caption** (ADR 0067): no dock beside
+  the cards any more; the key's form and the Prüfstand keep a card
+  there.
+- **The last turn only.** The last question shows with its answer,
+  chips and evidence; *Verlauf* shows the whole conversation.
 - **Notices, not rows.** What an answer did is said in one line at the
   top of the screen with its way back, through UI SDK's toasts
   (`app/_components/ask-notices.tsx`): a changed view (*Zurück zu meiner
