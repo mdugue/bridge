@@ -1,13 +1,13 @@
 /**
  * The fixed ways on from an answer of *Frag die Stadt* (Regie statt Chat,
  * C): chips that come from what the answer changed, not from the model,
- * and so always work — two other picture styles and „Wie vorher“ after a
+ * and so always work — two other picture styles and „Stil wie vorher“ after a
  * style, „Ebene aus“ and the layer's Schauplatz after a layer, „Eine
- * Stunde später“ and „Wie vorher“ after a time. Each is a list of
+ * Stunde später“ and „Zeit wie vorher“ after a time. Each is a list of
  * `bediene` steps on the Stadtansicht, or a question. Pure.
  */
 import type { OperateStep } from "./ask-surface";
-import { CITY_VIEW_LABEL } from "./city-view-model";
+import { CITY_VIEW_LABEL, parseCityTime, styleOf } from "./city-view-model";
 import { RENDER_STYLES } from "./render-style";
 
 /** The Stadtansicht as it stood when the question was asked. */
@@ -34,29 +34,47 @@ const step = (action: string, ...args: unknown[]): OperateStep => ({
   args,
 });
 
-/** The view steps of an answer's `bediene` calls, in order. */
+/** The Stadtansicht's own actions: whatever ref or label a step names it
+ *  by, no other control has them. */
+const VIEW_ACTIONS = new Set(["setStyle", "setTime", "setLayer", "setLayers"]);
+
+/** The view steps of an answer's `bediene` calls the page carried out, in
+ *  order: not a refused call, not a trial (`vorschau`, which has its own
+ *  Übernehmen and Zurück). */
 export function viewSteps(
-  calls: readonly { input: Record<string, unknown>; name: string }[]
+  calls: readonly {
+    input: Record<string, unknown>;
+    name: string;
+    output?: unknown;
+  }[]
 ): OperateStep[] {
-  return calls.flatMap((c) =>
-    c.name === "bediene" && Array.isArray(c.input.schritte)
-      ? (c.input.schritte as OperateStep[]).filter(
-          (s) =>
-            typeof s?.action === "string" &&
-            (s.ref === CITY_VIEW_LABEL || s.ref === undefined)
-        )
-      : []
-  );
+  return calls.flatMap((c) => {
+    const ok = (c.output as { ok?: unknown } | undefined)?.ok === true;
+    if (
+      c.name !== "bediene" ||
+      !ok ||
+      c.input.vorschau === true ||
+      !Array.isArray(c.input.schritte)
+    ) {
+      return [];
+    }
+    return (c.input.schritte as OperateStep[]).filter(
+      (s) => typeof s?.action === "string" && VIEW_ACTIONS.has(s.action)
+    );
+  });
 }
 
-/** „2026-06-21 20:15“ an hour on, the day kept (23:xx stays 23:59). */
+/** A time `setTime` takes an hour on, the day kept: none from 23:00 on
+ *  (the day's end is as far as it goes) or for a date alone. */
 export function hourLater(time: string): string | null {
-  const m = /(?<h>\d{1,2}):(?<min>\d{2})\s*$/u.exec(time);
-  if (!m?.groups) {
+  const change = parseCityTime(time);
+  const clock = typeof change === "string" ? undefined : change.uhrzeit;
+  if (!clock) {
     return null;
   }
-  const h = Number(m.groups.h) + 1;
-  return h > 23 ? "23:59" : `${String(h).padStart(2, "0")}:${m.groups.min}`;
+  const [h, min] = clock.split(":");
+  const next = Number(h) + 1;
+  return next > 23 ? null : `${String(next).padStart(2, "0")}:${min}`;
 }
 
 function styleWays(style: string, before: ViewBefore | null): Way[] {
@@ -68,7 +86,7 @@ function styleWays(style: string, before: ViewBefore | null): Way[] {
   return [
     ...others.map((s) => ({ label: s.label, steps: [step("setStyle", s.id)] })),
     ...(back && was !== style
-      ? [{ label: "Wie vorher", steps: [step("setStyle", back.id)] }]
+      ? [{ label: "Stil wie vorher", steps: [step("setStyle", back.id)] }]
       : []),
   ];
 }
@@ -91,7 +109,7 @@ function timeWays(time: string, before: ViewBefore | null): Way[] {
       ? [{ label: "Eine Stunde später", steps: [step("setTime", later)] }]
       : []),
     ...(was && was !== time
-      ? [{ label: "Wie vorher", steps: [step("setTime", was)] }]
+      ? [{ label: "Zeit wie vorher", steps: [step("setTime", was)] }]
       : []),
   ];
 }
@@ -111,12 +129,11 @@ export function stateWays(
   for (const s of steps) {
     const [a, b] = s.args ?? [];
     if (s.action === "setStyle" && typeof a === "string") {
-      style =
-        RENDER_STYLES.find((r) => r.id === a || r.label === a)?.id ?? null;
+      style = styleOf(a);
     } else if (s.action === "setLayer" && typeof a === "string" && b === true) {
       layer = a;
-    } else if (s.action === "setTime" && typeof a === "string") {
-      time = a;
+    } else if (s.action === "setTime" && typeof parseCityTime(a) !== "string") {
+      time = a as string;
     }
   }
   const ways = [

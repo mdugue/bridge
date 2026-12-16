@@ -125,7 +125,10 @@ export async function showPlaces(
   },
   told?: readonly string[],
   /** the answer shows them itself (ask-effects.ts), nobody tapped */
-  quiet = false
+  quiet = false,
+  /** they become the answer's places and the selection; false: the
+   *  camera only goes there (a layer's stage) */
+  pick = true
 ): Promise<Record<string, unknown>> {
   const places = placesShown(ask.ziele, scene.within);
   const [first] = places;
@@ -134,11 +137,13 @@ export async function showPlaces(
   }
   const from = scene.from();
   const answer = showAnswer({ ...ask, ziele: places }, scene.aspect());
-  setShownPlaces(places);
-  scene.select(
-    ask.alle !== false && places.length > 1 ? places : [first],
-    quiet
-  );
+  if (pick) {
+    setShownPlaces(places);
+    scene.select(
+      ask.alle !== false && places.length > 1 ? places : [first],
+      quiet
+    );
+  }
   if (ask.aus_der_luft === false) {
     const street = await scene.streetView(first, from);
     return street && scene.show(street) ? answer : LOADING;
@@ -147,11 +152,7 @@ export async function showPlaces(
   const shown = (told ?? (answer.gezeigt as string[])).length;
   const framing = places.slice(0, Math.max(shown, 1));
   const asked = shotOf(ask.bild);
-  // in the picture already: marked, not flown to (asked for, or no shot)
-  const there =
-    (asked === null || asked === "markieren") &&
-    ((await scene.inPicture?.(framing)) ?? false);
-  const shot = shotToTake(asked, there);
+  const shot = await shotFor(scene, asked, framing);
   if (shot === "markieren") {
     return { ...answer, markiert: true };
   }
@@ -168,39 +169,85 @@ export async function showPlaces(
     : LOADING;
 }
 
+/** The shot `zeige` takes: marking where the places stand in the
+ *  picture already (asked for, or no shot named), else the one asked. */
+async function shotFor(
+  scene: AskScene,
+  asked: ReturnType<typeof shotOf>,
+  places: readonly AskTarget[]
+) {
+  const mayMark = asked === null || asked === "markieren";
+  const there = mayMark && ((await scene.inPicture?.(places)) ?? false);
+  return shotToTake(asked, there);
+}
+
 /** How long a switched-on layer is waited for to name a stage (its data
  *  loads on the switch-on), and how often it is asked. */
 const STAGE_WAIT_MS = 5000;
 const STAGE_POLL_MS = 500;
 
+/** Layers the scene names no stage for (a timetable has no place to
+ *  stand): not asked at all. */
+const NO_STAGES: ReadonlySet<DataLayerKey> = new Set(["tramLayer"]);
+/** How far the camera may have gone meanwhile for the flight still to
+ *  be the answer's (m): further, the visitor moved it. */
+const MOVED_M = 3;
+
 /**
  * Flies to where a layer just switched on is well seen (Regie statt
- * Chat, A3), unless it is in the picture already or a flight is under
- * way. Waits a little for the layer's data, which loads on the switch-on.
+ * Chat, A3), unless it is in the picture already, a flight is under way,
+ * the answer shows places of its own (`answerShows`) or the camera moved
+ * since. Waits a little for the layer's data, which loads on the
+ * switch-on. The stage is no answer's place: nothing is selected.
  */
 export async function showLayerStage(
   scene: AskScene,
   key: DataLayerKey,
+  answerShows: () => boolean,
   wait: (ms: number) => Promise<void> = async (ms) => {
     await new Promise<void>((resolve) => {
       setTimeout(resolve, ms);
     });
-  },
-  left = STAGE_WAIT_MS
-): Promise<boolean> {
-  const stage = (await scene.layerStage?.(key)) ?? null;
-  if (stage) {
-    if (stage.seen) {
-      return false;
-    }
-    await showPlaces(scene, {
-      ziele: [{ name: stage.name, x: stage.x, y: stage.y, h: 6, r: 40 }],
-    });
-    return true;
   }
-  if (!scene.layerStage || left <= 0) {
+): Promise<boolean> {
+  if (!scene.layerStage || NO_STAGES.has(key)) {
     return false;
   }
-  await wait(STAGE_POLL_MS);
-  return await showLayerStage(scene, key, wait, left - STAGE_POLL_MS);
+  const start = scene.from();
+  const moved = () => {
+    const now = scene.from();
+    return (
+      start !== null &&
+      now !== null &&
+      Math.hypot(now.x - start.x, now.y - start.y) > MOVED_M
+    );
+  };
+  for (let left = STAGE_WAIT_MS; ; left -= STAGE_POLL_MS) {
+    if (answerShows() || moved()) {
+      return false;
+    }
+    const stage = await stageNow(scene, key);
+    if (stage) {
+      if (stage.seen || answerShows() || moved()) {
+        return false;
+      }
+      await showPlaces(
+        scene,
+        { ziele: [{ name: stage.name, x: stage.x, y: stage.y, h: 6, r: 40 }] },
+        undefined,
+        true,
+        false
+      );
+      return true;
+    }
+    if (left <= 0) {
+      return false;
+    }
+    await wait(STAGE_POLL_MS);
+  }
+}
+
+/** The scene's stage for `key` now. */
+async function stageNow(scene: AskScene, key: DataLayerKey) {
+  return (await scene.layerStage?.(key)) ?? null;
 }

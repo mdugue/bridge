@@ -120,6 +120,7 @@ export function answerChips(answer: readonly UIMessage[]): AnswerChips {
     calls.map((c) => ({
       name: c.name,
       input: (c.input ?? {}) as Record<string, unknown>,
+      output: c.output,
     }))
   );
   return out;
@@ -264,12 +265,13 @@ const WayRow = ({
   ways: readonly Way[];
 }) => (
   <fieldset aria-label="Weiter" className="flex flex-wrap gap-1">
-    {ways.map((w) => (
+    {ways.map((w, i) => (
       <PlainButton
         className={`${CHIP} border-primary/40`}
         data-testid="ask-way"
         disabled={busy}
-        key={w.label}
+        // reason: an answer's ways never reorder
+        key={`${i}:${w.label}`}
         onClick={() => {
           if (w.steps) {
             operate(w.steps);

@@ -134,6 +134,9 @@ export function useAskScene(
 ): AskScene {
   const { current, setInstant } = time;
   return useMemo(() => {
+    // what the twin knows of the landmarks, asked now so the first
+    // questions drawn later have their evidence (ask-starters.ts)
+    wissenLandmarksNow(site.id);
     const offered = new Set(siteDataLayers(site.dataLayers).map((d) => d.key));
     const credits = cardCredits(site);
     // the glide an answer started, while it flies: a flight that lands, is

@@ -1,6 +1,6 @@
 // ask-ways: the fixed ways on from what an answer changed.
 import { describe, expect, test } from "bun:test";
-import { hourLater, stateWays } from "./ask-ways";
+import { hourLater, stateWays, viewSteps } from "./ask-ways";
 import { CITY_VIEW_LABEL } from "./city-view-model";
 
 const s = (action: string, ...args: unknown[]) => ({
@@ -15,7 +15,7 @@ describe("stateWays", () => {
   });
   test("a style: two others and back to the one before", () => {
     const ways = stateWays([s("setStyle", "comic")], { style: "pastel" });
-    expect(ways.map((w) => w.label)).toContain("Wie vorher");
+    expect(ways.map((w) => w.label)).toContain("Stil wie vorher");
     expect(ways).toHaveLength(3);
     const labels = ways.slice(0, 2).map((w) => w.steps?.[0].args?.[0]);
     expect(labels).not.toContain("comic");
@@ -36,7 +36,26 @@ describe("stateWays", () => {
   });
 });
 
-test("hourLater keeps the day's end", () => {
-  expect(hourLater("2026-06-21 23:30")).toBe("23:59");
+test("hourLater stops at the day's end and reads the clock's forms", () => {
+  expect(hourLater("2026-06-21 23:30")).toBeNull();
+  expect(hourLater("20:15 Uhr")).toBe("21:15");
   expect(hourLater("nonsense")).toBeNull();
+});
+
+const call = (output: unknown, vorschau = false) => ({
+  name: "bediene",
+  input: {
+    vorschau,
+    schritte: [{ ref: "e3", action: "setStyle", args: ["Comic"] }],
+  },
+  output,
+});
+
+test("a refused call or a trial gives no ways; any ref counts", () => {
+  expect(viewSteps([call({ ok: false })])).toEqual([]);
+  expect(viewSteps([call({ ok: true }, true)])).toEqual([]);
+  expect(viewSteps([call({ ok: true })])).toHaveLength(1);
+  expect(
+    stateWays(viewSteps([call({ ok: true })]), null).length
+  ).toBeGreaterThan(0);
 });

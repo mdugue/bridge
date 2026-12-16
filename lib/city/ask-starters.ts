@@ -69,11 +69,31 @@ export function withEvidence(
   }
   const byName = new Map(known.map((k) => [k.name, k]));
   return landmarks.map((lm) => {
+    // by place only where a name's word is shared too („Hofkirche“ and
+    // „Katholische Hofkirche“): a neighbour's facts are not its own
     const match =
       byName.get(lm.name) ??
-      known.find((k) => Math.hypot(k.x - lm.x, k.y - lm.y) <= SAME_M);
+      known.find(
+        (k) =>
+          Math.hypot(k.x - lm.x, k.y - lm.y) <= SAME_M &&
+          sharesWord(k.name, lm.name)
+      );
     return match?.belege ? { ...lm, belege: match.belege } : lm;
   });
+}
+
+/** The words of a name worth comparing: four letters or more, folded. */
+function nameWords(name: string): string[] {
+  return name
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 4);
+}
+
+/** Whether two names share such a word. */
+function sharesWord(a: string, b: string): boolean {
+  const words = new Set(nameWords(a));
+  return nameWords(b).some((w) => words.has(w));
 }
 
 /** What the draw reads of the moment. */

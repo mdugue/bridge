@@ -178,4 +178,10 @@ test("withEvidence takes what the read route knows by name or place", () => {
     ]
   );
   expect(out.map((l) => l.belege)).toEqual([["architekt"], ["baustil"]]);
+  // a neighbour's facts are not its own
+  const near = withEvidence(
+    [{ name: "Denkmal X", x: 0, y: 0 }],
+    [{ name: "Frauenkirche", x: 50, y: 0, belege: ["architekt"] }]
+  );
+  expect(near[0].belege).toBeUndefined();
 });

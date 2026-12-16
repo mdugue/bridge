@@ -61,7 +61,10 @@ export type Operate = (steps: readonly OperateStep[]) => void;
 export function runShown(
   scene: AskScene,
   call: ShownCall,
-  operate: Operate
+  operate: Operate,
+  /** whether the call's answer shows places of its own (a `zeige`,
+   *  perhaps arriving later): a layer's stage then gives way */
+  answerShows: () => boolean = () => false
 ): void {
   const a = call.input;
   switch (call.name) {
@@ -89,7 +92,7 @@ export function runShown(
         operate(steps);
         // a layer switched on: to where it is seen, if it is not
         for (const key of layersSwitchedOn(steps)) {
-          void showLayerStage(scene, key);
+          void showLayerStage(scene, key, answerShows);
         }
       }
       break;
@@ -100,6 +103,11 @@ export function runShown(
   }
 }
 
+/** The question a shown call answers (its id's first part). */
+function questionOf(call: ShownCall): string {
+  return call.id.slice(0, call.id.lastIndexOf("/"));
+}
+
 /** Carries out every shown call of the conversation once, as it arrives. */
 export function useShownEffects(
   messages: readonly UIMessage[],
@@ -107,11 +115,20 @@ export function useShownEffects(
   operate: Operate
 ): void {
   const done = useRef(new Set<string>());
+  // the questions whose answers show places (`zeige`) as far as known
+  const showing = useRef(new Set<string>());
   useEffect(() => {
-    for (const call of shownCalls(messages)) {
+    const calls = shownCalls(messages);
+    for (const call of calls) {
+      if (call.name === "zeige") {
+        showing.current.add(questionOf(call));
+      }
+    }
+    for (const call of calls) {
       if (!done.current.has(call.id)) {
         done.current.add(call.id);
-        runShown(scene, call, operate);
+        const q = questionOf(call);
+        runShown(scene, call, operate, () => showing.current.has(q));
       }
     }
   }, [messages, scene, operate]);
