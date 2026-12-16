@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import {
+  STARTERS,
   genderOf,
   placesAround,
-  STARTERS,
   starterPool,
   starterQuestions,
   withArticle,
+  withEvidence,
 } from "./ask-starters";
 
 /** A fixed draw: the same numbers every run. */
@@ -66,7 +67,16 @@ test("a set holds four different questions, the first about the place", () => {
     );
     expect(qs).toHaveLength(STARTERS);
     expect(new Set(qs).size).toBe(STARTERS);
-    expect(qs[0]).toContain("Frauenkirche");
+    // ahead: asked by what is seen, not named before the answer
+    expect(qs[0]).not.toContain("Frauenkirche");
+    expect(
+      qs.filter(
+        (q) =>
+          q.includes(" Comic") ||
+          q.includes("noir") ||
+          q.includes("Architekturmodell")
+      ).length
+    ).toBeLessThanOrEqual(1);
     for (const q of qs) {
       expect(q.length).toBeLessThanOrEqual(72);
     }
@@ -136,4 +146,36 @@ test("the hour and the season are the city's, not the device's", () => {
     .map((c) => c.question)
     .join(" ");
   expect(winter).toContain("Dezembernachmittag");
+});
+
+const ctx = (belege?: ("architekt" | "entstehung")[]) => ({
+  at: { x: 0, y: 0, headingDeg: 0 },
+  now: new Date(2026, 9, 30, 18, 0),
+  landmarks: [{ name: "Frauenkirche", x: 0, y: 300, belege }],
+  layers: [],
+});
+const ort = (c: ReturnType<typeof ctx>) =>
+  starterPool(c)
+    .filter((q) => q.kind === "ort")
+    .map((q) => q.question);
+
+test("a landmark's question only where the twin holds its answer", () => {
+  expect(ort(ctx())).toEqual(["Was ist das für ein Bau vor mir?"]);
+  expect(ort(ctx(["architekt"]))).toContain(
+    "Wer hat den Bau vor mir entworfen?"
+  );
+});
+
+test("withEvidence takes what the read route knows by name or place", () => {
+  const out = withEvidence(
+    [
+      { name: "Zwinger", x: 0, y: 0 },
+      { name: "Hofkirche", x: 500, y: 0 },
+    ],
+    [
+      { name: "Zwinger", x: 3, y: 3, belege: ["architekt"] },
+      { name: "Katholische Hofkirche", x: 520, y: 0, belege: ["baustil"] },
+    ]
+  );
+  expect(out.map((l) => l.belege)).toEqual([["architekt"], ["baustil"]]);
 });

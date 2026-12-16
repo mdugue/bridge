@@ -8,6 +8,14 @@
 import type { WissenPlace } from "@/lib/city/wissen-read";
 
 const placesOf = new Map<string, Promise<WissenPlace[]>>();
+/** The answers that came, for a reader that cannot wait. */
+const cameOf = new Map<string, WissenPlace[]>();
+
+/** The site's landmarks if they came already, else none (and asked). */
+export function wissenLandmarksNow(site: string): WissenPlace[] {
+  void wissenLandmarks(site);
+  return cameOf.get(site) ?? [];
+}
 
 export async function wissenLandmarks(site: string): Promise<WissenPlace[]> {
   let pending = placesOf.get(site);
@@ -19,7 +27,9 @@ export async function wissenLandmarks(site: string): Promise<WissenPlace[]> {
         if (!r.ok) {
           throw new Error(`/api/wissen: ${r.status}`);
         }
-        return (await r.json()) as WissenPlace[];
+        const places = (await r.json()) as WissenPlace[];
+        cameOf.set(site, places);
+        return places;
       })
       .catch(() => {
         placesOf.delete(site);

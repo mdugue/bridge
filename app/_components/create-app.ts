@@ -54,6 +54,7 @@ import type { LookKey, LookValues } from "@/lib/city/look-controls";
 import type { LookState } from "@/lib/city/look-state";
 import type { BikeCounter } from "@/lib/city/bike-counts";
 import { activeDataLayers, siteDataLayers } from "@/lib/city/data-layers";
+import type { DataLayerKey } from "@/lib/city/data-layers";
 import { RENDER_STYLE_BY_ID, styleInstant } from "@/lib/city/render-style";
 import type { RenderStyle } from "@/lib/city/render-style";
 import { minimapOf } from "@/lib/city/minimap";
@@ -83,7 +84,17 @@ import type { FeatureInquiry } from "@/lib/city/inquiry-features";
 import { createRegressionState, stepRegression } from "@/lib/city/regression";
 import { spawnViewpoint, tileExtentOf } from "@/lib/city/site";
 import type { Site, ViewpointGeometry } from "@/lib/city/site";
-import { boundsTarget, frameTargets, streetView } from "@/lib/city/ask-view";
+import {
+  AERIAL_REACH,
+  boundsTarget,
+  frameTargets,
+  streetView,
+} from "@/lib/city/ask-view";
+import { bestStage } from "@/lib/city/layer-stages";
+import type { LayerStage } from "@/lib/city/layer-stages";
+import type { FreeRect } from "@/lib/city/free-view";
+import type { FramedShot } from "@/lib/city/ask-shots";
+import { aimInto, freeRect } from "@/lib/city/free-view";
 import type {
   AskTarget,
   FrameContext,
@@ -810,8 +821,22 @@ export interface SceneApp {
   frameView: (
     places: readonly AskTarget[],
     from: { x: number; y: number } | null,
-    sun: FrameContext["sun"]
+    sun: FrameContext["sun"],
+    /** the kind of picture (lib/city/ask-shots.ts) */
+    shot?: FramedShot
   ) => Framed;
+  /** Whether every one of `places` stands in the free part of the
+   *  picture, near and in sight: `zeige` then only marks them. */
+  inPicture: (places: readonly AskTarget[]) => boolean;
+  /**
+   * Where a data layer is well seen (lib/city/layer-stages.ts): the stage
+   * most worth flying to from the camera, and whether one of the layer's
+   * stages is in the picture already (or the camera is gliding: an
+   * answer's own flight is under way). Null where it offers none.
+   */
+  layerStage: (
+    key: DataLayerKey
+  ) => { name: string; seen: boolean; x: number; y: number } | null;
   /** On foot: the walker before `place`, on the side of `from`, the
    *  pitch over the terrain's slope (lib/city/ask-view.ts `streetView`). */
   streetViewOf: (
@@ -2548,6 +2573,50 @@ async function bootApp(
   const groundPoint = (epsgX: number, epsgY: number): Xyz => {
     const w = epsgToWorld(epsgX, epsgY, offset);
     return { x: w.x, y: siteGround.underWorld(w.x, w.z), z: w.z };
+  };
+  /** A data layer's stages where the scene has them: the bicycle
+   *  counters it shows, each loaded tile's busiest street (the trams
+   *  run on a timetable: none). */
+  const layerStages = (key: DataLayerKey): LayerStage[] => {
+    if (key === "bikeLayer") {
+      return dataLayers.current()?.bikeStages() ?? [];
+    }
+    if (key !== "trafficLayer") {
+      return [];
+    }
+    return [...stream.dressings].flatMap((d) => {
+      const s = d.traffic?.stage();
+      return s ? [s] : [];
+    });
+  };
+  /** Whether a stage stands in the free part of the picture, near
+   *  enough to be seen (`AERIAL_REACH`). */
+  const stageInPicture = (s: LayerStage, free: FreeRect): boolean =>
+    pointInPicture(s.x, s.y, null, free);
+  /** Whether a point (site CRS; its height, else 3 m over the ground)
+   *  stands in the free part of the picture, in front and within reach. */
+  const pointInPicture = (
+    x: number,
+    y: number,
+    z: number | null,
+    free: FreeRect
+  ): boolean => {
+    const g = groundPoint(x, y);
+    const v = new Vector3(g.x, z ?? g.y + 3, g.z);
+    if (v.distanceTo(camera.position) > AERIAL_REACH) {
+      return false;
+    }
+    const facing = camera.getWorldDirection(new Vector3());
+    if (v.clone().sub(camera.position).dot(facing) <= 0) {
+      return false;
+    }
+    v.project(camera);
+    return v.x >= free.x0 && v.x <= free.x1 && v.y >= free.y0 && v.y <= free.y1;
+  };
+  /** The camera's eye in the site's CRS, its height above the sea. */
+  const cameraEye = (): SitePoint => {
+    const e = worldToEpsg(camera.position.x, camera.position.z, offset);
+    return { x: e.x, y: e.y, z: camera.position.y };
   };
   /** Where a vantage looks: its axis on the ground, else its own spot. */
   const vantageTarget = (view: ViewpointGeometry): Xyz => {
@@ -4669,16 +4738,53 @@ async function bootApp(
       return pose.flyToViewpoint(view, glide);
     },
     captureViewpoint: pose.captureViewpoint,
-    frameView: (places, from, sun) =>
+    frameView: (places, from, sun, shot) =>
       frameTargets(places, {
         aspect: camera.aspect,
+        shot,
+        eye: cameraEye(),
+        free: freeRect(covers),
         from,
         sun,
         sightHit,
         groundAt: siteHeightAt,
       }),
+    inPicture: (places) => {
+      const free = freeRect(covers);
+      const at = cameraEye();
+      return (
+        places.length > 0 &&
+        places.every((p) => {
+          const foot = p.z ?? siteHeightAt(p.x, p.y) ?? 0;
+          const mid = { x: p.x, y: p.y, z: foot + (p.h ?? 12) * 0.6 };
+          const hit = sightHit(at, mid);
+          const own = Math.max(p.r ?? 8, 2) * 1.2 + 3;
+          return (
+            pointInPicture(p.x, p.y, mid.z, free) &&
+            (!hit || Math.hypot(hit.x - p.x, hit.y - p.y) <= own)
+          );
+        })
+      );
+    },
+    layerStage: (key) => {
+      const stages = layerStages(key);
+      const here = pose.getPose();
+      const best = bestStage(stages, { x: here.epsgX, y: here.epsgY });
+      if (!best) {
+        return null;
+      }
+      const free = freeRect(covers);
+      const seen =
+        pose.getGlideTarget() !== null ||
+        stages.some((s) => stageInPicture(s, free));
+      return { name: best.name, seen, x: best.x, y: best.y };
+    },
     streetViewOf: (place, from) =>
-      streetView(place, from ?? place, siteHeightAt),
+      aimInto(
+        streetView(place, from ?? place, siteHeightAt),
+        freeRect(covers),
+        camera.aspect
+      ),
     placeAt: (view) =>
       toSpot(view.epsg.x, view.epsg.y, () => pose.placeAt(view)),
     teleportTo: (x, y) => toSpot(x, y, () => pose.teleportTo(x, y)),

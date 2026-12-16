@@ -551,12 +551,21 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   von diesem Gebäude.“, „Was steht daneben?“); ein Tipp fragt im
   Gespräch, das Modell bekommt das Ausgewählte mit seinen Fakten, und die
   Antwort steht gekürzt auch in der Karte, als „Erzählt von … (KI)“
-  gekennzeichnet. Die Kamera rahmt die genannten Orte selbst, meist von
-  schräg oben, so dass sie ganz zu sehen sind; darunter steht jeder Ort
+  gekennzeichnet. Die Kamera rahmt die genannten Orte selbst in den Teil
+  des Bildes, den keine Fläche verdeckt: was schon gut im Bild steht,
+  wird nur markiert, ein Gebäude zeigt sie niedrig von vorn mit der Sonne
+  im Rücken, mehrere Orte im Überblick, und „was sehe ich“ dreht nur den
+  Blick. Schaltet eine Antwort eine Datenebene ein, fliegt die Kamera
+  dorthin, wo man sie gut sieht (die Zählstelle mit den meisten
+  Radfahrern, die am stärksten befahrene Straße). Darunter steht jeder Ort
   als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
   solange sie nah genug beieinander liegen), bei „in der Nähe“ der
-  genommene Umkreis mit *enger* und *weiter*, und zwei oder drei
-  Folgefragen zum Antippen. Fragen nach Anzahl, Rang und Abstand („Wie
+  genommene Umkreis mit *enger* und *weiter*, nach einem neuen Stil,
+  einer Ebene oder einer Uhrzeit feste Wege (zwei andere Stile, *Wie
+  vorher*, *Ebene aus*, *Eine Stunde später*) und höchstens zwei
+  Folgefragen, die nichts wiederholen, was schon gefragt war. Die ersten
+  Fragen fragen nach dem, was man sieht, und nur, wo das Stadtwissen die
+  Antwort kennt. Fragen nach Anzahl, Rang und Abstand („Wie
   viele Linden stehen hier?“, „Welches ist das höchste Gebäude?“, „Wie
   weit ist es zur Kreuzkirche?“) beantwortet es, indem es im
   Stadtmodell zählt, ordnet und misst — jedes LoD2-Gebäude, die Bäume

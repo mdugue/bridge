@@ -11,7 +11,8 @@ import type { UIMessage } from "@tanstack/ai-react";
 import { useEffect, useRef } from "react";
 import { SHOWN_TOOLS } from "@/lib/city/ask-tools";
 import type { OperateStep } from "@/lib/city/ask-surface";
-import { showPlaces } from "./ask-scene-tools";
+import { showLayerStage, showPlaces } from "./ask-scene-tools";
+import { layersSwitchedOn } from "@/lib/city/layer-stages";
 import type { AskPlace, AskScene } from "./ask-scene-tools";
 
 const SHOWN = new Set<string>(SHOWN_TOOLS.map((t) => t.name));
@@ -72,6 +73,7 @@ export function runShown(
             ziele: a.ziele as AskPlace[],
             alle: a.alle as boolean | undefined,
             aus_der_luft: a.aus_der_luft as boolean | undefined,
+            bild: a.bild,
           },
           Array.isArray(call.output.gezeigt)
             ? (call.output.gezeigt as string[])
@@ -83,7 +85,12 @@ export function runShown(
     }
     case "bediene": {
       if (Array.isArray(a.schritte)) {
-        operate(a.schritte as OperateStep[]);
+        const steps = a.schritte as OperateStep[];
+        operate(steps);
+        // a layer switched on: to where it is seen, if it is not
+        for (const key of layersSwitchedOn(steps)) {
+          void showLayerStage(scene, key);
+        }
       }
       break;
     }

@@ -14,6 +14,9 @@
  * (`streetView`) the walker stands in front of one, far enough back to see
  * it whole. Pure: the card hands the result to the scene's glide.
  */
+import type { FramedShot } from "./ask-shots";
+import { aimInto, freeShare } from "./free-view";
+import type { FreeRect } from "./free-view";
 import type { ViewpointGeometry } from "./site";
 
 const DEG = 180 / Math.PI;
@@ -98,6 +101,15 @@ export interface SitePoint {
 export interface FrameContext {
   /** the screen's width over its height */
   aspect: number;
+  /** the kind of picture (ask-shots.ts); absent: the aerial view as it
+   *  always was */
+  shot?: FramedShot;
+  /** where the camera's eye stands now: the view from here (`blick`)
+   *  turns it only */
+  eye?: SitePoint | null;
+  /** the part of the screen no HUD panel covers (NDC); absent: all of
+   *  it. The places are fitted into it and stand in its middle. */
+  free?: FreeRect;
   /** where the camera stands now (site CRS) */
   from: { x: number; y: number } | null;
   /**
@@ -160,6 +172,16 @@ const TERRAIN_STEPS = 12;
 
 /** How much each judgement weighs in a heading's score. */
 const WEIGHTS = { near: 1, from: 0.8, sun: 0.5, beside: 0.6, seen: 3 };
+/** A facade's: lit from behind the camera above all, nothing beside. */
+const FACADE_WEIGHTS = { ...WEIGHTS, sun: 1.5, beside: 0 };
+/** A facade's pitch below the horizon (°): low, from about eye level to
+ *  thirty metres over a house in front. */
+const PITCH_FACADE = 14;
+/** An overview's steepest pitch (°): flatter than a plan. */
+const PITCH_OVERVIEW = 45;
+/** The share of a heading's sight lines that must be clear for it to
+ *  win over one more of them are: past it, the next best direction. */
+const SEEN_ENOUGH = 0.6;
 
 interface Sample {
   /** the place it belongs to */
@@ -269,12 +291,18 @@ function candidate(
   heading: number,
   pitch: number,
   aspect: number,
-  groundAt: GroundAt | undefined
+  groundAt: GroundAt | undefined,
+  free?: FreeRect
 ): Candidate {
   const { f, r, u } = axes(heading, pitch);
-  // the lens narrowed by the margin: room round the places on every side
-  const tanV = Math.tan((ASK_FOV / 2) * RAD) / MARGIN;
-  const tanH = tanV * Math.max(aspect, 0.2);
+  // the lens narrowed by the margin (room round the places on every side)
+  // and to the part of the screen the HUD leaves free
+  const share = freeShare(free);
+  const tanV = (Math.tan((ASK_FOV / 2) * RAD) / MARGIN) * share.up;
+  const tanH =
+    (Math.tan((ASK_FOV / 2) * RAD) / MARGIN) *
+    Math.max(aspect, 0.2) *
+    share.across;
   let distance = 0;
   let across = 0;
   let deep = 0;
@@ -403,7 +431,11 @@ export function frameTargets(
   const { groundAt } = context;
   const points = samples(targets, groundAt);
   const aim = middle(points);
-  const pitch = pitchFor(points, aim);
+  if (context.shot === "blick" && context.eye) {
+    return lookFrom(context.eye, aim, groundAt, context);
+  }
+  const pitch = shotPitch(context.shot, pitchFor(points, aim));
+  const weights = context.shot === "fassade" ? FACADE_WEIGHTS : WEIGHTS;
   const candidates = Array.from({ length: HEADINGS }, (_, k) =>
     candidate(
       points,
@@ -411,7 +443,8 @@ export function frameTargets(
       (k * 360) / HEADINGS,
       pitch,
       context.aspect,
-      groundAt
+      groundAt,
+      context.free
     )
   );
   const nearest = Math.min(...candidates.map((c) => c.distance));
@@ -428,12 +461,12 @@ export function frameTargets(
       // where the eye stands, seen from the aim
       const back = towards(aim, c.eye) ?? [0, -1];
       const score =
-        WEIGHTS.near * (nearest / c.distance) +
-        WEIGHTS.from * agreement(back, comeFrom) +
-        WEIGHTS.sun * agreement(back, sun) +
-        WEIGHTS.beside * (targets.length > 1 ? c.beside : 0.5) +
-        WEIGHTS.seen * ground;
-      return { c, score, ground };
+        weights.near * (nearest / c.distance) +
+        weights.from * agreement(back, comeFrom) +
+        weights.sun * agreement(back, sun) +
+        weights.beside * (targets.length > 1 ? c.beside : 0.5) +
+        weights.seen * ground;
+      return { c, score, ground, seen: ground };
     })
     .sort((a, b) => b.score - a.score);
   // the buildings' sight lines weigh as much and cost most: drawn for the
@@ -442,13 +475,16 @@ export function frameTargets(
   const finalists = scored.slice(0, sightHit ? SIGHT_CANDIDATES : 1);
   if (sightHit) {
     for (const s of finalists) {
-      s.score +=
-        WEIGHTS.seen *
-        (seenShare(s.c, points, targets, groundAt, sightHit) - s.ground);
+      s.seen = seenShare(s.c, points, targets, groundAt, sightHit);
+      s.score += weights.seen * (s.seen - s.ground);
     }
   }
-  let [top] = finalists;
-  for (const s of finalists) {
+  // a heading that sees too little of the places loses to one that sees
+  // enough, whatever else it has (the next best direction)
+  const enough = finalists.filter((s) => s.seen >= SEEN_ENOUGH);
+  const field = sightHit && enough.length > 0 ? enough : finalists;
+  let [top] = field;
+  for (const s of field) {
     if (s.score > top.score) {
       top = s;
     }
@@ -473,17 +509,56 @@ export function frameTargets(
   } else if (footKnown) {
     ground = { ground: foot };
   }
+  const view: ViewpointGeometry = {
+    epsg: { x: round1(best.eye.x), y: round1(best.eye.y) },
+    aboveGround: Math.round(above),
+    headingDeg: best.heading,
+    pitchDeg: -round1(pitch),
+    fov: ASK_FOV,
+    mode: "fly",
+  };
   return {
     distance: Math.round(best.distance),
     ...ground,
-    view: {
-      epsg: { x: round1(best.eye.x), y: round1(best.eye.y) },
-      aboveGround: Math.round(above),
-      headingDeg: best.heading,
-      pitchDeg: -round1(pitch),
-      fov: ASK_FOV,
-      mode: "fly",
-    },
+    view: context.free ? aimInto(view, context.free, context.aspect) : view,
+  };
+}
+
+/** The pitch a shot takes, from the one the places' shape asks for. */
+function shotPitch(shot: FramedShot | undefined, shaped: number): number {
+  if (shot === "fassade") {
+    return PITCH_FACADE;
+  }
+  return shot === "ueberblick" ? Math.min(shaped, PITCH_OVERVIEW) : shaped;
+}
+
+/** The view from where the eye stands, turned towards `aim` (`blick`):
+ *  the camera does not move. */
+function lookFrom(
+  eye: SitePoint,
+  aim: SitePoint,
+  groundAt: GroundAt | undefined,
+  context: FrameContext
+): Framed {
+  const dx = aim.x - eye.x;
+  const dy = aim.y - eye.y;
+  const flat = Math.max(Math.hypot(dx, dy), 1);
+  const under = groundAt?.(eye.x, eye.y) ?? null;
+  const above = under === null ? EYE : Math.max(eye.z - under, EYE);
+  const view: ViewpointGeometry = {
+    epsg: { x: round1(eye.x), y: round1(eye.y) },
+    aboveGround: Math.round(above * 10) / 10,
+    headingDeg: round1((((Math.atan2(dx, dy) * DEG) % 360) + 360) % 360),
+    pitchDeg: round1(
+      Math.max(-60, Math.min(35, Math.atan2(aim.z - eye.z, flat) * DEG))
+    ),
+    fov: ASK_FOV,
+    mode: above > EYE + 1 ? "fly" : "walk",
+  };
+  return {
+    distance: Math.round(Math.hypot(flat, aim.z - eye.z)),
+    ...(under === null ? {} : { ground: under }),
+    view: context.free ? aimInto(view, context.free, context.aspect) : view,
   };
 }
 

@@ -6,6 +6,8 @@
  */
 import { factsOf, searchKnowledge } from "./ask-knowledge";
 import type { Knowledge } from "./ask-knowledge";
+import { belegeOf } from "./ask-starters";
+import type { Beleg } from "./ask-starters";
 
 /** How many landmarks the palette lists at most. */
 export const WISSEN_LANDMARKS = 300;
@@ -22,6 +24,9 @@ export interface WissenPlace {
   z?: number;
   /** The footprint's reach in metres, where the twin knows it. */
   r?: number;
+  /** what the twin knows of it to answer a first question by
+   *  (ask-starters.ts), where it knows any */
+  belege?: Beleg[];
 }
 
 /** The answer to a read, with its status: 400 for a question it does not
@@ -49,6 +54,7 @@ export function wissenRead(
               h: Math.round(l.h),
               ...(l.z === undefined ? {} : { z: Math.round(l.z) }),
               ...(r === undefined ? {} : { r: Math.round(r) }),
+              ...belegeOf(l.facts),
             };
           }),
       };

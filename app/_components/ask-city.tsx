@@ -107,14 +107,15 @@ import {
 } from "@/components/ui/trace";
 import { cn } from "cn";
 import { useSidebar } from "@/components/ui/sidebar";
-import { AnswerChipRows, answerChips } from "./ask-chips";
+import { AnswerChipRows, answerChips, offeredChips } from "./ask-chips";
 import { lastAnswer, shownCalls, useShownEffects } from "./ask-effects";
 import type { Operate } from "./ask-effects";
 import { ASK_CARD_ATTR, pageBridge } from "./agent-bridge";
 import type { Bridge } from "./agent-bridge";
 import { namesCityView } from "@/lib/city/ask-surface";
 import type { Surface } from "@/lib/city/ask-surface";
-import { modeOf } from "@/lib/city/city-view-model";
+import type { ViewBefore } from "@/lib/city/ask-ways";
+import { CITY_VIEW_LABEL, modeOf } from "@/lib/city/city-view-model";
 import { clearAskKey, readAskKey, writeAskKey } from "./ask-key";
 import type { AskKey } from "./ask-key";
 import { placesShown } from "@/lib/city/ask-shown";
@@ -347,6 +348,9 @@ const AskCity = ({
             ? stageClass(aside, leftTaken(aside, inquiry !== null, mode))
             : dockClass(aside, verlauf && talking)
         }
+        // the caption covers the picture's bottom: the framing keeps the
+        // places above it (free-view.ts)
+        data-scene-cover=""
         data-stage={stage ? "" : undefined}
         data-testid="ask-dock"
       >
@@ -1420,7 +1424,16 @@ const Conversation = ({
             {turns.slice(from).map((t, i) => {
               const k = from + i;
               const pending = chat.isLoading && k === turns.length - 1;
-              const chips = t.answer.length > 0 ? answerChips(t.answer) : null;
+              const asked =
+                turns.slice(0, k + 1).filter((u) => u.question).length - 1;
+              const chips =
+                t.answer.length > 0
+                  ? offeredChips(
+                      answerChips(t.answer),
+                      askedBefore(turns, k),
+                      viewOf(surfaces.get()[asked])
+                    )
+                  : null;
               // those on the city, the first eight: the chips and the
               // links in the text offer these
               const places = placesShown(chips?.places ?? [], scene.within);
@@ -1462,6 +1475,7 @@ const Conversation = ({
                       ask={askChip}
                       busy={chat.isLoading}
                       chips={chips}
+                      operate={operate}
                       places={places}
                       scene={scene}
                     />
@@ -2114,6 +2128,31 @@ interface Turn {
   question?: UIMessage;
 }
 
+/** A question message's words. */
+function questionWords(message: UIMessage): string {
+  return message.parts
+    .map((p) => (p.type === "text" ? p.content : ""))
+    .join("");
+}
+
+/** What was asked or offered before turn `k`: no chip repeats it. */
+function askedBefore(turns: readonly Turn[], k: number): string[] {
+  return turns
+    .slice(0, k)
+    .flatMap((t) => [
+      ...(t.question ? [questionWords(t.question)] : []),
+      ...answerChips(t.answer).questions,
+    ]);
+}
+
+/** The Stadtansicht as a question's controls held it, or null. */
+function viewOf(surface: Surface | null | undefined): ViewBefore | null {
+  const view = surface?.regler.find((r) => r.label === CITY_VIEW_LABEL)?.value;
+  return typeof view === "object" && view !== null && !Array.isArray(view)
+    ? view
+    : null;
+}
+
 function turnsOf(messages: readonly UIMessage[]): Turn[] {
   const turns: Turn[] = [];
   for (const m of messages) {
@@ -2343,9 +2382,7 @@ const Question = ({
   /** a desktop's caption: the question a quiet line over its answer */
   stage: boolean;
 }) => {
-  const text = message.parts
-    .map((p) => (p.type === "text" ? p.content : ""))
-    .join("");
+  const text = questionWords(message);
   return stage ? (
     <span className="block text-muted-foreground" data-question="">
       {text}

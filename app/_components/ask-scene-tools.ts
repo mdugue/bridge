@@ -10,6 +10,8 @@ import { lookTool } from "@/lib/city/ask-tools";
 import type { TimeChange } from "@/lib/city/scene-clock";
 import { AERIAL_REACH } from "@/lib/city/ask-view";
 import type { AskTarget, Framed } from "@/lib/city/ask-view";
+import { shotOf, shotToTake } from "@/lib/city/ask-shots";
+import type { FramedShot } from "@/lib/city/ask-shots";
 import type { DataLayerKey } from "@/lib/city/data-layers";
 import type { RenderStyle } from "@/lib/city/render-style";
 import type { ViewpointGeometry } from "@/lib/city/site";
@@ -52,8 +54,17 @@ export interface AskScene {
    *  the camera stands; null while there is no scene */
   frameView: (
     places: readonly AskTarget[],
-    from: { x: number; y: number } | null
+    from: { x: number; y: number } | null,
+    shot?: FramedShot
   ) => Promise<Framed | null>;
+  /** whether every one of `places` stands in the picture already, in
+   *  sight (`zeige` then only marks them); absent: never */
+  inPicture?: (places: readonly AskTarget[]) => Promise<boolean>;
+  /** where a data layer is well seen (layer-stages.ts) and whether it is
+   *  in the picture already; null where the layer offers none yet */
+  layerStage?: (
+    key: DataLayerKey
+  ) => Promise<{ name: string; seen: boolean; x: number; y: number } | null>;
   /** on foot before `place`, on the side of `from`, as the scene stands
    *  it on its terrain; null while there is no scene */
   streetView: (
@@ -106,7 +117,12 @@ export type AskPlace = AskTarget & { name: string };
  */
 export async function showPlaces(
   scene: AskScene,
-  ask: { alle?: boolean; aus_der_luft?: boolean; ziele: readonly AskPlace[] },
+  ask: {
+    alle?: boolean;
+    aus_der_luft?: boolean;
+    bild?: unknown;
+    ziele: readonly AskPlace[];
+  },
   told?: readonly string[],
   /** the answer shows them itself (ask-effects.ts), nobody tapped */
   quiet = false
@@ -129,13 +145,62 @@ export async function showPlaces(
   }
   // what is shown is the first places in order, never a namesake further on
   const shown = (told ?? (answer.gezeigt as string[])).length;
-  let framed = await scene.frameView(places.slice(0, Math.max(shown, 1)), from);
+  const framing = places.slice(0, Math.max(shown, 1));
+  const asked = shotOf(ask.bild);
+  // in the picture already: marked, not flown to (asked for, or no shot)
+  const there =
+    (asked === null || asked === "markieren") &&
+    ((await scene.inPicture?.(framing)) ?? false);
+  const shot = shotToTake(asked, there);
+  if (shot === "markieren") {
+    return { ...answer, markiert: true };
+  }
+  // an answer that names no shot keeps the aerial view it always had
+  const framedShot = asked === null ? undefined : shot;
+  let framed = await scene.frameView(framing, from, framedShot);
   // the server judged the fit on flat ground from no side; the scene's
   // own frame (its sun, its sight lines) may stand off farther
   if (framed && shown > 1 && framed.distance > AERIAL_REACH) {
-    framed = await scene.frameView([first], from);
+    framed = await scene.frameView([first], from, framedShot);
   }
   return framed && scene.show(framed.view, framed.ground)
     ? { ...answer, abstand_m: framed.distance }
     : LOADING;
+}
+
+/** How long a switched-on layer is waited for to name a stage (its data
+ *  loads on the switch-on), and how often it is asked. */
+const STAGE_WAIT_MS = 5000;
+const STAGE_POLL_MS = 500;
+
+/**
+ * Flies to where a layer just switched on is well seen (Regie statt
+ * Chat, A3), unless it is in the picture already or a flight is under
+ * way. Waits a little for the layer's data, which loads on the switch-on.
+ */
+export async function showLayerStage(
+  scene: AskScene,
+  key: DataLayerKey,
+  wait: (ms: number) => Promise<void> = async (ms) => {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, ms);
+    });
+  },
+  left = STAGE_WAIT_MS
+): Promise<boolean> {
+  const stage = (await scene.layerStage?.(key)) ?? null;
+  if (stage) {
+    if (stage.seen) {
+      return false;
+    }
+    await showPlaces(scene, {
+      ziele: [{ name: stage.name, x: stage.x, y: stage.y, h: 6, r: 40 }],
+    });
+    return true;
+  }
+  if (!scene.layerStage || left <= 0) {
+    return false;
+  }
+  await wait(STAGE_POLL_MS);
+  return await showLayerStage(scene, key, wait, left - STAGE_POLL_MS);
 }
