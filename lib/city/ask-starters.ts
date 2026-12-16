@@ -36,7 +36,7 @@ const NEAR_M = 800;
 /** The questions a set holds. */
 export const STARTERS = 4;
 
-type Case = "nom" | "dat";
+type Case = "nom" | "acc" | "dat";
 type Gender = "f" | "m" | "n";
 
 /** The gender a landmark's name most likely has, by its last word's
@@ -128,6 +128,7 @@ export function genderOf(name: string): Gender | null {
 
 const ARTICLE: Record<Case, Record<Gender, string>> = {
   nom: { f: "die", m: "der", n: "das" },
+  acc: { f: "die", m: "den", n: "das" },
   dat: { f: "der", m: "dem", n: "dem" },
 };
 
@@ -155,7 +156,7 @@ const AHEAD: readonly Template[] = [
 const NEAR: readonly Template[] = [
   (p) => `Erzähl mir etwas Überraschendes zu ${withArticle(p, "dat")}.`,
   (p) => `Wie hoch ist ${withArticle(p, "nom")} eigentlich?`,
-  (p) => `Zeig mir ${withArticle(p, "nom")} von oben.`,
+  (p) => `Zeig mir ${withArticle(p, "acc")} von oben.`,
   (p) => `Wonach ist ${withArticle(p, "nom")} benannt?`,
 ];
 const NO_PLACE = [
