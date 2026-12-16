@@ -1793,7 +1793,11 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       camera: "perspective",
       clay: ["clay|niches"],
     });
-    // From far off the far building level shows, its clay uncut.
+    // From far off the far building level shows, its clay uncut. Far off
+    // but inside the stream's reach (the fog's end at the default *Nebel*,
+    // ≈ 2.8 km): 2.4 km back. Further out only the sun's shadow camera
+    // reaches the city, and only while the sun is low (winter): in July
+    // the far level never streamed in.
     const home = await page.evaluate(() => {
       const handle = window.__poc?.handle;
       if (!handle) {
@@ -1801,7 +1805,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       }
       const state = handle.getCameraState();
       const { x, y, z } = state.pos;
-      handle.flyTo({ x, y: y + 2500, z: z + 2500 }, { x, y, z });
+      handle.flyTo({ x, y: y + 1700, z: z + 1700 }, { x, y, z });
       return state;
     });
     try {
