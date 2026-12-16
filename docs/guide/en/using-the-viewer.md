@@ -497,7 +497,8 @@ The button in the corner opens a panel with three tabs.
   (previous selection) in the notice brings yours back. On a desktop a
   line, *Frag die Stadt …*, stands at the bottom in the middle of the
   free width; up to three landmarks in view carry a small flag with a
-  question that a click asks. Opened, a few first questions stand over
+  question that a click asks; they follow the view, also while talking.
+  Opened, a few first questions stand over
   the line. The answer shows as a caption over a soft shade, the last
   one only; *Verlauf* in the line's menu (···) shows the whole
   conversation, the older turns fainter. On a phone the question

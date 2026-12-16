@@ -732,14 +732,10 @@ const GpuFailure = ({
   );
 };
 
-/** The landmarks' first questions stand on a desktop while nothing is
- *  asked or walked (stand-ins.tsx). */
-function promptsStand(
-  asking: boolean,
-  walking: unknown,
-  coarse: boolean
-): boolean {
-  return !(asking || coarse || walking);
+/** The landmarks' questions stand on a desktop while no walk is under
+ *  way, asked or not: they follow the view (stand-ins.tsx). */
+function promptsStand(walking: unknown, coarse: boolean): boolean {
+  return !(coarse || walking);
 }
 
 const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
@@ -1553,7 +1549,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
               <StandIns
                 answered={askPlaces}
                 onPrompt={askTyped}
-                prompting={promptsStand(asking, walking, coarse)}
+                prompting={promptsStand(walking, coarse)}
                 handleRef={handleRef}
                 onStop={(i) => {
                   if (walking) {

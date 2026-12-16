@@ -28,10 +28,12 @@ The phone's sheets (ADR 0066) stay as they are.
   ×. *Verlauf* raises the veil; older turns stand fainter, like credits.
   The key's form and the Prüfstand keep the card (ADR 0066).
 - **First questions where they belong.** Opened, the drawn first
-  questions stand over the field. While nothing is asked, up to three
+  questions stand over the field. Up to three
   landmarks in view near the picture's middle carry one question each
   as a small flag (`place-prompts.ts`, from the stand-ins, ADR 0065),
-  fixed per landmark; a press asks it. Not on a phone, not on a walk.
+  fixed per landmark; a press asks it. They follow the view during a
+  conversation too, so turning away brings new ones. Place links in the
+  caption are white with a magenta underline. Not on a phone, not on a walk.
 
 ## Alternatives
 

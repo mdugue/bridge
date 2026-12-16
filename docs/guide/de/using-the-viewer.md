@@ -528,7 +528,7 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   Auswahl* im Hinweis deine zurück. Am Rechner steht unten in der Mitte
   der freien Fläche eine Zeile, *Frag die Stadt …*; an bis zu drei
   Wahrzeichen im Bild hängt dazu ein Fähnchen mit einer Frage, die ein
-  Klick stellt. Geöffnet stehen über der Zeile ein paar erste Fragen.
+  Klick stellt; sie folgen dem Blick, auch im Gespräch. Geöffnet stehen über der Zeile ein paar erste Fragen.
   Die Antwort erscheint als Untertitel über einem weichen Schatten,
   nur die letzte; *Verlauf* im Menü (···) an der Zeile zeigt das ganze
   Gespräch, die älteren Wechsel blasser. Auf dem Telefon ist die Frage ein Blatt am unteren Rand:

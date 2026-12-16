@@ -1705,6 +1705,9 @@ const AskVeil = ({
     className={cn(
       "dark pointer-events-auto relative flex min-h-0 flex-col text-center text-foreground [text-shadow:0_1px_12px_rgb(10_8_20/0.55)]",
       "transition-[opacity,translate] duration-500 ease-out starting:translate-y-1.5 starting:opacity-0",
+      // over the veil a place is white, underlined in the accent; a source
+      // is a quiet white: magenta type does not read on the shade
+      "[&_[data-place-link]]:text-white [&_[data-place-link]]:decoration-2 [&_[data-place-link]]:decoration-primary [&_[data-place-link]]:decoration-solid [&_[data-place-link]]:underline-offset-4 [&_[data-source]]:text-white/55",
       "[&_[data-said]]:text-[17px] [&_[data-said]]:leading-[1.45] [&_[data-question]]:text-[12.5px] [&_[data-question]]:text-white/70 [&_fieldset]:justify-center",
       older
         ? "max-h-[min(36rem,60vh)] [&_[data-older]]:opacity-50"
@@ -2311,6 +2314,7 @@ const Linked = ({
           "place" in run ? (
             <PlainButton
               className="rounded-sm font-medium text-primary underline decoration-primary/30 decoration-dotted underline-offset-[3px] hover:decoration-solid disabled:cursor-default disabled:text-inherit disabled:no-underline"
+              data-place-link=""
               data-testid="ask-mention"
               disabled={onPlace === null}
               // reason: runs never reorder, the index is stable
