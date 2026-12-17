@@ -421,8 +421,8 @@
     "phoneLiteSpawnCache": {
       "bytes": 122543302,
       "contents": {
-        "city_33412_5656_2_sn_q0.glb.gz": 2266232,
         "city_33412_5656_2_sn_q0_far.glb.gz": 952415,
+        "city_33412_5656_2_sn_q0.glb.gz": 2266232,
         "terrain_33412_5656_2_sn_l0.glb.gz": 94607144,
         "terrain_33412_5656_2_sn_l1.glb.gz": 24717511
       }
