@@ -54,7 +54,7 @@ how it is built.
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0070; 0062 is taken by an open PR), checked against main and the open PRs' branches.
+highest ever used (0070; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
 
 ## Format
 
