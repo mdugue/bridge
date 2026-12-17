@@ -1298,17 +1298,21 @@ stays their measure; the tile cache counts true bytes.
   (`keepOrder`: the renderer's own let a tile's buildings take the last
   room before its ground) and unloads the other way round.
 - **Far buildings are the same buildings, simplified.** A tile's
-  buildings come at two levels (`lib/city/tileset.ts`,
-  `FAR_CITY_ERROR`): beyond ≈ 260 m of the tile (≈ 200 m on a portrait
-  iPhone) and from the air, the baked LoD2 with every vertex its shape
+  buildings come in its quarters (ADR 0068), each at two levels
+  (`lib/city/tileset.ts`, `FAR_CITY_ERROR`): beyond ≈ 260 m of the
+  quarter's box (≈ 200 m on a portrait iPhone) and from the air, the baked LoD2 with every vertex its shape
   does not need dropped — 0.5 m at most, two pixels at the switch, a
   sixth of the triangles and half the bytes; near, as baked. What the far
   level lacks is small roof detail and per-vertex facade detail (the
   ground samples every 2 m along the walls the windows clear, the
-  doors), so the switch shows next to no jump. Both are `kind: "city"` with the same object table: picking,
-  demolish (on both levels at once, `demolitions.ts`), the inquiry and the BVH work on
-  whichever is shown. The phone's memory is what pays for it: only the
-  tiles within reach carry the baked LoD2, the rest a third of its
+  doors), so the switch shows next to no jump. Both are `kind: "city"`
+  and draw with the tile's one object table and texture
+  (`city-objects.ts`, shared by every quarter and level; a mark is the
+  union of its users'): picking, demolish (on every loaded quarter and
+  level of the tile at once, `demolitions.ts`), the inquiry and the BVH
+  work on whichever is shown; a scan over the table asks the layer which
+  objects it `holds`. The phone's memory is what pays for it: only the
+  quarters within reach carry the baked LoD2, the rest a third of its
   vertices.
 - **Trees before all trees.** The dressings build one at a time after
   the boot's gate, a coarse level's (its third of the trees, its bridges)
