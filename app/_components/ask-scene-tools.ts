@@ -173,7 +173,12 @@ export async function showPlaces(
   if (!(framed && scene.show(framed.view, framed.ground))) {
     return LOADING;
   }
-  lastFlight = { place: first, shot: asked, eye: framed.view.epsg };
+  lastFlight = {
+    place: first,
+    shot: asked,
+    eye: framed.view.epsg,
+    at: performance.now(),
+  };
   return { ...answer, abstand_m: framed.distance };
 }
 
@@ -182,10 +187,18 @@ let lastFlight: {
   place: AskTarget;
   shot: ReturnType<typeof shotOf>;
   eye: { x: number; y: number };
+  /** when it set off (ms) */
+  at: number;
 } | null = null;
 
-/** Whether the camera stands where the last flight left it, for the
- *  same place and the same shot (or none named). */
+/** How long a flight is taken to be under way (ms): an answer for its
+ *  place and shot meanwhile lets it fly on rather than start again. */
+const UNDER_WAY_MS = 8000;
+
+/** Whether the camera stands where the last flight left it, or is
+ *  still on its way there, for the same place and the same shot (or
+ *  none named). Another shot of it starts from wherever the camera is,
+ *  mid-flight too, so it bends the flight rather than adds one. */
 function standsFor(
   from: { x: number; y: number } | null,
   place: AskTarget,
@@ -199,7 +212,8 @@ function standsFor(
   return (
     same <= Math.max(SAME_PLACE_M, place.r ?? 0) &&
     (shot === null || shot === last.shot) &&
-    Math.hypot(from.x - last.eye.x, from.y - last.eye.y) <= MOVED_M
+    (Math.hypot(from.x - last.eye.x, from.y - last.eye.y) <= MOVED_M ||
+      performance.now() - last.at < UNDER_WAY_MS)
   );
 }
 
