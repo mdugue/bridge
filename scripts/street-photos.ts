@@ -17,6 +17,13 @@
  * newest photo of a cell stays the newest for months, and one week in
  * two picked photos an earlier report had compared already.
  *
+ * A photo whose pose cannot show what it shows is passed over for the
+ * cell's next one (`poseFault`): one standing inside a LoD2 footprint or
+ * closer than `WALL_M` to a wall (its place is metres off, and the render
+ * shows plaster up close), and one looking out of the site (the render
+ * shows the empty ground beyond the last tile). Half of W51's renders
+ * were such poses.
+ *
  * Both folders are gitignored: the photos are CC BY-SA and stay out of
  * the repository. Panoramax only (ADR: no Google Street View; Mapillary's
  * poses were off by ~0.6 m in 2026-10).
@@ -24,6 +31,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gridConvergenceDeg, latLngToUtm, utmToLatLng } from "../lib/city/crs";
+import { readFootprints, ringsOf } from "../lib/city/footprint-pack";
+import type { FootprintPack } from "../lib/city/footprint-pack";
+import { tileExtentOf } from "../lib/city/site";
 import { siteExtentOf } from "../lib/city/site-extent";
 import { siteFromArgs } from "../sites";
 import { readDgmFile } from "./dgm-cache";
@@ -182,12 +192,170 @@ export function idsIn(text: string): Set<string> {
   );
 }
 
+/** A camera closer than this to a LoD2 wall is passed over (m). */
+export const WALL_M = 2.5;
+/** A camera whose view this far ahead leaves every tile is passed over
+ *  (m). */
+export const OUT_AHEAD_M = 80;
+/** Buckets of the walls' index (m). */
+const BUCKET_M = 50;
+
+/** A site's footprints, indexed: each 50 m bucket names the objects
+ *  (pack, object) whose box reaches into it. */
+export interface Walls {
+  packs: readonly FootprintPack[];
+  buckets: Map<string, [number, number][]>;
+}
+
+const bucketKey = (bx: number, by: number) => `${bx},${by}`;
+
+/** An object's box in metres: [minX, minY, maxX, maxY]. */
+function boxOf(pack: FootprintPack, object: number): number[] {
+  const firstRing = object === 0 ? 0 : pack.objectEnd[object - 1];
+  const first = firstRing === 0 ? 0 : pack.ringEnd[firstRing - 1];
+  const last = pack.ringEnd[pack.objectEnd[object] - 1] ?? first;
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let p = first; p < last; p += 1) {
+    const x = pack.xy[2 * p] / 100;
+    const y = pack.xy[2 * p + 1] / 100;
+    box[0] = Math.min(box[0], x);
+    box[1] = Math.min(box[1], y);
+    box[2] = Math.max(box[2], x);
+    box[3] = Math.max(box[3], y);
+  }
+  return box;
+}
+
+/** The footprints' walls, indexed for `poseFault`. */
+export function wallsOf(packs: readonly FootprintPack[]): Walls {
+  const buckets = new Map<string, [number, number][]>();
+  for (const [k, pack] of packs.entries()) {
+    for (let object = 0; object < pack.objectEnd.length; object += 1) {
+      const box = boxOf(pack, object);
+      for (
+        let bx = Math.floor(box[0] / BUCKET_M);
+        bx <= Math.floor(box[2] / BUCKET_M);
+        bx += 1
+      ) {
+        for (
+          let by = Math.floor(box[1] / BUCKET_M);
+          by <= Math.floor(box[3] / BUCKET_M);
+          by += 1
+        ) {
+          const key = bucketKey(bx, by);
+          const list = buckets.get(key) ?? [];
+          list.push([k, object]);
+          buckets.set(key, list);
+        }
+      }
+    }
+  }
+  return { packs, buckets };
+}
+
+/** The distance from (x, y) to the segment a–b (m). */
+function segmentDistance(
+  x: number,
+  y: number,
+  [ax, ay]: readonly [number, number],
+  [bx, by]: readonly [number, number]
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const length2 = dx * dx + dy * dy;
+  const t =
+    length2 === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length2));
+  const ex = ax + t * dx - x;
+  const ey = ay + t * dy - y;
+  return Math.hypot(ex, ey);
+}
+
+/** Whether (x, y) is inside an object's rings (even–odd, so a court is
+ *  outside), and how far its nearest wall is (m). */
+function nearObject(
+  rings: readonly (readonly [number, number])[][],
+  x: number,
+  y: number
+): { inside: boolean; wall: number } {
+  let inside = false;
+  let wall = Infinity;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const [xi, yi] = ring[i];
+      const [xj, yj] = ring[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+        inside = !inside;
+      }
+      wall = Math.min(wall, segmentDistance(x, y, ring[j], ring[i]));
+    }
+  }
+  return { inside, wall };
+}
+
+/** Why a camera at (x, y) cannot stand beside its photo — inside a
+ *  footprint, or at a wall — or null where it can. */
+export function poseFault(
+  walls: Walls,
+  x: number,
+  y: number
+): "inside" | "wall" | null {
+  const seen = new Set<string>();
+  let fault: "inside" | "wall" | null = null;
+  for (
+    let bx = Math.floor((x - WALL_M) / BUCKET_M);
+    bx <= Math.floor((x + WALL_M) / BUCKET_M);
+    bx += 1
+  ) {
+    for (
+      let by = Math.floor((y - WALL_M) / BUCKET_M);
+      by <= Math.floor((y + WALL_M) / BUCKET_M);
+      by += 1
+    ) {
+      for (const [k, object] of walls.buckets.get(bucketKey(bx, by)) ?? []) {
+        const id = `${k}:${object}`;
+        if (seen.has(id)) {
+          continue;
+        }
+        seen.add(id);
+        const near = nearObject(ringsOf(walls.packs[k], object), x, y);
+        if (near.inside) {
+          return "inside";
+        }
+        if (near.wall < WALL_M) {
+          fault = "wall";
+        }
+      }
+    }
+  }
+  return fault;
+}
+
+/** Whether a camera at (x, y) looking along `headingDeg` (grid north,
+ *  clockwise) sees past the site: its view `OUT_AHEAD_M` ahead lies in no
+ *  tile. */
+export function looksOut(
+  extents: readonly (readonly number[])[],
+  x: number,
+  y: number,
+  headingDeg: number
+): boolean {
+  const h = (headingDeg * Math.PI) / 180;
+  const ax = x + OUT_AHEAD_M * Math.sin(h);
+  const ay = y + OUT_AHEAD_M * Math.cos(h);
+  return !extents.some(
+    (e) => ax >= e[0] && ax < e[2] && ay >= e[1] && ay < e[3]
+  );
+}
+
 /** The newest of a cell's usable photos inside it that `seen` does not
- *  name, or null. */
+ *  name and `fits` lets through, or null. */
 export function newestIn<T extends PanoramaxItem & { x: number; y: number }>(
   items: readonly T[],
   cell: Cell,
-  seen: ReadonlySet<string> = new Set()
+  seen: ReadonlySet<string> = new Set(),
+  fits: (item: T) => boolean = () => true
 ): T | null {
   let best: T | null = null;
   for (const item of items) {
@@ -200,12 +368,21 @@ export function newestIn<T extends PanoramaxItem & { x: number; y: number }>(
       inside &&
       usable(item) &&
       !seen.has(item.id.toLowerCase()) &&
-      (!best || item.properties.datetime > best.properties.datetime)
+      (!best || item.properties.datetime > best.properties.datetime) &&
+      fits(item)
     ) {
       best = item;
     }
   }
   return best;
+}
+
+/** A photo's heading turned to grid north (degrees, clockwise). */
+function gridHeading(epsg: number, item: PanoramaxItem): number {
+  const [lon, lat] = item.geometry.coordinates;
+  const convergence = gridConvergenceDeg(epsg, lat, lon) ?? 0;
+  const azimuth = item.properties["view:azimuth"] ?? 0;
+  return (((azimuth + convergence) % 360) + 360) % 360;
 }
 
 /** Cells the service may fail on in a row before the run gives up. */
@@ -247,7 +424,8 @@ async function pickPhotos(
   epsg: number,
   cells: readonly Cell[],
   n: number,
-  seen: ReadonlySet<string>
+  seen: ReadonlySet<string>,
+  fits: (item: PanoramaxItem & { x: number; y: number }) => boolean
 ): Promise<{
   picked: (PanoramaxItem & { x: number; y: number })[];
   looked: number;
@@ -272,12 +450,27 @@ async function pickPhotos(
       const p = latLngToUtm(epsg, lat, lon);
       return p ? [{ ...item, ...p }] : [];
     });
-    const best = newestIn(items, cell, seen);
+    const best = newestIn(items, cell, seen, fits);
     if (best) {
       picked.push(best);
     }
   }
   return { picked, looked };
+}
+
+/** The site's published footprints, every tile's. */
+function footprintsOf(
+  siteId: string,
+  files: Record<string, string>
+): FootprintPack[] {
+  return Object.entries(files).flatMap(([name, file]) => {
+    if (!name.startsWith("footprints_")) {
+      return [];
+    }
+    const bytes = readFileSync(path.join(ROOT, "public/data", siteId, file));
+    const pack = readFootprints(Bun.gunzipSync(bytes));
+    return pack ? [pack] : [];
+  });
 }
 
 async function main() {
@@ -297,20 +490,35 @@ async function main() {
     );
   }
   const { epsg } = site.provider;
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf-8")) as {
+    files: Record<string, string>;
+  };
+  const walls = wallsOf(footprintsOf(site.id, manifest.files));
+  const extents = site.tiles.map(tileExtentOf);
+  const passedOver = { inside: 0, wall: 0, out: 0 };
+  const fits = (item: PanoramaxItem & { x: number; y: number }) => {
+    const fault =
+      poseFault(walls, item.x, item.y) ??
+      (looksOut(extents, item.x, item.y, gridHeading(epsg, item))
+        ? "out"
+        : null);
+    if (fault) {
+      passedOver[fault] += 1;
+    }
+    return fault === null;
+  };
   // twice as many as asked: a pair without ground or photo is replaced
   const { picked, looked } = await pickPhotos(
     epsg,
     cellsInOrder(siteExtentOf(site), seed),
     2 * n,
-    seen
+    seen,
+    fits
   );
   const heightAt = await siteDgm(
     site,
     async (tif, tfw) => await readDgmFile(tif, tfw, "native")
   );
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf-8")) as {
-    files: Record<string, string>;
-  };
   const tileset = JSON.parse(
     readFileSync(
       path.join(ROOT, "public/data", site.id, manifest.files["tileset.json"]),
@@ -330,11 +538,8 @@ async function main() {
     if (ground === null) {
       continue;
     }
-    const [lon, lat] = item.geometry.coordinates;
     const p = item.properties;
-    const convergence = gridConvergenceDeg(epsg, lat, lon) ?? 0;
-    const heading =
-      ((((p["view:azimuth"] ?? 0) + convergence) % 360) + 360) % 360;
+    const heading = gridHeading(epsg, item);
     const hfov = p["pers:interior_orientation"]?.field_of_view ?? PHONE_HFOV;
     const name = `foto-${site.id}-${String(pairs.length + 1).padStart(2, "0")}`;
     const snapshot = {
@@ -380,10 +585,11 @@ async function main() {
   }
   writeFileSync(
     path.join(photos, "pairs.json"),
-    `${JSON.stringify({ seed, pairs }, null, 2)}\n`
+    `${JSON.stringify({ seed, passedOver, pairs }, null, 2)}\n`
   );
   process.stdout.write(
-    `${pairs.length} Fotos aus ${looked} Zellen für ${site.name}, Woche ${seed}: street-photos/${site.id}/pairs.json\n`
+    `${pairs.length} Fotos aus ${looked} Zellen für ${site.name}, Woche ${seed}: street-photos/${site.id}/pairs.json\n` +
+      `übergangen: ${passedOver.inside} im Gebäude, ${passedOver.wall} an einer Wand, ${passedOver.out} mit Blick aus dem Gebiet\n`
   );
 }
 
