@@ -57,8 +57,33 @@ export function finished<T>(steps: Steps<T>): T {
   }
 }
 
-/** The main thread given back: the next slice in a later task. */
-export async function giveBack(): Promise<void> {
+/** What `giveBack` waits for where the scene draws (`setFrameWait`). */
+let frameWait: (() => Promise<void>) | null = null;
+
+/**
+ * Where the thread draws the scene, `giveBack` keeps the builds to their
+ * share of each frame and then waits for the next one (`createFrameWaiter`)
+ * instead of giving back a task: `scheduler.yield` resumes ahead of every
+ * other task, and in the scene's worker (ADR 0061) its continuations kept
+ * the animation frame and the page's input messages waiting — the city
+ * stood for up to 2 s while a tile was dressed in 8 ms slices (measured on
+ * an M1 Max, 2026-12-17: the longest gap 2.0 s → under 0.1 s, input to the
+ * next picture p90 1.4 s → 28 ms, with a frame between every two slices).
+ * Null: back to the next task.
+ */
+export function setFrameWait(wait: (() => Promise<void>) | null): void {
+  frameWait = wait;
+}
+
+/** How long a slice waits for a frame at most (ms): a loop that holds
+ *  its frames (a hidden page) does not hold the builds. */
+export const FRAME_WAIT_MAX_MS = 50;
+/** The share of a frame's free time the builds may take after it: the
+ *  rest is slack, so the next frame is not late for them. */
+export const FRAME_SHARE = 0.75;
+
+/** The next task: `scheduler.yield` where there is one, else a timer. */
+async function nextTask(): Promise<void> {
   const host = globalThis as {
     scheduler?: { yield?: () => Promise<void> };
   };
@@ -69,6 +94,79 @@ export async function giveBack(): Promise<void> {
   await new Promise<void>((resolve) => {
     setTimeout(resolve, 0);
   });
+}
+
+export interface FrameWaiter {
+  /** for `setFrameWait`: the next task while the builds are within their
+   *  share of the frame since the last tick, else the next tick */
+  wait: () => Promise<void>;
+  /** the loop's tick, after its frame: what that frame's work took (ms) */
+  tick: (costMs?: number) => void;
+}
+
+/**
+ * The scene's frames as the builds see them: after each tick the builds
+ * run for FRAME_SHARE of what the frame leaves free (the interval between
+ * ticks less the frame's own work, smoothed; at least one slice), then
+ * wait for the next tick — or `maxMs`, which counts as one. A GPU at
+ * 60 Hz leaves them about a slice a frame; a slow software renderer,
+ * whose frames come a second apart with the thread idle between, most of
+ * that second.
+ */
+export function createFrameWaiter(
+  opts: { maxMs?: number; now?: () => number } = {}
+): FrameWaiter {
+  const { maxMs = FRAME_WAIT_MAX_MS, now = () => performance.now() } = opts;
+  let waiting: (() => void)[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastTick = Number.NEGATIVE_INFINITY;
+  // (a 60 Hz frame and no work until measured)
+  let interval = 1000 / 60;
+  let cost = 0;
+  const release = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    const ready = waiting;
+    waiting = [];
+    for (const resolve of ready) {
+      resolve();
+    }
+  };
+  let ticks = 0;
+  const tick = (costMs = 0) => {
+    const at = now();
+    // smoothed from the first measure on (not from the guess)
+    const keep = ticks > 1 ? 0.8 : 0;
+    if (ticks > 0) {
+      interval = interval * keep + Math.min(at - lastTick, 1000) * (1 - keep);
+    }
+    cost = ticks > 0 ? cost * 0.8 + costMs * 0.2 : costMs;
+    ticks += 1;
+    lastTick = at;
+    release();
+  };
+  const room = () => Math.max(SLICE_MS, (interval - cost) * FRAME_SHARE);
+  const wait = async () => {
+    if (now() - lastTick < room()) {
+      await nextTask();
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      waiting.push(resolve);
+      timer ??= setTimeout(() => {
+        // no frame came: the builds take one frame's room again
+        lastTick = now();
+        release();
+      }, maxMs);
+    });
+  };
+  return { wait, tick };
+}
+
+/** The thread given back: within the scene's frame where it draws one
+ *  (`setFrameWait`), else in a later task. */
+export async function giveBack(): Promise<void> {
+  await (frameWait ?? nextTask)();
 }
 
 /**

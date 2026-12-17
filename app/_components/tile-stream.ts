@@ -53,6 +53,7 @@ import type { OrderedTile } from "@/lib/city/stream-order";
 import type { TerrainBounds } from "@/lib/city/terrain-geometry";
 import { contentExtras, ownsPoint } from "@/lib/city/tileset";
 import type { AheadRequest } from "./boot-ahead";
+import { bootLine } from "./boot-line";
 import type {
   CityExtras,
   ContentExtras,
@@ -2017,6 +2018,8 @@ export class DressingPlugin {
         async () => await this.dressTerrain(scene, mesh, extras),
         extras.tileId
       ));
+      // (the boot tile's ground has its rasters: the line is everyone's)
+      bootLine.groundIn(extras.tileId);
     }
     // The renderer shows the tile once this resolves: its programs are
     // ready by then instead of compiling inside a frame. (A tile that left
