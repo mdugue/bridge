@@ -291,6 +291,10 @@ describe("which problems are the aftermath of the page's end", () => {
     back.resumedAt = 18;
     expect(isAftermath(back, deviceLost, false)).toBe(true);
     expect(isAftermath(back, { ...deviceLost, t: 23.5 }, false)).toBe(false);
+    // a frame the scene called failed before it read of the return
+    const frame = { t: 18.1, kind: "frame failed", detail: "x" };
+    expect(isAftermath(back, frame, false)).toBe(true);
+    expect(isAftermath(noted(), frame, false)).toBe(false);
     // in view and in use, a lost device is the page's own
     expect(isAftermath(noted(), deviceLost, false)).toBe(false);
     expect(isAftermath(noted(), refused, false)).toBe(false);
