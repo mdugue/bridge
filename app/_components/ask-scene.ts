@@ -21,6 +21,8 @@ import { METHODS } from "@/lib/city/methods";
 import { sunDirectionEnu } from "@/lib/city/sun";
 import type { Site } from "@/lib/city/site";
 import type { AskScene } from "./ask-scene-tools";
+import { withEvidence } from "@/lib/city/starter-evidence";
+import { wissenLandmarksNow } from "./wissen-landmarks";
 import type { CityWalkHandle, ScenePace } from "./scene-client";
 import { untilAborted } from "./fetch-optional";
 import { loadLandmarkFacts } from "./landmark-facts-load";
@@ -132,6 +134,9 @@ export function useAskScene(
 ): AskScene {
   const { current, setInstant } = time;
   return useMemo(() => {
+    // what the twin knows of the landmarks, asked now so the first
+    // questions drawn later have their evidence (ask-starters.ts)
+    wissenLandmarksNow(site.id);
     const offered = new Set(siteDataLayers(site.dataLayers).map((d) => d.key));
     const credits = cardCredits(site);
     // the glide an answer started, while it flies: a flight that lands, is
@@ -142,6 +147,7 @@ export function useAskScene(
         const c = handleRef.current?.getCameraState();
         return c ? { x: c.epsg.x, y: c.epsg.y } : null;
       },
+      gliding: () => handleRef.current?.viewMoving() ?? false,
       where: () => {
         const h = handleRef.current;
         if (!h) {
@@ -237,7 +243,12 @@ export function useAskScene(
         return {
           at: c ? { x: c.epsg.x, y: c.epsg.y, headingDeg: c.headingDeg } : null,
           now: current(),
-          landmarks: h?.landmarks ?? [],
+          // with what the twin knows of each: a question only where its
+          // answer is (ask-starters.ts)
+          landmarks: withEvidence(
+            h?.landmarks ?? [],
+            wissenLandmarksNow(site.id)
+          ),
           layers: [...offered],
         };
       },
@@ -274,7 +285,11 @@ export function useAskScene(
       picked: async () => (await handleRef.current?.pickTargets()) ?? [],
       streetView: async (place, from) =>
         (await handleRef.current?.streetViewOf(place, from)) ?? null,
-      frameView: async (places, from) => {
+      layerStage: async (key) =>
+        (await handleRef.current?.layerStage(key)) ?? null,
+      inPicture: async (places) =>
+        (await handleRef.current?.inPicture(places)) ?? false,
+      frameView: async (places, from, shot) => {
         const h = handleRef.current;
         if (!h) {
           return null;
@@ -284,7 +299,8 @@ export function useAskScene(
         return await h.frameView(
           places,
           from,
-          sun.up > 0 ? { east: sun.east, north: sun.north } : null
+          sun.up > 0 ? { east: sun.east, north: sun.north } : null,
+          shot
         );
       },
       setTime: (change) => {
@@ -303,6 +319,7 @@ export function useAskScene(
         look.set({ [key]: on });
         return true;
       },
+      layerOn: (key) => look.get()[key],
     } satisfies AskScene;
   }, [handleRef, look, current, setInstant, site, pace, selected]);
 }

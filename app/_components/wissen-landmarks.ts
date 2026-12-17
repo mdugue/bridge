@@ -8,6 +8,23 @@
 import type { WissenPlace } from "@/lib/city/wissen-read";
 
 const placesOf = new Map<string, Promise<WissenPlace[]>>();
+/** The answers that came, for a reader that cannot wait. */
+const cameOf = new Map<string, WissenPlace[]>();
+
+/** When a read last failed, by site: a reader that cannot wait asks
+ *  again only after `RETRY_MS`. */
+const failedAt = new Map<string, number>();
+const RETRY_MS = 60_000;
+
+/** The site's landmarks if they came already, else none (and asked,
+ *  unless a read failed a moment ago). */
+export function wissenLandmarksNow(site: string): WissenPlace[] {
+  const failed = failedAt.get(site);
+  if (failed === undefined || Date.now() - failed > RETRY_MS) {
+    void wissenLandmarks(site);
+  }
+  return cameOf.get(site) ?? [];
+}
 
 export async function wissenLandmarks(site: string): Promise<WissenPlace[]> {
   let pending = placesOf.get(site);
@@ -19,10 +36,13 @@ export async function wissenLandmarks(site: string): Promise<WissenPlace[]> {
         if (!r.ok) {
           throw new Error(`/api/wissen: ${r.status}`);
         }
-        return (await r.json()) as WissenPlace[];
+        const places = (await r.json()) as WissenPlace[];
+        cameOf.set(site, places);
+        return places;
       })
       .catch(() => {
         placesOf.delete(site);
+        failedAt.set(site, Date.now());
         return [];
       });
     placesOf.set(site, pending);
