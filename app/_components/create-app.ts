@@ -87,6 +87,7 @@ import type { Site, ViewpointGeometry } from "@/lib/city/site";
 import {
   AERIAL_REACH,
   boundsTarget,
+  squareHeadings,
   frameTargets,
   streetView,
 } from "@/lib/city/ask-view";
@@ -2918,6 +2919,26 @@ async function bootApp(
     probe.activate(index);
     report();
   };
+  // a lone place that is picked: the headings square on to its facades
+  // (its body's axes), long sides first
+  const facingOf = (places: readonly AskTarget[]): number[] | undefined => {
+    if (places.length !== 1) {
+      return undefined;
+    }
+    const [place] = places;
+    const reach = Math.max(place.r ?? 0, 25);
+    for (const subject of probe.subjects()) {
+      const body = bodyOf(outlineShape(subject));
+      if (!body) {
+        continue;
+      }
+      const at = worldToEpsg(body.center[0], body.center[1], offset);
+      if (Math.hypot(at.x - place.x, at.y - place.y) <= reach) {
+        return squareHeadings(body.u);
+      }
+    }
+    return undefined;
+  };
   const pickTargets = (): (AskTarget & { pick: number })[] =>
     probe.subjects().flatMap((subject, pick) => {
       const shape = outlineShape(subject);
@@ -4740,6 +4761,7 @@ async function bootApp(
     captureViewpoint: pose.captureViewpoint,
     frameView: (places, from, sun, shot) =>
       frameTargets(places, {
+        facing: facingOf(places),
         aspect: camera.aspect,
         shot,
         eye: cameraEye(),

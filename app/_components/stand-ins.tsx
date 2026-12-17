@@ -407,7 +407,7 @@ const PromptPins = ({
   );
   return (
     <div
-      className="group/pins pointer-events-none absolute inset-0 z-10 transition-opacity duration-300 [body:has([data-key-form])_&]:opacity-0 [body:has([data-key-form])_&>*]:pointer-events-none"
+      className="group/pins pointer-events-none absolute inset-0 z-10"
       data-moving={moving ? "" : undefined}
     >
       {prompts.map((p, i) => (

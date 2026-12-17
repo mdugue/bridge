@@ -158,16 +158,53 @@ export async function showPlaces(
   }
   // an answer that names no shot keeps the aerial view it always had
   const framedShot = asked === null ? undefined : shot;
+  // the camera stands already where this shot of this place put it (a
+  // landmark's flag flew there while the answer was written): no second
+  // flight that only nudges it
+  if (standsFor(from, first, asked)) {
+    return answer;
+  }
   let framed = await scene.frameView(framing, from, framedShot);
   // the server judged the fit on flat ground from no side; the scene's
   // own frame (its sun, its sight lines) may stand off farther
   if (framed && shown > 1 && framed.distance > AERIAL_REACH) {
     framed = await scene.frameView([first], from, framedShot);
   }
-  return framed && scene.show(framed.view, framed.ground)
-    ? { ...answer, abstand_m: framed.distance }
-    : LOADING;
+  if (!(framed && scene.show(framed.view, framed.ground))) {
+    return LOADING;
+  }
+  lastFlight = { place: first, shot: asked, eye: framed.view.epsg };
+  return { ...answer, abstand_m: framed.distance };
 }
+
+/** Where the last flight took the camera, for which place and shot. */
+let lastFlight: {
+  place: AskTarget;
+  shot: ReturnType<typeof shotOf>;
+  eye: { x: number; y: number };
+} | null = null;
+
+/** Whether the camera stands where the last flight left it, for the
+ *  same place and the same shot (or none named). */
+function standsFor(
+  from: { x: number; y: number } | null,
+  place: AskTarget,
+  shot: ReturnType<typeof shotOf>
+): boolean {
+  const last = lastFlight;
+  if (!(last && from)) {
+    return false;
+  }
+  const same = Math.hypot(last.place.x - place.x, last.place.y - place.y);
+  return (
+    same <= Math.max(SAME_PLACE_M, place.r ?? 0) &&
+    (shot === null || shot === last.shot) &&
+    Math.hypot(from.x - last.eye.x, from.y - last.eye.y) <= MOVED_M
+  );
+}
+
+/** How near two named places stand to be the same one (m). */
+const SAME_PLACE_M = 25;
 
 /** The shot `zeige` takes: marking where the places stand in the
  *  picture already (asked for, or no shot named), else the one asked. */

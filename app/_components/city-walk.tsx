@@ -48,7 +48,6 @@ import { arrivalOf as recoveryArrival } from "@/lib/city/gpu-recovery";
 import { restoresLook } from "@/lib/city/gpu-safety";
 import { AltitudeStick } from "./altitude-stick";
 import { BootError } from "./boot-error";
-import { AskLauncher } from "./ask-launcher";
 import { flyIntoLine } from "./prompt-flight";
 import { ControlHintBar } from "./control-hints";
 import { CrashReport } from "./crash-report";
@@ -737,8 +736,13 @@ const GpuFailure = ({
 
 /** The landmarks' questions stand on a desktop while no walk is under
  *  way, asked or not: they follow the view (stand-ins.tsx). */
-function promptsStand(walking: unknown, coarse: boolean): boolean {
-  return !(coarse || walking);
+function promptsStand(
+  walking: unknown,
+  coarse: boolean,
+  asking: boolean
+): boolean {
+  // the flags come and go with Frag die Stadt itself (its *Fragen*)
+  return asking && !(coarse || walking);
 }
 
 const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
@@ -1563,7 +1567,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
               <StandIns
                 answered={askPlaces}
                 onPrompt={askPrompted}
-                prompting={promptsStand(walking, coarse)}
+                prompting={promptsStand(walking, coarse, asking)}
                 handleRef={handleRef}
                 onStop={(i) => {
                   if (walking) {
@@ -1617,13 +1621,6 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   time={time}
                 />
               )}
-              <AskLauncher
-                asking={asking}
-                coarse={coarse}
-                walking={walking !== null}
-                onOpen={toggleAsk}
-                onSearch={() => setSearching(true)}
-              />
               {asking && (
                 <AskCity
                   cardQuestion={cardQuestion}

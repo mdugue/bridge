@@ -1,35 +1,18 @@
 /**
  * A landmark's question on its way into Frag die Stadt (ADR 0067): the
- * flag that was pressed lifts off its place and glides into the line at
- * the screen's foot, losing its glass on the way, and stays there as the
- * question's text until the conversation stands in the line's place.
- * One moment, no wait seen: the camera flies to the place meanwhile.
+ * whole flag that was pressed, its white glass and its text, lifts off
+ * its place and morphs into the field at the screen's foot — growing to
+ * the field's width and height and rounding to its shape while the text
+ * settles where the field's own text starts — then melts into it. The
+ * camera flies to the place meanwhile. A fixed copy of the flag moves;
+ * the flag itself and the field stay where they are.
  */
 
-/** How long the glide takes (ms). */
-const GLIDE_MS = 520;
-/** How long the landed question stays at most (ms), waiting for the
- *  conversation to take its place. */
-const HOLD_MS = 4000;
-/** How long it fades once the conversation stands (ms). */
-const FADE_MS = 260;
-/** Where the question's text starts in the line: after its icon (px). */
-const TEXT_INSET = 34;
-
-/** Waits until `ready()` holds or `ms` passed, a frame at a time. */
-async function until(ready: () => boolean, ms: number): Promise<void> {
-  const end = performance.now() + ms;
-  await new Promise<void>((resolve) => {
-    const look = () => {
-      if (ready() || performance.now() > end) {
-        resolve();
-        return;
-      }
-      requestAnimationFrame(look);
-    };
-    look();
-  });
-}
+/** How long the morph takes (ms), and the melt into the field after. */
+const MORPH_MS = 560;
+const MELT_MS = 220;
+/** How high the morph arcs over a straight line at its middle (px). */
+const ARC_PX = 28;
 
 /** An animation's end; a cancelled one (the page gone) ends it too. */
 async function settled(motion: Animation): Promise<void> {
@@ -40,69 +23,88 @@ async function settled(motion: Animation): Promise<void> {
   }
 }
 
-/** Lets `flag` glide into the line (`[data-testid=ask-launcher]`); a
- *  page without one, or a visitor who asks for less motion, sees none. */
+/** A rectangle as the morph's place and size, lifted by `lift` px. */
+const box = (r: DOMRect, lift = 0) => ({
+  left: `${r.left}px`,
+  top: `${r.top - lift}px`,
+  width: `${r.width}px`,
+  height: `${r.height}px`,
+});
+
+/** The page's field (`[data-ask-field]`), if it shows. */
+const fieldOf = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>("[data-ask-field]");
+
+/** Morphs `flag` into the field; a page without one, or a visitor who
+ *  asks for less motion, sees none. */
 export async function flyIntoLine(flag: HTMLElement): Promise<void> {
-  const line = document.querySelector<HTMLElement>(
-    "[data-testid=ask-launcher]"
-  );
-  if (!line || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const field = fieldOf();
+  if (!field || matchMedia("(prefers-reduced-motion: reduce)").matches) {
     return;
   }
   const from = flag.getBoundingClientRect();
-  const to = line.getBoundingClientRect();
-  const ghost = flag.cloneNode(true) as HTMLElement;
-  // the flag's point and its place on the canvas stay behind
-  ghost.className = ghost.className
-    .split(" ")
-    .filter((c) => !(c.startsWith("after:") || c.includes("translate")))
-    .join(" ");
-  delete ghost.dataset.testid;
+  const to = field.getBoundingClientRect();
+  const ghost = document.createElement("div");
   ghost.setAttribute("aria-hidden", "true");
+  ghost.textContent = flag.textContent;
+  const look = getComputedStyle(flag);
   Object.assign(ghost.style, {
     position: "fixed",
-    left: `${from.left}px`,
-    top: `${from.top}px`,
-    margin: "0",
     zIndex: "60",
     pointerEvents: "none",
-    transition: "none",
+    display: "flex",
+    alignItems: "center",
+    overflow: "hidden",
+    whiteSpace: "nowrap",
+    boxSizing: "border-box",
+    background: look.backgroundColor,
+    backdropFilter: look.backdropFilter,
+    boxShadow: look.boxShadow,
+    color: look.color,
+    fontFamily: look.fontFamily,
+    fontWeight: look.fontWeight,
   });
   document.body.append(ghost);
   flag.style.visibility = "hidden";
-  const dx = to.left + TEXT_INSET - from.left;
-  const dy = to.top + (to.height - from.height) / 2 - from.top;
-  const glide = ghost.animate(
+  const mid = new DOMRect(
+    (from.left + to.left) / 2,
+    (from.top + to.top) / 2,
+    (from.width + to.width) / 2,
+    (from.height + to.height) / 2
+  );
+  const morph = ghost.animate(
     [
-      { transform: "translate(0, 0) scale(1)", fontSize: "12px" },
       {
-        transform: `translate(${dx * 0.55}px, ${dy * 0.45 - 24}px) scale(1.04)`,
-        offset: 0.5,
+        ...box(from),
+        borderRadius: `${from.height / 2}px`,
+        paddingLeft: look.paddingLeft,
+        fontSize: look.fontSize,
       },
+      { ...box(mid, ARC_PX), offset: 0.5 },
       {
-        transform: `translate(${dx}px, ${dy}px) scale(1)`,
+        ...box(to),
+        borderRadius: getComputedStyle(field).borderTopLeftRadius,
+        paddingLeft: getComputedStyle(field).paddingLeft,
         fontSize: "14px",
-        backgroundColor: "transparent",
-        boxShadow: "none",
-        backdropFilter: "none",
       },
     ],
     {
-      duration: GLIDE_MS,
-      easing: "cubic-bezier(0.3, 0.7, 0.2, 1)",
+      duration: MORPH_MS,
+      easing: "cubic-bezier(0.32, 0.72, 0, 1)",
       fill: "forwards",
     }
   );
-  await settled(glide);
-  await until(
-    () => document.querySelector("[data-testid=ask-dock]") !== null,
-    HOLD_MS
-  );
-  const fade = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration: FADE_MS,
+  await settled(morph);
+  // the field answers the landing with a soft breath
+  field.animate([{ scale: "1" }, { scale: "1.012" }, { scale: "1" }], {
+    duration: 300,
+    easing: "ease-out",
+  });
+  const melt = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration: MELT_MS,
     fill: "forwards",
   });
-  await settled(fade);
+  await settled(melt);
   ghost.remove();
   flag.style.visibility = "";
 }

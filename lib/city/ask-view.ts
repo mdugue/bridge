@@ -110,6 +110,9 @@ export interface FrameContext {
   /** the part of the screen no HUD panel covers (NDC); absent: all of
    *  it. The places are fitted into it and stand in its middle. */
   free?: FreeRect;
+  /** headings (°) that look square on at a lone place's facades, its
+   *  long sides first, where the scene knows its body */
+  facing?: readonly number[];
   /** where the camera stands now (site CRS) */
   from: { x: number; y: number } | null;
   /**
@@ -147,9 +150,14 @@ const HEADINGS = 12;
 const MARGIN = 1.15;
 /** The nearest a place's point comes to the eye (m). */
 const NEAR_PLANE = 10;
-/** How many of the best headings have their sight lines drawn: each
- *  costs a ray per place's top and middle, on the main thread. */
-const SIGHT_CANDIDATES = 4;
+/** What a heading square on to a facade of the place is worth: about
+ *  as much as coming from the visitor's side and the sun together, less
+ *  than a clear sight (its nameplate reads where it faces the camera). */
+const SQUARE_ON = 1.2;
+/** How much steeper a second round looks down when no heading sees
+ *  enough of the places (°), and the steepest it goes. */
+const STEEPER = 15;
+const STEEPEST = 70;
 /** The nearest an aerial eye comes (m): a fountain is not seen from 5 m. */
 const MIN_DISTANCE = 60;
 /** A place without a known height is framed as if it had this (m). */
@@ -159,7 +167,9 @@ const DEFAULT_RADIUS = 8;
 /** The pitch below the horizon for a lone tall place and for flat or
  *  spread ones (°). */
 const PITCH_TALL = 30;
-const PITCH_FLAT = 55;
+// clear of 50°, where the nameplate turns from upright to lying on the
+// ground (nameplate-place.ts GROUND_PITCH_DEG): it reads either way
+const PITCH_FLAT = 60;
 
 /** The least an aerial eye stands over the ground beneath it (m). */
 const CLEARANCE = 25;
@@ -178,7 +188,7 @@ const FACADE_WEIGHTS = { ...WEIGHTS, sun: 1.5, beside: 0 };
  *  thirty metres over a house in front. */
 const PITCH_FACADE = 14;
 /** An overview's steepest pitch (°): flatter than a plan. */
-const PITCH_OVERVIEW = 45;
+const PITCH_OVERVIEW = 40;
 /** The share of a heading's sight lines that must be clear for it to
  *  win over one more of them are: past it, the next best direction. */
 const SEEN_ENOUGH = 0.6;
@@ -406,7 +416,119 @@ function seenShare(
       seen += 1;
     }
   }
+  if (sightHit) {
+    const facades = facadesSeen(c, targets, groundAt, sightHit);
+    lines += facades.lines;
+    seen += facades.seen;
+  }
   return lines === 0 ? 1 : seen / lines;
+}
+
+/** The sight line to the middle of each place's side that faces the
+ *  eye: a roof seen over a neighbour while the front is hidden is no
+ *  view of the place. Seen where nothing cuts it before the side. */
+function facadesSeen(
+  c: Candidate,
+  targets: readonly AskTarget[],
+  groundAt: GroundAt | undefined,
+  sightHit: NonNullable<FrameContext["sightHit"]>
+): { lines: number; seen: number } {
+  let lines = 0;
+  let seen = 0;
+  for (const t of targets) {
+    const foot = t.z ?? groundAt?.(t.x, t.y);
+    const toEye = towards(t, c.eye);
+    if (foot === undefined || foot === null || toEye === null) {
+      continue;
+    }
+    const r = Math.max(t.r ?? DEFAULT_RADIUS, 2);
+    const h = Math.max(t.h ?? DEFAULT_HEIGHT, 3);
+    const side = {
+      x: t.x + toEye[0] * r * 0.8,
+      y: t.y + toEye[1] * r * 0.8,
+      z: foot + h * 0.5,
+    };
+    lines += 1;
+    const hit = sightHit(c.eye, side);
+    if (!hit || Math.hypot(hit.x - side.x, hit.y - side.y) <= r * 0.5 + 3) {
+      seen += 1;
+    }
+  }
+  return { lines, seen };
+}
+
+/** The best of the twelve headings at one pitch, with what it sees. */
+function bestHeading(
+  targets: readonly AskTarget[],
+  points: readonly Sample[],
+  aim: SitePoint,
+  pitch: number,
+  context: FrameContext
+): { c: Candidate; seen: number; pitch: number } {
+  const { groundAt } = context;
+  const weights = context.shot === "fassade" ? FACADE_WEIGHTS : WEIGHTS;
+  // a lone building's facades, looked at square on, come first: its
+  // nameplate stands on the facade that faces the camera most
+  const square = context.facing ?? [];
+  const headings = [
+    ...square,
+    ...Array.from({ length: HEADINGS }, (_, k) => (k * 360) / HEADINGS),
+  ];
+  const candidates = headings.map((heading) =>
+    candidate(
+      points,
+      aim,
+      heading,
+      pitch,
+      context.aspect,
+      groundAt,
+      context.free
+    )
+  );
+  const nearest = Math.min(...candidates.map((c) => c.distance));
+  const comeFrom = context.from ? towards(aim, context.from) : null;
+  const sun = context.sun
+    ? towards({ x: 0, y: 0 }, { x: context.sun.east, y: context.sun.north })
+    : null;
+  const scored = candidates
+    .map((c) => {
+      // the ground's cut is cheap (a few height lookups): every heading
+      const ground = groundAt
+        ? seenShare(c, points, targets, groundAt, undefined)
+        : 0;
+      // where the eye stands, seen from the aim
+      const back = towards(aim, c.eye) ?? [0, -1];
+      const score =
+        weights.near * (nearest / c.distance) +
+        weights.from * agreement(back, comeFrom) +
+        weights.sun * agreement(back, sun) +
+        weights.beside * (targets.length > 1 ? c.beside : 0.5) +
+        weights.seen * ground +
+        (square.includes(c.heading) ? SQUARE_ON : 0);
+      return { c, score, ground, seen: ground };
+    })
+    .sort((a, b) => b.score - a.score);
+  // the buildings' sight lines weigh as much and cost most: drawn for the
+  // best few headings only, which then compete on ground and buildings
+  const { sightHit } = context;
+  const finalists = scored.slice(0, sightHit ? scored.length : 1);
+  if (sightHit) {
+    for (const s of finalists) {
+      s.seen = seenShare(s.c, points, targets, groundAt, sightHit);
+      s.score += weights.seen * (s.seen - s.ground);
+    }
+  }
+  // a heading that sees too little of the places loses to one that sees
+  // enough, whatever else it has (the next best direction)
+  const enough = finalists.filter((s) => s.seen >= SEEN_ENOUGH);
+  const field = sightHit && enough.length > 0 ? enough : finalists;
+  let [top] = field;
+  for (const s of field) {
+    if (s.score > top.score) {
+      top = s;
+    }
+  }
+  return { c: top.c, seen: top.seen, pitch };
 }
 
 /**
@@ -434,62 +556,20 @@ export function frameTargets(
   if (context.shot === "blick" && context.eye) {
     return lookFrom(context.eye, aim, groundAt, context);
   }
-  const pitch = shotPitch(context.shot, pitchFor(points, aim));
-  const weights = context.shot === "fassade" ? FACADE_WEIGHTS : WEIGHTS;
-  const candidates = Array.from({ length: HEADINGS }, (_, k) =>
-    candidate(
-      points,
-      aim,
-      (k * 360) / HEADINGS,
-      pitch,
-      context.aspect,
-      groundAt,
-      context.free
-    )
-  );
-  const nearest = Math.min(...candidates.map((c) => c.distance));
-  const comeFrom = context.from ? towards(aim, context.from) : null;
-  const sun = context.sun
-    ? towards({ x: 0, y: 0 }, { x: context.sun.east, y: context.sun.north })
-    : null;
-  const scored = candidates
-    .map((c) => {
-      // the ground's cut is cheap (a few height lookups): every heading
-      const ground = groundAt
-        ? seenShare(c, points, targets, groundAt, undefined)
-        : 0;
-      // where the eye stands, seen from the aim
-      const back = towards(aim, c.eye) ?? [0, -1];
-      const score =
-        weights.near * (nearest / c.distance) +
-        weights.from * agreement(back, comeFrom) +
-        weights.sun * agreement(back, sun) +
-        weights.beside * (targets.length > 1 ? c.beside : 0.5) +
-        weights.seen * ground;
-      return { c, score, ground, seen: ground };
-    })
-    .sort((a, b) => b.score - a.score);
-  // the buildings' sight lines weigh as much and cost most: drawn for the
-  // best few headings only, which then compete on ground and buildings
-  const { sightHit } = context;
-  const finalists = scored.slice(0, sightHit ? SIGHT_CANDIDATES : 1);
-  if (sightHit) {
-    for (const s of finalists) {
-      s.seen = seenShare(s.c, points, targets, groundAt, sightHit);
-      s.score += weights.seen * (s.seen - s.ground);
+  const shaped = shotPitch(context.shot, pitchFor(points, aim));
+  let pick = bestHeading(targets, points, aim, shaped, context);
+  // none sees enough of the places: look down more steeply, over what
+  // stands in front, and keep whichever sees more
+  let tried = shaped;
+  while (context.sightHit && pick.seen < SEEN_ENOUGH && tried < STEEPEST) {
+    tried = Math.min(tried + STEEPER, STEEPEST);
+    const steeper = bestHeading(targets, points, aim, tried, context);
+    if (steeper.seen > pick.seen) {
+      pick = steeper;
     }
   }
-  // a heading that sees too little of the places loses to one that sees
-  // enough, whatever else it has (the next best direction)
-  const enough = finalists.filter((s) => s.seen >= SEEN_ENOUGH);
-  const field = sightHit && enough.length > 0 ? enough : finalists;
-  let [top] = field;
-  for (const s of field) {
-    if (s.score > top.score) {
-      top = s;
-    }
-  }
-  const best = top.c;
+  const { pitch } = pick;
+  const best = pick.c;
   const foot = Math.min(...points.map((p) => p.z));
   const under = groundAt?.(best.eye.x, best.eye.y) ?? null;
   // an eye the back-off could not lift clear of a steep slope still
@@ -599,3 +679,14 @@ export function boundsTarget(
     r: Math.hypot(maxX - minX, maxZ - minZ) / 2,
   };
 }
+
+/** The four compass headings (°) that look along a body's axes, so
+ *  square on at its facades: across the long axis `u` (world x, z) first,
+ *  at its long sides, then along it. */
+export const squareHeadings = (u: readonly [number, number]): number[] => {
+  // world x is east, world z is south
+  const along = (Math.atan2(u[0], -u[1]) * 180) / Math.PI;
+  return [along + 90, along - 90, along, along + 180].map((h) =>
+    Math.round(((h % 360) + 360) % 360)
+  );
+};

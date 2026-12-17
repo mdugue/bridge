@@ -16,9 +16,10 @@ The phone's sheets (ADR 0066) stay as they are.
   the city's free width (`ask-stage.ts`): between the selection's cards,
   when they show, and the toolbar or the open sidebar. The cards and the
   sidebar never move for it; it moves for them.
-- **Idle, a line.** While nothing is asked a quiet field stands there
-  (`ask-launcher.tsx`) beside the palette's key; the controls' hint bar
-  stands above it until dismissed. The toolbar's *Fragen* stays.
+- **Hidden until asked for.** While Frag die Stadt is closed nothing of
+  it stands in the picture: no field, no flags. The toolbar's *Fragen*
+  (or the sidebar's entry) shows the field and the flags, and hides them
+  again.
 - **Talking, a caption over a veil.** The last turn is a caption: the
   question as a quiet line, the answer large and white, its chips
   centred, over a soft blurred shade that rises from the bottom of the
@@ -35,8 +36,10 @@ The phone's sheets (ADR 0066) stay as they are.
   `belege`). The landmarks are the tileset's dozen and every one the
   Stadtwissen knows something of (a few hundred), so every quarter has
   some. While the camera moves the flags fade out; they fade back in
-  once it stands. A press flies to the place at once and lets the flag
-  glide into the line (`prompt-flight.ts`) while the question is asked;
+  once it stands. A press flies to the place at once and morphs the
+  whole flag into the field (`prompt-flight.ts`) while the question is
+  asked; the answer's own flight to the same place and shot is skipped
+  when the camera still stands where the press put it;
   without a key the key's form holds the question and asks it once a
   key stands. They follow the view during a
   conversation too, so turning away brings new ones. Place links in the

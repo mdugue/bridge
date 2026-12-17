@@ -781,8 +781,6 @@ const KeyForm = ({
   return (
     <form
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 text-[13px]"
-      // the landmarks' flags make way while a key is asked for
-      data-key-form=""
       onSubmit={(e) => {
         void submit(e);
       }}
@@ -1685,6 +1683,8 @@ const AskStage = ({
       )}
       <form
         className="pointer-events-auto mx-auto flex w-full max-w-[36rem] items-center gap-1 rounded-[1.5rem] border border-white/60 bg-background/90 p-1.5 pl-4 shadow-[0_8px_30px_rgb(20_12_40/0.18)] backdrop-blur-xl"
+        // a landmark's flag morphs into it (prompt-flight.ts)
+        data-ask-field=""
         onSubmit={submit}
       >
         {field}
