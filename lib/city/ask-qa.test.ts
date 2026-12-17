@@ -102,12 +102,11 @@ describe("the plan", () => {
     const places = qaPlaces(K, 3);
     const cases = qaCases(K, SITE, places, new Date(2026, 10, 1));
     const at = (i: number) => cases.filter((c) => c.place === places[i]);
-    // the landmark's questions name it, the template does not
+    // the landmark ahead is asked by what is seen, never named before
+    // the answer: one question, and one for each fact the twin holds
     const first = at(0).filter((c) => c.kind === "ort");
-    expect(first).toHaveLength(4);
-    expect(first.every((c) => c.question.includes("Frauenkirche"))).toBe(true);
-    expect(first.every((c) => c.template.includes("{ort}"))).toBe(true);
-    expect(first.some((c) => c.template.includes("Frauenkirche"))).toBe(false);
+    expect(first.length).toBeGreaterThanOrEqual(1);
+    expect(first.some((c) => c.question.includes("Frauenkirche"))).toBe(false);
     expect(at(2).some((c) => c.kind === "frei")).toBe(false);
     expect(at(1).some((c) => c.kind === "frei")).toBe(true);
     // each place at another kind of hour
