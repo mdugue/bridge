@@ -24,11 +24,6 @@
  *   numbers (its length, its doors, its eave; a place along it per
  *   column). The pack keeps each tuple once and per vertex which one it
  *   is (`tuples`).
- * - **What a tile's two contents both hold.** A tile's buildings come as
- *   two contents (far off simplified, near as baked) with one table of
- *   their objects, and the far content's facade tuples are among the
- *   near one's. Both travel once, as a file of its own both packs name
- *   (`shared`): the far content brings it, the near one finds it fetched.
  *
  * Every other view keeps the stream the bake wrote (meshopt's, decoded
  * here), or the bytes it decodes to where those gzip smaller; a raw one
@@ -97,17 +92,14 @@ export type PackStep =
       view: number;
     }
   | { kind: "plain"; stream: PackStream; view: number }
-  // (a stream of the file the pack shares, `PackHeader.shared`)
-  | { kind: "shared"; stream: PackStream; view: number }
   | {
       kind: "tuples";
       count: number;
-      /** the distinct tuples; in the file the pack shares where `shared` */
+      /** the distinct tuples */
       pool: PackStream;
       /** per vertex: its tuple's place in the pool, as the difference
        *  from the vertex before (zigzag, a varint) */
       refs: PackStream;
-      shared?: true;
       stride: number;
       view: number;
     }
@@ -166,9 +158,6 @@ export interface PackGltf {
 export interface PackHeader {
   /** the unpacked glb's JSON (its views laid out in one buffer) */
   json: PackGltf;
-  /** the file the `shared` steps read, by its published name beside the
-   *  pack's: fetched with the pack, once for every pack that names it */
-  shared?: string;
   steps: PackStep[];
 }
 
@@ -306,8 +295,6 @@ interface Unpacking {
   decode: MeshoptDecode;
   header: PackHeader;
   pack: Uint8Array;
-  /** the file the pack shares (`PackHeader.shared`), where it names one */
-  shared?: Uint8Array;
   /** where the pack's streams begin */
   streams: number;
 }
@@ -320,16 +307,9 @@ function viewBytes(u: Unpacking, view: number): Uint8Array {
   return u.bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength);
 }
 
-/** A stream's bytes, out of meshopt's codec where it is in it; `from`:
- *  the bytes the stream lies in (the pack's own streams, unless given). */
-function streamBytes(
-  u: Unpacking,
-  s: PackStream,
-  from?: Uint8Array
-): Uint8Array {
-  const raw = from
-    ? from.subarray(s.at, s.at + s.length)
-    : u.pack.subarray(u.streams + s.at, u.streams + s.at + s.length);
+/** A stream's bytes, out of meshopt's codec where it is in it. */
+function streamBytes(u: Unpacking, s: PackStream): Uint8Array {
+  const raw = u.pack.subarray(u.streams + s.at, u.streams + s.at + s.length);
   if (s.codec === "raw") {
     return raw;
   }
@@ -351,23 +331,9 @@ function streamBytes(
   return out;
 }
 
-/** The file the pack shares, or an error that names it. */
-function sharedBytes(u: Unpacking): Uint8Array {
-  if (!u.shared) {
-    throw new Error(
-      `mesh pack: the file it shares (${u.header.shared}) is not there`
-    );
-  }
-  return u.shared;
-}
-
 /** The pooled tuples back on their vertices. */
 function untuple(u: Unpacking, step: PackStep & { kind: "tuples" }): void {
-  const pool = streamBytes(
-    u,
-    step.pool,
-    step.shared ? sharedBytes(u) : undefined
-  );
+  const pool = streamBytes(u, step.pool);
   const refs = streamBytes(u, step.refs);
   const out = viewBytes(u, step.view);
   const { stride } = step;
@@ -500,10 +466,6 @@ function runStep(u: Unpacking, step: PackStep): void {
       viewBytes(u, step.view).set(streamBytes(u, step.stream));
       return;
     }
-    case "shared": {
-      viewBytes(u, step.view).set(streamBytes(u, step.stream, sharedBytes(u)));
-      return;
-    }
     case "tuples": {
       untuple(u, step);
       return;
@@ -543,22 +505,14 @@ export function meshPackHeader(pack: Uint8Array): {
   };
 }
 
-/** The published name of the file a pack shares (`PackHeader.shared`),
- *  beside its own; none where it is whole in itself. */
-export function meshPackShared(pack: Uint8Array): string | undefined {
-  return meshPackHeader(pack).header.shared;
-}
-
 /**
- * The plain glb a pack holds. `decode` is meshopt's (ready to call);
- * `shared` the bytes of the file the pack names (`meshPackShared`), for a
- * pack that names one. The normals' steps run last: they read the
- * positions and triangles the others make.
+ * The plain glb a pack holds. `decode` is meshopt's (ready to call). The
+ * normals' steps run last: they read the positions and triangles the
+ * others make.
  */
 export function unpackMesh(
   pack: Uint8Array,
-  decode: MeshoptDecode,
-  shared?: Uint8Array
+  decode: MeshoptDecode
 ): Uint8Array<ArrayBuffer> {
   const { header, streams } = meshPackHeader(pack);
   const jsonBytes = new TextEncoder().encode(JSON.stringify(header.json));
@@ -580,7 +534,6 @@ export function unpackMesh(
     decode,
     header,
     pack,
-    shared,
     streams,
   };
   for (const step of header.steps) {

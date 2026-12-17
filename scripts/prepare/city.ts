@@ -1,7 +1,8 @@
 /**
  * Step 2 of scripts/prepare-data.ts, the buildings: a tile's CityJSON with
  * its OSM facts, landmarks, scans and street-photo readings baked into the
- * footprints, the glTF and its far twin (bake-entries.ts `city`).
+ * footprints, the glTF of each quarter and its far twin, and the tile's
+ * object table they share (bake-entries.ts `city`).
  */
 import { existsSync } from "node:fs";
 import type { z } from "zod";
@@ -28,14 +29,21 @@ import { onFormations } from "../../lib/city/track-formation";
 import { withPhotoGlass } from "../../lib/city/photo-glass";
 import { WINDOWS_FILE } from "../../lib/city/windows-file";
 import { cityMeshSourceFiles } from "../../lib/city/tile";
+import { epsgToData } from "../../lib/city/frames";
+import { tileExtentOf } from "../../lib/city/site";
 import { FAR_CITY_SIMPLIFY } from "../../lib/city/tileset";
-import type { CityContent, CityFiles } from "../../lib/city/tileset";
+import type {
+  BakedCityQuarter,
+  CityContent,
+  CityFiles,
+} from "../../lib/city/tileset";
 import type { CityJsonDocument } from "../../lib/city/types";
 import { bakeCityMesh, cityMesh } from "../bake-city-mesh";
 import type { BakedCityMesh } from "../city-bake";
 import { BAKE_ENTRIES } from "../bake-entries";
-import { simplifyGlb, writeMeshGlb } from "../tile-glb";
-import type { PropertyTable } from "../tile-glb";
+import { simplifyGlb, writeMeshGlb, writeTableGlb } from "../tile-glb";
+import { splitQuarters } from "../city-quarters";
+import type { CityQuarter } from "../city-quarters";
 import {
   HINT,
   SITE,
@@ -53,7 +61,7 @@ import {
 } from "./context";
 import { bedsIn, shapeDigest } from "./lines";
 import { landmarkFile } from "./landmarks";
-import { publishCity } from "./mesh-wire";
+import { publishMesh } from "./mesh-wire";
 import { sideFiles } from "./side-files";
 import { offset, spawnFrame } from "./frame";
 import { groundFile, heightOver } from "./ground";
@@ -129,7 +137,6 @@ function parseCity(
   );
 }
 
-/** A tile's buildings: packed footprints + glTF, both from one parse. */
 /** The objects the far buildings leave out (column `source`): the doors,
  *  and the plinths with their cornices and eave bands — a few centimetres
  *  proud of their wall, nothing at the far level's distance (≥ 260 m), yet
@@ -139,12 +146,18 @@ const FAR_CITY_DROPPED: ReadonlySet<number> = new Set([
   OBJECT_SOURCE_PLINTH,
 ]);
 
+/** What the buildings' cache entry `city_<tile>.json` keeps besides the
+ *  glTF: the top, and the quarters there are and their extents. */
+interface CitySummary {
+  maxZ: number;
+  quarters: Pick<BakedCityQuarter, "extent" | "index">[];
+}
+
 export async function bakeCity(tile: string): Promise<{
-  far: string;
-  file: string;
   files: CityFiles;
   footprints: string;
   maxZ: number;
+  quarters: BakedCityQuarter[];
 }> {
   const src = cityMeshSourceFiles(SITE, tile);
   // the ground-floor windows clear the tile's fine ground
@@ -169,8 +182,6 @@ export async function bakeCity(tile: string): Promise<{
   // the beds reaching into the tile lower the tops the tracks run on
   const key = cacheKey(inputs, bake, offset, shapeDigest(bedsIn(tile)));
   let mesh: ReturnType<typeof cityMesh> | null = null;
-  // the mesh's table, kept for the far glb when the writer has the mesh
-  let table: PropertyTable | undefined;
   const built = () => {
     if (!mesh) {
       mesh = cityMesh(parseCity(tile, heightOver(tile, ground)));
@@ -178,6 +189,26 @@ export async function bakeCity(tile: string): Promise<{
       Bun.gc(true);
     }
     return mesh;
+  };
+  // the tile's extent in the data frame the mesh lies in
+  const [minE, minN, maxE, maxN] = tileExtentOf(
+    SITE.tiles[TILES.indexOf(tile)]
+  );
+  const low = epsgToData(minE, minN, offset);
+  const high = epsgToData(maxE, maxN, offset);
+  const bounds = [low.x, low.y, high.x, high.y] as const;
+  /** the mesh cut into its quarters (`splitQuarters`), once */
+  let split: CityQuarter[] | null = null;
+  const quartersOf = () => {
+    if (!split) {
+      const { input } = built();
+      const ensemble = input.table?.properties.ensemble;
+      if (ensemble?.type !== "SCALAR") {
+        throw new Error(`${tile}: the buildings' table has no ensemble`);
+      }
+      split = splitQuarters(input, ensemble.values, bounds);
+    }
+    return split;
   };
   // Packed, not JSON (lib/city/footprint-pack.ts): the minimap read 11 MB
   // of it at every start. Pre-gzipped like the glTF (static hosts do not
@@ -189,11 +220,31 @@ export async function bakeCity(tile: string): Promise<{
       gz(packFootprints(built().footprints))
     )
   );
-  const { maxZ } = parse(
+  const summary = parse(
     await cached(`city_${tile}.json`, key, () =>
-      utf8({ maxZ: built().maxElevation })
+      utf8({
+        maxZ: built().maxElevation,
+        quarters: quartersOf().map((q) => ({
+          extent: q.extent,
+          index: q.index,
+        })),
+      } satisfies CitySummary)
     )
-  ) as { maxZ: number };
+  ) as CitySummary;
+  // The tile's object table, once for every building content of it: the
+  // quarters and both their levels draw with the tile's feature ids.
+  const objectsFile = `objects_${tile}.glb.gz`;
+  // (as it travels: a mesh pack of that glb, mesh-wire.ts)
+  const objects = await publishMesh(
+    objectsFile,
+    await cached(objectsFile, key, () => {
+      const { table } = built().input;
+      if (!table) {
+        throw new Error(`${tile}: the buildings have no table`);
+      }
+      return gz(writeTableGlb(table));
+    })
+  );
   // The side files the buildings are dressed with are named on their
   // tiles in the tileset (lib/city/tileset.ts `CityFiles`), not in the
   // glb: a sky-view raster or a facade reading that changes re-bakes no
@@ -202,67 +253,97 @@ export async function bakeCity(tile: string): Promise<{
   const svf = sideFiles.get(tile)?.svf;
   const facades = sideFiles.get(tile)?.facades;
   const files: CityFiles = {
+    objects,
     ...(svf ? { svf } : {}),
     ...(facades ? { facades } : {}),
   };
-  const extras: CityContent = { kind: "city", tileId: tile };
-  const name = `city_${tile}.glb.gz`;
-  const glbKey = cacheKey(
-    inputs,
-    bake,
-    offset,
-    shapeDigest(bedsIn(tile)),
-    extras
-  );
-  const glb = await cached(name, glbKey, async () =>
-    gz(
-      await writeMeshGlb({
-        ...built().input,
-        name: "city",
-        extras: { ...extras },
-        // nothing reads the mesh after it: the far glb is made of the glb
-        owned: true,
-      })
-    )
-  );
-  // the mesh and its writer's copies, gone before the far glb is
-  // simplified: only its table goes back on that one
-  if (mesh) {
-    ({ table } = (mesh as ReturnType<typeof cityMesh>).input);
-    mesh = null;
-    Bun.gc(true);
-  }
-  const parsed = table !== undefined;
-  // the same buildings for far off: every vertex the shape does not need
-  // dropped (lib/city/tileset.ts `FAR_CITY_SIMPLIFY`), and what stands a
-  // few centimetres off a wall with them (`FAR_CITY_DROPPED`)
-  const farName = `city_${tile}_far.glb.gz`;
-  const farGlb = await cached(
-    farName,
-    cacheKey(inputs, bake, glbKey, FAR_CITY_SIMPLIFY, [...FAR_CITY_DROPPED]),
-    async () =>
-      gz(
-        await simplifyGlb(
-          Bun.gunzipSync(glb as Uint8Array<ArrayBuffer>),
-          FAR_CITY_SIMPLIFY,
-          table ?? built().input.table,
-          FAR_CITY_DROPPED
-        )
-      )
-  );
-  // the simplifier's copies, gone before the tile's terrain is written
-  if (mesh || parsed) {
-    mesh = null;
-    Bun.gc(true);
-  }
-  // each as it travels (mesh-wire.ts): a mesh pack of the glb, and the
-  // feature table the two share as a file of its own
-  const wire = await publishCity({ name, glb }, { name: farName, glb: farGlb });
-  return {
-    far: wire.far,
-    file: wire.file,
-    files: { ...files, table: wire.table },
-    footprints,
-    maxZ,
+  /** the objects the far buildings leave out, by feature id */
+  let dropped: ((id: number) => boolean) | null = null;
+  const farDrop = () => {
+    if (!dropped) {
+      const source = built().input.table?.properties.source;
+      const values = source?.type === "SCALAR" ? source.values : null;
+      dropped = (id) =>
+        values !== null && FAR_CITY_DROPPED.has(values[id] ?? -1);
+    }
+    return dropped;
   };
+  // each quarter's buildings as baked, all of them before any is
+  // simplified
+  const near: (Pick<BakedCityQuarter, "extent" | "index"> & {
+    glb: Uint8Array;
+    glbKey: string;
+    name: string;
+  })[] = [];
+  for (const { extent, index } of summary.quarters) {
+    const extras: CityContent = { kind: "city", tileId: tile };
+    const name = `city_${tile}_q${index}.glb.gz`;
+    const glbKey = cacheKey(
+      inputs,
+      bake,
+      offset,
+      shapeDigest(bedsIn(tile)),
+      extras,
+      index
+    );
+    const glb = await cached(name, glbKey, async () => {
+      const quarter = quartersOf().find((q) => q.index === index);
+      if (!quarter) {
+        throw new Error(`${tile}: no quarter ${index} in its buildings`);
+      }
+      return gz(
+        await writeMeshGlb({
+          ...quarter.input,
+          name: "city",
+          extras: { ...extras },
+          weld: true,
+          // nothing reads the quarter after it: the far glb is made of the
+          // glb
+          owned: true,
+        })
+      );
+    });
+    near.push({ extent, glb, glbKey, index, name });
+  }
+  // the mesh, its quarters and the writers' copies, gone before the far
+  // glbs are simplified: only the table's `source` column stays for them
+  if (mesh) {
+    farDrop();
+  }
+  mesh = null;
+  split = null;
+  Bun.gc(true);
+  const quarters: BakedCityQuarter[] = [];
+  for (const { extent, glb, glbKey, index, name } of near) {
+    // the same buildings for far off: every vertex the shape does not
+    // need dropped (lib/city/tileset.ts `FAR_CITY_SIMPLIFY`), and what
+    // stands a few centimetres off a wall with them (`FAR_CITY_DROPPED`)
+    const farName = `city_${tile}_q${index}_far.glb.gz`;
+    const farGlb = await cached(
+      farName,
+      cacheKey(inputs, bake, glbKey, FAR_CITY_SIMPLIFY, [...FAR_CITY_DROPPED]),
+      async () =>
+        gz(
+          await simplifyGlb(
+            Bun.gunzipSync(glb as Uint8Array<ArrayBuffer>),
+            FAR_CITY_SIMPLIFY,
+            farDrop()
+          )
+        )
+    );
+    // each as it travels: a mesh pack of the glb (mesh-wire.ts)
+    quarters.push({
+      extent,
+      far: await publishMesh(farName, farGlb),
+      file: await publishMesh(name, glb),
+      index,
+    });
+  }
+  // the simplifier's copies (and a mesh a far glb parsed again), gone
+  // before the tile's terrain is written
+  mesh = null;
+  split = null;
+  dropped = null;
+  Bun.gc(true);
+  return { files, footprints, maxZ: summary.maxZ, quarters };
 }

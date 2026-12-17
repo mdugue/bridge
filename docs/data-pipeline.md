@@ -869,25 +869,34 @@ tileset under `public/data/<site>/`
 ### The tree
 
 Per site tile, in the site's recentered data frame (Z-up, like every 3D
-Tiles frame), all three nodes sharing the tile's bounding box:
+Tiles frame); the terrain shares the tile's bounding box, each quarter's
+buildings have a box around their own vertices (ADR 0068):
 
 ```
-root                                    refine ADD
-└ tile            (no content)          refine ADD      error 100 000
-  ├ buildings far city_<t>_far.glbp.gz  refine REPLACE  error 4 (FAR_CITY_ERROR)
-  │ └ buildings   city_<t>.glbp.gz                      error 0
-  └ terrain L1    terrain_<t>_l1        refine REPLACE  error 40 (COARSE_TERRAIN_ERROR)
-    └ terrain L0  terrain_<t>_l0                        error 0
+root                                         refine ADD
+└ tile            (no content)               refine ADD      error 100 000
+  ├ buildings far city_<t>_q<n>_far.glbp.gz  refine REPLACE  error 4 (FAR_CITY_ERROR)
+  │ └ buildings   city_<t>_q<n>.glbp.gz                      error 0
+  ├ … one pair per quarter with buildings (n 0 SW, 1 SE, 2 NW, 3 NE)
+  └ terrain L1    terrain_<t>_l1             refine REPLACE  error 40 (COARSE_TERRAIN_ERROR)
+    └ terrain L0  terrain_<t>_l0                             error 0
 ```
+
+A building goes whole to the quarter its ensemble's middle stands in
+(`scripts/city-quarters.ts`); the quarters keep the tile's feature ids and
+carry no table: the tile's object table is `objects_<t>.glb.gz` (published
+as a mesh pack like the contents, `objects_<t>.glbp.gz`), named on
+every building node (`CityFiles.objects`).
 
 The buildings load whenever the tile is in view: far off the same glTF
 with every vertex its shape does not need dropped (meshopt's simplifier,
 0.5 m at most, `FAR_CITY_SIMPLIFY`: a sixth of the triangles and half the
 bytes — what goes is small roof detail and the per-vertex facade detail,
 the 2 m samples of the ground in front of the walls and the doors), near as baked; 4 m switches
-within ≈ 260 m of the tile (≈ 200 m on a portrait iPhone), so the tile the
-camera stands in always has its baked buildings and none does from the
-air. Both levels carry the same object table and dress the same way. The terrain refines from
+within ≈ 260 m of the quarter's box (≈ 200 m on a portrait iPhone), so
+the quarter the camera stands in always has its baked buildings and none
+does from the air. Both levels draw with the tile's one object table and
+dress the same way. The terrain refines from
 the 512² grid to the fine TIN (±0.15 m) by screen-space error — at the renderer's 16 px target, 40 m
 switches at ≈ 2.6 km from the tile for a viewport 1080 CSS px high
 (≈ 2.1 km on an iPhone in portrait; `docs/rendering.md`, "The frame
@@ -949,7 +958,6 @@ plain glb's JSON and one step a buffer view — and the steps' streams:
 | `pool` | each position once, in the order of first use, and per vertex how far back its position was first used | flat-shaded meshes: 40 % of a building tile's vertices are new positions, 46 % of a kerb's |
 | `normals` | per face component (triangles joined through the vertices they share) what the baked normal differs by from the one its triangles give; per vertex on a smooth mesh, against the component's first vertex where a few faces hang together | every mesh: a fifth to a half of the normals' bytes |
 | `tuples` | an attribute's distinct tuples once, per vertex which one | the buildings' `_FACADE`: a wall's vertices carry the same few numbers |
-| `shared` | nothing: the view lies in the file the pack names | a tile's far and near buildings: their one feature table and the facade's tuples, published once as `city_<t>.table.gz` (`CityFiles.table`), fetched beside whichever pack arrives first |
 | `decoded`, `plain` | the bake's own meshopt stream, or the bytes it decodes to where those gzip smaller | everything else |
 
 Each choice is taken only where it gzips smaller than the stream it
@@ -980,12 +988,14 @@ above); the viewer tells a pack from a PNG by its first bytes.
 | horizon (0.18° / 0.35° a step) | soft, `near` 3 | within 0.5° / 1.1° (the shader fades a horizon's shadow over ±0.8°) |
 | NDVI | soft, `near` 2 | within 0.8 % of the index |
 
-Dresden's fifteen tiles, published bytes (MB, 2026-11-29):
+Dresden's fifteen tiles, published bytes (MB; the buildings and the total
+2026-12-17, with the quarters of ADR 0068, the rest 2026-11-29):
 
 | Kind | Before | Packed | |
 |---|--:|--:|--:|
-| near buildings | 37.1 | 16.9 | −54 % |
-| far buildings, with the table they share with the near ones | 25.2 | 14.2 | −44 % |
+| near buildings (the quarters) | 34.7 | 19.4 | −44 % |
+| far buildings (the quarters) | 21.4 | 10.4 | −51 % |
+| object tables | 5.2 | 4.2 | −18 % |
 | fine terrain | 30.9 | 19.9 | −36 % |
 | coarse terrain | 6.8 | 3.6 | −47 % |
 | edge distances (full and far twin) | 29.5 | 10.6 | −64 % |
@@ -995,7 +1005,7 @@ Dresden's fifteen tiles, published bytes (MB, 2026-11-29):
 | paving (full and far twin) | 12.0 | 6.9 | −42 % |
 | land cover (three sizes) | 4.8 | 4.0 | −16 % |
 | markings, sports, colonies | 4.9 | 3.3 | −33 % |
-| **every tile file** (`published.tiles`) | **190.6** | **101.8** | **−46.6 %** |
+| **every tile file** (`published.tiles`) | **189.5** | **104.7** | **−44.7 %** |
 
 **What `near` does to the picture** was measured, not assumed: eleven QA
 views (tier 1's eight, `ao-wall-foot`, `low-sun`, `oblique-400`) rendered
@@ -1028,8 +1038,8 @@ a cold bake of Dresden (the rasters 6 s a tile, the buildings 12 s).
 | `rail_<t>.geojson`, `tram_<t>.geojson` (published) | the committed files, every tile's DGM, rail, tram and bridge files | `scripts/line-levels.ts` (`siteLineLevels`), `lib/city/line-levels.ts`, `lib/city/levels.ts` | The committed lines, each with its runs off the ground (`lv`: first and last sample at the layer's spacing — rail 4 m, tram 2 m —, `d` deck / `s` span / `c` cut, the level at both ends) where it has any: the level decided along the whole line within its grade, with 450 m of context past each end of a tile's piece ([ADR 0041](./adr/0041-line-levels-along-the-whole-line.md)). Solved on the native DGM once per site, cached on all those files (≈ 18 s for Dresden) |
 | `platform_<t>.geojson` (published) | the committed file, and what the line levels are solved on (every tile's DGM, rail, tram, bridge and platform files) | `scripts/prepare/lines.ts` (`publishPlatforms`), `lib/city/platform-clearance.ts` | The committed platforms, every outline cut back to its edge distance from the site's drawn tracks. Cached per tile on those files (`BAKE_ENTRIES.platforms`): uncached, the cut was most of a warm build's time (seven sites 6.7 s, 2.3 s with it) |
 | `terrain_<t>_l0.glb.gz`, `terrain_<t>_l1.glb.gz` | `data/<site>/dgm/…/dgm1_<t>.tif` (+ `.tfw` when there is no embedded georeferencing), `data/<site>/dlm/walls_<t>.geojson`, `data/<site>/dlm/stairs_<t>.geojson`, `data/<site>/dlm/terraces_<t>.geojson`, `data/<site>/dlm/kerbs_<t>.geojson` | `scripts/bake-tiles.ts` (`readDgm`, `tinTerrainMesh`, `terrainMesh`, `stairMesh`), `scripts/bake-terrain-tin.ts` | **L0** is an error-bounded TIN of the DGM read at its native 1 m ([ADR 0030](./adr/0030-terrain-tin-and-wall-snap.md)): the terraces lifted and the ground lowered under each flight of stairs ([ADR 0030](./adr/0030-terrain-tin-and-wall-snap.md), `lib/city/stairs.ts`; ±0.15 m deeper, the TIN's tolerance), the passages a line's level cuts through the fill under a drawn deck opened ([ADR 0041](./adr/0041-line-levels-along-the-whole-line.md), `lib/city/passages.ts`; from every tile's rail, tram and bridge files, so the key covers them), and the ways and humps under a deck the bridge bake found (its `under`, `deckPassages`: opened to their own level, without the line passages' 0.15 m floor, square ends), **no wall burn**, then Delatin refines until every grid point lies within ±0.15 m (`FINE_TIN_MAX_ERROR`): 0.30–0.49 M triangles, 1.6–2.0 MB gzipped per tile (the 1024² grid it replaced: 2 M, 2.15–2.45 MB), about 8 s per tile to bake. A 30 m skirt, baked normals, reordered for meshopt; `extras.tin` (`maxError`, `triangles`) tells the runtime to index the triangles for ground height (`lib/city/terrain-tin.ts` `TinIndex`). A DGM with NoData keeps the grid. **L1** is the DGM resampled bilinear to 512² (NoData = NaN), the OSM walls burned in as breaklines ([ADR 0030](./adr/0030-terrain-tin-and-wall-snap.md), `lib/city/terrain-conflate.ts`), the terraces and stairs as above, the grid plus a 30 m skirt; its first n·n vertices are the grid, row 0 = north, and the runtime samples ground height from them. L0 also carries a `stairs` node — the flights the tile owns as treads, risers and cheeks with 8-bit `COLOR_0` shades (`bake-tiles.ts` `stairMesh`) — and a `walls` node, the tile's wall ribbons standing on every tile's fine TIN, the earth-retaining ones snapped to the step it measures (`wallMesh`, `lib/city/walls.ts`, `lib/city/wall-snap.ts`), a `kerbs` node, the kerb stones on the tile's kerb lines (`kerbMesh`, `lib/city/kerbs.ts`), and a `fences` node, the fences (one quad per ≤ 2.5 m panel with `TEXCOORD_0` packing the pattern code and the distance along it, 16-bit) cut at their gates, a leaf or boom in each gap, the gates on freestanding walls cutting those ribbons too (`fenceMesh`, `lib/city/fences.ts`; 13.5–41 k triangles, 44–115 kB gzipped per tile), so L0's cache key covers every tile's terrain inputs ([ADR 0030](./adr/0030-terrain-tin-and-wall-snap.md)). `extras`: `kind`, `tileId`, `level`, `n`, `bounds`, `minElevation`, then the raster keys, written from the artifact table's `terrain` column (`terrainRasterExtras`, `lib/city/tileset.ts`, in its `TERRAIN_RASTER_KEYS` order — part of the glb's bytes): the level's class raster (`landcover`: 4096² for L0, 1024² for L1), `landcoverLow` (a phone's: 2048² for L0, the same 1024² for L1), `ndvi`, the sports grounds (`sport`, `sportTable`), on L0 the paving and edge rasters (`surface`, `edges`) and the far twins (`surfaceFar`, `edgesFar`, `sportFar`), the colony raster with its crop and its phone twin (`cultivated`, `cultivatedCrop`, `cultivatedLow`) and the road markings with their table and phone twin (`markings`, `markingsTable`, `markingsLow`), on both levels the sky view and horizon (`svf`, `horizon`); then `water`, and on L0 the `dressing` file names (L1: `coarse`) |
-| `city_<t>.glb.gz` | `data/<site>/cityjson/lod2_<t>.city.json` + `data/<site>/dop/roofcolor_<t>.json` (optional) + `data/<site>/dlm/osmbuild_<t>.json` (optional) + `data/<site>/dlm/smallbuild_<t>.geojson` (optional; appended as boxes, `appendScanStructures`, `lib/city/small-buildings.ts`) + `data/<site>/dlm/roofs_<t>.geojson` (optional; the objects' LoD2 triangles replaced by the measured parts — flat prisms, faces as their `facets` where the bake drew them as planes (each polygon flat on its plane, a wall at a step between two), else as an error-bounded TIN of their surface shading with normals smoothed over it (creases > 30° kept; every other vertex of the mesh shades flat), `withMeasuredRoofs`, `scripts/measured-roofs.ts`) + `data/<site>/dlm/structures_<t>.geojson` (optional; columns lathed, buildings extruded, relief height fields as surfaces (`reliefMesh`; a relief without a `grid` builds nothing), `appendGapStructures`, `lib/city/structures.ts`) + `data/<site>/dlm/doors_<t>.geojson`, `plinths_<t>.geojson` and `dormers_<t>.geojson` (optional; doors on their host's wall, `appendDoors`, `lib/city/doors.ts`; plinths as a stone band on it, `appendPlinths`, `lib/city/plinths.ts`; dormers on their host's roof, one object per host, `appendDormers`, `lib/city/dormers.ts`) + `data/<site>/dlm/passages_<t>.geojson` (optional; cut through the walls of the buildings they run through and lined, last of the bake, `withPassages`, `lib/city/building-passages.ts`) + `data/<site>/dlm/landmarks_<t>.json` (optional; folded into the OSM facts, `withLandmarks`) | `scripts/bake-city-mesh.ts` (runs `cityjson-threejs-loader` once; then `cityMesh`) → `tile-glb.ts` `writeMeshGlb` + `addPropertyTable` | One welded mesh per tile. `_FEATURE_ID_0` per vertex (`EXT_mesh_features`) into an `EXT_structural_metadata` property table, one row per object: `tint`, `roof` (DOP colour folded in), `baseZ`, `eaveH`, `storeyH`, `glow`, `rough`, `flags` (shop 1 + heritage 2 + glass 4 + metal 8 + landmark 16; a part takes its root's), `building`, `root` (the demolish tree), `source` (0 LoD2, 1 the laser scan's small structures, 2 the structures beyond LoD2 — a relief copies its host's row, root included; 3 a door; 4 a host's dormers; 5 a host's plinth; 6 a shopfront; 7 a passage's lining); `tint` and `roof` take OSM's mapped colours in the clay's register (`building-tint.ts` `osmColourTint`); `_FACADE` (snorm16 vec4, `lib/city/windows.ts` `facadeAttribute`) gives each wall vertex its place on its wall for the windows and flags a roof vertex (−1 in its third, `FACADE_ROOF`), whose other three slots hold its face's own roof colour where the bake read one (`roofcolor` `faces`; zero: the object's). the fact columns (ADR 0042, `lib/city/object-facts.ts`): `buildingId`, `name`, `addr` (STRING), `function`, `roofType`, `created`, `drawn` (how the bake drew the object and from what, `lib/city/drawn-facts.ts`) (ENUM of the codes the tile uses, `NONE` = none), `height`, `roofPitch`, `area`, `levels` (FLOAT32, noData = default = −1). `extras`: `kind`, `tileId`, `footprints` (read from the CityJSON before the loader parses it — the loader rewrites a Solid's semantics in place) |
-| `city_<t>_far.glb.gz` | the same | the same glTF, simplified (`simplifyGlb`, `FAR_CITY_SIMPLIFY`) | the far buildings: the same object table, a sixth of the triangles |
+| the tile's buildings (`cityMesh`, cut into the quarters below) | `data/<site>/cityjson/lod2_<t>.city.json` + `data/<site>/dop/roofcolor_<t>.json` (optional) + `data/<site>/dlm/osmbuild_<t>.json` (optional) + `data/<site>/dlm/smallbuild_<t>.geojson` (optional; appended as boxes, `appendScanStructures`, `lib/city/small-buildings.ts`) + `data/<site>/dlm/roofs_<t>.geojson` (optional; the objects' LoD2 triangles replaced by the measured parts — flat prisms, faces as their `facets` where the bake drew them as planes (each polygon flat on its plane, a wall at a step between two), else as an error-bounded TIN of their surface shading with normals smoothed over it (creases > 30° kept; every other vertex of the mesh shades flat), `withMeasuredRoofs`, `scripts/measured-roofs.ts`) + `data/<site>/dlm/structures_<t>.geojson` (optional; columns lathed, buildings extruded, relief height fields as surfaces (`reliefMesh`; a relief without a `grid` builds nothing), `appendGapStructures`, `lib/city/structures.ts`) + `data/<site>/dlm/doors_<t>.geojson`, `plinths_<t>.geojson` and `dormers_<t>.geojson` (optional; doors on their host's wall, `appendDoors`, `lib/city/doors.ts`; plinths as a stone band on it, `appendPlinths`, `lib/city/plinths.ts`; dormers on their host's roof, one object per host, `appendDormers`, `lib/city/dormers.ts`) + `data/<site>/dlm/passages_<t>.geojson` (optional; cut through the walls of the buildings they run through and lined, last of the bake, `withPassages`, `lib/city/building-passages.ts`) + `data/<site>/dlm/landmarks_<t>.json` (optional; folded into the OSM facts, `withLandmarks`) | `scripts/bake-city-mesh.ts` (runs `cityjson-threejs-loader` once; then `cityMesh`) → `tile-glb.ts` `writeMeshGlb` + `addPropertyTable` | One welded mesh per tile. `_FEATURE_ID_0` per vertex (`EXT_mesh_features`) into an `EXT_structural_metadata` property table, one row per object: `tint`, `roof` (DOP colour folded in), `baseZ`, `eaveH`, `storeyH`, `glow`, `rough`, `flags` (shop 1 + heritage 2 + glass 4 + metal 8 + landmark 16; a part takes its root's), `building`, `root` (the demolish tree), `source` (0 LoD2, 1 the laser scan's small structures, 2 the structures beyond LoD2 — a relief copies its host's row, root included; 3 a door; 4 a host's dormers; 5 a host's plinth; 6 a shopfront; 7 a passage's lining); `tint` and `roof` take OSM's mapped colours in the clay's register (`building-tint.ts` `osmColourTint`); `_FACADE` (snorm16 vec4, `lib/city/windows.ts` `facadeAttribute`) gives each wall vertex its place on its wall for the windows and flags a roof vertex (−1 in its third, `FACADE_ROOF`), whose other three slots hold its face's own roof colour where the bake read one (`roofcolor` `faces`; zero: the object's). the fact columns (ADR 0042, `lib/city/object-facts.ts`): `buildingId`, `name`, `addr` (STRING), `function`, `roofType`, `created`, `drawn` (how the bake drew the object and from what, `lib/city/drawn-facts.ts`) (ENUM of the codes the tile uses, `NONE` = none), `height`, `roofPitch`, `area`, `levels` (FLOAT32, noData = default = −1). `extras`: `kind`, `tileId`, `footprints` (read from the CityJSON before the loader parses it — the loader rewrites a Solid's semantics in place) |
+| `city_<t>_q<n>[_far].glb.gz`, `objects_<t>.glb.gz` | the same | `scripts/city-quarters.ts` `splitQuarters` → `writeMeshGlb` per quarter, `simplifyGlb` for its far twin; `writeTableGlb` | what is published (ADR 0068): the mesh above cut into the tile's quarters by its ensembles' middles, each written and simplified on its own (`FAR_CITY_SIMPLIFY`: a sixth of the triangles), with the tile's feature ids and no table; the table alone in `objects_<t>` (a glb with nothing but `EXT_structural_metadata`). `city_<t>.json` in the cache keeps the top and each quarter's extent |
 | `footprints_<t>.fpr.gz` | the same parse | `cityMesh`, `packFootprints` | per-object 2D footprints, packed: two integers (cm) a point, the rings' and objects' ends (`lib/city/footprint-pack.ts`; Dresden 1.9 MB gzipped, where the JSON was 3.0 MB and 11 MB to parse); fetched only for a demolished building painted over on the minimap and a design's cover |
 | `minimap.webp` (site-wide) | every tile's class raster, bridge file and footprint pack | `scripts/prepare/minimap.ts`, `scripts/bake-minimap.ts`, `lib/city/footprint-figure.ts` (`coverRaster`) | the minimap's picture of the site, 640 px wide (Dresden 15.6 m a pixel, 87 kB): the land cover in the palette (`landcoverBlock`, as the `/wissen` picture), the bridge decks in the colour of what they carry, the buildings as slate ink by the share of each pixel their footprints cover (even-odd per object, 4 × 4 samples, 90 % where a pixel is all roof). Named with its extent in the tileset's root extras (`map`, `lib/city/minimap.ts`) |
 
@@ -1418,8 +1428,8 @@ with the files and with Bun's version only. A request is a file. Per tile,
 the ledger reads the tileset's names in seven sets:
 
 - **far** — what a tile in view costs from afar: the far buildings with
-  their side files (the facade reading, the sky view, the feature table
-  they share with the near buildings), the coarse terrain,
+  their side files (the facade reading, the sky view, the tile's object
+  table), the coarse terrain,
   the rasters it reads and its coarse side files (bridges, traffic,
   crowns);
 - **fine** — the fine level beyond the ground detail's reach

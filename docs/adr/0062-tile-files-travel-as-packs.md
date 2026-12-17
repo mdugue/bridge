@@ -13,8 +13,7 @@ the site, and a host must pass it through
 ([plan 088](../plans/088-rewrite-tiles-as-a-data-product.md)). What the
 formats cannot see is what the files say twice. A flat-shaded building
 brings every corner once per face that meets there, and a normal per
-vertex that its triangles already imply. A tile's far and near buildings
-each bring the same table of their objects. A PNG ends in deflate, which
+vertex that its triangles already imply. A PNG ends in deflate, which
 pays at least a bit a symbol and knows no context, on fields whose low
 bits are a bake's rounding.
 
@@ -28,9 +27,10 @@ bits are a bake's rounding.
   nothing.
 - **A mesh pack is lossless, and proves it.** `lib/city/mesh-pack.ts`
   keeps each position once, leaves a normal to its prediction from the
-  triangles and keeps only what the baked one differs by, keeps an
-  attribute's repeating tuples once, and has a tile's two building
-  contents share their table and tuples as one file. Unpacked, it is a
+  triangles and keeps only what the baked one differs by, and keeps an
+  attribute's repeating tuples once. A tile's object table, a glb that
+  holds nothing else ([ADR 0068](./0068-a-tiles-buildings-come-in-quarters.md)),
+  travels as a pack too. Unpacked, it is a
   plain glb whose every buffer view holds, bit for bit, what the baked
   glb's decodes to. The build unpacks every pack it writes and compares;
   one differing byte is a build error, never a file.
@@ -57,8 +57,8 @@ bits are a bake's rounding.
 
 ## Consequences
 
-- Dresden's tiles are 102 MB where they were 190 (−46.6 %; the near
-  buildings −54 %, the set a tile costs from afar −47 %, a fine level
+- Dresden's tiles are 105 MB where they were 189 (−44.7 %; the near
+  buildings −44 %, the set a tile costs from afar −48 %, a fine level
   −43 %): `qa/ledger.json`, and per kind in
   [data-pipeline.md](../data-pipeline.md#packs-on-the-wire).
 - The picture is the one the bake drew but for the soft rasters, whose
@@ -77,6 +77,11 @@ bits are a bake's rounding.
   bundle or a host that passes `Content-Encoding` through for binary
   files; worth taking up with either, beside the packs, not in their
   place.
+- **A file a tile's far and near buildings share** (their table and the
+  facade's tuples, once): built first, when a tile's buildings were two
+  contents. [ADR 0068](./0068-a-tiles-buildings-come-in-quarters.md) gave
+  the table a file of its own and cut the buildings into quarters; a
+  shared file a quarter would be a request each for the tuples alone.
 - **Normals recomputed, none kept.** The positions are quantised to 3 cm:
   a face of a kerb or a cornice a few centimetres wide tilts by degrees.
   The pack keeps the difference, so the baked normal arrives.

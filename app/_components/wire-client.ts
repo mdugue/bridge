@@ -23,10 +23,10 @@ import type { WorkerClient } from "./worker-client";
  * and what follows a dead worker are the one rule of the page's workers
  * (worker-client.ts).
  */
-export type WireJob =
-  // (`shared`: the file the pack names, lib/city/mesh-pack.ts)
-  | { bytes: Uint8Array; kind: "mesh"; shared?: Uint8Array }
-  | { bytes: Uint8Array; kind: "raster" };
+export interface WireJob {
+  bytes: Uint8Array;
+  kind: "mesh" | "raster";
+}
 
 export interface WireReply {
   error?: string;
@@ -45,7 +45,7 @@ export const WIRE_WORKERS: Readonly<Record<DeviceTier, number>> = {
 async function here(job: WireJob): Promise<WireResult> {
   if (job.kind === "mesh") {
     await MeshoptDecoder.ready;
-    return unpackMesh(job.bytes, MeshoptDecoder.decodeGltfBuffer, job.shared);
+    return unpackMesh(job.bytes, MeshoptDecoder.decodeGltfBuffer);
   }
   return await unpackRaster(job.bytes);
 }
@@ -100,19 +100,16 @@ async function run(job: WireJob, signal?: AbortSignal): Promise<WireResult> {
   }
 }
 
-/** The plain glb of a mesh pack; `shared`: the bytes of the file it names
- *  (lib/city/mesh-pack.ts `meshPackShared`), where it names one. Rejects
- *  with the abort when `signal` fires before the job's turn. */
+/** The plain glb of a mesh pack. Rejects with the abort when `signal`
+ *  fires before the job's turn. */
 export async function unpackMeshOffThread(
   bytes: Uint8Array,
-  opts: { shared?: Uint8Array; signal?: AbortSignal } = {}
+  opts: { signal?: AbortSignal } = {}
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const job: WireJob = {
-    kind: "mesh",
-    bytes,
-    ...(opts.shared ? { shared: opts.shared } : {}),
-  };
-  return (await run(job, opts.signal)) as Uint8Array<ArrayBuffer>;
+  return (await run(
+    { kind: "mesh", bytes },
+    opts.signal
+  )) as Uint8Array<ArrayBuffer>;
 }
 
 /** The raster of a raster pack, as a PNG of it decodes. */

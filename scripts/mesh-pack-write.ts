@@ -7,7 +7,6 @@
  * decodes to: a pack that would hand the viewer one different byte is an
  * error, never a file. Build-time only; no DOM.
  */
-import { createHash } from "node:crypto";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import {
   meshoptOf,
@@ -25,7 +24,7 @@ import type {
   PackStep,
   PackStream,
 } from "../lib/city/mesh-pack";
-import { ownBuffer, pad, readGlb } from "./glb-container";
+import { ownBuffer, pad, readGlb } from "../lib/city/glb-container";
 
 const INT8 = 5120;
 const INT16 = 5122;
@@ -338,25 +337,6 @@ function trianglesOf(
     : new Uint16Array(own.buffer, 0, count);
 }
 
-/**
- * The views of a glb no accessor reads (a building tile's feature table),
- * as one file several packs can share: its bytes, and each view's stream
- * in it by the digest of what the view holds.
- */
-export interface SharedViews {
-  blob: Uint8Array<ArrayBuffer>;
-  streams: ReadonlyMap<string, PackStream>;
-  /** per attribute (its glTF name): the pool of its distinct tuples in
-   *  the file, and each tuple's place in it */
-  tuples: ReadonlyMap<string, SharedTuples>;
-}
-
-interface SharedTuples {
-  places: ReadonlyMap<string, number>;
-  pool: PackStream;
-  stride: number;
-}
-
 /** The attributes worth pooling: every view one attribute other than the
  *  positions and normals fills alone, by the attribute's name. */
 function attributeViews(json: PackGltf): Map<number, string> {
@@ -398,16 +378,14 @@ function pushSigned(out: number[], value: number): void {
 /**
  * The distinct tuples of `bytes` (elements of `stride`) in the order of
  * their first use, and per element its tuple's place as the difference
- * from the element before. With `places`, the tuples are another pool's:
- * none where one of them is not in it.
+ * from the element before.
  */
 function tupled(
   bytes: Uint8Array,
-  stride: number,
-  places?: ReadonlyMap<string, number>
-): { places: Map<string, number>; pool: Uint8Array; refs: Uint8Array } | null {
+  stride: number
+): { pool: Uint8Array; refs: Uint8Array } {
   const count = bytes.length / stride;
-  const own = new Map<string, number>(places);
+  const own = new Map<string, number>();
   const pool: number[] = [];
   const refs: number[] = [];
   let before = 0;
@@ -415,9 +393,6 @@ function tupled(
     const key = tupleKey(bytes, i * stride, stride);
     let at = own.get(key);
     if (at === undefined) {
-      if (places) {
-        return null;
-      }
       at = own.size;
       own.set(key, at);
       pool.push(...bytes.subarray(i * stride, (i + 1) * stride));
@@ -425,73 +400,17 @@ function tupled(
     pushSigned(refs, at - before);
     before = at;
   }
-  return {
-    places: own,
-    pool: Uint8Array.from(pool),
-    refs: Uint8Array.from(refs),
-  };
+  return { pool: Uint8Array.from(pool), refs: Uint8Array.from(refs) };
 }
 
 /** The entries a pooled attribute's columns are cut in: int16 where its
  *  elements are a whole number of them. */
 const unitOf = (stride: number): number => (stride % 2 === 0 ? 2 : 1);
 
-const digest = (bytes: Uint8Array): string =>
-  createHash("sha1").update(bytes).digest("hex");
-
-/** The indices of the views no accessor reads. */
-function rawViews(json: PackGltf): number[] {
-  const read = new Set((json.accessors ?? []).map((a) => a.bufferView));
-  return [...(json.bufferViews ?? []).keys()].filter((i) => !read.has(i));
-}
-
-/** The raw views of `glb` as a file to share (`SharedViews`); needs the
- *  meshopt codec ready, as `packMesh` does. */
-export function sharedViews(glb: Uint8Array): SharedViews {
-  const { json, bin } = readGlb<PackGltf>(glb);
-  const plain = plainViews(json, bin);
-  const gathered = new Streams();
-  const streams = new Map<string, PackStream>();
-  for (const i of rawViews(json)) {
-    const key = digest(plain[i]);
-    if (!streams.has(key)) {
-      streams.set(key, gathered.best(plain[i], 4));
-    }
-  }
-  // an attribute whose tuples pool smaller than its own stream gzips:
-  // the pool here, for every pack whose tuples are among them
-  const tuples = new Map<string, SharedTuples>();
-  for (const [i, name] of attributeViews(json)) {
-    const stride = json.bufferViews?.[i]?.byteStride ?? 0;
-    const found = stride > 0 && !tuples.has(name) && tupled(plain[i], stride);
-    if (
-      found &&
-      gzipped(inColumns(found.pool, stride, unitOf(stride))) +
-        gzipped(found.refs) <
-        bakedCost({ json, bin, plain }, i)
-    ) {
-      tuples.set(name, {
-        places: found.places,
-        pool: gathered.columns(found.pool, stride, unitOf(stride)),
-        stride,
-      });
-    }
-  }
-  return {
-    blob: new Uint8Array(Buffer.concat(gathered.parts)),
-    streams,
-    tuples,
-  };
-}
-
 interface Packing {
   bin: Uint8Array;
   json: PackGltf;
   plain: Uint8Array[];
-  /** the views another file holds, by index, where the pack shares one */
-  shared: Map<number, PackStream>;
-  /** the file the pack shares, where it shares one */
-  sharing?: SharedViews;
   steps: PackStep[];
   streams: Streams;
 }
@@ -503,10 +422,6 @@ interface Packing {
 function asBaked(p: Packing, i: number): PackStep {
   const view = p.json.bufferViews?.[i];
   const ext = view && meshoptOf(view);
-  const elsewhere = p.shared.get(i);
-  if (elsewhere) {
-    return { kind: "shared", view: i, stream: elsewhere };
-  }
   if (!ext) {
     return { kind: "plain", view: i, stream: p.streams.best(p.plain[i], 4) };
   }
@@ -532,9 +447,8 @@ function asBaked(p: Packing, i: number): PackStep {
 
 /**
  * The attribute of view `i` as its distinct tuples and per vertex which
- * one: against the pool of the file the pack shares where every tuple is
- * in it, else against a pool of its own where that is smaller than the
- * view's stream either way it could go.
+ * one, where that is smaller than the view's stream either way it could
+ * go.
  */
 function tupleStep(p: Packing, i: number): PackStep | undefined {
   const name = attributeViews(p.json).get(i);
@@ -543,26 +457,7 @@ function tupleStep(p: Packing, i: number): PackStep | undefined {
     return undefined;
   }
   const count = p.plain[i].length / stride;
-  const elsewhere = p.sharing?.tuples.get(name);
-  const against =
-    elsewhere?.stride === stride
-      ? tupled(p.plain[i], stride, elsewhere.places)
-      : null;
-  if (elsewhere && against) {
-    return {
-      kind: "tuples",
-      view: i,
-      count,
-      stride,
-      pool: elsewhere.pool,
-      refs: p.streams.raw(against.refs),
-      shared: true,
-    };
-  }
   const own = tupled(p.plain[i], stride);
-  if (!own) {
-    return undefined;
-  }
   const unit = unitOf(stride);
   const cost = gzipped(inColumns(own.pool, stride, unit)) + gzipped(own.refs);
   if (cost >= Math.min(bakedCost(p, i), gzipped(p.plain[i]))) {
@@ -694,35 +589,16 @@ function plainJson(json: PackGltf, plain: readonly Uint8Array[]): PackGltf {
 
 /**
  * The glb as a mesh pack (not gzipped). Needs `MeshoptEncoder.ready` and
- * `MeshoptDecoder.ready`. With `shared`, every raw view of the glb that
- * the file `shared.name` holds is left to it. Throws where the pack does
- * not unpack to what the glb decodes to.
+ * `MeshoptDecoder.ready`. Throws where the pack does not unpack to what
+ * the glb decodes to.
  */
-export function packMesh(
-  glb: Uint8Array,
-  shared?: SharedViews & { name: string }
-): Uint8Array<ArrayBuffer> {
+export function packMesh(glb: Uint8Array): Uint8Array<ArrayBuffer> {
   const { json, bin } = readGlb<PackGltf>(glb);
   if (ownBuffer(json) === -1) {
     throw new Error("packMesh: the glb has no buffer of its own");
   }
   const plain = plainViews(json, bin);
-  const elsewhere = new Map<number, PackStream>();
-  for (const i of shared ? rawViews(json) : []) {
-    const stream = shared?.streams.get(digest(plain[i]));
-    if (stream) {
-      elsewhere.set(i, stream);
-    }
-  }
-  const p: Packing = {
-    json,
-    bin,
-    plain,
-    shared: elsewhere,
-    ...(shared ? { sharing: shared } : {}),
-    steps: [],
-    streams: new Streams(),
-  };
+  const p: Packing = { json, bin, plain, steps: [], streams: new Streams() };
   const all = roles(json);
   const taken = new Set<number>();
   for (const role of all) {
@@ -743,16 +619,9 @@ export function packMesh(
       p.steps.push(pooledStep ?? asBaked(p, i));
     }
   }
-  const shares =
-    elsewhere.size > 0 ||
-    p.steps.some((step) => step.kind === "tuples" && step.shared);
-  const header: PackHeader = {
-    json: plainJson(json, plain),
-    ...(shared && shares ? { shared: shared.name } : {}),
-    steps: p.steps,
-  };
+  const header: PackHeader = { json: plainJson(json, plain), steps: p.steps };
   const pack = writeMeshPack(header, p.streams.parts);
-  proven(pack, header, plain, shared?.blob);
+  proven(pack, header, plain);
   return pack;
 }
 
@@ -760,10 +629,9 @@ export function packMesh(
 function proven(
   pack: Uint8Array,
   header: PackHeader,
-  plain: readonly Uint8Array[],
-  shared?: Uint8Array
+  plain: readonly Uint8Array[]
 ): void {
-  const { bin } = readGlb<PackGltf>(unpackMesh(pack, decode, shared));
+  const { bin } = readGlb<PackGltf>(unpackMesh(pack, decode));
   for (const [i, view] of (header.json.bufferViews ?? []).entries()) {
     const from = view.byteOffset ?? 0;
     const got = bin.subarray(from, from + view.byteLength);

@@ -132,12 +132,13 @@ test("a camera higher than half the boot's reach above its tile boots lower", ()
   ).toEqual({ camera: { ...high, pitchDeg: -90 } });
 });
 
-const node = (uri: string, fine: string) => ({
+const node = (uri: string, fine: string, objects?: string) => ({
   content: { uri },
+  ...(objects ? { extras: { objects } } : {}),
   children: [{ content: { uri: fine } }],
 });
 
-test("a tile's first contents are its children's, not their children's", () => {
+test("a tile's first contents are its children's, not their children's, and its object table once", () => {
   const json = {
     root: {
       children: [
@@ -149,22 +150,19 @@ test("a tile's first contents are its children's, not their children's", () => {
         },
         {
           children: [
-            node("far1.glb.gz", "city1.glb.gz"),
+            node("far1_q0.glb.gz", "city1_q0.glb.gz", "objects1.glb.gz"),
+            node("far1_q3.glb.gz", "city1_q3.glb.gz", "objects1.glb.gz"),
             node("l1_1.glb", "l0_1.glb"),
           ],
         },
       ],
     },
   };
-  expect(firstContents(json, 1)).toEqual(["far1.glb.gz", "l1_1.glb"]);
-  // the table the buildings' pack names is asked for beside it
-  const shared = structuredClone(json);
-  Object.assign(shared.root.children[1].children[0], {
-    extras: { table: "city1.table.gz", svf: "svf1.png" },
-  });
-  expect(firstContents(shared, 1)).toEqual([
-    "far1.glb.gz",
-    "city1.table.gz",
+  expect(firstContents(json, 0)).toEqual(["far0.glb.gz", "l1_0.glb"]);
+  expect(firstContents(json, 1)).toEqual([
+    "far1_q0.glb.gz",
+    "objects1.glb.gz",
+    "far1_q3.glb.gz",
     "l1_1.glb",
   ]);
   expect(firstContents(json, 2)).toEqual([]);

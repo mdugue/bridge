@@ -24,11 +24,7 @@ async function work(job: WireJob): Promise<void> {
   try {
     if (job.kind === "mesh") {
       await MeshoptDecoder.ready;
-      const glb = unpackMesh(
-        job.bytes,
-        MeshoptDecoder.decodeGltfBuffer,
-        job.shared
-      );
+      const glb = unpackMesh(job.bytes, MeshoptDecoder.decodeGltfBuffer);
       scope.postMessage({ glb }, [glb.buffer]);
       return;
     }

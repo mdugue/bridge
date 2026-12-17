@@ -7,9 +7,10 @@ import {
   unpackMesh,
 } from "../lib/city/mesh-pack";
 import type { MeshoptDecode, PackGltf } from "../lib/city/mesh-pack";
-import { readGlb } from "./glb-container";
-import { packMesh, sharedViews } from "./mesh-pack-write";
-import { simplifyGlb, writeMeshGlb } from "./tile-glb";
+import { readGlb } from "../lib/city/glb-container";
+import { readTableFile } from "../lib/city/object-table-glb";
+import { packMesh } from "./mesh-pack-write";
+import { writeMeshGlb, writeTableGlb } from "./tile-glb";
 import type { PropertyTable } from "./tile-glb";
 
 const decode: MeshoptDecode = (target, count, stride, source, mode, filter) => {
@@ -211,7 +212,7 @@ describe("the mesh pack", () => {
     }
   });
 
-  test("a tile's two contents share their table as one file", async () => {
+  test("a tile's object table, a glb with nothing else, packs smaller and comes back whole", () => {
     const table: PropertyTable = {
       className: "building",
       count: 300,
@@ -223,42 +224,32 @@ describe("the mesh pack", () => {
             Math.fround(Math.sin(i * 12.9898) * 0.5 + 0.5)
           ),
         },
+        height: {
+          type: "SCALAR",
+          componentType: "FLOAT32",
+          values: Float32Array.from({ length: 300 }, (_, i) => 6 + (i % 9)),
+        },
         name: {
           type: "STRING",
           values: Array.from({ length: 300 }, (_, i) => `Haus ${i * 7}`),
         },
       },
     };
-    const near = await writeMeshGlb({
-      ...boxes(300),
-      name: "city",
-      extras: { kind: "city" },
-      weld: true,
-      table,
-    });
-    const far = await simplifyGlb(near, 0.5, table);
-    const shared = { ...sharedViews(near), name: "city_t.table.0a1b2c3d.gz" };
-    const packs = [near, far].map((glb) => packMesh(glb, shared));
-    for (const [i, pack] of packs.entries()) {
-      const { header } = meshPackHeader(pack);
-      expect(header.shared).toBe(shared.name);
-      expect(header.steps.some((step) => step.kind === "shared")).toBe(true);
-      // the far content's facade tuples are among the near one's: one pool
-      const tuples = header.steps.find((step) => step.kind === "tuples");
-      expect(tuples?.kind === "tuples" && tuples.shared).toBe(true);
-      // without the file it names a pack does not unpack
-      expect(() => unpackMesh(pack, decode)).toThrow("is not there");
-      const want = views([near, far][i]);
-      const got = views(unpackMesh(pack, decode, shared.blob));
-      for (const [k, bytes] of want.entries()) {
-        expect(Buffer.compare(got[k], bytes)).toBe(0);
-      }
+    const glb = writeTableGlb(table);
+    const pack = packMesh(glb);
+    expect(gzipped(pack)).toBeLessThan(gzipped(glb));
+    const want = views(glb);
+    const got = views(unpackMesh(pack, decode));
+    expect(got.length).toBe(want.length);
+    for (const [i, bytes] of want.entries()) {
+      expect(Buffer.compare(got[i], bytes)).toBe(0);
     }
-    // the table once, not twice
-    const alone = [near, far].map((glb) => gzipped(packMesh(glb)));
-    const together =
-      gzipped(shared.blob) + gzipped(packs[0]) + gzipped(packs[1]);
-    expect(together).toBeLessThan(alone[0] + alone[1]);
+    // what the viewer reads it with (lib/city/object-table-glb.ts)
+    const read = readTableFile(unpackMesh(pack, decode));
+    expect(read.tableAccessors[0]?.count).toBe(300);
+    expect(read.tableAccessors[0]?.getPropertyValue("name", 299)).toBe(
+      "Haus 2093"
+    );
   });
 
   test("what is no pack is refused", () => {

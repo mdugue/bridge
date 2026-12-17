@@ -1301,17 +1301,21 @@ stays their measure; the tile cache counts true bytes.
   (`keepOrder`: the renderer's own let a tile's buildings take the last
   room before its ground) and unloads the other way round.
 - **Far buildings are the same buildings, simplified.** A tile's
-  buildings come at two levels (`lib/city/tileset.ts`,
-  `FAR_CITY_ERROR`): beyond ≈ 260 m of the tile (≈ 200 m on a portrait
-  iPhone) and from the air, the baked LoD2 with every vertex its shape
+  buildings come in its quarters (ADR 0068), each at two levels
+  (`lib/city/tileset.ts`, `FAR_CITY_ERROR`): beyond ≈ 260 m of the
+  quarter's box (≈ 200 m on a portrait iPhone) and from the air, the baked LoD2 with every vertex its shape
   does not need dropped — 0.5 m at most, two pixels at the switch, a
   sixth of the triangles and half the bytes; near, as baked. What the far
   level lacks is small roof detail and per-vertex facade detail (the
   ground samples every 2 m along the walls the windows clear, the
-  doors), so the switch shows next to no jump. Both are `kind: "city"` with the same object table: picking,
-  demolish (on both levels at once, `demolitions.ts`), the inquiry and the BVH work on
-  whichever is shown. The phone's memory is what pays for it: only the
-  tiles within reach carry the baked LoD2, the rest a third of its
+  doors), so the switch shows next to no jump. Both are `kind: "city"`
+  and draw with the tile's one object table and texture
+  (`city-objects.ts`, shared by every quarter and level; a mark is the
+  union of its users'): picking, demolish (on every loaded quarter and
+  level of the tile at once, `demolitions.ts`), the inquiry and the BVH
+  work on whichever is shown; a scan over the table asks the layer which
+  objects it `holds`. The phone's memory is what pays for it: only the
+  quarters within reach carry the baked LoD2, the rest a third of its
   vertices.
 - **Trees before all trees.** The dressings build one at a time after
   the boot's gate, a coarse level's (its third of the trees, its bridges)
@@ -1614,10 +1618,8 @@ spawn tile 22.4 s → 10.5 s, the bytes fetched before the first frame
 16.7 MB → 7.1 MB; at 20 Mbit a desktop has those first bytes at 3.8 s
 instead of 6.6 s. A boot whose tile the stream never asks for holds
 nothing, and a ground that never reports lets go 4 s after the boot's last
-download. The table the far buildings' pack shares with the near ones
-(ADR 0062) is asked for inside that pack's claim and waits for nothing —
-through the wait it would wait for itself. These figures were measured on
-the files as they travelled before the packs, which are smaller.
+download. These figures were measured on the files as they travelled
+before the packs (ADR 0062), which are smaller.
 
 **The scene boots in a worker** (ADR 0061, `scene-client.ts`): the page
 starts `scene-worker.ts`, which says it runs (`alive`) and then what it
