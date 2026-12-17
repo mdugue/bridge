@@ -10,7 +10,10 @@ import type { UIMessage } from "@tanstack/ai-react";
 import { MapPinIcon } from "lucide-react";
 import { nearReach } from "@/lib/city/ask-knowledge";
 import { ASK_LIMITS } from "@/lib/city/ask-city";
+import type { OperateStep } from "@/lib/city/ask-surface";
 import { NEAR_RADIUS } from "@/lib/city/ask-tools";
+import { freshQuestions, stateWays, viewSteps } from "@/lib/city/ask-ways";
+import type { ViewBefore, Way } from "@/lib/city/ask-ways";
 import { showPlaces } from "./ask-scene-tools";
 import type { AskPlace, AskScene } from "./ask-scene-tools";
 
@@ -24,6 +27,8 @@ export interface AnswerChips {
   onFoot: boolean;
   /** the last neighbourhood asked: its centre and reach (m) */
   near: { reach: number; x: number; y: number } | null;
+  /** the answer's steps on the Stadtansicht, in order */
+  steps: OperateStep[];
 }
 
 interface ToolCallPart {
@@ -79,6 +84,7 @@ export function answerChips(answer: readonly UIMessage[]): AnswerChips {
     places: [],
     onFoot: false,
     near: null,
+    steps: [],
   };
   const calls: ToolCallPart[] = answer.flatMap((m) =>
     m.parts.flatMap((p) => (p.type === "tool-call" ? [p] : []))
@@ -109,7 +115,31 @@ export function answerChips(answer: readonly UIMessage[]): AnswerChips {
         .slice(0, 3);
     }
   }
+  out.steps = viewSteps(
+    calls.map((c) => ({
+      name: c.name,
+      input: (c.input ?? {}) as Record<string, unknown>,
+      output: c.output,
+    }))
+  );
   return out;
+}
+
+/**
+ * The chips of an answer as offered: its follow-ups without the ones
+ * asked or offered before (`before`), and the fixed ways from what it
+ * changed of the view as it stood (`view`).
+ */
+export function offeredChips(
+  chips: AnswerChips,
+  before: readonly string[],
+  view: ViewBefore | null
+): AnswerChips & { ways: Way[] } {
+  return {
+    ...chips,
+    questions: freshQuestions(chips.questions, before).slice(0, 2),
+    ways: stateWays(chips.steps, view),
+  };
 }
 
 /** The narrower and the wider reach than `reach`, where there is one. */
@@ -222,23 +252,65 @@ const ReachRow = ({
   );
 };
 
+const WayRow = ({
+  ask,
+  busy,
+  operate,
+  ways,
+}: {
+  ask: (question: string) => void;
+  busy: boolean;
+  operate: (steps: readonly OperateStep[]) => void;
+  ways: readonly Way[];
+}) => (
+  <fieldset aria-label="Weiter" className="flex flex-wrap gap-1">
+    {ways.map((w, i) => (
+      <PlainButton
+        className={`${CHIP} border-primary/40`}
+        data-testid="ask-way"
+        disabled={busy}
+        // reason: an answer's ways never reorder
+        key={`${i}:${w.label}`}
+        onClick={() => {
+          if (w.steps) {
+            operate(w.steps);
+          } else if (w.question) {
+            ask(w.question);
+          }
+        }}
+        type="button"
+      >
+        {w.label}
+      </PlainButton>
+    ))}
+  </fieldset>
+);
+
 export const AnswerChipRows = ({
   ask,
   busy,
   chips,
+  operate,
   places,
   scene,
 }: {
   ask: (question: string) => void;
   /** an answer is on its way: no new question, no glide */
   busy: boolean;
-  chips: AnswerChips;
+  chips: AnswerChips & { ways: Way[] };
+  /** carries a fixed way's steps out on the view */
+  operate: (steps: readonly OperateStep[]) => void;
   /** what `zeige` showed of the answer's places (`placesShown`) */
   places: readonly AskPlace[];
   scene: AskScene;
 }) => {
-  const { near, questions } = chips;
-  if (places.length === 0 && questions.length === 0 && near === null) {
+  const { near, questions, ways } = chips;
+  if (
+    places.length === 0 &&
+    questions.length === 0 &&
+    near === null &&
+    ways.length === 0
+  ) {
     return null;
   }
   return (
@@ -250,6 +322,9 @@ export const AnswerChipRows = ({
           places={places}
           scene={scene}
         />
+      )}
+      {ways.length > 0 && (
+        <WayRow ask={ask} busy={busy} operate={operate} ways={ways} />
       )}
       {near && <ReachRow ask={ask} busy={busy} near={near} />}
       {questions.length > 0 && (

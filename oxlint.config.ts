@@ -151,6 +151,7 @@ export default defineConfig({
         "app/_components/page-view.ts",
         "app/_components/page-visible.ts",
         "app/_components/poc-debug.ts",
+        "app/_components/prompt-flight.ts",
         "app/_components/scene-client.ts",
         "app/_components/scene-host.ts",
         "app/_components/scene-profile.ts",

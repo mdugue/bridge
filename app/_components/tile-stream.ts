@@ -69,6 +69,8 @@ import {
 } from "@/lib/city/ask-items";
 import type { AskedTree } from "@/lib/city/ask-items";
 import { askSets } from "@/lib/city/ask-solids";
+import { trafficStage } from "@/lib/city/layer-stages";
+import type { LayerStage } from "@/lib/city/layer-stages";
 import type { AskSet } from "@/lib/city/ask-solids";
 import { isAllocationFailure } from "@/lib/city/gpu-allocation";
 import type { FeatureInquiry } from "@/lib/city/inquiry-features";
@@ -261,6 +263,8 @@ export interface TrafficSlot {
   hide: () => void;
   /** the ask set for the probe, once the bodies are built */
   asks: () => AskSet<FeatureInquiry> | null;
+  /** the tile's busiest counted section (layer-stages.ts), or null */
+  stage: () => LayerStage | null;
   /** the tile the bodies will hang on (`dressingPart`, as it hangs):
    *  from now on they show and hide with the look's layer (its value of
    *  now first), until `dispose` */
@@ -1084,6 +1088,7 @@ export function trafficSlot(src: TrafficSource): TrafficSlot {
       }
     },
     asks: () => set,
+    stage: () => trafficStage(src.features),
     attach: (at) => {
       tile = at;
       // a layer that is off draws nothing, and one never switched on has

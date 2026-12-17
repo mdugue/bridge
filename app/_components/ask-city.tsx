@@ -69,6 +69,7 @@ import type { WeighedSentence } from "@/lib/city/ask-evidence";
 import { mentionRuns } from "@/lib/city/ask-mentions";
 import type { MentionRun } from "@/lib/city/ask-mentions";
 import { starterQuestions } from "@/lib/city/ask-starters";
+import { flyIntoLine } from "./prompt-flight";
 import {
   COUNT_LABELS,
   COUNT_RADIUS,
@@ -107,14 +108,15 @@ import {
 } from "@/components/ui/trace";
 import { cn } from "cn";
 import { useSidebar } from "@/components/ui/sidebar";
-import { AnswerChipRows, answerChips } from "./ask-chips";
+import { AnswerChipRows, answerChips, offeredChips } from "./ask-chips";
 import { lastAnswer, shownCalls, useShownEffects } from "./ask-effects";
 import type { Operate } from "./ask-effects";
 import { ASK_CARD_ATTR, pageBridge } from "./agent-bridge";
 import type { Bridge } from "./agent-bridge";
 import { namesCityView } from "@/lib/city/ask-surface";
 import type { Surface } from "@/lib/city/ask-surface";
-import { modeOf } from "@/lib/city/city-view-model";
+import type { ViewBefore } from "@/lib/city/ask-ways";
+import { CITY_VIEW_LABEL, modeOf } from "@/lib/city/city-view-model";
 import { clearAskKey, readAskKey, writeAskKey } from "./ask-key";
 import type { AskKey } from "./ask-key";
 import { placesShown } from "@/lib/city/ask-shown";
@@ -347,6 +349,9 @@ const AskCity = ({
             ? stageClass(aside, leftTaken(aside, inquiry !== null, mode))
             : dockClass(aside, verlauf && talking)
         }
+        // the caption covers the picture's bottom: the framing keeps the
+        // places above it (free-view.ts)
+        data-scene-cover=""
         data-stage={stage ? "" : undefined}
         data-testid="ask-dock"
       >
@@ -438,6 +443,7 @@ const AskCity = ({
               <KeyForm
                 // no conversation yet: the answers told ahead come first
                 intro={<AskKonserve away={held !== null} scene={scene} />}
+                waiting={waitingFor(cardQuestion)}
                 // a forgotten key ends the conversation that runs on it
                 onForget={() => {
                   setHeld(null);
@@ -699,13 +705,21 @@ const ModelName = ({ model }: { model: AskModel | undefined }) =>
     </span>
   ) : null;
 
+/** The question a key form holds until a key stands. */
+const waitingFor = (asked: CardQuestion | null): string | null =>
+  asked ? asked.text : null;
+
 const KeyForm = ({
   intro,
   onForget,
   onKey,
+  waiting = null,
 }: {
   /** what the card offers before a key (the Konserve) */
   intro?: ReactNode;
+  /** a question asked before a key stood (a landmark's flag): it is
+   *  asked as soon as one does */
+  waiting?: string | null;
   onForget: () => void;
   onKey: (key: AskKey) => void;
 }) => {
@@ -772,6 +786,18 @@ const KeyForm = ({
         void submit(e);
       }}
     >
+      {waiting && (
+        <p
+          className="rounded-lg bg-primary/8 px-3 py-2 text-[13px]"
+          data-testid="ask-pending"
+        >
+          <span className="font-medium">{waiting}</span>
+          <span className="text-muted-foreground">
+            {" "}
+            stellt Frag die Stadt, sobald dein Schlüssel steht.
+          </span>
+        </p>
+      )}
       {intro}
       <p className="leading-relaxed text-foreground/90">
         Frag nach Gebäuden, Plätzen und Geschichte — die Antwort zeigt dir den
@@ -1420,7 +1446,16 @@ const Conversation = ({
             {turns.slice(from).map((t, i) => {
               const k = from + i;
               const pending = chat.isLoading && k === turns.length - 1;
-              const chips = t.answer.length > 0 ? answerChips(t.answer) : null;
+              const asked =
+                turns.slice(0, k + 1).filter((u) => u.question).length - 1;
+              const chips =
+                t.answer.length > 0
+                  ? offeredChips(
+                      answerChips(t.answer),
+                      askedBefore(turns, k),
+                      viewOf(surfaces.get()[asked])
+                    )
+                  : null;
               // those on the city, the first eight: the chips and the
               // links in the text offer these
               const places = placesShown(chips?.places ?? [], scene.within);
@@ -1462,6 +1497,7 @@ const Conversation = ({
                       ask={askChip}
                       busy={chat.isLoading}
                       chips={chips}
+                      operate={operate}
                       places={places}
                       scene={scene}
                     />
@@ -1638,7 +1674,11 @@ const AskStage = ({
               className="rounded-full border border-white/70 bg-background/85 px-3 py-1 text-[13px] shadow-sm backdrop-blur-md hover:bg-background"
               data-testid="ask-starter"
               key={s}
-              onClick={() => ask(s)}
+              onClick={(event) => {
+                // the chip morphs into the line as a landmark's flag does
+                void flyIntoLine(event.currentTarget);
+                ask(s);
+              }}
               type="button"
             >
               {s}
@@ -1648,6 +1688,8 @@ const AskStage = ({
       )}
       <form
         className="pointer-events-auto mx-auto flex w-full max-w-[36rem] items-center gap-1 rounded-[1.5rem] border border-white/60 bg-background/90 p-1.5 pl-4 shadow-[0_8px_30px_rgb(20_12_40/0.18)] backdrop-blur-xl"
+        // a landmark's flag morphs into it (prompt-flight.ts)
+        data-ask-field=""
         onSubmit={submit}
       >
         {field}
@@ -1703,7 +1745,7 @@ const AskVeil = ({
 }) => (
   <div
     className={cn(
-      "dark pointer-events-auto relative flex min-h-0 flex-col text-center text-foreground [text-shadow:0_1px_12px_rgb(10_8_20/0.55)]",
+      "dark pointer-events-none relative flex min-h-0 flex-col text-center [&_[data-said]]:pointer-events-auto [&_[data-question]]:pointer-events-auto [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_fieldset]:pointer-events-auto text-foreground [text-shadow:0_1px_12px_rgb(10_8_20/0.55)]",
       "transition-[opacity,translate] duration-500 ease-out starting:translate-y-1.5 starting:opacity-0",
       // over the veil a place is white, underlined in the accent; a source
       // is a quiet white: magenta type does not read on the shade
@@ -2114,6 +2156,31 @@ interface Turn {
   question?: UIMessage;
 }
 
+/** A question message's words. */
+function questionWords(message: UIMessage): string {
+  return message.parts
+    .map((p) => (p.type === "text" ? p.content : ""))
+    .join("");
+}
+
+/** What was asked or offered before turn `k`: no chip repeats it. */
+function askedBefore(turns: readonly Turn[], k: number): string[] {
+  return turns
+    .slice(0, k)
+    .flatMap((t) => [
+      ...(t.question ? [questionWords(t.question)] : []),
+      ...answerChips(t.answer).questions,
+    ]);
+}
+
+/** The Stadtansicht as a question's controls held it, or null. */
+function viewOf(surface: Surface | null | undefined): ViewBefore | null {
+  const view = surface?.regler.find((r) => r.label === CITY_VIEW_LABEL)?.value;
+  return typeof view === "object" && view !== null && !Array.isArray(view)
+    ? view
+    : null;
+}
+
 function turnsOf(messages: readonly UIMessage[]): Turn[] {
   const turns: Turn[] = [];
   for (const m of messages) {
@@ -2129,14 +2196,15 @@ function turnsOf(messages: readonly UIMessage[]): Turn[] {
   return turns;
 }
 
-/** What the card says while the model has not answered yet. */
+/** What the card says while the model has not answered yet: the steps
+ *  an answer goes through, in their order (what it looked up then shows
+ *  as its own lines). */
 const WAITING = [
-  "Fragt die Stadt …",
-  "Blättert in der Stadtchronik …",
-  "Klopft an alte Mauern …",
-  "Sortiert die Jahrhunderte …",
-  "Sucht die richtige Ecke …",
-  "Wischt den Staub von alten Plänen …",
+  "Liest deine Frage …",
+  "Wählt, wo es im Stadtwissen nachschaut …",
+  "Sucht Gebäude, Jahreszahlen und Namen …",
+  "Gleicht mit den Quellen ab …",
+  "Sucht den Blick auf den Ort …",
 ];
 /** How long one waiting line stands (ms). */
 const WAITING_MS = 1800;
@@ -2144,10 +2212,19 @@ const WAITING_MS = 1800;
 /** A line that shows at once that the question was heard, and keeps
  *  changing while the model thinks. */
 function useWaitingLine(on: boolean): string {
-  const [n, setN] = useState(() => Math.floor(Math.random() * WAITING.length));
+  const [n, setN] = useState(0);
+  // from the first step each time, and the last one stays
+  const [was, setWas] = useState(on);
+  if (was !== on) {
+    setWas(on);
+    setN(0);
+  }
   useEffect(() => {
     const id = on
-      ? setInterval(() => setN((k) => (k + 1) % WAITING.length), WAITING_MS)
+      ? setInterval(
+          () => setN((k) => Math.min(k + 1, WAITING.length - 1)),
+          WAITING_MS
+        )
       : undefined;
     return () => clearInterval(id);
   }, [on]);
@@ -2343,9 +2420,7 @@ const Question = ({
   /** a desktop's caption: the question a quiet line over its answer */
   stage: boolean;
 }) => {
-  const text = message.parts
-    .map((p) => (p.type === "text" ? p.content : ""))
-    .join("");
+  const text = questionWords(message);
   return stage ? (
     <span className="block text-muted-foreground" data-question="">
       {text}
