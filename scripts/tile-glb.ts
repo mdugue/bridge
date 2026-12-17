@@ -34,7 +34,7 @@ import {
   MeshoptSimplifier,
 } from "meshoptimizer";
 import { packed, welded } from "../lib/city/weld";
-import { ownBuffer, pad, readGlb, writeGlb } from "./glb-container";
+import { ownBuffer, pad, readGlb, writeGlb } from "../lib/city/glb-container";
 import { weldExact } from "./glb-weld";
 import { toExtMeshopt, toKhrMeshopt } from "./khr-meshopt";
 

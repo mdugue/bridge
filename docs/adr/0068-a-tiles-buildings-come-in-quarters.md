@@ -32,7 +32,8 @@ cutting buys most of the gain.
   the Stadtwissen) reads it as before.
 - The viewer holds **one table and one object texture per tile**
   (`city-objects.ts`), shared by its quarters and both levels: what a
-  content marks in it (asked, niched) is the union of its users'. A
+  content marks in it (asked, niched) is the union of its users', and the
+  tile's facade readings are applied to it once. A
   layer answers `holds(i)` for the objects its mesh draws; a scan over
   the table that counts or outlines objects asks it.
 

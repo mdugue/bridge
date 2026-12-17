@@ -17,7 +17,6 @@ import {
   doomedObjects,
   liveTriangles,
   objectBandRows,
-  OBJECT_SOURCE_DORMER,
 } from "@/lib/city/city-mesh";
 import type { CityObjectTable } from "@/lib/city/city-mesh";
 import {
@@ -28,12 +27,7 @@ import {
 import { readFacts } from "@/lib/city/object-facts";
 import type { ObjectFacts } from "@/lib/city/object-facts";
 import type { StructuralMetadata } from "@/lib/city/property-table";
-import {
-  applyFacadeReadings,
-  isFacadeReadings,
-} from "@/lib/city/facade-reading";
-import { createCityObjects } from "./city-objects";
-import type { CityObjects } from "./city-objects";
+import type { HeldCityObjects } from "./city-objects";
 import { paddedPositionBytes, trackedBytesOf } from "./three-utils";
 import { createClayMaterial } from "./visual-style";
 import type { StyleResources } from "./visual-style";
@@ -62,10 +56,6 @@ export interface CityLayer {
    */
   setHidden: (objects: ReadonlySet<number>) => boolean;
   dispose: () => void;
-  /** what street photos say about the tile's facades, once they land
-   *  (lib/city/facade-reading.ts): a fetched file, guarded here; one that
-   *  is not what the build checked leaves them as they are drawn */
-  facadeReadings: (readings: unknown) => void;
   /** what the twin knows about one object (read from the table on demand) */
   facts: (objectIndex: number) => ObjectFacts;
   /** whether the tile's BVH is built (`ensureCityBvh`) — not while the
@@ -120,64 +110,6 @@ export interface CityLayer {
 /** Marker the collision helpers look for on city meshes. */
 export interface CityMesh extends Mesh {
   isCityObjectMesh?: boolean;
-}
-
-/**
- * Reads the style columns of the property table into typed columns. Column
- * by column rather than row by row: a row read would decode every fact
- * string of every object, which only the inquiry card ever needs.
- */
-export function readObjectTable(
-  metadata: StructuralMetadata,
-  count: number
-): CityObjectTable {
-  const table: CityObjectTable = {
-    count,
-    baseZ: new Float32Array(count),
-    building: new Uint8Array(count),
-    eaveH: new Float32Array(count),
-    ensemble: new Uint32Array(count),
-    flags: new Uint16Array(count),
-    group: new Uint32Array(count),
-    glow: new Uint8Array(count),
-    roof: new Float32Array(count * 3),
-    root: new Uint32Array(count),
-    rough: new Float32Array(count),
-    source: new Uint8Array(count),
-    storeyH: new Float32Array(count),
-    tint: new Float32Array(count * 3),
-    winAxis: new Float32Array(count),
-    winH: new Float32Array(count),
-    winStyle: new Uint32Array(count),
-    winW: new Float32Array(count),
-  };
-  const accessor = metadata.tableAccessors[0];
-  // absent columns stay 0 (`source` before plan 034: LoD2)
-  const scalar = (
-    name: string,
-    out: Float32Array | Uint8Array | Uint16Array | Uint32Array
-  ) => accessor?.readColumn(name, out);
-  scalar("baseZ", table.baseZ);
-  scalar("building", table.building);
-  scalar("eaveH", table.eaveH);
-  scalar("flags", table.flags);
-  scalar("glow", table.glow);
-  scalar("root", table.root);
-  // a tile baked before the ensembles: each tree is its own
-  table.ensemble.set(table.root);
-  scalar("ensemble", table.ensemble);
-  scalar("group", table.group);
-  scalar("rough", table.rough);
-  scalar("source", table.source);
-  scalar("storeyH", table.storeyH);
-  // a tile baked before the windows has none (absent columns stay 0)
-  scalar("winAxis", table.winAxis);
-  scalar("winH", table.winH);
-  scalar("winStyle", table.winStyle);
-  scalar("winW", table.winW);
-  scalar("roof", table.roof);
-  scalar("tint", table.tint);
-  return table;
 }
 
 /** One object's facts from the tile's table (ADR 0042); a tile baked before
@@ -241,25 +173,20 @@ export function hangsShown(
  * it (`ensureCityBvh`). `demolished` and `demolishedGroups` are this
  * session's demolitions it takes back (demolitions.ts). `shared` is the
  * tile's object table its quarters and levels share (city-objects.ts),
- * held until the layer is disposed (`release`); without it the layer
- * reads the glTF's own table (a tileset baked before the quarters).
+ * held until the layer is disposed (`release`).
  */
 export function dressCity(
   mesh: Mesh,
   tile: string,
   resources: StyleResources,
+  shared: HeldCityObjects,
   demolished: ReadonlySet<number>,
-  demolishedGroups: ReadonlySet<number> = new Set(),
-  shared?: { objects: CityObjects; release: () => void }
+  demolishedGroups: ReadonlySet<number> = new Set()
 ): CityLayer {
   const { geometry } = mesh;
-  const store =
-    shared?.objects ??
-    createCityObjects(
-      mesh.userData.structuralMetadata as StructuralMetadata,
-      readObjectTable
-    );
-  const { count, metadata, table } = store;
+  const store = shared.objects;
+  const { metadata, table } = store;
+  const { count } = table;
   for (const [from, to] of [
     ["_feature_id_0", "featureId"],
     ["_facade", "facade"],
@@ -376,7 +303,7 @@ export function dressCity(
   // the objects whose windows are niches now (window-niche-layer.ts)
   let niched: ReadonlySet<number> = new Set();
   /** what hangs on a building (`hang`): shown while its objects are */
-  const hangers: { at: number[]; object: Object3D }[] = [];
+  const hangers: { at: readonly number[]; object: Object3D }[] = [];
   const showHangers = () => {
     for (const { at, object } of hangers) {
       object.visible = hangsShown(at, alive, hidden);
@@ -393,7 +320,7 @@ export function dressCity(
       presentCount += 1;
     }
   }
-  const share = shared && count > 0 ? presentCount / count : 1;
+  const share = count > 0 ? presentCount / count : 1;
   const tableBytes = store.tableBytes * share;
   const layer: CityLayer = {
     tile,
@@ -406,21 +333,8 @@ export function dressCity(
       paddedPositionBytes(geometry),
     alive,
     holds: (objectIndex) => present[objectIndex] === 1,
-    holdsBuilding: (buildingId) => {
-      const ids = metadata.tableAccessors[0];
-      if (!(ids && "buildingId" in ids.properties)) {
-        return false;
-      }
-      for (let i = 0; i < count; i += 1) {
-        if (
-          present[i] === 1 &&
-          String(ids.getPropertyValue("buildingId", i)) === buildingId
-        ) {
-          return true;
-        }
-      }
-      return false;
-    },
+    holdsBuilding: (buildingId) =>
+      store.objectsOf(buildingId).some((i) => present[i] === 1),
     demolish: (objectIndex) => {
       const doomed = doomedObjects(table.ensemble, objectIndex);
       // (a tile a dead worker kept the index of has none to rebuild from)
@@ -472,27 +386,7 @@ export function dressCity(
       disposed = true;
       geometry.disposeBoundsTree();
       store.setMarks(layer, null);
-      if (shared) {
-        shared.release();
-      } else {
-        store.dispose();
-      }
-    },
-    facadeReadings: (readings) => {
-      const ids = metadata.tableAccessors[0];
-      if (
-        ids &&
-        isFacadeReadings(readings) &&
-        "buildingId" in ids.properties &&
-        applyFacadeReadings(
-          table.flags,
-          (i) => String(ids.getPropertyValue("buildingId", i)),
-          readings,
-          (i) => table.source[i] === OBJECT_SOURCE_DORMER
-        )
-      ) {
-        store.repack();
-      }
+      shared.release();
     },
     facts: (objectIndex) => readObjectFacts(metadata, objectIndex),
     hasBvh: () => Boolean(geometry.boundsTree),
@@ -521,15 +415,7 @@ export function dressCity(
       await prepared;
     },
     hang: (object, buildingId) => {
-      const ids = metadata.tableAccessors[0];
-      const at: number[] = [];
-      if (ids && "buildingId" in ids.properties) {
-        for (let i = 0; i < count; i += 1) {
-          if (String(ids.getPropertyValue("buildingId", i)) === buildingId) {
-            at.push(i);
-          }
-        }
-      }
+      const at = store.objectsOf(buildingId);
       hangers.push({ at, object });
       showHangers();
     },

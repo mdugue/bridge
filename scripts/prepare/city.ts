@@ -29,9 +29,14 @@ import { onFormations } from "../../lib/city/track-formation";
 import { withPhotoGlass } from "../../lib/city/photo-glass";
 import { WINDOWS_FILE } from "../../lib/city/windows-file";
 import { cityMeshSourceFiles } from "../../lib/city/tile";
+import { epsgToData } from "../../lib/city/frames";
 import { tileExtentOf } from "../../lib/city/site";
 import { FAR_CITY_SIMPLIFY } from "../../lib/city/tileset";
-import type { CityContent, CityFiles } from "../../lib/city/tileset";
+import type {
+  BakedCityQuarter,
+  CityContent,
+  CityFiles,
+} from "../../lib/city/tileset";
 import type { CityJsonDocument } from "../../lib/city/types";
 import { bakeCityMesh, cityMesh } from "../bake-city-mesh";
 import type { BakedCityMesh } from "../city-bake";
@@ -140,27 +145,18 @@ const FAR_CITY_DROPPED: ReadonlySet<number> = new Set([
   OBJECT_SOURCE_PLINTH,
 ]);
 
-/** A quarter of a tile's buildings as the tileset names it: its near and
- *  far glTF and the extent of its vertices (data frame, `CityQuarter`). */
-export interface BakedQuarter {
-  extent: CityQuarter["extent"];
-  far: string;
-  file: string;
-  index: number;
-}
-
 /** What the buildings' cache entry `city_<tile>.json` keeps besides the
  *  glTF: the top, and the quarters there are and their extents. */
 interface CitySummary {
   maxZ: number;
-  quarters: { extent: CityQuarter["extent"]; index: number }[];
+  quarters: Pick<BakedCityQuarter, "extent" | "index">[];
 }
 
 export async function bakeCity(tile: string): Promise<{
   files: CityFiles;
   footprints: string;
   maxZ: number;
-  quarters: BakedQuarter[];
+  quarters: BakedCityQuarter[];
 }> {
   const src = cityMeshSourceFiles(SITE, tile);
   // the ground-floor windows clear the tile's fine ground
@@ -197,12 +193,9 @@ export async function bakeCity(tile: string): Promise<{
   const [minE, minN, maxE, maxN] = tileExtentOf(
     SITE.tiles[TILES.indexOf(tile)]
   );
-  const bounds = [
-    minE - offset.cx,
-    minN - offset.cy,
-    maxE - offset.cx,
-    maxN - offset.cy,
-  ] as const;
+  const low = epsgToData(minE, minN, offset);
+  const high = epsgToData(maxE, maxN, offset);
+  const bounds = [low.x, low.y, high.x, high.y] as const;
   /** the mesh cut into its quarters (`splitQuarters`), once */
   let split: CityQuarter[] | null = null;
   const quartersOf = () => {
@@ -273,7 +266,7 @@ export async function bakeCity(tile: string): Promise<{
     }
     return dropped;
   };
-  const quarters: BakedQuarter[] = [];
+  const quarters: BakedCityQuarter[] = [];
   for (const { extent, index } of summary.quarters) {
     const extras: CityContent = { kind: "city", tileId: tile };
     const name = `city_${tile}_q${index}.glb.gz`;

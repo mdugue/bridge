@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { OBJECT_TEXTURE_WIDTH, objectBandRows } from "@/lib/city/city-mesh";
 import type { StructuralMetadata } from "@/lib/city/property-table";
-import { readObjectTable } from "./city-layer";
 import { createCityObjects } from "./city-objects";
 
 const metadata = (count: number): StructuralMetadata => ({
@@ -21,12 +20,12 @@ const metadata = (count: number): StructuralMetadata => ({
 /** The flags texel of object `i` (band 2, w). */
 function flagOf(objects: ReturnType<typeof createCityObjects>, i: number) {
   const data = objects.texture.image.data as Float32Array;
-  const band = OBJECT_TEXTURE_WIDTH * objectBandRows(objects.count) * 4;
+  const band = OBJECT_TEXTURE_WIDTH * objectBandRows(objects.table.count) * 4;
   return data[2 * band + i * 4 + 3];
 }
 
 test("a tile's users mark its one texture together: the union of their marks", () => {
-  const objects = createCityObjects(metadata(4), readObjectTable);
+  const objects = createCityObjects(metadata(4));
   const bare = flagOf(objects, 1);
   const quarter = {};
   const other = {};

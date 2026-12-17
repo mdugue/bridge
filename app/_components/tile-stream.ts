@@ -74,10 +74,11 @@ import { isAllocationFailure } from "@/lib/city/gpu-allocation";
 import type { FeatureInquiry } from "@/lib/city/inquiry-features";
 import { mapillaryParts } from "@/lib/city/mapillary";
 import type { GroundContext } from "@/lib/city/ground-clamp";
-import { dressCity, readObjectTable } from "./city-layer";
+import { dressCity } from "./city-layer";
 import type { CityLayer } from "./city-layer";
 import { createCityObjects } from "./city-objects";
-import type { CityObjects } from "./city-objects";
+import type { CityObjects, HeldCityObjects } from "./city-objects";
+import { createSharedRasters } from "./shared-rasters";
 import { readTableFile } from "@/lib/city/object-table-glb";
 import { TILE_FETCH_BUDGET_MS } from "@/lib/city/fetch-retry";
 import { GltfContentPlugin } from "./gltf-content";
@@ -1600,17 +1601,6 @@ export function dressingPart(site: DressingSite): LatePart<TileDressing> {
   };
 }
 
-/** Frees a tile's object table once it is there (one that failed was its
- *  waiters' to report). */
-async function disposeWhenGot(got: Promise<CityObjects>): Promise<void> {
-  try {
-    const objects = await got;
-    objects.dispose();
-  } catch {
-    // (its failure was its waiters')
-  }
-}
-
 /** Where a city tile's murals hang (`muralsPart`). */
 export interface MuralSite {
   tile: string;
@@ -1784,10 +1774,10 @@ export class DressingPlugin {
   private readonly loadAborts = new WeakMap<Object3D, AbortController>();
   /** each tile's object table, one for all of its building contents
    *  (city-objects.ts, ADR 0068), while one of them holds it */
-  private readonly objectTables = new Map<
-    string,
-    { got: Promise<CityObjects>; users: number }
-  >();
+  private readonly objectTables = createSharedRasters<CityObjects>(
+    async (file, signal) => await this.fetchObjects(file, signal),
+    (objects) => objects.dispose()
+  );
 
   private readonly ctx: TileStreamContext;
   /** a hung dressing's crowns changed: once per season change for all */
@@ -2024,16 +2014,19 @@ export class DressingPlugin {
     let dressed: Promise<void> | undefined;
     if (extras.kind === "city") {
       const { objects } = extras;
-      const shared = objects
-        ? await streamTimings.timed(
-            "tile:objects",
-            async () => await this.cityObjects(extras.tileId, objects),
-            extras.tileId
-          )
-        : undefined;
+      if (!objects) {
+        throw new Error(
+          `city content of ${extras.tileId} names no object table`
+        );
+      }
+      const shared = await streamTimings.timed(
+        "tile:objects",
+        async () => await this.cityObjects(objects),
+        extras.tileId
+      );
       // left while its table came: the renderer frees what it holds
       if (this.disposed || this.released.has(scene)) {
-        shared?.release();
+        shared.release();
         return;
       }
       streamTimings.timedSync(
@@ -2122,71 +2115,57 @@ export class DressingPlugin {
    * once that one is done with it (the layer's dispose). A table that
    * cannot be fetched fails the content's load, like its glTF would.
    */
-  private async cityObjects(
-    tileId: string,
-    file: string
-  ): Promise<{ objects: CityObjects; release: () => void }> {
-    let entry = this.objectTables.get(tileId);
-    if (!entry) {
-      entry = { got: this.fetchObjects(file), users: 0 };
-      this.objectTables.set(tileId, entry);
-    }
-    const held = entry;
-    held.users += 1;
+  private async cityObjects(file: string): Promise<HeldCityObjects> {
+    const objects = await this.objectTables.acquire(file);
     let released = false;
     const release = () => {
-      if (released) {
-        return;
-      }
-      released = true;
-      held.users -= 1;
-      if (held.users === 0) {
-        if (this.objectTables.get(tileId) === held) {
-          this.objectTables.delete(tileId);
-        }
-        void disposeWhenGot(held.got);
+      if (!released) {
+        released = true;
+        this.objectTables.release(file);
       }
     };
-    try {
-      return { objects: await held.got, release };
-    } catch (error) {
+    if (!objects) {
       release();
-      throw error;
+      throw new Error(`Failed to load the object table ${file}`);
     }
+    return { objects, release };
   }
 
   /** A tile's object table file, taken from the boot's head start where
    *  it asked for it (boot-ahead.ts), else fetched with the tiles' retries. */
-  private async fetchObjects(file: string): Promise<CityObjects> {
+  private async fetchObjects(
+    file: string,
+    signal: AbortSignal
+  ): Promise<CityObjects> {
     const url = this.url(file);
     const ahead = this.ctx.ahead?.(url);
     const got =
       (ahead ? await ahead.got.catch(() => null) : null) ??
       (await fetchBytes(url, {
-        signal: this.lifetime.signal,
+        signal,
         budgetMs: TILE_FETCH_BUDGET_MS,
         gunzip: true,
       }));
     if (!got.ok) {
       throw new Error(`Failed to fetch ${url}: HTTP ${got.status}`);
     }
-    return createCityObjects(readTableFile(got.bytes), readObjectTable);
+    return createCityObjects(readTableFile(got.bytes));
   }
 
   private dressCity(
     scene: Object3D,
     mesh: Mesh,
     extras: CityExtras,
-    shared?: { objects: CityObjects; release: () => void }
+    shared: HeldCityObjects
   ): void {
     const demolished = this.stream.demolished.get(extras.tileId) ?? new Set();
     const city = dressCity(
       mesh,
       extras.tileId,
       this.ctx.styleResources,
+      shared,
       demolished,
-      this.stream.demolishedGroups,
-      shared
+      this.stream.demolishedGroups
     );
     this.stream.cities.add(city);
     const entry: Dressed = { city, late: this.lateParts(scene) };
@@ -2196,27 +2175,24 @@ export class DressingPlugin {
     }
     this.shareHorizon(scene, entry, extras.tileId);
     // What street photos say about the facades lands after the buildings
-    // show; until then (and without it) they are drawn as before.
-    if (extras.facades) {
-      void this.readFacades(scene, entry, city, extras.facades);
+    // show; until then (and without it) they are drawn as before. Read
+    // once for the tile's table, whichever of its contents comes first.
+    if (extras.facades && !shared.objects.facadesAsked) {
+      shared.objects.facadesAsked = true;
+      void this.readFacades(shared.objects, extras.facades);
     }
   }
 
   /** The facade readings of a city tile, fetched until the stream goes
    *  (an abort then is no error to report). */
-  private async readFacades(
-    scene: Object3D,
-    entry: Dressed,
-    city: CityLayer,
-    file: string
-  ): Promise<void> {
+  private async readFacades(objects: CityObjects, file: string): Promise<void> {
     try {
       const readings = await fetchOptionalJson<FacadeReadings>(
         this.url(file),
         this.lifetime.signal
       );
-      if (readings && this.dressed.get(scene) === entry) {
-        city.facadeReadings(readings);
+      if (readings) {
+        objects.facadeReadings(readings);
       }
     } catch (error) {
       if (!isAbortError(error)) {
@@ -2616,6 +2592,7 @@ export class DressingPlugin {
       return;
     }
     this.rasters.clear();
+    this.objectTables.clear();
   }
 
   /**

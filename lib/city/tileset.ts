@@ -279,8 +279,7 @@ export interface CityContent {
  *  names (on both of their tiles in the tileset). */
 export interface CityFiles {
   /** the tile's object table, shared by every building content of it
-   *  (lib/city/object-table-glb.ts); absent in a tileset baked before the
-   *  quarters, whose glTF carry their table themselves */
+   *  (lib/city/object-table-glb.ts); every tile with buildings has one */
   objects?: string;
   /** what street photos say about the tile's facades
    *  (lib/city/facade-reading.ts) */
@@ -409,7 +408,7 @@ const half = (a: number, b: number) => Math.max((b - a) / 2, 1);
 
 /** A 3D Tiles box around an extent of the recentered frame ([minX, minY,
  *  minZ, maxX, maxY, maxZ]), at least a metre in each half-axis. */
-export function extentBox(extent: BakedCityQuarter["extent"]): Box {
+function extentBox(extent: BakedCityQuarter["extent"]): Box {
   const [minX, minY, minZ, maxX, maxY, maxZ] = extent;
   return [
     (minX + maxX) / 2,

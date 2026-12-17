@@ -3,7 +3,7 @@ import { LoadingManager, Vector3 } from "three";
 import type { Mesh } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { readGlb } from "./glb-container";
+import { readGlb } from "../lib/city/glb-container";
 import { toExtMeshopt } from "./khr-meshopt";
 import { simplifyGlb, writeMeshGlb } from "./tile-glb";
 
