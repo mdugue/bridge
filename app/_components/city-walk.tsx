@@ -153,10 +153,11 @@ const CityPalette = dynamic(async () => await import("./city-palette"), {
 async function showOne(
   scene: AskScene,
   place: AskPlace,
-  quiet = false
+  quiet = false,
+  pick = true
 ): Promise<void> {
   const { showPlaces } = await import("./ask-scene-tools");
-  await showPlaces(scene, { ziele: [place] }, undefined, quiet);
+  await showPlaces(scene, { ziele: [place] }, undefined, quiet, pick);
 }
 
 /** Whether the bridge and the Stadtansicht are there: from the chat's
@@ -1064,7 +1065,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     place: PromptedPlace,
     flag: HTMLElement
   ) => {
-    void showOne(askScene, place, true);
+    void showOne(askScene, place, true, false);
     void flyIntoLine(flag);
     askTyped(question);
   };

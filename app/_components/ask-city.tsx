@@ -69,6 +69,7 @@ import type { WeighedSentence } from "@/lib/city/ask-evidence";
 import { mentionRuns } from "@/lib/city/ask-mentions";
 import type { MentionRun } from "@/lib/city/ask-mentions";
 import { starterQuestions } from "@/lib/city/ask-starters";
+import { flyIntoLine } from "./prompt-flight";
 import {
   COUNT_LABELS,
   COUNT_RADIUS,
@@ -1673,7 +1674,11 @@ const AskStage = ({
               className="rounded-full border border-white/70 bg-background/85 px-3 py-1 text-[13px] shadow-sm backdrop-blur-md hover:bg-background"
               data-testid="ask-starter"
               key={s}
-              onClick={() => ask(s)}
+              onClick={(event) => {
+                // the chip morphs into the line as a landmark's flag does
+                void flyIntoLine(event.currentTarget);
+                ask(s);
+              }}
               type="button"
             >
               {s}

@@ -142,10 +142,11 @@ function useKnownLandmarks(site: string): {
       return k ? { ...l, r: k.r, z: k.z } : l;
     });
     // the tileset names a site's dozen most notable; the twin knows a
-    // few hundred more across the city, each with something to ask
+    // few hundred more across the city; one without a fact to ask after
+    // still has its look from above (placePrompt)
     const tiled = new Set(own.map((l) => l.id));
     const more = [...known.values()]
-      .filter((k) => !tiled.has(k.id) && (k.belege?.length ?? 0) > 0)
+      .filter((k) => !tiled.has(k.id))
       .map((k) => ({
         id: k.id,
         name: k.name,
