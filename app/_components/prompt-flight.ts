@@ -95,13 +95,29 @@ async function frames(ms: number, step: (t: number) => void): Promise<void> {
   });
 }
 
-/** Morphs `flag` into the field; a page without one, or a visitor who
- *  asks for less motion, sees none. */
+/** Whether a morph runs: a second press meanwhile asks without one. */
+let flying = false;
+
+/** Morphs `flag` into the field; a page without one, a visitor who asks
+ *  for less motion, or a press while another morph runs sees none. */
 export async function flyIntoLine(flag: HTMLElement): Promise<void> {
   const field = fieldOf();
-  if (!field || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (
+    flying ||
+    !field ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
     return;
   }
+  flying = true;
+  try {
+    await morph(flag, field);
+  } finally {
+    flying = false;
+  }
+}
+
+async function morph(flag: HTMLElement, field: HTMLElement): Promise<void> {
   const from = flag.getBoundingClientRect();
   const look = getComputedStyle(flag);
   const fieldLook = getComputedStyle(field);
@@ -109,6 +125,10 @@ export async function flyIntoLine(flag: HTMLElement): Promise<void> {
   const toPad = px(fieldLook.paddingLeft);
   const fromSize = px(look.fontSize);
   const toRadius = px(fieldLook.borderTopLeftRadius);
+  // the size the field's own text is set in
+  const toSize = px(
+    getComputedStyle(field.querySelector("input, textarea") ?? field).fontSize
+  );
   const ghost = ghostOf(flag);
   document.body.append(ghost);
   flag.style.visibility = "hidden";
@@ -124,9 +144,13 @@ export async function flyIntoLine(flag: HTMLElement): Promise<void> {
       fill: "forwards",
     }
   );
+  let to = restingRect(field);
   await frames(MORPH_MS, (raw) => {
     const t = ease(raw);
-    const to = restingRect(field);
+    // a field gone meanwhile (the stage closed): land where it stood
+    if (field.isConnected) {
+      to = restingRect(field);
+    }
     const lift = Math.sin(Math.PI * t) * ARC_PX;
     Object.assign(ghost.style, {
       left: `${mix(from.left, to.left, t)}px`,
@@ -135,7 +159,7 @@ export async function flyIntoLine(flag: HTMLElement): Promise<void> {
       height: `${mix(from.height, to.height, t)}px`,
       borderRadius: `${mix(from.height / 2, toRadius, t)}px`,
       paddingLeft: `${mix(fromPad, toPad, t)}px`,
-      fontSize: `${mix(fromSize, 14, t)}px`,
+      fontSize: `${mix(fromSize, toSize, t)}px`,
     });
   });
   // the field comes back up under the flag's new shape, and the question
