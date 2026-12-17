@@ -48,7 +48,7 @@ import { arrivalOf as recoveryArrival } from "@/lib/city/gpu-recovery";
 import { lossSeenByPage, restoresLook } from "@/lib/city/gpu-safety";
 import { AltitudeStick } from "./altitude-stick";
 import { BootError } from "./boot-error";
-import { AskLauncher } from "./ask-launcher";
+import { flyIntoLine } from "./prompt-flight";
 import { ControlHintBar } from "./control-hints";
 import { CrashReport } from "./crash-report";
 import { startCrashReports } from "./crash-reports";
@@ -89,6 +89,7 @@ import { stepped } from "@/lib/city/pick-swipe";
 import { SidebarPace } from "./sidebar-pace";
 import { setShownPlaces } from "./shown-places";
 import { StandIns } from "./stand-ins";
+import type { PromptedPlace } from "./stand-ins";
 import { whenVisible } from "./page-visible";
 import {
   afterTask,
@@ -152,10 +153,11 @@ const CityPalette = dynamic(async () => await import("./city-palette"), {
 async function showOne(
   scene: AskScene,
   place: AskPlace,
-  quiet = false
+  quiet = false,
+  pick = true
 ): Promise<void> {
   const { showPlaces } = await import("./ask-scene-tools");
-  await showPlaces(scene, { ziele: [place] }, undefined, quiet);
+  await showPlaces(scene, { ziele: [place] }, undefined, quiet, pick);
 }
 
 /** Whether the bridge and the Stadtansicht are there: from the chat's
@@ -735,8 +737,13 @@ const GpuFailure = ({
 
 /** The landmarks' questions stand on a desktop while no walk is under
  *  way, asked or not: they follow the view (stand-ins.tsx). */
-function promptsStand(walking: unknown, coarse: boolean): boolean {
-  return !(coarse || walking);
+function promptsStand(
+  walking: unknown,
+  coarse: boolean,
+  asking: boolean
+): boolean {
+  // the flags come and go with Frag die Stadt itself (its *Fragen*)
+  return asking && !(coarse || walking);
 }
 
 const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
@@ -1050,6 +1057,17 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     setAsking(true);
     cardCount.current += 1;
     setCardQuestion({ n: cardCount.current, text });
+  };
+  // a landmark's flag: the camera flies to it while the question glides
+  // into the line and is asked, not after the answer came
+  const askPrompted = (
+    question: string,
+    place: PromptedPlace,
+    flag: HTMLElement
+  ) => {
+    void showOne(askScene, place, true, false);
+    void flyIntoLine(flag);
+    askTyped(question);
   };
   const handleCardAnswer = (answer: CardAnswer) => {
     setNarration((told) =>
@@ -1558,8 +1576,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             <>
               <StandIns
                 answered={askPlaces}
-                onPrompt={askTyped}
-                prompting={promptsStand(walking, coarse)}
+                onPrompt={askPrompted}
+                prompting={promptsStand(walking, coarse, asking)}
                 handleRef={handleRef}
                 onStop={(i) => {
                   if (walking) {
@@ -1613,13 +1631,6 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   time={time}
                 />
               )}
-              <AskLauncher
-                asking={asking}
-                coarse={coarse}
-                walking={walking !== null}
-                onOpen={toggleAsk}
-                onSearch={() => setSearching(true)}
-              />
               {asking && (
                 <AskCity
                   cardQuestion={cardQuestion}

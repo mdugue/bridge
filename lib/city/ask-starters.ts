@@ -8,14 +8,10 @@
  */
 import { SITE_ZONE } from "./bike-counts";
 import { turnBetween } from "./plate-pose";
+import type { Beleg, StarterLandmark } from "./starter-evidence";
 
-/** A landmark as the tileset lists it (site CRS). */
-export interface StarterLandmark {
-  name: string;
-  x: number;
-  y: number;
-}
-
+export { BELEGE, belegeOf, withEvidence } from "./starter-evidence";
+export type { Beleg, StarterLandmark } from "./starter-evidence";
 /** What the draw reads of the moment. */
 export interface StarterContext {
   /** the camera (site CRS) and its heading (degrees, clockwise from north) */
@@ -144,27 +140,74 @@ export function withArticle(name: string, c: Case): string {
 /** A template with the place filled in. */
 type Template = (place: string) => string;
 
-// Every question is one the tools can answer from where it is offered:
-// the facts in Stadtwissen (no building's age, no floodlights, no
-// counts), a lookup or two, a change of the view.
-const AHEAD: readonly Template[] = [
-  (p) => `Was ist ${withArticle(p, "nom")} dort vorn?`,
-  (p) => `Wer hat ${withArticle(p, "nom")} gebaut?`,
-  (p) => `Wie alt ist ${withArticle(p, "nom")} vor mir?`,
-  (p) => `Was ist das Kurioseste an ${withArticle(p, "dat")}?`,
-];
-const NEAR: readonly Template[] = [
-  (p) => `Erzähl mir etwas Überraschendes zu ${withArticle(p, "dat")}.`,
-  (p) => `Wie hoch ist ${withArticle(p, "nom")} eigentlich?`,
-  (p) => `Zeig mir ${withArticle(p, "acc")} von oben.`,
-  (p) => `Wonach ist ${withArticle(p, "nom")} benannt?`,
-];
+// Every question is one the tools can answer from where it is offered,
+// and asks for what is seen instead of naming it before the answer does:
+// a landmark's question only where the twin holds its answer (`belege`).
+/** The landmark ahead, named by what it is to the eye. */
+const AHEAD_ANY = "Was ist das für ein Bau vor mir?";
+const AHEAD: Record<Beleg, string> = {
+  architekt: "Wer hat den Bau vor mir entworfen?",
+  entstehung: "Seit wann steht der Bau vor mir?",
+  benannt: "Wonach ist der Bau vor mir benannt?",
+  baustil: "In welchem Stil ist der Bau vor mir gebaut?",
+  spitzname: "Wie nennen die Leute den Bau vor mir?",
+};
+export const NEAR: Record<Beleg, Template> = {
+  architekt: (p) => `Wer hat ${withArticle(p, "acc")} entworfen?`,
+  entstehung: (p) => `Wann entstand ${withArticle(p, "nom")}?`,
+  benannt: (p) => `Wonach ist ${withArticle(p, "nom")} benannt?`,
+  baustil: (p) => `Welchem Baustil folgt ${withArticle(p, "nom")}?`,
+  spitzname: (p) => `Welchen Spitznamen hat ${withArticle(p, "nom")}?`,
+};
+/** A nearby landmark the twin knows nothing to ask about: shown. */
+export const NEAR_ANY: Template = (p) =>
+  `Zeig mir ${withArticle(p, "acc")} von oben.`;
 const NO_PLACE = [
   "Was steht hier vor mir?",
   "Welche Häuser hier stehen unter Denkmalschutz?",
   "Welche Denkmäler stehen hier um die Ecke?",
   "Wo kann man hier einkaufen oder essen?",
 ];
+
+/** The place's questions: the landmark ahead's (by what is seen), else
+ *  the nearest's (named), else the neighbourhood's. */
+function placeQuestions(
+  ahead: StarterLandmark | null,
+  near: StarterLandmark | null
+): string[] {
+  if (ahead) {
+    return [AHEAD_ANY, ...(ahead.belege ?? []).map((b) => AHEAD[b])];
+  }
+  if (near) {
+    const asked = (near.belege ?? []).map((b) => NEAR[b](near.name));
+    return asked.length > 0 ? asked : [NEAR_ANY(near.name)];
+  }
+  return NO_PLACE;
+}
+
+/** Questions about several landmarks round the visitor, where at least
+ *  two of them carry the answer. */
+function areaQuestions(ctx: StarterContext): string[] {
+  const { at } = ctx;
+  if (!at) {
+    return [];
+  }
+  const round = ctx.landmarks.filter(
+    (l) => Math.hypot(l.x - at.x, l.y - at.y) <= AREA_M
+  );
+  const holding = (b: Beleg) =>
+    round.filter((l) => l.belege?.includes(b)).length >= 2;
+  return [
+    ...(holding("architekt") ? ["Wer hat diesen Platz geprägt?"] : []),
+    ...(holding("entstehung")
+      ? ["Was ist der älteste Bau, den ich hier sehe?"]
+      : []),
+  ];
+}
+
+/** How far round the visitor the landmarks of a question about the
+ *  place stand (m). */
+const AREA_M = 400;
 
 const HOURS: Record<"morning" | "day" | "evening" | "night", string[]> = {
   morning: ["Wie sieht dieser Platz im Morgenlicht aus?"],
@@ -240,13 +283,13 @@ function seasonQuestions(now: Date): string[] {
 function cityQuestions(ctx: StarterContext): string[] {
   const out: string[] = [];
   if (ctx.layers.includes("tramLayer")) {
-    out.push("Zeig mir die Straßenbahnen.");
+    out.push("Wo fährt hier gerade eine Straßenbahn?");
   }
   if (ctx.layers.includes("trafficLayer")) {
-    out.push("Zeig mir den Autoverkehr hier.");
+    out.push("Welche Straße hier ist am stärksten befahren?");
   }
   if (ctx.layers.includes("bikeLayer")) {
-    out.push("Zeig mir den Radverkehr.");
+    out.push("Wo wird hier gerade am meisten Rad gefahren?");
   }
   return out;
 }
@@ -254,7 +297,6 @@ function cityQuestions(ctx: StarterContext): string[] {
 const CURIOUS = [
   "Welches Gebäude hier in der Nähe ist das höchste?",
   "Welche Kirche hat den höchsten Turm?",
-  "Welches Denkmal hier ist am seltsamsten?",
 ];
 const PLAY = [
   "Zeig mir das Ganze als Comic.",
@@ -311,7 +353,7 @@ function one<T>(list: readonly T[], random: () => number): T | undefined {
 }
 
 /** Which slot of a set a question fills. */
-export type StarterKind = "ort" | "zeit" | "stadt" | "frei";
+export type StarterKind = "ort" | "zeit" | "stadt" | "frei" | "spiel";
 
 /** A question the moment can offer, and its slot. */
 export interface StarterCandidate {
@@ -327,12 +369,7 @@ export interface StarterCandidate {
  */
 export function starterPool(ctx: StarterContext): StarterCandidate[] {
   const { ahead, near } = placesAround(ctx);
-  let place = NO_PLACE;
-  if (ahead) {
-    place = AHEAD.map((t) => t(ahead.name));
-  } else if (near) {
-    place = NEAR.map((t) => t(near.name));
-  }
+  const place = placeQuestions(ahead, near);
   const time = [...HOURS[hourKind(ctx.now)], ...seasonQuestions(ctx.now)];
   return [
     ...place.map((question) => ({ kind: "ort" as const, question })),
@@ -341,10 +378,11 @@ export function starterPool(ctx: StarterContext): StarterCandidate[] {
       kind: "stadt" as const,
       question,
     })),
-    ...[...CURIOUS, ...PLAY].map((question) => ({
+    ...[...areaQuestions(ctx), ...CURIOUS].map((question) => ({
       kind: "frei" as const,
       question,
     })),
+    ...PLAY.map((question) => ({ kind: "spiel" as const, question })),
   ];
 }
 
@@ -367,7 +405,12 @@ export function starterQuestions(
   const out = [one(of("ort"), random), time, one(of("stadt"), random)].filter(
     (q): q is string => q !== undefined
   );
-  const rest = of("frei");
+  // at most one game (a style, a light) among the four
+  const rest = [...of("frei"), ...of("spiel").slice(0, 1)];
+  const play = one(of("spiel"), random);
+  if (play) {
+    rest.splice(-1, 1, play);
+  }
   while (out.length < STARTERS && rest.length > 0) {
     const i = Math.min(rest.length - 1, Math.floor(random() * rest.length));
     const [q] = rest.splice(i, 1);
