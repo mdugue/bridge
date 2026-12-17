@@ -494,10 +494,12 @@ The button in the corner opens a panel with three tabs.
   my view) puts your settings back; "what would it look like …" changes
   them on trial only, with *Übernehmen* (keep) or *Zurück* (back). Where
   the answer selected its places over yours, *Vorherige Auswahl*
-  (previous selection) in the notice brings yours back. On a desktop a
-  line, *Frag die Stadt …*, stands at the bottom in the middle of the
-  free width; up to three landmarks in view carry a small flag with a
-  question that a click asks; they follow the view, also while talking.
+  (previous selection) in the notice brings yours back. On a desktop
+  *Fragen* shows the field *Frag die Stadt …* at the bottom in the middle
+  of the free width (and hides it again); up to three landmarks in view
+  then carry a small flag with a question that a click asks: the camera
+  flies there at once and the flag turns into the field. The flags
+  follow the view.
   Opened, a few first questions stand over
   the line. The answer shows as a caption over a soft shade, the last
   one only; *Verlauf* in the line's menu (···) shows the whole
@@ -519,12 +521,20 @@ The button in the corner opens a panel with three tabs.
   questions about it ("Erzähl mir von diesem Gebäude.", "Was steht
   daneben?"); a tap asks in the conversation, the model gets the
   selection with its facts, and the answer appears, shortened, in the
-  card too, marked "Erzählt von … (KI)" (told by … (AI)). The camera frames the places it names itself, mostly from
-  above at a slant, so they are seen whole; under the answer each place
+  card too, marked "Erzählt von … (KI)" (told by … (AI)). The camera frames the places it names itself into the part of
+  the picture no panel covers: what stands well in the picture already is
+  only marked, a building is shown low from the front with the sun
+  behind, several places in an overview, and "what do I see" only turns
+  the view. An answer that switches a data layer on flies to where it is
+  seen (the counter with the most cyclists, the busiest street). Under
+  the answer each place
   is a button (a click flies there, *Alle zeigen* shows them together
   while they lie close enough), "nearby" shows the reach it took with
-  *enger* (narrower) and *weiter* (wider), and two or three follow-up
-  questions wait to be tapped. Questions of how many, which is first
+  *enger* (narrower) and *weiter* (wider), after a new style, layer or
+  time fixed ways on (two other styles, *Wie vorher*, *Ebene aus*, *Eine
+  Stunde später*), and at most two follow-up questions that repeat
+  nothing asked before wait to be tapped. The first questions ask about
+  what is seen, and only where the Stadtwissen knows the answer. Questions of how many, which is first
   and how far ("How many lime trees stand here?", "Which is the tallest
   building?", "How far is it to the Kreuzkirche?") it answers by
   counting, ranking and measuring in the city model — every LoD2

@@ -69,6 +69,8 @@ import {
 } from "@/lib/city/ask-items";
 import type { AskedTree } from "@/lib/city/ask-items";
 import { askSets } from "@/lib/city/ask-solids";
+import { trafficStage } from "@/lib/city/layer-stages";
+import type { LayerStage } from "@/lib/city/layer-stages";
 import type { AskSet } from "@/lib/city/ask-solids";
 import { isAllocationFailure } from "@/lib/city/gpu-allocation";
 import type { FeatureInquiry } from "@/lib/city/inquiry-features";
@@ -76,6 +78,11 @@ import { mapillaryParts } from "@/lib/city/mapillary";
 import type { GroundContext } from "@/lib/city/ground-clamp";
 import { dressCity } from "./city-layer";
 import type { CityLayer } from "./city-layer";
+import { createCityObjects } from "./city-objects";
+import type { CityObjects, HeldCityObjects } from "./city-objects";
+import { createSharedRasters } from "./shared-rasters";
+import { readTableFile } from "@/lib/city/object-table-glb";
+import { TILE_FETCH_BUDGET_MS } from "@/lib/city/fetch-retry";
 import { GltfContentPlugin } from "./gltf-content";
 import type { FacadeReadings } from "@/lib/city/facade-reading";
 import { coarseCrownSteps } from "./coarse-crowns-layer";
@@ -83,6 +90,7 @@ import type { CrownWarmup } from "./crown-season";
 import { buildVineyards } from "./cultivated-layer";
 import {
   eitherSignal,
+  fetchBytes,
   fetchFeatures,
   fetchOptionalBinary,
   fetchOptionalJson,
@@ -253,6 +261,8 @@ export interface TrafficSlot {
   hide: () => void;
   /** the ask set for the probe, once the bodies are built */
   asks: () => AskSet<FeatureInquiry> | null;
+  /** the tile's busiest counted section (layer-stages.ts), or null */
+  stage: () => LayerStage | null;
   /** the tile the bodies will hang on (`dressingPart`, as it hangs):
    *  from now on they show and hide with the look's layer (its value of
    *  now first), until `dispose` */
@@ -1089,6 +1099,7 @@ export function trafficSlot(src: TrafficSource): TrafficSlot {
       }
     },
     asks: () => set,
+    stage: () => trafficStage(src.features),
     attach: (at) => {
       tile = at;
       // a layer that is off draws nothing, and one never switched on has
@@ -1766,6 +1777,12 @@ export class DressingPlugin {
    * renderer's parse slots, only to free them at once.
    */
   private readonly loadAborts = new WeakMap<Object3D, AbortController>();
+  /** each tile's object table, one for all of its building contents
+   *  (city-objects.ts, ADR 0068), while one of them holds it */
+  private readonly objectTables = createSharedRasters<CityObjects>(
+    async (file, signal) => await this.fetchObjects(file, signal),
+    (objects) => objects.dispose()
+  );
 
   private readonly ctx: TileStreamContext;
   /** a hung dressing's crowns changed: once per season change for all */
@@ -2001,11 +2018,36 @@ export class DressingPlugin {
     // tile before anything can unload it.)
     let dressed: Promise<void> | undefined;
     if (extras.kind === "city") {
-      streamTimings.timedSync(
-        "tile:city",
-        () => this.dressCity(scene, mesh, extras),
+      const { objects } = extras;
+      if (!objects) {
+        throw new Error(
+          `city content of ${extras.tileId} names no object table`
+        );
+      }
+      const shared = await streamTimings.timed(
+        "tile:objects",
+        async () => await this.cityObjects(objects),
         extras.tileId
       );
+      // left while its table came: the renderer frees what it holds
+      if (this.disposed || this.released.has(scene)) {
+        shared.release();
+        return;
+      }
+      try {
+        streamTimings.timedSync(
+          "tile:city",
+          () => this.dressCity(scene, mesh, extras, shared),
+          extras.tileId
+        );
+      } catch (error) {
+        // no layer came to let go of the table: its hold goes here (a
+        // layer that came lets go as the failed load is released)
+        if (!this.dressed.get(scene)?.city) {
+          shared.release();
+        }
+        throw error;
+      }
       // the murals hang on the full LoD2 only (the far level's walls are
       // simplified by half a metre: lib/city/tileset.ts FAR_CITY_ERROR)
       if ((tile as { geometricError?: number }).geometricError === 0) {
@@ -2081,12 +2123,61 @@ export class DressingPlugin {
     );
   }
 
-  private dressCity(scene: Object3D, mesh: Mesh, extras: CityExtras): void {
+  /**
+   * A tile's object table, fetched once for all of its building contents
+   * (each quarter, both levels) and held while one of them does: `release`
+   * once that one is done with it (the layer's dispose). A table that
+   * cannot be fetched fails the content's load, like its glTF would.
+   */
+  private async cityObjects(file: string): Promise<HeldCityObjects> {
+    const objects = await this.objectTables.acquire(file);
+    let released = false;
+    const release = () => {
+      if (!released) {
+        released = true;
+        this.objectTables.release(file);
+      }
+    };
+    if (!objects) {
+      release();
+      throw new Error(`Failed to load the object table ${file}`);
+    }
+    return { objects, release };
+  }
+
+  /** A tile's object table file, taken from the boot's head start where
+   *  it asked for it (boot-ahead.ts), else fetched with the tiles' retries. */
+  private async fetchObjects(
+    file: string,
+    signal: AbortSignal
+  ): Promise<CityObjects> {
+    const url = this.url(file);
+    const ahead = this.ctx.ahead?.(url);
+    const got =
+      (ahead ? await ahead.got.catch(() => null) : null) ??
+      (await fetchBytes(url, {
+        signal,
+        budgetMs: TILE_FETCH_BUDGET_MS,
+        gunzip: true,
+      }));
+    if (!got.ok) {
+      throw new Error(`Failed to fetch ${url}: HTTP ${got.status}`);
+    }
+    return createCityObjects(readTableFile(got.bytes));
+  }
+
+  private dressCity(
+    scene: Object3D,
+    mesh: Mesh,
+    extras: CityExtras,
+    shared: HeldCityObjects
+  ): void {
     const demolished = this.stream.demolished.get(extras.tileId) ?? new Set();
     const city = dressCity(
       mesh,
       extras.tileId,
       this.ctx.styleResources,
+      shared,
       demolished,
       this.stream.demolishedGroups
     );
@@ -2098,27 +2189,24 @@ export class DressingPlugin {
     }
     this.shareHorizon(scene, entry, extras.tileId);
     // What street photos say about the facades lands after the buildings
-    // show; until then (and without it) they are drawn as before.
-    if (extras.facades) {
-      void this.readFacades(scene, entry, city, extras.facades);
+    // show; until then (and without it) they are drawn as before. Read
+    // once for the tile's table, whichever of its contents comes first.
+    if (extras.facades && !shared.objects.facadesAsked) {
+      shared.objects.facadesAsked = true;
+      void this.readFacades(shared.objects, extras.facades);
     }
   }
 
   /** The facade readings of a city tile, fetched until the stream goes
    *  (an abort then is no error to report). */
-  private async readFacades(
-    scene: Object3D,
-    entry: Dressed,
-    city: CityLayer,
-    file: string
-  ): Promise<void> {
+  private async readFacades(objects: CityObjects, file: string): Promise<void> {
     try {
       const readings = await fetchOptionalJson<FacadeReadings>(
         this.url(file),
         this.lifetime.signal
       );
-      if (readings && this.dressed.get(scene) === entry) {
-        city.facadeReadings(readings);
+      if (readings) {
+        objects.facadeReadings(readings);
       }
     } catch (error) {
       if (!isAbortError(error)) {
@@ -2141,7 +2229,11 @@ export class DressingPlugin {
         tile: tileId,
         root: scene,
         city,
-        murals: async () => await source.forTile(tileId),
+        // a quarter hangs the murals on the buildings it draws
+        murals: async () => {
+          const all = await source.forTile(tileId);
+          return all.filter((m) => city.holdsBuilding(m.building));
+        },
         build: async (murals, signal) =>
           await buildMurals(murals, {
             fileUrl: source.fileUrl,
@@ -2514,6 +2606,7 @@ export class DressingPlugin {
       return;
     }
     this.rasters.clear();
+    this.objectTables.clear();
   }
 
   /**

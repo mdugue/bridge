@@ -15,7 +15,7 @@ import type { AskVisitor } from "./ask-city";
 import type { AskPromptSite } from "./ask-prompt";
 import { hitOf, nearKnowledge } from "./ask-knowledge";
 import type { Knowledge } from "./ask-knowledge";
-import { starterPool, withArticle } from "./ask-starters";
+import { belegeOf, starterPool, withArticle } from "./ask-starters";
 import { SITE_ZONE, zonedTime } from "./bike-counts";
 import type { StarterKind } from "./ask-starters";
 
@@ -191,6 +191,7 @@ export function qaCases(
     name: lm.name,
     x: lm.x,
     y: lm.y,
+    ...belegeOf(lm.facts),
   }));
   const out: QaCase[] = [];
   for (const [i, place] of places.entries()) {
@@ -205,7 +206,10 @@ export function qaCases(
       layers: site.layers.map((layer) => layer.key),
     });
     for (const c of pool) {
-      if (i >= FREE_PLACES && (c.kind === "zeit" || c.kind === "frei")) {
+      if (
+        i >= FREE_PLACES &&
+        (c.kind === "zeit" || c.kind === "frei" || c.kind === "spiel")
+      ) {
         continue;
       }
       out.push({
