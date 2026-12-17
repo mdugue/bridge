@@ -1,4 +1,4 @@
-# ADR 0068: Frag die Stadt directs a scene: free picture, shots, stages, ways on
+# ADR 0069: Frag die Stadt directs a scene: free picture, shots, stages, ways on
 
 - **Status:** accepted
 - **Date:** 2026-12
