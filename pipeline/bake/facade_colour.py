@@ -71,7 +71,7 @@ def measure(wall: dict, img: np.ndarray, cls: np.ndarray, rot: np.ndarray, cam: 
     plaster = (grad < SMOOTH) & upper
     found = _holes(rgb, valid, z_top, z_bot)
     if found is not None:
-        plaster &= ~found[0]
+        plaster &= np.logical_not(found[0])
     px = rgb[plaster]
     if len(px) < PX * PX:
         return out
@@ -164,7 +164,8 @@ def building_colours(readings: list[dict], root: dict[str, str]) -> dict[str, st
         lambda: {True: collections.defaultdict(list), False: collections.defaultdict(list)}
     )
     for r in readings:
-        by[root.get(r["oid"], r["oid"])][r["lit"]][r["seq"]].append(r["lab"])
+        oid: str = r["oid"]
+        by[root.get(oid, oid)][r["lit"]][r["seq"]].append(r["lab"])
     out = {}
     for building, light in sorted(by.items()):
         lit = [np.median(np.array(v), 0) for v in light[True].values()]

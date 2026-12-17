@@ -293,15 +293,16 @@ test("ownFacadeReason names the use, the hall or the listed public building", ()
   expect(ownFacadeReason({ function: "31001_1000" }, 18, 6)).toBeNull();
 });
 
+const toSrgb = (c: number) =>
+  c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+const lightness = (t: TintRgb) => {
+  const s = t.map(toSrgb);
+  return (Math.max(...s) + Math.min(...s)) / 2;
+};
+
 test("a photo's hue and saturation on the palette's lightness, OSM's colour first", () => {
   const id = "DEBY_photo";
   const housing = { function: "31001_1000" };
-  const toSrgb = (c: number) =>
-    c <= 0.003_130_8 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
-  const lightness = (t: TintRgb) => {
-    const s = t.map(toSrgb);
-    return (Math.max(...s) + Math.min(...s)) / 2;
-  };
   const plain = buildingTint(id, housing);
   // a dark, blue-grey photo of a wall: its lightness is the camera's
   const blue = buildingTint(id, housing, "render", { photoColour: "#3a4a6a" });
