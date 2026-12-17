@@ -486,7 +486,8 @@ export function createInquiryProbe(deps: {
     for (let i = 0; i < table.count; i += 1) {
       if (
         table.ensemble[i] === table.ensemble[objectIndex] &&
-        layer.alive[i] === 1
+        layer.alive[i] === 1 &&
+        layer.holds(i)
       ) {
         own.add(i);
       }
@@ -564,7 +565,11 @@ export function createInquiryProbe(deps: {
       const parts = o.building.map((part) => {
         const layer = shown.includes(part.layer)
           ? part.layer
-          : (shown.find((l) => l.tile === part.layer.tile) ?? part.layer);
+          : (shown.find(
+              (l) =>
+                l.tile === part.layer.tile &&
+                [...part.objects].some((i) => l.holds(i))
+            ) ?? part.layer);
         own ||= layer !== part.layer || part.layer === redraw;
         return layer === part.layer ? part : { ...part, layer };
       });
