@@ -31,8 +31,10 @@ import { createCoalescer } from "@/lib/city/coalesce";
 import { createMissingPartWord } from "@/lib/city/missing-part-word";
 import { createRecount } from "@/lib/city/recount";
 import {
+  createFrameWaiter,
   REST_SLICE_MS,
   SLICE_MS,
+  setFrameWait,
   setSliceBudget,
 } from "@/lib/city/build-steps";
 import { createFramePace, createStillness } from "@/lib/city/frame-pace";
@@ -4260,7 +4262,19 @@ async function bootApp(
   // or an overlay would come again every frame — into the trail's storage
   // and the reports' count, behind a frozen picture — and never reach
   // onFrameFailed, which stops the loop and decides the reload.
+  // The dressings' slices keep to their share of each of the loop's
+  // frames and wait for the next one (build-steps.ts `setFrameWait`).
+  const frameTicks = createFrameWaiter();
+  setFrameWait(frameTicks.wait);
+  cleanups.push(() => {
+    setFrameWait(null);
+    frameTicks.tick();
+  });
   void renderer.setAnimationLoop((time) => {
+    // (whatever the tick does, the builds count it: a held frame costs
+    // nothing and leaves them its room)
+    const tickStart = performance.now();
+    queueMicrotask(() => frameTicks.tick(performance.now() - tickStart));
     // Paused by the e2e specs around HUD-only steps (poc-debug.ts); on resume
     // the clamp in the frame keeps the skipped time from jumping the scene.
     if (pocFramesHeld()) {

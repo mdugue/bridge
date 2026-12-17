@@ -1128,8 +1128,13 @@ stays their measure; the tile cache counts true bytes.
   bridges and ballast, the tram, the street furniture and the ask sets
   are generators that `yield` between features, cells, draped triangles
   and runs of copied floats; the dressing runs each in slices of 8 ms
-  (`inSlices`) and gives the main thread back between them, so input
-  and frames go on while a tile dresses. Each pause costs a frame — on
+  (`inSlices`) and gives the thread back between them, so input
+  and frames go on while a tile dresses. In the scene's worker a slice
+  waits for the loop's next frame (`setFrameWait`, at most 50 ms), not
+  for the next task: `scheduler.yield` resumes ahead of every other
+  task, and its continuations kept the animation frame and the page's
+  input waiting — the city stood for up to 2 s while a tile dressed
+  (M1 Max, 2026-12-17: input to the next picture, p90, 1.4 s → 28 ms). Each pause costs a frame — on
   a phone 30 ms and more — so while nothing on screen moves (the camera
   300 ms unmoved, no data layer moving, no export) the slices are 30 ms (`setSliceBudget`, create-app.ts): the picture
   holds still, and the tile under way lands in less than half the
@@ -1707,11 +1712,17 @@ of its content root (`late-parts.ts`): a terrain level's dressing, a
 city tile's murals, a data layer's traffic bodies (owned by the
 dressing that carries their slot). One lifecycle builds each in its
 turn, weighs it from its build, compiles it before it hangs and frees
-it once its compile has ended; two hang policies differ only in when
-it hangs — a dressing once its compile wait is over (a level's
-hand-over waits on it, below; a compile that then runs out of memory
-takes it down again), the murals and the traffic bodies once their
-compile has ended (nothing waits on them). The heavy dressing — vegetation,
+it once its compile has ended. A part hangs once its compile has
+ended: one hung uncompiled is compiled by the next frame, synchronously
+in the GPU process, and on a cold shader cache that was up to 17
+pipelines in one 6.6 s block, the whole tab without a frame (M1 Max,
+2026-12-17). Two policies differ in what waits: a dressing is `ready`
+once its compile wait is over (a level's hand-over waits on that, below)
+and frees the lane for the next build, and hangs regardless after
+`HANG_WAIT_MS` (20 s: SwiftShader compiles a frame's worth at a time and
+would keep the trees off for minutes; a compile that then runs out of
+memory takes it down again); the murals and the traffic bodies hold the
+lane through their compile wait. The heavy dressing — vegetation,
 lamps, monuments, rails — waits behind a gate the HUD opens after the handover
 (`startStreaming`, [ADR 0024](./adr/0024-site-streams-as-3d-tiles.md)'s
 second phase) and is built one tile at a time in the site's lane, with

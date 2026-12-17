@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import {
+  createFrameWaiter,
   finished,
   inRuns,
   inSlices,
   onlyWhile,
   REST_SLICE_MS,
   SLICE_MS,
+  setFrameWait,
   setSliceBudget,
 } from "./build-steps";
 import type { Steps } from "./build-steps";
@@ -120,4 +122,66 @@ test("inSlices takes the budget the scene set", async () => {
   expect(moving).toBe(SLICE_MS);
   expect(resting).toBe(REST_SLICE_MS);
   expect(lapsed).toBe(SLICE_MS);
+});
+
+/** A few ms on, the microtasks and timers before it run. */
+async function later(): Promise<void> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, 5);
+  });
+}
+
+test("where the scene draws, the builds take their share of a frame, then wait for the next", async () => {
+  let t = 0;
+  const frames = createFrameWaiter({ maxMs: 60_000, now: () => t });
+  // a frame every 100 ms that costs 20: the builds may take 60 after it
+  frames.tick(20);
+  t = 100;
+  frames.tick(20);
+  let done = false;
+  t = 130;
+  await frames.wait();
+  t = 200;
+  const waitFor = async () => {
+    await frames.wait();
+    done = true;
+  };
+  const waiting = waitFor();
+  await later();
+  expect(done).toBe(false);
+  frames.tick(20);
+  await waiting;
+  expect(done).toBe(true);
+});
+
+test("a slice of a scene that draws runs after its frame", async () => {
+  const frames = createFrameWaiter({ maxMs: 60_000 });
+  setFrameWait(frames.wait);
+  try {
+    const log: number[] = [];
+    let t = 0;
+    const run = inSlices(counted(2, log), {
+      now: () => {
+        t += 10;
+        return t;
+      },
+    });
+    await later();
+    // the first slice ran its time, and no frame was drawn yet
+    expect(log).toEqual([0]);
+    frames.tick();
+    await later();
+    expect(log).toEqual([0, 1]);
+    expect(await run).toBe(2);
+  } finally {
+    setFrameWait(null);
+  }
+});
+
+test("a frame that does not come holds a slice no longer than its cap", async () => {
+  const frames = createFrameWaiter({ maxMs: 5 });
+  await frames.wait();
+  const started = performance.now();
+  await frames.wait();
+  expect(performance.now() - started).toBeLessThan(1000);
 });
