@@ -297,17 +297,16 @@ export async function writeMeshGlb(input: MeshInput): Promise<Uint8Array> {
  * A glb `writeMeshGlb` wrote, with every vertex its shape does not need
  * dropped (meshopt's simplifier, no attribute weighed): none moves the
  * surface more than `error` (m, of a mesh `extent` m across at most); the
- * vertices left keep their attributes as they were, and `table` goes back
- * on as it was (gltf-transform reads no EXT_structural_metadata). It reads
- * the written glb, so the result is that file simplified and nothing else
- * — but for the objects whose `source` column `drop` names: their
- * triangles go first (their rows stay, the ids are the near level's).
+ * vertices left keep their attributes as they were. It reads the written
+ * glb, so the result is that file simplified and nothing else — but for
+ * the objects `drop` names by their `_FEATURE_ID_0`: their triangles go
+ * first. No property table goes on (a tile's buildings carry theirs in a
+ * file of its own, `writeTableGlb`).
  */
 export async function simplifyGlb(
   glb: Uint8Array,
   error: number,
-  table?: PropertyTable,
-  drop?: ReadonlySet<number>
+  drop?: (id: number) => boolean
 ): Promise<Uint8Array> {
   const nodeIO = await io();
   await MeshoptSimplifier.ready;
@@ -320,11 +319,10 @@ export async function simplifyGlb(
       method: EXTMeshoptCompression.EncoderMethod.QUANTIZE,
     });
   await doc.transform(dequantize({ pattern: QUANTIZE.pattern }), weldExact());
-  const source = table?.properties.source;
-  if (drop?.size && source?.type === "SCALAR") {
+  if (drop) {
     for (const mesh of doc.getRoot().listMeshes()) {
       for (const prim of mesh.listPrimitives()) {
-        dropObjects(prim, (id) => drop.has(source.values[id]));
+        dropObjects(prim, drop);
       }
     }
   }
@@ -341,8 +339,19 @@ export async function simplifyGlb(
     reorder({ encoder: MeshoptEncoder }),
     quantize(QUANTIZE)
   );
-  const out = await nodeIO.writeBinary(doc);
-  return toKhrMeshopt(table ? addPropertyTable(out, table) : out);
+  return toKhrMeshopt(await nodeIO.writeBinary(doc));
+}
+
+/**
+ * A glb that holds nothing but a property table (EXT_structural_metadata,
+ * as `addPropertyTable` writes it): a tile's object table, read once for
+ * all of its building contents (lib/city/object-table-glb.ts).
+ */
+export function writeTableGlb(table: PropertyTable): Uint8Array {
+  return addPropertyTable(
+    writeGlb({ asset: { version: "2.0" }, buffers: [{ byteLength: 0 }] }, []),
+    table
+  );
 }
 
 /** `prim` without the triangles of the objects `gone` names (by their

@@ -10,12 +10,18 @@
  * Tree, per site tile:
  *
  *   tile           no content                     refine ADD   (always, once visible)
- *     ├ buildings far  content: the LoD2, simplified  refine REPLACE
- *     │   └ buildings    content: the LoD2 as baked
+ *     ├ buildings far  content: a quarter's LoD2, simplified  refine REPLACE
+ *     │   └ buildings    content: the quarter's LoD2 as baked
+ *     ├ … one such pair per quarter of the tile that has buildings (≤ 4)
  *     └ terrain L1 content: 512² terrain         refine REPLACE
  *         └ terrain L0 content: TIN terrain + the tile's dressing
  *
- * The buildings of a tile load whenever the tile is in view, far off as the
+ * A tile's buildings come in its four quarters (ADR 0068), each with a box
+ * around its own buildings: the near level is asked for where the camera
+ * comes near a quarter, not the whole tile. Every quarter draws with the
+ * tile's feature ids and one object table for all of them
+ * (`CityFiles.objects`). The buildings of a tile load whenever the tile is
+ * in view, far off as the
  * same LoD2 simplified to half a metre (half of the triangles; what goes
  * is small roof detail and the per-vertex facade detail — windows along
  * the ground, doors — that nothing resolves at that distance), and near as
@@ -272,6 +278,10 @@ export interface CityContent {
 /** The side files the buildings are dressed with, by their published
  *  names (on both of their tiles in the tileset). */
 export interface CityFiles {
+  /** the tile's object table, shared by every building content of it
+   *  (lib/city/object-table-glb.ts); absent in a tileset baked before the
+   *  quarters, whose glTF carry their table themselves */
+  objects?: string;
   /** what street photos say about the tile's facades
    *  (lib/city/facade-reading.ts) */
   facades?: string;
@@ -326,12 +336,24 @@ export interface TilesetExtras {
   trams?: string;
 }
 
+/** One quarter of a tile's buildings (scripts/city-quarters.ts). */
+export interface BakedCityQuarter {
+  /** its vertices' extent in the recentered data frame: [minX, minY, minZ,
+   *  maxX, maxY, maxZ] */
+  extent: readonly [number, number, number, number, number, number];
+  /** the same buildings simplified (`FAR_CITY_SIMPLIFY`) */
+  far: string;
+  /** the buildings as baked */
+  file: string;
+  /** 0 south-west, 1 south-east, 2 north-west, 3 north-east */
+  index: number;
+}
+
 /** Everything the bake knows about one tile when it writes the tree. */
 export interface BakedTile {
   bounds: TerrainBounds;
-  city: string;
-  /** the same buildings simplified (`FAR_CITY_SIMPLIFY`) */
-  cityFar: string;
+  /** its buildings by quarter; none where the tile has none */
+  city: readonly BakedCityQuarter[];
   /** the side files each content is dressed with */
   files: { city: CityFiles; terrain: Record<0 | 1, TerrainFiles> };
   id: string;
@@ -382,6 +404,50 @@ export function tileBox(
   ];
 }
 
+/** Half of a box's side from `a` to `b`, at least a metre. */
+const half = (a: number, b: number) => Math.max((b - a) / 2, 1);
+
+/** A 3D Tiles box around an extent of the recentered frame ([minX, minY,
+ *  minZ, maxX, maxY, maxZ]), at least a metre in each half-axis. */
+export function extentBox(extent: BakedCityQuarter["extent"]): Box {
+  const [minX, minY, minZ, maxX, maxY, maxZ] = extent;
+  return [
+    (minX + maxX) / 2,
+    (minY + maxY) / 2,
+    (minZ + maxZ) / 2,
+    half(minX, maxX),
+    0,
+    0,
+    0,
+    half(minY, maxY),
+    0,
+    0,
+    0,
+    half(minZ, maxZ),
+  ];
+}
+
+/** A quarter's buildings: far as the parent, near as its one child, both
+ *  in a box around the quarter's own buildings. */
+function quarterNode(quarter: BakedCityQuarter, files: CityFiles) {
+  const boundingVolume = { box: extentBox(quarter.extent) };
+  return {
+    boundingVolume,
+    geometricError: FAR_CITY_ERROR,
+    refine: "REPLACE",
+    content: { uri: quarter.far },
+    extras: files,
+    children: [
+      {
+        boundingVolume,
+        geometricError: 0,
+        content: { uri: quarter.file },
+        extras: files,
+      },
+    ],
+  };
+}
+
 function tileNode(tile: BakedTile, offset: { cx: number; cy: number }) {
   const boundingVolume = { box: tileBox(tile.bounds, tile.zRange, offset) };
   return {
@@ -389,21 +455,7 @@ function tileNode(tile: BakedTile, offset: { cx: number; cy: number }) {
     geometricError: TILE_ERROR,
     refine: "ADD",
     children: [
-      {
-        boundingVolume,
-        geometricError: FAR_CITY_ERROR,
-        refine: "REPLACE",
-        content: { uri: tile.cityFar },
-        extras: tile.files.city,
-        children: [
-          {
-            boundingVolume,
-            geometricError: 0,
-            content: { uri: tile.city },
-            extras: tile.files.city,
-          },
-        ],
-      },
+      ...tile.city.map((q) => quarterNode(q, tile.files.city)),
       {
         boundingVolume,
         geometricError: COARSE_TERRAIN_ERROR,

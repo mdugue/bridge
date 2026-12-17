@@ -1123,7 +1123,8 @@ from the Geofabrik extract — no Overpass.
 `prepare-sites.ts` → `prepare-data.ts <site>` for every ready site, then the
 index `public/data/sites.json` the start page and `app/[site]` read): per
 site the tileset (`tileset.json`, `tileset-spawn.json`), per tile
-`city_<tile>.glb.gz`, `terrain_<tile>_l0|l1.glb.gz`, `footprints_<tile>.json`
+`city_<tile>_q<n>[_far].glb.gz` (a quarter's buildings, ADR 0068) with the
+tile's `objects_<tile>.glb.gz`, `terrain_<tile>_l0|l1.glb.gz`, `footprints_<tile>.json`
 and the side files, all content-hashed under `public/data/<site>/` with its
 `manifest.json` (and the shared `sites.json`) as the no-cache entries. `scripts/tile-glb.ts` owns the
 glTF writing (meshopt, quantisation, the feature table); the `.tif` and the
