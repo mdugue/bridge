@@ -104,7 +104,7 @@ import type { AskedInquiry, AskOver } from "./scene-status";
 import type { SceneTabId } from "./scene-tabs";
 import { StreamPill } from "./stream-pill";
 import { readStoredStyle, rememberStyle } from "./style-memory";
-import { INITIAL_MINUTES, useSceneTime } from "./scene-time";
+import { INITIAL_MINUTES, summerDay, useSceneTime } from "./scene-time";
 import { useSite } from "./site-context";
 import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
@@ -263,8 +263,9 @@ function bootFailureOf(
     : null;
 }
 
-// Evaluated once in the browser (the component is loaded with ssr: false).
-const INITIAL_DATE = new Date();
+// Evaluated once in the browser (the component is loaded with ssr: false):
+// a summer day of this year, not today; *Jetzt* sets today.
+const INITIAL_DATE = summerDay(new Date());
 
 /** A little air after the veil is gone before the heavy work resumes. */
 const STREAM_SETTLE_MS = 250;
@@ -1732,8 +1733,9 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             }
             setAsking(true);
           }}
-          onDefaultTime={() => time.set(time.day, INITIAL_MINUTES)}
+          onDefaultTime={() => time.set(INITIAL_DATE, INITIAL_MINUTES)}
           onExport={exportImage}
+          onNow={() => time.setInstant(new Date())}
           onStudy={exportStudy}
           onTab={setTab}
           onTeleport={(x, y) => {

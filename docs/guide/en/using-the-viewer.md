@@ -556,8 +556,12 @@ The button in the corner opens a panel with three tabs.
 - **Sonne & Zeit** ("sun and time") — a date picker and a time-of-day slider.
   The slider's colour band marks that day's real sunrise and sunset. The
   sun's position is computed for Dresden for the chosen instant; shadows,
-  sky, fog colours and the dusk glow in buildings follow it. *Standardzeit*
-  returns to 14:00, the time the default look is tuned for.
+  sky, fog colours and the dusk glow in buildings follow it. The scene
+  opens on a summer day, 18 July of the current year, at 14:00: the trees
+  in full leaf, the sun high but still casting readable shadows, sunset
+  after 21:00. *Jetzt* ("now") sets today's date and the current time;
+  *Standardzeit* returns to the summer day at 14:00, the instant the
+  default look is tuned for.
   Below, the **Verschattungsstudie** ("shadow study"): chips for 21 March,
   21 June and 21 December of the year shown and for 9, 12, 15 and 18
   o'clock set the sun in one click; *Als Blatt speichern* renders the
