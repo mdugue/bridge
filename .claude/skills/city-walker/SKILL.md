@@ -371,8 +371,9 @@ and therefore what keeps builds out of frames:
   drawable against the scene target (shown and unculled for the call);
   tiles await it in `processTileModel`, dressings compile one
   representative per material + draw kind + attribute layout
-  (`compileRepresentatives` in `tile-stream.ts`), both capped at
-  `COMPILE_WAIT_MS`. The crowns a date change may switch to are warmed by
+  (`compileRepresentatives` in `tile-stream.ts`), both waited on for at
+  most `COMPILE_WAIT_MS`; a late part (a dressing) hangs only once its
+  compile has ended, whatever waited (late-parts.ts). The crowns a date change may switch to are warmed by
   stand-ins (`crownWarmup`). **One compile at a time**: every
   `compileAsync` goes through `compileInTurn` (compile-lanes.ts) — r187
   keeps a compile's state (target, call depth, render context) on the
