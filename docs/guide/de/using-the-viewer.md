@@ -525,10 +525,11 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   meiner Ansicht* bringt deine Einstellungen zurück; „wie sähe es aus …“
   stellt es nur zur Probe um, mit *Übernehmen* oder *Zurück*. Hat die
   Antwort ihre Orte statt deiner Auswahl ausgewählt, holt *Vorherige
-  Auswahl* im Hinweis deine zurück. Am Rechner steht unten in der Mitte
-  der freien Fläche eine Zeile, *Frag die Stadt …*; an bis zu drei
-  Wahrzeichen im Bild hängt dazu ein Fähnchen mit einer Frage, die ein
-  Klick stellt; sie folgen dem Blick, auch im Gespräch. Geöffnet stehen über der Zeile ein paar erste Fragen.
+  Auswahl* im Hinweis deine zurück. Am Rechner blendet *Fragen* unten in der
+  Mitte der freien Fläche das Feld *Frag die Stadt …* ein (und wieder
+  aus); an bis zu drei Wahrzeichen im Bild hängt dann ein Fähnchen mit
+  einer Frage, die ein Klick stellt: die Kamera fliegt sofort hin, das
+  Fähnchen verwandelt sich ins Feld. Die Fähnchen folgen dem Blick. Geöffnet stehen über der Zeile ein paar erste Fragen.
   Die Antwort erscheint als Untertitel über einem weichen Schatten,
   nur die letzte; *Verlauf* im Menü (···) an der Zeile zeigt das ganze
   Gespräch, die älteren Wechsel blasser. Auf dem Telefon ist die Frage ein Blatt am unteren Rand:
@@ -551,12 +552,21 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   von diesem Gebäude.“, „Was steht daneben?“); ein Tipp fragt im
   Gespräch, das Modell bekommt das Ausgewählte mit seinen Fakten, und die
   Antwort steht gekürzt auch in der Karte, als „Erzählt von … (KI)“
-  gekennzeichnet. Die Kamera rahmt die genannten Orte selbst, meist von
-  schräg oben, so dass sie ganz zu sehen sind; darunter steht jeder Ort
+  gekennzeichnet. Die Kamera rahmt die genannten Orte selbst in den Teil
+  des Bildes, den keine Fläche verdeckt: was schon gut im Bild steht,
+  wird nur markiert, ein Gebäude zeigt sie niedrig von vorn mit der Sonne
+  im Rücken, mehrere Orte im Überblick, und „was sehe ich“ dreht nur den
+  Blick. Schaltet eine Antwort eine Datenebene ein, fliegt die Kamera
+  dorthin, wo man sie gut sieht (die Zählstelle mit den meisten
+  Radfahrern, die am stärksten befahrene Straße). Darunter steht jeder Ort
   als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
   solange sie nah genug beieinander liegen), bei „in der Nähe“ der
-  genommene Umkreis mit *enger* und *weiter*, und zwei oder drei
-  Folgefragen zum Antippen. Fragen nach Anzahl, Rang und Abstand („Wie
+  genommene Umkreis mit *enger* und *weiter*, nach einem neuen Stil,
+  einer Ebene oder einer Uhrzeit feste Wege (zwei andere Stile, *Wie
+  vorher*, *Ebene aus*, *Eine Stunde später*) und höchstens zwei
+  Folgefragen, die nichts wiederholen, was schon gefragt war. Die ersten
+  Fragen fragen nach dem, was man sieht, und nur, wo das Stadtwissen die
+  Antwort kennt. Fragen nach Anzahl, Rang und Abstand („Wie
   viele Linden stehen hier?“, „Welches ist das höchste Gebäude?“, „Wie
   weit ist es zur Kreuzkirche?“) beantwortet es, indem es im
   Stadtmodell zählt, ordnet und misst — jedes LoD2-Gebäude, die Bäume

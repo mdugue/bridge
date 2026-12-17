@@ -15,6 +15,7 @@
  * so a test drives a whole turn with a scripted adapter
  * (`@tanstack/ai/testing`).
  */
+import { historyNotes } from "./ask-history";
 import {
   chat,
   chatParamsFromRequestBody,
@@ -540,6 +541,12 @@ function briefed(run: AskRun): AskRun["messages"] {
   for (const [i, surface] of (run.surfaces ?? []).entries()) {
     if (surface && i < questions) {
       notes[i] = (notes[i] ?? "") + surfaceText(surface);
+    }
+  }
+  // the course so far under each question, from the rows before it
+  for (const [i, course] of historyNotes(rows).entries()) {
+    if (course) {
+      notes[i] = (notes[i] ?? "") + course;
     }
   }
   return withNotesOnQuestions(rows, notes);
