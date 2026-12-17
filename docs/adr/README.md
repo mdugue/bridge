@@ -46,12 +46,13 @@ how it is built.
 | [0065](./0065-the-scene-has-stand-ins-on-the-page.md) | The places worth reaching in the picture have invisible stand-ins over the canvas, placed by the scene when the view settles (at most 24, never under a panel, no pointer): the keyboard, a screen reader and the agent bridge reach into the 3D view through them |
 | [0066](./0066-frag-die-stadt-answers-in-the-city.md) | Frag die Stadt answers in the city: the last turn shows (on a desktop see 0067) (*Verlauf* for all), says what an answer changed in a notice with its way back |
 | [0067](./0067-frag-die-stadt-is-a-line-and-a-caption-on-a-desktop.md) | On a desktop Frag die Stadt is a line at the bottom centre and, talking, a caption over a soft veil; first questions stand over the field and as flags at landmarks in view |
+| [0070](./0070-facade-hue-read-from-street-panoramas.md) | A facade's hue and saturation are read from street panoramas where OSM maps no colour; its lightness stays the palette's, baked into the tint |
 
 ## Numbering
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0067; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
+highest ever used (0070; 0062, 0068 and 0069 are taken by open PRs), checked against main and the open PRs' branches.
 
 ## Format
 

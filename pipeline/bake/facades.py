@@ -88,6 +88,8 @@ MAX_SEQ = 3
 # the traits' fetch: the window axes' place is the mean of the drives that
 # saw the wall (window_axes.py), so as many as there are, up to this
 MAX_SEQ_TRAITS = 6
+# the drives a wall's colour is read from (facade_colour.py): two must agree
+MAX_SEQ_COLOUR = 3
 
 # the glass reading (facade_glass.py): any camera, a little further out
 PHOTO_FIELDS = (
@@ -164,8 +166,15 @@ def measured_path(tile: Tile) -> Path:
     return v2 if v2.exists() else legacy_cache_path(tile)
 
 
-def _images_path(tile: Tile) -> Path:
+def images_path(tile: Tile) -> Path:
+    """The panoramas near the tile, with when each was taken."""
     return cache_dir(tile) / f"{tile.id}.images.json"
+
+
+def colour_path(tile: Tile) -> Path:
+    """The plaster colours (facade_colour.py), measured on the same
+    panoramas in a fetch of their own, the poses turned onto the grid."""
+    return cache_dir(tile) / f"{tile.id}.colour.jsonl"
 
 
 def _photos_path(tile: Tile) -> Path:
@@ -775,11 +784,13 @@ def measure_image(job: dict) -> dict:
     that does not load (`_failed`) — says `own`: the glass cache notes it
     and gives the photo up after MAX_FAILS (`_done`), unless a whole run
     shares it (`_note_fails`)."""
-    from . import facade_glass, facade_measure, facade_traits
+    from . import facade_colour, facade_glass, facade_measure, facade_traits
     from .facade_measure import EYE_M, class_map, load_image, rotation_matrix
 
     kind = job.get("kind")
-    measure = facade_traits.measure if kind == "traits" else facade_measure.measure
+    measure = {"traits": facade_traits.measure, "colour": facade_colour.measure}.get(
+        kind or "", facade_measure.measure
+    )
     iid = job["img"]
     if not job.get("rot") or not job.get("url"):
         return {"img": iid, "skip": "no pose or thumbnail"}
@@ -1009,7 +1020,8 @@ def fetch(tile: Tile, kind: str = "facades") -> None:
     """Measure the tile's facades on its photos, caching per image:
     `kind` "facades" the readings and the ground floor's profile on the
     panoramas (facade_measure.py, the v2 cache), "traits" their trait
-    profiles (facade_traits.py, the v4 cache), "glass" the glass readings
+    profiles (facade_traits.py, the v4 cache), "colour" their plaster's
+    colour (facade_colour.py), "glass" the glass readings
     on the photos of every camera (facade_glass.py, `glass_path`)."""
     if not tile.mapillary:
         return
@@ -1023,7 +1035,7 @@ def fetch(tile: Tile, kind: str = "facades") -> None:
     # the facades cache keeps its measurements as they were taken
     gamma = (
         grid_convergence(tile.epsg, (x0 + x1) / 2, (y0 + y1) / 2)
-        if kind in ("traits", "glass")
+        if kind in ("traits", "glass", "colour")
         else 0.0
     )
     if kind == "glass":
@@ -1038,13 +1050,14 @@ def fetch(tile: Tile, kind: str = "facades") -> None:
     else:
         _fetch_signs(tile)
         images = _cached_json(
-            _images_path(tile),
+            images_path(tile),
             lambda: _search_tile(
                 tile, "images", {"fields": IMAGE_FIELDS, "is_pano": "true"}, NEAR_M
             ),
         )
-        jobs = plan(city, images, tile.epsg, MAX_SEQ_TRAITS if kind == "traits" else MAX_SEQ)
-        out = traits_path(tile) if kind == "traits" else cache_path(tile)
+        max_seq = {"traits": MAX_SEQ_TRAITS, "colour": MAX_SEQ_COLOUR}.get(kind, MAX_SEQ)
+        jobs = plan(city, images, tile.epsg, max_seq)
+        out = {"traits": traits_path(tile), "colour": colour_path(tile)}.get(kind, cache_path(tile))
     done = _done(out)
     known = _failing(out) if kind == "glass" else set()
     todo = _todo(jobs, done, kind == "glass")

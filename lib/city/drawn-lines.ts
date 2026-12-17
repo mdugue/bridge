@@ -496,6 +496,16 @@ function wallColourRow(
       url: places.osm,
     };
   }
+  if (d.wall === "photos") {
+    return {
+      ...base,
+      method: "detected",
+      source: "mapillary",
+      detail:
+        "Straßenfotos: Farbton des Putzes, wie mindestens zwei Fahrten ihn sehen; Helligkeit aus der Palette",
+      url: places.photos,
+    };
+  }
   const use = functionWords(o.facts.function);
   let detail = `Palette nach Nutzung${use ? ` (${use})` : ""}, je Haus gestreut`;
   if (d.wall === "material") {

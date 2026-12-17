@@ -18,6 +18,7 @@ import {
   storeyHeight,
   wallColourSource,
 } from "./building-tint";
+import type { TintRgb } from "./building-tint";
 
 const inRange = (rgb: number[]) =>
   rgb.every((c) => c >= 0 && c <= 1) && rgb.length === 3;
@@ -290,4 +291,33 @@ test("ownFacadeReason names the use, the hall or the listed public building", ()
     "listed"
   );
   expect(ownFacadeReason({ function: "31001_1000" }, 18, 6)).toBeNull();
+});
+
+test("a photo's hue and saturation on the palette's lightness, OSM's colour first", () => {
+  const id = "DEBY_photo";
+  const housing = { function: "31001_1000" };
+  const toSrgb = (c: number) =>
+    c <= 0.003_130_8 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+  const lightness = (t: TintRgb) => {
+    const s = t.map(toSrgb);
+    return (Math.max(...s) + Math.min(...s)) / 2;
+  };
+  const plain = buildingTint(id, housing);
+  // a dark, blue-grey photo of a wall: its lightness is the camera's
+  const blue = buildingTint(id, housing, "render", { photoColour: "#3a4a6a" });
+  expect(lightness(blue)).toBeCloseTo(lightness(plain), 2);
+  expect(blue[2]).toBeGreaterThan(blue[0]);
+  const ochre = buildingTint(id, housing, "render", {
+    photoColour: "#d8b070",
+  });
+  expect(ochre[0]).toBeGreaterThan(ochre[2]);
+  expect(wallColourSource(housing, "render", { photoColour: "#d8b070" })).toBe(
+    "photos"
+  );
+  expect(
+    wallColourSource(housing, "render", {
+      colour: "#ffffff",
+      photoColour: "#d8b070",
+    })
+  ).toBe("osm");
 });

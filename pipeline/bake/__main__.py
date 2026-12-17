@@ -24,6 +24,7 @@ from . import (
     dop_balance,
     dormers,
     edges,
+    facade_colour,
     facades,
     fetch,
     furniture,
@@ -94,6 +95,10 @@ STEPS = {
     # What Mapillary's panoramas say about the facades (measured by the
     # fetch): three readings per building for the clay.
     "facades": facades.run,
+    # The plaster's colour per building on the same panoramas (measured by
+    # the fetch): the hue the building bake gives a wall OSM has no colour
+    # for.
+    "facade-colour": facade_colour.run,
     # The same measurements per wall: the ground floor's bays and store
     # signs (OSM's shops where no photo shows one).
     "shopfronts": shopfronts.run,
@@ -353,7 +358,9 @@ class Bake:
 # known only once it ran, and the refusal comes before the first step;
 # `took_extract` fails a bake whose step reads the extract while listed
 # here, so the list cannot hide one.
-OSM_FREE = frozenset({"skyview", "roofs", "dormers", "windows", "facades", "plinths", "lamp-water"})
+OSM_FREE = frozenset(
+    {"skyview", "roofs", "dormers", "windows", "facades", "facade-colour", "plinths", "lamp-water"}
+)
 
 
 def reads_osm(step: str) -> bool:
