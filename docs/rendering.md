@@ -969,7 +969,7 @@ the safety levels 1, 2 and 3:
 | Real lamp lights (`LAMP_LIGHTS`, every lit fragment shades each, by day too) | 3 | 1 | as the tier |
 | Lamps lighting the walls and fountains (`STREET` in lamp-reflections.ts, a loop over each lit wall pixel at night only) | 48 | 12 | as the tier |
 | The walker's lantern (`lantern.ts`, one more light) | with a 512² cube shadow | no shadow | as the tier |
-| Tile contents at once | 5 parses, 6 downloads per origin (`STREAM_DOWNLOADS`; 3 until the boot's first frame, so the line is the spawn tile's) | 2 parses, 4 downloads per origin (3 until the first frame) | as the tier |
+| Tile contents at once | 5 parses, 6 downloads per origin (`STREAM_DOWNLOADS`; 3 until the boot's first frame, and only the spawn tile's first contents until they are in: `boot-line.ts`) | 2 parses, 4 downloads per origin (3 until the first frame) | as the tier |
 | Tile cache (GPU bytes: glTF + a tile's rasters and dressing) | 1.2–1.6 GB (1.0–1.4, 0.8–1.2, 0.6–1.0) | 150–285 MiB (118–249, 96–228, 64–196) | as the tier |
 | Memory governor (`lib/city/memory-governor.ts`) | steps at 2 / 2.5 GB (a last one 10 s past 2.5); lines × 0.9 a level, starting at step 0 (0, 1, 2) | steps at 420 / 460 MB (a last one 10 s past 460; 480 / 560 until two walk crashes); lines × 0.9 a level, starting at step 0 (1, 2, 3) | as the tier |
 
@@ -1128,8 +1128,13 @@ stays their measure; the tile cache counts true bytes.
   bridges and ballast, the tram, the street furniture and the ask sets
   are generators that `yield` between features, cells, draped triangles
   and runs of copied floats; the dressing runs each in slices of 8 ms
-  (`inSlices`) and gives the main thread back between them, so input
-  and frames go on while a tile dresses. Each pause costs a frame — on
+  (`inSlices`) and gives the thread back between them, so input
+  and frames go on while a tile dresses. In the scene's worker a slice
+  waits for the loop's next frame (`setFrameWait`, at most 50 ms), not
+  for the next task: `scheduler.yield` resumes ahead of every other
+  task, and its continuations kept the animation frame and the page's
+  input waiting — the city stood for up to 2 s while a tile dressed
+  (M1 Max, 2026-12-17: input to the next picture, p90, 1.4 s → 28 ms). Each pause costs a frame — on
   a phone 30 ms and more — so while nothing on screen moves (the camera
   300 ms unmoved, no data layer moving, no export) the slices are 30 ms (`setSliceBudget`, create-app.ts): the picture
   holds still, and the tile under way lands in less than half the
@@ -1592,6 +1597,22 @@ scene's setup. The stream takes each from there once
 second time. Before, the first tile was asked for in the first frame.
 The minimap's picture is an image the sidebar loads when it shows.
 
+**The line is the boot tile's until its first bytes are in**
+(`lib/city/boot-line.ts`): its coarse ground, its far buildings and that
+ground's rasters — 4.6 MB at Dresden's start — claim the line as they
+download, and every other tile content waits (`tile-content-fetch.ts`)
+until the ground reports its rasters (`DressingPlugin`), at the latest
+until the tile has landed. The stream's order alone did not do it: three
+downloads run side by side and share the line evenly, so on 5 Mbit the far
+buildings, asked for at second 3, were there at second 17, beside the
+tile's full buildings, its fine ground and two neighbours' ground. Measured
+on the phone profile at 5 Mbit (2026-12-10, headless): the wait for the
+spawn tile 22.4 s → 10.5 s, the bytes fetched before the first frame
+16.7 MB → 7.1 MB; at 20 Mbit a desktop has those first bytes at 3.8 s
+instead of 6.6 s. A boot whose tile the stream never asks for holds
+nothing, and a ground that never reports lets go 4 s after the boot's last
+download.
+
 **The scene boots in a worker** (ADR 0061, `scene-client.ts`): the page
 starts `scene-worker.ts`, which says it runs (`alive`) and then what it
 can draw with (a WebGPU adapter, `requestAnimationFrame`). The page waits
@@ -1691,11 +1712,17 @@ of its content root (`late-parts.ts`): a terrain level's dressing, a
 city tile's murals, a data layer's traffic bodies (owned by the
 dressing that carries their slot). One lifecycle builds each in its
 turn, weighs it from its build, compiles it before it hangs and frees
-it once its compile has ended; two hang policies differ only in when
-it hangs — a dressing once its compile wait is over (a level's
-hand-over waits on it, below; a compile that then runs out of memory
-takes it down again), the murals and the traffic bodies once their
-compile has ended (nothing waits on them). The heavy dressing — vegetation,
+it once its compile has ended. A part hangs once its compile has
+ended: one hung uncompiled is compiled by the next frame, synchronously
+in the GPU process, and on a cold shader cache that was up to 17
+pipelines in one 6.6 s block, the whole tab without a frame (M1 Max,
+2026-12-17). Two policies differ in what waits: a dressing is `ready`
+once its compile wait is over (a level's hand-over waits on that, below)
+and frees the lane for the next build, and hangs regardless after
+`HANG_WAIT_MS` (20 s: SwiftShader compiles a frame's worth at a time and
+would keep the trees off for minutes; a compile that then runs out of
+memory takes it down again); the murals and the traffic bodies hold the
+lane through their compile wait. The heavy dressing — vegetation,
 lamps, monuments, rails — waits behind a gate the HUD opens after the handover
 (`startStreaming`, [ADR 0024](./adr/0024-site-streams-as-3d-tiles.md)'s
 second phase) and is built one tile at a time in the site's lane, with
