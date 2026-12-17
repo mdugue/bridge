@@ -1,9 +1,8 @@
 /**
  * Where Frag die Stadt stands on a desktop (ADR 0067): centred in the
  * city's free width, between the selection's cards (when they show) and
- * the toolbar or the open sidebar, at the bottom. The idle line
- * (ask-launcher.tsx) and the talking stage (ask-city.tsx) share it, so
- * opening one puts the other in its place.
+ * the toolbar or the open sidebar, at the bottom (the talking stage,
+ * ask-city.tsx).
  */
 import { cn } from "cn";
 
