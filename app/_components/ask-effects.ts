@@ -89,9 +89,13 @@ export function runShown(
     case "bediene": {
       if (Array.isArray(a.schritte)) {
         const steps = a.schritte as OperateStep[];
+        // a list of layers names those that stay on too: only one that
+        // was off before counts as switched on
+        // the first layer switched on: to where it is seen, if it is not
+        // (one flight, not one per layer)
+        const key = layersSwitchedOn(steps).find((k) => !scene.layerOn?.(k));
         operate(steps);
-        // a layer switched on: to where it is seen, if it is not
-        for (const key of layersSwitchedOn(steps)) {
+        if (key) {
           void showLayerStage(scene, key, answerShows);
         }
       }

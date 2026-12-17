@@ -147,6 +147,7 @@ export function useAskScene(
         const c = handleRef.current?.getCameraState();
         return c ? { x: c.epsg.x, y: c.epsg.y } : null;
       },
+      gliding: () => handleRef.current?.viewMoving() ?? false,
       where: () => {
         const h = handleRef.current;
         if (!h) {
@@ -318,6 +319,7 @@ export function useAskScene(
         look.set({ [key]: on });
         return true;
       },
+      layerOn: (key) => look.get()[key],
     } satisfies AskScene;
   }, [handleRef, look, current, setInstant, site, pace, selected]);
 }

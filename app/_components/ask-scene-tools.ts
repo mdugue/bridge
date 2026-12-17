@@ -22,8 +22,12 @@ import { setShownPlaces } from "./shown-places";
 export interface AskScene {
   /** where the camera stands now (site CRS), or null before the scene */
   from: () => { x: number; y: number } | null;
+  /** whether a flight moves the camera now (the visitor's hand stops it) */
+  gliding?: () => boolean;
   /** switches a data layer; false where the site has none of that kind */
   setLayer: (key: DataLayerKey, on: boolean) => boolean;
+  /** whether a data layer shows now */
+  layerOn?: (key: DataLayerKey) => boolean;
   /** the picture style; why it will not follow the time, where it keeps
    *  its own light */
   setStyle: (style: RenderStyle) => { hinweis?: string };
@@ -152,7 +156,7 @@ export async function showPlaces(
   const shown = (told ?? (answer.gezeigt as string[])).length;
   const framing = places.slice(0, Math.max(shown, 1));
   const asked = shotOf(ask.bild);
-  const shot = await shotFor(scene, asked, framing);
+  const shot = await shotFor(scene, asked, framing, pick);
   if (shot === "markieren") {
     return { ...answer, markiert: true };
   }
@@ -161,7 +165,7 @@ export async function showPlaces(
   // the camera stands already where this shot of this place put it (a
   // landmark's flag flew there while the answer was written): no second
   // flight that only nudges it
-  if (standsFor(from, first)) {
+  if (standsFor(from, first, scene)) {
     return answer;
   }
   let framed = await scene.frameView(framing, from, framedShot);
@@ -199,7 +203,8 @@ const UNDER_WAY_MS = 15_000;
  *  corrects the first. */
 function standsFor(
   from: { x: number; y: number } | null,
-  place: AskTarget
+  place: AskTarget,
+  scene: AskScene
 ): boolean {
   const last = lastFlight;
   if (!(last && from)) {
@@ -209,7 +214,8 @@ function standsFor(
   return (
     same <= Math.max(SAME_PLACE_M, place.r ?? 0, last.place.r ?? 0) &&
     (Math.hypot(from.x - last.eye.x, from.y - last.eye.y) <= MOVED_M ||
-      performance.now() - last.at < UNDER_WAY_MS)
+      (performance.now() - last.at < UNDER_WAY_MS &&
+        (scene.gliding?.() ?? false)))
   );
 }
 
@@ -221,9 +227,12 @@ const SAME_PLACE_M = 120;
 async function shotFor(
   scene: AskScene,
   asked: ReturnType<typeof shotOf>,
-  places: readonly AskTarget[]
+  places: readonly AskTarget[],
+  /** false: the camera is sent there (a flag, a layer's stage), never
+   *  only marks it */
+  mayStay = true
 ) {
-  const mayMark = asked === null || asked === "markieren";
+  const mayMark = mayStay && (asked === null || asked === "markieren");
   const there = mayMark && ((await scene.inPicture?.(places)) ?? false);
   return shotToTake(asked, there);
 }
