@@ -17,6 +17,7 @@
 import type { FramedShot } from "./ask-shots";
 import { aimInto, freeShare } from "./free-view";
 import type { FreeRect } from "./free-view";
+import { wrapDeg } from "./model-view";
 import type { ViewpointGeometry } from "./site";
 
 const DEG = 180 / Math.PI;
@@ -508,10 +509,11 @@ function bestHeading(
       return { c, score, ground, seen: ground };
     })
     .sort((a, b) => b.score - a.score);
-  // the buildings' sight lines weigh as much and cost most: drawn for the
-  // best few headings only, which then compete on ground and buildings
+  // the buildings' sight lines weigh as much: drawn for every heading (a
+  // pre-score without them left the camera behind a house), which then
+  // compete on ground and buildings
   const { sightHit } = context;
-  const finalists = scored.slice(0, sightHit ? scored.length : 1);
+  const finalists = sightHit ? scored : scored.slice(0, 1);
   if (sightHit) {
     for (const s of finalists) {
       s.seen = seenShare(s.c, points, targets, groundAt, sightHit);
@@ -628,7 +630,7 @@ function lookFrom(
   const view: ViewpointGeometry = {
     epsg: { x: round1(eye.x), y: round1(eye.y) },
     aboveGround: Math.round(above * 10) / 10,
-    headingDeg: round1((((Math.atan2(dx, dy) * DEG) % 360) + 360) % 360),
+    headingDeg: round1(wrapDeg(Math.atan2(dx, dy) * DEG)),
     pitchDeg: round1(
       Math.max(-60, Math.min(35, Math.atan2(aim.z - eye.z, flat) * DEG))
     ),
@@ -687,6 +689,6 @@ export const squareHeadings = (u: readonly [number, number]): number[] => {
   // world x is east, world z is south
   const along = (Math.atan2(u[0], -u[1]) * 180) / Math.PI;
   return [along + 90, along - 90, along, along + 180].map((h) =>
-    Math.round(((h % 360) + 360) % 360)
+    Math.round(wrapDeg(h))
   );
 };

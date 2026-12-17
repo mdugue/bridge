@@ -7,6 +7,8 @@
  * (`frameTargets`' `free`), then `aimInto` turns the eye about itself so
  * the places stand there. Pure.
  */
+import { clamp } from "./math";
+import { wrapDeg } from "./model-view";
 import type { ViewpointGeometry } from "./site";
 
 /** A rectangle of the screen in NDC: x0 < x1, y0 < y1, each in −1…1. */
@@ -37,10 +39,10 @@ export function freeRect(
 ): FreeRect {
   const boxes = covers
     .map(([a, b, c, d]) => ({
-      x0: clamp(Math.min(a, c)),
-      x1: clamp(Math.max(a, c)),
-      y0: clamp(Math.min(b, d)),
-      y1: clamp(Math.max(b, d)),
+      x0: clamp(Math.min(a, c), -1, 1),
+      x1: clamp(Math.max(a, c), -1, 1),
+      y0: clamp(Math.min(b, d), -1, 1),
+      y1: clamp(Math.max(b, d), -1, 1),
     }))
     .filter((r) => ((r.x1 - r.x0) * (r.y1 - r.y0)) / 4 >= SMALL_COVER);
   if (boxes.length === 0) {
@@ -94,7 +96,7 @@ export function aimInto(
   // wants the eye turned right; looking lower lifts the aim
   const turn = Math.atan(cx * tanV * aspect) * DEG;
   const tilt = Math.atan(cy * tanV) * DEG;
-  const heading = ((((view.headingDeg ?? 0) - turn) % 360) + 360) % 360;
+  const heading = wrapDeg((view.headingDeg ?? 0) - turn);
   const pitch = Math.max(-89, Math.min(60, (view.pitchDeg ?? 0) - tilt));
   return {
     ...view,
@@ -111,10 +113,6 @@ export function freeShare(free: FreeRect | undefined): {
 } {
   const r = free ?? WHOLE;
   return { across: (r.x1 - r.x0) / 2, up: (r.y1 - r.y0) / 2 };
-}
-
-function clamp(v: number): number {
-  return Math.max(-1, Math.min(1, v));
 }
 
 function edges(values: readonly number[]): number[] {

@@ -9,6 +9,7 @@
 import type { OperateStep } from "./ask-surface";
 import { CITY_VIEW_LABEL, parseCityTime, styleOf } from "./city-view-model";
 import { RENDER_STYLES } from "./render-style";
+import { foldName } from "./stadtwissen";
 
 /** The Stadtansicht as it stood when the question was asked. */
 export interface ViewBefore {
@@ -144,19 +145,11 @@ export function stateWays(
   return ways.slice(0, MOST);
 }
 
-/** Folded for comparing questions: case, punctuation and spacing gone. */
-function folded(q: string): string {
-  return q
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
 /** `offered` without the questions already asked or offered before. */
 export function freshQuestions(
   offered: readonly string[],
   before: readonly string[]
 ): string[] {
-  const seen = new Set(before.map(folded));
-  return offered.filter((q) => !seen.has(folded(q)));
+  const seen = new Set(before.map(foldName));
+  return offered.filter((q) => !seen.has(foldName(q)));
 }

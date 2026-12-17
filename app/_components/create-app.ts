@@ -2933,8 +2933,8 @@ async function bootApp(
     }
     const [place] = places;
     const reach = Math.max(place.r ?? 0, 25);
-    for (const subject of probe.subjects()) {
-      const body = bodyOf(outlineShape(subject));
+    for (let i = 0; i < probe.subjects().length; i++) {
+      const body = pickBody(i);
       if (!body) {
         continue;
       }
