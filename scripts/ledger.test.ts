@@ -33,8 +33,14 @@ const baked = (t: string, x: number): BakedTile => ({
   id: t,
   bounds: [x, 0, x + 2000, 2000],
   zRange: [100, 150],
-  city: `city_${t}.glb.gz`,
-  cityFar: `city_${t}_far.glb.gz`,
+  city: [
+    {
+      index: 0,
+      extent: [x, 0, 100, x + 1000, 1000, 150],
+      far: `city_${t}_q0_far.glb.gz`,
+      file: `city_${t}_q0.glb.gz`,
+    },
+  ],
   terrain: { 0: `terrain_${t}_l0.glb.gz`, 1: `terrain_${t}_l1.glb.gz` },
   files: {
     city: { facades: `facades_${t}.json` },
@@ -102,8 +108,8 @@ function fixture(): string {
   for (const [i, t] of TILES.entries()) {
     const big = i + 1;
     Object.assign(files, {
-      [`city_${t}.glb.gz`]: noise(1000 * big, 14),
-      [`city_${t}_far.glb.gz`]: noise(300 * big, 15),
+      [`city_${t}_q0.glb.gz`]: noise(1000 * big, 14),
+      [`city_${t}_q0_far.glb.gz`]: noise(300 * big, 15),
       [`terrain_${t}_l0.glb.gz`]: noise(400 * big, 2),
       [`terrain_${t}_l1.glb.gz`]: noise(100 * big, 3),
       [`facades_${t}.json`]: noise(50, 4),
