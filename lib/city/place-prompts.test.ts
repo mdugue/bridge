@@ -63,7 +63,30 @@ test("flags at a similar height whose labels would touch keep apart", () => {
 test("a masculine name takes the accusative where it is shown", () => {
   expect(
     ["Zwinger", "Turm", "Dom"]
-      .map(placePrompt)
+      .map((n) => placePrompt(n))
       .filter((q) => q.startsWith("Zeig"))
   ).not.toContainEqual(expect.stringContaining("der "));
+});
+
+test("a landmark asks what the twin knows of it, else shows it", () => {
+  expect(placePrompt("Frauenkirche", ["architekt"])).toBe(
+    "Wer hat die Frauenkirche entworfen?"
+  );
+  expect(placePrompt("Frauenkirche")).toBe(
+    "Zeig mir die Frauenkirche von oben."
+  );
+  const got = placePrompts(
+    [
+      {
+        d: 1,
+        key: "landmark:Q1",
+        kind: "landmark",
+        label: "Yenidze",
+        u: 0.5,
+        v: 0.4,
+      },
+    ],
+    (key) => (key === "landmark:Q1" ? ["entstehung"] : undefined)
+  );
+  expect(got[0]?.question).toBe("Wann entstand „Yenidze“?");
 });
