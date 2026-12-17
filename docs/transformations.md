@@ -2105,7 +2105,8 @@ visual-variable codebook is in
   each Building without an OSM colour; `buildingTint` puts its hue and
   its saturation, capped at 0.35, on the lightness of the swatch the
   palette would have drawn (jitter and height shift included): the
-  photo's own lightness is its camera's exposure. On the spike tile
+  photo's own lightness is its camera's exposure. A glass or metal wall
+  (OSM's or the photos' glass) keeps its palette. On the spike tile
   (Dresden 33412_5656, 2026-12-17) two drives at one wall differed by
   Δa*b* 4.0, two different houses by 11.3; where the photo and a
   mapper's colour were both clearly coloured, 73 % of the hues lay within

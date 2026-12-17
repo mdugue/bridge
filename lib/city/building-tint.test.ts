@@ -322,3 +322,14 @@ test("a photo's hue and saturation on the palette's lightness, OSM's colour firs
     })
   ).toBe("osm");
 });
+
+test("a photo of a glass or metal wall gives no colour: it shows what the wall mirrors", () => {
+  const id = "DEBY_photo_glass";
+  for (const material of ["glass", "metal"]) {
+    const look = { material, photoColour: "#d8b070" };
+    expect(buildingTint(id, {}, "render", look)).toEqual(
+      buildingTint(id, {}, "render", { material })
+    );
+    expect(wallColourSource({}, "render", look)).toBe("material");
+  }
+});

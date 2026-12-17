@@ -289,6 +289,19 @@ export function isStructure(fn: string | undefined): boolean {
   return fn !== undefined && fn.split("_")[0] !== "31001";
 }
 
+/** The photos' colour as HSL, unless the walls are glass or metal: a
+ *  photo of those shows what they mirror, not their own colour. */
+function photoHsl(look: OsmLook): [number, number, number] | null {
+  if (
+    !look.photoColour ||
+    look.material === "glass" ||
+    look.material === "metal"
+  ) {
+    return null;
+  }
+  return hslOfHex(look.photoColour);
+}
+
 /** Where `buildingTint` takes a building's wall colour from. */
 export function wallColourSource(
   attrs: Record<string, unknown> = {},
@@ -298,7 +311,7 @@ export function wallColourSource(
   if (look.colour && osmColourTint("", look.colour)) {
     return "osm";
   }
-  if (look.photoColour && hslOfHex(look.photoColour)) {
+  if (photoHsl(look)) {
     return "photos";
   }
   return wallFamily(attrs, facades, look).from;
@@ -361,7 +374,7 @@ export function buildingTint(
 
   // The street photos' hue and saturation on the palette's lightness: the
   // photo's own lightness is its camera's exposure, not the wall's.
-  const photo = look.photoColour ? hslOfHex(look.photoColour) : null;
+  const photo = photoHsl(look);
   if (photo) {
     [r, g, b] = rgbOfHsl(
       photo[0],

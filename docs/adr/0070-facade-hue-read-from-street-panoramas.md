@@ -28,7 +28,8 @@ camera's exposure, the shade and the light behind the house.
    have drawn, so the city keeps its register (ADR 0010).
 2. **OSM's `building:colour` comes first**; the photos come before the
    palettes of a mapped material, a brick neighbourhood or a use. A
-   Building's colour is its parts' (one plaster per house).
+   Building's colour is its parts' (one plaster per house). A glass or
+   metal wall keeps its palette: its photo shows what it mirrors.
 3. **Baked into the tint, nothing new in the viewer**: the tint column
    carries it, so a phone's memory does not grow (ADR 0047). The inquiry
    card names the street photos as the source of the wall colour.
