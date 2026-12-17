@@ -370,7 +370,7 @@ export function parseAskProps(
 }
 
 /** The text of a message's content: a string, or its text parts. */
-function contentText(content: unknown): string {
+export function contentText(content: unknown): string {
   if (typeof content === "string") {
     return content;
   }

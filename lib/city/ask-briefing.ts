@@ -38,6 +38,9 @@ export const BRIEFING_MARK = "\n\n[Vorab aus dem Stadtmodell";
 
 /** The custom event that hands the card the briefing with the answer's
  *  stream, so it checks the answer against it too (`ask-evidence.ts`). */
+/** Marks the course-so-far note under a question (`ask-history.ts`). */
+export const HISTORY_MARK = "\n\n[Bisher im Gespräch";
+
 export const BRIEFING_EVENT = "frag:vorab";
 
 export interface Briefing {
@@ -202,7 +205,7 @@ export function briefingText(b: Briefing): string {
 
 /** The visitor's own words of a question: without a briefing. */
 export function questionOnly(text: string): string {
-  const ats = [BRIEFING_MARK, SURFACE_MARK]
+  const ats = [BRIEFING_MARK, SURFACE_MARK, HISTORY_MARK]
     .map((m) => text.indexOf(m))
     .filter((i) => i !== -1);
   return ats.length === 0 ? text : text.slice(0, Math.min(...ats));
