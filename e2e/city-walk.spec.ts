@@ -632,11 +632,11 @@ async function aimAtBuilding(page: Page): Promise<void> {
       async () =>
         await page.evaluate(async () => {
           const api = window.__poc?.handle;
-          if (!api || (await api.viewMoving()) || (await api.streamBusy())) {
+          if (!api || api.viewMoving() || api.streamBusy()) {
             return false;
           }
           const found = await api.inquireAt();
-          await api.clearInquiry();
+          api.clearInquiry();
           return found?.kind === "building";
         }),
       { intervals: [500], timeout: slow(90_000) }
