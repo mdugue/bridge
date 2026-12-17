@@ -1107,11 +1107,24 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       // The look is fixed: under the picture style only the fog's slider
       // is left, in plain view.
       await expect(page.locator("#atmosphere")).toBeVisible();
+      // The page opens on the summer day; *Jetzt* sets today, and
+      // *Standardzeit* the summer day again.
+      const sunDate = page.locator("#sun-date");
+      await expect(sunDate).toContainText("18. Juli");
+      await page.locator("#sun-now").click();
+      const today = new Intl.DateTimeFormat("de-DE", {
+        day: "numeric",
+        month: "long",
+      }).format(new Date());
+      await expect(sunDate).toContainText(today);
+      await page.locator("#sun-default").click();
+      await expect(sunDate).toContainText("18. Juli");
       // A style that draws in its own light rests the date and time, and
       // says why; leaving it brings them back.
       await page.evaluate(() => window.__poc?.look?.set({ style: "figure" }));
       await expect(page.getByTestId("own-light")).toBeVisible();
       await expect(page.locator("#sun-date")).toBeDisabled();
+      await expect(page.locator("#sun-now")).toBeDisabled();
       await page.evaluate(() => window.__poc?.look?.set({ style: "pastel" }));
       await expect(page.getByTestId("own-light")).toHaveCount(0);
       await expect(page.locator("#sun-date")).toBeEnabled();
@@ -1780,7 +1793,11 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       camera: "perspective",
       clay: ["clay|niches"],
     });
-    // From far off the far building level shows, its clay uncut.
+    // From far off the far building level shows, its clay uncut. Far off
+    // but inside the stream's reach (the fog's end at the default *Nebel*,
+    // ≈ 2.8 km): 2.4 km back. Further out only the sun's shadow camera
+    // reaches the city, and only while the sun is low (winter): in July
+    // the far level never streamed in.
     const home = await page.evaluate(() => {
       const handle = window.__poc?.handle;
       if (!handle) {
@@ -1788,7 +1805,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       }
       const state = handle.getCameraState();
       const { x, y, z } = state.pos;
-      handle.flyTo({ x, y: y + 2500, z: z + 2500 }, { x, y, z });
+      handle.flyTo({ x, y: y + 1700, z: z + 1700 }, { x, y, z });
       return state;
     });
     try {
