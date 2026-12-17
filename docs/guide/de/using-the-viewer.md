@@ -592,8 +592,12 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   Farbband des Reglers markiert den echten Sonnenauf- und -untergang
   dieses Tages. Der Sonnenstand wird für Dresden für den gewählten
   Zeitpunkt berechnet; Schatten, Himmel, Nebelfarben und das Abendlicht in
-  den Gebäuden folgen ihm. *Standardzeit* springt zurück auf 14:00, die
-  Uhrzeit, auf die der Standard-Look abgestimmt ist.
+  den Gebäuden folgen ihm. Die Szene öffnet an einem Sommertag, dem
+  18. Juli des laufenden Jahres, um 14:00: die Bäume stehen voll im Laub,
+  die Sonne steht hoch, wirft aber noch lesbare Schatten, und sie geht
+  erst nach 21 Uhr unter. *Jetzt* stellt das heutige Datum und die
+  aktuelle Uhrzeit ein; *Standardzeit* springt zurück auf den Sommertag
+  um 14:00, auf den der Standard-Look abgestimmt ist.
   Darunter die **Verschattungsstudie**: Chips für den 21. März, 21. Juni
   und 21. Dezember des gezeigten Jahres und für 9, 12, 15 und 18 Uhr
   setzen die Sonne mit einem Klick; *Als Blatt speichern* rendert die
