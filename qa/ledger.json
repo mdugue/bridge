@@ -412,10 +412,10 @@
     "readWith": "chromium 159.0.8154.6, google / swiftshader",
     "firstLoad": {
       "files": 50,
-      "gzip": 1145599,
+      "gzip": 1145597,
       "workerOnly": {
         "files": 9,
-        "gzip": 42363
+        "gzip": 42362
       }
     },
     "phoneLiteSpawnCache": {
