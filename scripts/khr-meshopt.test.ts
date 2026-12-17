@@ -3,7 +3,7 @@ import { LoadingManager, Vector3 } from "three";
 import type { Mesh } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { readGlb } from "./glb-container";
+import { readGlb } from "../lib/city/glb-container";
 import { toExtMeshopt } from "./khr-meshopt";
 import { simplifyGlb, writeMeshGlb } from "./tile-glb";
 
@@ -112,7 +112,7 @@ test("gltf-transform reads it again under its EXT name, and simplifies it", asyn
   expect(far.length).toBeLessThan(glb.length);
 });
 
-test("the far glb leaves out the objects whose source it is told to drop", async () => {
+test("the far glb leaves out the objects it is told to drop", async () => {
   const { positions, indices } = grid();
   // object 0 the grid's west half (x < 19), object 1 its east half
   const ids = new Float32Array(positions.length / 3).map((_, v) =>
@@ -128,18 +128,7 @@ test("the far glb leaves out the objects whose source it is told to drop", async
     attributes: { _FEATURE_ID_0: ids },
     extras: { kind: "city", tileId: "t" },
   });
-  const table = {
-    className: "building",
-    count: 2,
-    properties: {
-      source: {
-        type: "SCALAR" as const,
-        componentType: "UINT8" as const,
-        values: Uint8Array.from([0, 5]),
-      },
-    },
-  };
-  const far = await simplifyGlb(glb, 0.001, table, new Set([5]));
+  const far = await simplifyGlb(glb, 0.001, (id) => id === 1);
   const loader = new GLTFLoader(new LoadingManager());
   loader.setMeshoptDecoder(MeshoptDecoder);
   const gltf = await loader.parseAsync(far.slice().buffer, "");

@@ -49,11 +49,12 @@ export interface LedgerTile {
   ask: Named;
   /** the minimap's bridge decks */
   bridges?: string;
-  /** the near buildings' content */
-  city: string;
-  /** the side files both building contents name */
+  /** the near buildings' contents, one per quarter with buildings */
+  city: string[];
+  /** the side files every building content names */
   cityExtras: Named;
-  cityFar: string;
+  /** the far buildings' contents, one per quarter */
+  cityFar: string[];
   footprints: string;
   id: string;
   /** each terrain level's content and extras */
@@ -75,7 +76,8 @@ const uriOf = (node: Node | undefined, what: string): string => {
 };
 
 /** The site tiles of a tileset JSON, spawn first: its root's children (as
- *  `tileNode` writes them) beside the extras' tile list, in one order. */
+ *  `tileNode` writes them: the quarters' buildings, then the ground)
+ *  beside the extras' tile list, in one order. */
 export function ledgerTiles(tileset: unknown): LedgerTile[] {
   const json = tileset as {
     extras?: { tiles?: Named[] };
@@ -87,14 +89,16 @@ export function ledgerTiles(tileset: unknown): LedgerTile[] {
     throw new Error("ledger: the tileset's tiles and children differ");
   }
   return infos.map((info, i) => {
-    const [cityFar, coarse] = nodes[i]?.children ?? [];
+    const children = nodes[i]?.children ?? [];
+    const quarters = children.slice(0, -1);
+    const coarse = children.at(-1);
     const fine = coarse?.children?.[0];
     const id = String(info.id);
     return {
       id,
-      cityFar: uriOf(cityFar, `${id} far buildings`),
-      city: uriOf(cityFar?.children?.[0], `${id} buildings`),
-      cityExtras: cityFar?.extras ?? {},
+      cityFar: quarters.map((q) => uriOf(q, `${id} far buildings`)),
+      city: quarters.map((q) => uriOf(q.children?.[0], `${id} buildings`)),
+      cityExtras: quarters[0]?.extras ?? {},
       terrain: {
         1: {
           uri: uriOf(coarse, `${id} coarse terrain`),
@@ -183,7 +187,7 @@ export function tileSet(
   switch (set) {
     case "far": {
       return unique([
-        tile.cityFar,
+        ...tile.cityFar,
         ...names(tile.cityExtras),
         coarse.uri,
         ...reads(coarse.extras, 1, phone, "beyond"),
@@ -197,15 +201,15 @@ export function tileSet(
       return unique([...fineAt("beyond"), ...fineAt("within")]);
     }
     case "near": {
-      return [tile.city];
+      return unique(tile.city);
     }
     case "ask": {
       return unique(names(tile.ask));
     }
     case "all": {
       return unique([
-        tile.cityFar,
-        tile.city,
+        ...tile.cityFar,
+        ...tile.city,
         ...names(tile.cityExtras),
         coarse.uri,
         ...levelNames(coarse.extras),

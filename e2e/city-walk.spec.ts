@@ -621,6 +621,27 @@ async function aimAtBuilding(page: Page): Promise<void> {
   // scene graph the render loop maintains; demolishing in the same tick as
   // the fly has been seen to pick nothing on a loaded runner.
   await waitForFrames(page, 1);
+  // The fly glides and brings other quarters near (ADR 0068): once the
+  // glide has ended and the stream settled, a pick finds the building —
+  // none answers while a building layer on its ray has its index in the
+  // BVH worker (`nearestCityHit`), and the quarter under the aim is the
+  // next it builds. The probe's selection is taken back. (Polled from
+  // here: a page function's promise would pass waitForFunction at once.)
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => {
+          const api = window.__poc?.handle;
+          if (!api || api.viewMoving() || api.streamBusy()) {
+            return false;
+          }
+          const found = await api.inquireAt();
+          api.clearInquiry();
+          return found?.kind === "building";
+        }),
+      { intervals: [500], timeout: slow(90_000) }
+    )
+    .toBe(true);
 }
 
 /**
@@ -2399,6 +2420,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     // Runs after the read-only tests: a demolish rebuilds the tile's BVH and
     // the minimap's 2369 footprint polygons, and a main thread busy with that
     // makes Playwright's actionability checks on the minimap crawl.
+    // (counted once the view over the aim has settled: the fly brings
+    // other quarters near)
+    await aimAtBuilding(page);
     const buildingsBefore = await page.evaluate(
       () => window.__poc?.stats?.buildingCount ?? 0
     );
@@ -2406,7 +2430,6 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     const trianglesBefore = await page.evaluate(
       () => window.__poc?.stats?.layerStats.city.triangles ?? 0
     );
-    await aimAtBuilding(page);
     await page.evaluate(() => window.__poc?.handle?.demolishAtCrosshair());
     await page.waitForFunction(
       (before) => (window.__poc?.stats?.buildingCount ?? 0) < before,

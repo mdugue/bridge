@@ -2,7 +2,8 @@
  * The glb container (glTF 2.0 binary): a JSON chunk and one BIN chunk.
  * `readGlb` splits a glb into its parsed JSON and its BIN bytes, `writeGlb`
  * puts them back together, padding the JSON with spaces and the BIN with
- * zeros to four bytes as the format asks. Build-time only; no DOM.
+ * zeros to four bytes as the format asks. The bake writes them, the viewer
+ * reads the object table glb with it (object-table-glb.ts); no DOM.
  */
 
 const MAGIC = 0x46_54_6c_67; // "glTF"
