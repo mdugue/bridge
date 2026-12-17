@@ -17,6 +17,7 @@ import { decodeGreyPng } from "@/lib/city/png-raster";
 import type { GreyRaster } from "@/lib/city/png-raster";
 import { isRasterPack } from "@/lib/city/raster-pack";
 import { createTaskGate } from "@/lib/city/task-gate";
+import { bootLine } from "./boot-line";
 import { fetchBytes, isAbortError } from "./fetch-optional";
 import type { DeviceTier } from "./scene-profile";
 import { streamTimings } from "./stream-timing";
@@ -318,17 +319,24 @@ export async function loadDataRaster(
     // inflate with the upload — `?trace=1` tells which one a slow ground
     // waits for)
     const asked = streamTimings.now();
-    const bytes = await fetchGate.run(
-      async () => {
-        streamTimings.since("raster:fetch-wait", asked);
-        return await streamTimings.timed(
-          "raster:fetch",
-          async () => await fetchRasterBytes(url, signal)
-        );
-      },
-      signal,
-      rank
-    );
+    // (the boot tile's rasters hold the line with its contents: boot-line.ts)
+    const boots = bootLine.claim(url);
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      bytes = await fetchGate.run(
+        async () => {
+          streamTimings.since("raster:fetch-wait", asked);
+          return await streamTimings.timed(
+            "raster:fetch",
+            async () => await fetchRasterBytes(url, signal)
+          );
+        },
+        signal,
+        rank
+      );
+    } finally {
+      boots?.();
+    }
     const queued = streamTimings.now();
     return await inRasterTurn(async () => {
       streamTimings.since("raster:turn-wait", queued);

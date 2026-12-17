@@ -1,8 +1,10 @@
 /** The renderer's requests through the viewer's one fetch. */
 import { TILE_FETCH_BUDGET_MS } from "@/lib/city/fetch-retry";
 import { isMeshPack, meshPackShared } from "@/lib/city/mesh-pack";
+import { CONTENT_RANK, contentRank } from "@/lib/city/stream-order";
 import { abortError } from "@/lib/city/task-gate";
 import type { AheadRequest } from "./boot-ahead";
+import { bootLine } from "./boot-line";
 import { eitherSignal, fetchBytes } from "./fetch-optional";
 import type { FetchedBytes } from "./fetch-optional";
 import { pageView } from "./page-view";
@@ -55,6 +57,10 @@ function whenAborted(
  * What the boot asked for ahead (boot-ahead.ts: the tileset, the boot
  * tile's first contents) is taken from there, once each, instead of asked
  * again; one the network failed there is asked here, with its retries.
+ * While those first contents and their ground's rasters are on the line,
+ * every other tile content waits for it (boot-line.ts); the file a pack
+ * shares is asked for inside its pack's claim and waits for nothing, or
+ * the boot tile's far buildings would wait for their own table.
  */
 /** How many shared files stay at hand after their fetch: a tile's near
  *  buildings follow its far ones, whose table is theirs (a megabyte or
@@ -165,7 +171,13 @@ export class ContentFetchPlugin {
   ): Promise<Response | ArrayBuffer> {
     const { signal, ...init } = options;
     const either = eitherSignal(signal, this.aborter.signal);
+    // until the boot tile's first bytes are in the line is theirs: every
+    // other tile content waits (boot-line.ts)
+    const boots = bootLine.claim(url);
     try {
+      if (!boots && contentRank(url) !== CONTENT_RANK.other) {
+        await bootLine.wait(either.signal);
+      }
       const got =
         (await this.early(url, either.signal)) ??
         (await fetchBytes(url, {
@@ -184,6 +196,7 @@ export class ContentFetchPlugin {
         ? await this.unpacked(url, got.bytes, either.signal)
         : got.bytes.buffer;
     } finally {
+      boots?.();
       either.release();
     }
   }

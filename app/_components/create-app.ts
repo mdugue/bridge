@@ -31,8 +31,10 @@ import { createCoalescer } from "@/lib/city/coalesce";
 import { createMissingPartWord } from "@/lib/city/missing-part-word";
 import { createRecount } from "@/lib/city/recount";
 import {
+  createFrameWaiter,
   REST_SLICE_MS,
   SLICE_MS,
+  setFrameWait,
   setSliceBudget,
 } from "@/lib/city/build-steps";
 import { createFramePace, createStillness } from "@/lib/city/frame-pace";
@@ -153,6 +155,7 @@ import { leafLitterAt, seasonAt, seasonShiftFor } from "@/lib/city/tree-season";
 import { crownLeaf, footLitter } from "./tree-foot";
 import { bootAhead } from "./boot-ahead";
 import type { BootAhead } from "./boot-ahead";
+import { bootLine } from "./boot-line";
 import { fetchOptionalBinary, isAbortError } from "./fetch-optional";
 import { readFootprints } from "@/lib/city/footprint-pack";
 import type { FootprintPack } from "@/lib/city/footprint-pack";
@@ -1686,6 +1689,9 @@ async function bootApp(
   // Streamed before anything else until the first frame is up
   // (lib/city/stream-order.ts).
   let bootTile: string | null = spawn.id;
+  // ... and alone on the line until its first bytes are in (boot-line.ts).
+  bootLine.begin(spawn.id);
+  cleanups.push(() => bootLine.end());
   // The site's ground plate (ground-plate-layer.ts): fetched now, beside
   // the boot's first tiles, and shown under every tile without terrain.
   const plateLoad = loadGroundPlate(
@@ -4258,7 +4264,19 @@ async function bootApp(
   // or an overlay would come again every frame — into the trail's storage
   // and the reports' count, behind a frozen picture — and never reach
   // onFrameFailed, which stops the loop and decides the reload.
+  // The dressings' slices keep to their share of each of the loop's
+  // frames and wait for the next one (build-steps.ts `setFrameWait`).
+  const frameTicks = createFrameWaiter();
+  setFrameWait(frameTicks.wait);
+  cleanups.push(() => {
+    setFrameWait(null);
+    frameTicks.tick();
+  });
   void renderer.setAnimationLoop((time) => {
+    // (whatever the tick does, the builds count it: a held frame costs
+    // nothing and leaves them its room)
+    const tickStart = performance.now();
+    queueMicrotask(() => frameTicks.tick(performance.now() - tickStart));
     // Paused by the e2e specs around HUD-only steps (poc-debug.ts); on resume
     // the clamp in the frame keeps the skipped time from jumping the scene.
     if (pocFramesHeld()) {
@@ -4399,6 +4417,7 @@ async function bootApp(
   firstFrameShown = true;
   bootTile = null;
   // (the line was the spawn tile's until here)
+  bootLine.end();
   setStreamDownloads(stream.tiles, budget.tier, false);
   // what the stream did not take, it will not: the boot is over
   ahead.release();

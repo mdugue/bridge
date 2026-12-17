@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AheadRequest } from "./boot-ahead";
+import { bootLine } from "./boot-line";
 import type { FetchedBytes } from "./fetch-optional";
 import { feedPageView } from "./page-view";
 import { ContentFetchPlugin } from "./tile-content-fetch";
@@ -166,4 +167,103 @@ test("the file two packs share is fetched once and handed to both", async () => 
   expect(
     asked.filter((url) => url === "https://city.test/data/a.table.gz").length
   ).toBe(1);
+});
+
+test("while the boot tile's first contents are on the line, another tile's content does not ask", async () => {
+  const SPAWN = "33412_5656_2_sn";
+  const far = `https://city.test/city_${SPAWN}_far.870304aa.glbp.gz`;
+  const other = "https://city.test/city_33410_5656_2_sn_far.0c1d2e3f.glbp.gz";
+  const farAnswer = Promise.withResolvers<FetchedBytes>();
+  // (a status no retry fixes: the answer the plugin passes on without
+  // reading the page's address, which a test has none of)
+  const gone: FetchedBytes = {
+    bytes: new Uint8Array(0),
+    ok: false,
+    status: 404,
+  };
+  const asked: string[] = [];
+  const plugin = new ContentFetchPlugin((url) => {
+    asked.push(url);
+    return {
+      abort: () => {
+        // (not stopped here)
+      },
+      got: url === far ? farAnswer.promise : Promise.resolve(gone),
+    };
+  });
+  bootLine.begin(SPAWN);
+  try {
+    const boots = plugin.fetchData(far, {});
+    const waits = plugin.fetchData(other, {});
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(asked).toEqual([far]);
+    farAnswer.resolve(gone);
+    await boots;
+    // (its ground never reports here: the boot's end frees the line)
+    bootLine.end();
+    await waits;
+    expect(asked).toEqual([far, other]);
+  } finally {
+    bootLine.end();
+    plugin.dispose();
+  }
+});
+
+test("the boot tile's far buildings get the table they share while they hold the line", async () => {
+  const { MeshoptDecoder, MeshoptEncoder } = await import("meshoptimizer");
+  const { packMesh, sharedViews } =
+    await import("../../scripts/mesh-pack-write");
+  const { writeMeshGlb } = await import("../../scripts/tile-glb");
+  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+  const SPAWN = "33412_5656_2_sn";
+  const tableName = `city_${SPAWN}.table.e4bbd2ec.gz`;
+  const glb = await writeMeshGlb({
+    positions: Float32Array.of(0, 0, 0, 4, 0, 0, 4, 0, 3),
+    normals: Float32Array.of(0, -1, 0, 0, -1, 0, 0, -1, 0),
+    attributes: { _FEATURE_ID_0: Float32Array.of(0, 0, 0) },
+    name: "city",
+    extras: {},
+    table: {
+      className: "building",
+      count: 1,
+      properties: { name: { type: "STRING", values: ["Haus"] } },
+    },
+  });
+  const shared = { ...sharedViews(glb), name: tableName };
+  const pack = packMesh(glb, shared);
+  feedPageView({ hidden: false, href: "https://city.test/", onLine: true });
+  const far = `https://city.test/data/city_${SPAWN}_far.870304aa.glbp.gz`;
+  const table = `https://city.test/data/${tableName}`;
+  const tableAnswer = Promise.withResolvers<FetchedBytes>();
+  const asked: string[] = [];
+  const plugin = new ContentFetchPlugin((url) => {
+    asked.push(url);
+    return {
+      abort: () => {
+        // (not stopped here)
+      },
+      got:
+        url === table
+          ? tableAnswer.promise
+          : Promise.resolve({ ok: true, status: 200, bytes: pack }),
+    };
+  });
+  bootLine.begin(SPAWN);
+  try {
+    const boots = plugin.fetchData(far, {});
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    // asked for at once, the line still the boot's
+    expect(asked).toEqual([far, table]);
+    expect(bootLine.held()).toBe(true);
+    tableAnswer.resolve({ ok: true, status: 200, bytes: shared.blob });
+    const bytes = new Uint8Array((await boots) as ArrayBuffer);
+    expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("glTF");
+  } finally {
+    bootLine.end();
+    plugin.dispose();
+  }
 });

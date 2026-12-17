@@ -12,11 +12,16 @@ import { streamTimings } from "./stream-timing";
  * hangs, weighed from its build and freed once its compile has ended, by
  * one sequence instead of a hand-written copy per part.
  *
- * Two hang policies (`LatePart.hangAt`):
- * - "wait": hangs once its compile wait (COMPILE_WAIT_MS) is over, even if
- *   the compile runs on, and comes down again if that compile then runs out
- *   of memory — a level's hand-over waits on it (the dressing);
- * - "compile": hangs once its compile has ended (the murals, the traffic).
+ * A part hangs once its compile has ended: one hung uncompiled is
+ * compiled by the next frame, synchronously. Two policies
+ * (`LatePart.hangAt`):
+ * - "wait": is `ready` once its compile wait (COMPILE_WAIT_MS) is over,
+ *   even if the compile runs on — a level's hand-over waits on that (the
+ *   dressing), and the lane goes on to the next build; it hangs once its
+ *   compile has ended, or regardless after HANG_WAIT_MS (and comes down
+ *   again if that compile then runs out of memory);
+ * - "compile": holds the lane through its compile wait (the murals, the
+ *   traffic), and hangs once its compile has ended.
  *
  * The rule under both: **a part is freed only once its compile has ended**.
  * three cannot stop a compile, and one that resumes on freed buffers
@@ -34,6 +39,12 @@ import { streamTimings } from "./stream-timing";
 /** How long a part (or a tile) may wait on its compile before it shows
  *  regardless. */
 export const COMPILE_WAIT_MS = 3000;
+
+/** How long a "wait" part (a dressing) waits on its compile before it
+ *  hangs regardless (ms): its level's hand-over and the lane go on after
+ *  COMPILE_WAIT_MS, the part shows only once compiled — on a GPU within
+ *  this — so no frame compiles it synchronously. */
+export const HANG_WAIT_MS = 20_000;
 
 /** How many builds of a lower rank may go ahead of one queued before them
  *  (lib/city/task-gate.ts): in a long flight the coarse levels keep
@@ -78,9 +89,10 @@ export interface LatePart<T> {
   tile: string;
   /** its place in the site's lane (lower first); null: built outside it */
   rank: number | null;
-  /** "wait": hangs once its compile wait is over and comes down again if
-   *  that compile then runs out of memory (a level's hand-over waits on
-   *  it); "compile": hangs once its compile has ended */
+  /** "wait": `ready` once its compile wait is over (a level's hand-over
+   *  waits on it), the lane free for the next build, hung once its compile
+   *  has ended or HANG_WAIT_MS are over; "compile": holds the lane through
+   *  its compile wait, hung once its compile has ended */
   hangAt: "wait" | "compile";
   /** builds it, or null: nothing to hang. Aborted when the tile leaves;
    *  frees what it made before it rethrows */
@@ -110,8 +122,8 @@ export interface LateHandle {
   /** built and its compile wait over, or given up; settles without
    *  waiting for the content to be recorded (the hand-over awaits it) */
   ready: Promise<void>;
-  /** how it ended: hung (a "wait" part as it hangs, though a compile that
-   *  then runs out of memory takes it down again), or given up; never
+  /** how it ended: hung (a "wait" part hung past HANG_WAIT_MS comes down
+   *  again if its compile then runs out of memory), or given up; never
    *  rejects */
   settled: Promise<LateOutcome>;
   /** takes it down now and frees it, now or once its compile ends; a
@@ -429,8 +441,8 @@ export function createLateParts(host: LateHost): LateParts {
         return made.value === null && !gone() ? "nothing" : "gone";
       }
       const { built, compiled, waited } = started;
-      // how the compile ended, once it has (a "wait" part may hang first;
-      // a holder: the callback sets it across awaits)
+      // how the compile ended, once it has (a holder: the callback sets it
+      // across awaits)
       const ended: { value?: Compiled } = {};
       const noteEnd = async () => {
         ended.value = await compiled;
@@ -441,8 +453,21 @@ export function createLateParts(host: LateHost): LateParts {
       // not before the renderer has recorded the content: what hangs may
       // be the scene's, which it would dispose with the tile
       await host.loaded();
+      // not before its compile has ended: what hangs uncompiled is
+      // compiled by the next frame, synchronously in the GPU process — on
+      // a cold shader cache up to 17 pipelines in one 6.6 s block, the
+      // whole tab without a frame (M1 Max, 2026-12-17). A "wait" part
+      // hangs regardless once HANG_WAIT_MS are over: a software renderer
+      // compiles a frame's worth at a time and would keep it off for
+      // minutes
       if (part.hangAt === "compile") {
         ended.value = await compiled;
+      } else {
+        await streamTimings.timed(
+          `${part.kind}:hang-wait`,
+          async () => await withinWait(compiled, HANG_WAIT_MS),
+          part.tile
+        );
       }
       const outOfMemory = ended.value === "out of memory";
       if (gone() || outOfMemory) {
@@ -452,8 +477,8 @@ export function createLateParts(host: LateHost): LateParts {
       takeDown = part.hang(built, handle);
       host.changed();
       if (ended.value === undefined) {
-        // a "wait" part hung while its compile runs on: down again if
-        // that compile then runs out of memory (settled says "hung")
+        // hung while its compile runs on: down again if that compile then
+        // runs out of memory (settled says "hung")
         const dropIfOut = async () => {
           if ((await compiled) === "out of memory" && !freed) {
             report(goAway());
