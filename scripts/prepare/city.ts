@@ -266,7 +266,13 @@ export async function bakeCity(tile: string): Promise<{
     }
     return dropped;
   };
-  const quarters: BakedCityQuarter[] = [];
+  // each quarter's buildings as baked, all of them before any is
+  // simplified
+  const near: (Pick<BakedCityQuarter, "extent" | "index"> & {
+    glb: Uint8Array;
+    glbKey: string;
+    name: string;
+  })[] = [];
   for (const { extent, index } of summary.quarters) {
     const extras: CityContent = { kind: "city", tileId: tile };
     const name = `city_${tile}_q${index}.glb.gz`;
@@ -295,6 +301,18 @@ export async function bakeCity(tile: string): Promise<{
         })
       );
     });
+    near.push({ extent, glb, glbKey, index, name });
+  }
+  // the mesh, its quarters and the writers' copies, gone before the far
+  // glbs are simplified: only the table's `source` column stays for them
+  if (mesh) {
+    farDrop();
+  }
+  mesh = null;
+  split = null;
+  Bun.gc(true);
+  const quarters: BakedCityQuarter[] = [];
+  for (const { extent, glb, glbKey, index, name } of near) {
     // the same buildings for far off: every vertex the shape does not
     // need dropped (lib/city/tileset.ts `FAR_CITY_SIMPLIFY`), and what
     // stands a few centimetres off a wall with them (`FAR_CITY_DROPPED`)
@@ -318,8 +336,8 @@ export async function bakeCity(tile: string): Promise<{
       index,
     });
   }
-  // the mesh, its quarters and the writers' copies, gone before the
-  // tile's terrain is written
+  // the simplifier's copies (and a mesh a far glb parsed again), gone
+  // before the tile's terrain is written
   mesh = null;
   split = null;
   dropped = null;

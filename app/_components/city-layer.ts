@@ -41,8 +41,9 @@ import type { StyleResources } from "./visual-style";
 export interface CityLayer {
   /** false for objects demolished this session */
   alive: Uint8Array;
-  /** whether the mesh draws the object (a quarter draws a part of its
-   *  tile's table, ADR 0068) */
+  /** whether the mesh draws the object's ensemble (a quarter draws a part
+   *  of its tile's table, each ensemble whole — but for the parts the far
+   *  level leaves out — ADR 0068) */
   holds: (objectIndex: number) => boolean;
   /** whether the mesh draws any object of the building (its LoD2 id) */
   holdsBuilding: (buildingId: string) => boolean;
@@ -276,9 +277,8 @@ export function dressCity(
       geometry.computeBoundsTree();
     }
   };
-  if (replayDemolitions(alive, table.group, demolished, demolishedGroups) > 0) {
-    rebuild();
-  }
+  const replayed =
+    replayDemolitions(alive, table.group, demolished, demolishedGroups) > 0;
 
   /** the worker's build of the BVH, while it runs */
   let prepared: Promise<void> | null = null;
@@ -310,15 +310,26 @@ export function dressCity(
     }
   };
   // the objects this mesh draws (a quarter draws a part of its tile's
-  // table): what it holds, and its share of the table it is weighed with
+  // table): its share of the table it is weighed with, and the ensembles
+  // it holds — whole, a quarter takes every ensemble whole, though the far
+  // level leaves some of their parts out (doors, plinths)
   const present = new Uint8Array(count);
+  const ensembles = new Uint8Array(count);
   let presentCount = 0;
   for (let v = 0; v < featureIds.count; v += 1) {
     const i = featureIds.getX(v);
     if (present[i] === 0) {
       present[i] = 1;
       presentCount += 1;
+      ensembles[table.ensemble[i]] = 1;
     }
+  }
+  const holds = (objectIndex: number) =>
+    ensembles[table.ensemble[objectIndex]] === 1;
+  // the demolitions taken back: a new index only where one of them is
+  // drawn (another quarter's keep the index it came with)
+  if (replayed && present.some((p, i) => p === 1 && alive[i] === 0)) {
+    rebuild();
   }
   const share = count > 0 ? presentCount / count : 1;
   const tableBytes = store.tableBytes * share;
@@ -332,9 +343,8 @@ export function dressCity(
       trackedBytesOf(store.texture) * share +
       paddedPositionBytes(geometry),
     alive,
-    holds: (objectIndex) => present[objectIndex] === 1,
-    holdsBuilding: (buildingId) =>
-      store.objectsOf(buildingId).some((i) => present[i] === 1),
+    holds,
+    holdsBuilding: (buildingId) => store.objectsOf(buildingId).some(holds),
     demolish: (objectIndex) => {
       const doomed = doomedObjects(table.ensemble, objectIndex);
       // (a tile a dead worker kept the index of has none to rebuild from)
@@ -343,6 +353,11 @@ export function dressCity(
       }
       for (const i of doomed) {
         alive[i] = 0;
+      }
+      // another quarter's ensemble: none of its triangles is here, so no
+      // index or BVH is rebuilt for it
+      if (!holds(objectIndex)) {
+        return true;
       }
       showHangers();
       // the index is the worker's while it builds the BVH: rebuilt after
@@ -361,7 +376,10 @@ export function dressCity(
     setHidden: (asked) => {
       // a covered house goes with what hangs on it (its plinth, cornices,
       // doors, parts): they have no footprint of their own
-      const next = wholeTrees(table.root, asked);
+      // (only what this quarter draws: another's leaves its index alone)
+      const next = new Set(
+        [...wholeTrees(table.root, asked)].filter((i) => holds(i))
+      );
       const same =
         next.size === hidden.size && [...next].every((i) => hidden.has(i));
       if (same || bvhLost(geometry)) {

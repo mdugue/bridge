@@ -2029,11 +2029,20 @@ export class DressingPlugin {
         shared.release();
         return;
       }
-      streamTimings.timedSync(
-        "tile:city",
-        () => this.dressCity(scene, mesh, extras, shared),
-        extras.tileId
-      );
+      try {
+        streamTimings.timedSync(
+          "tile:city",
+          () => this.dressCity(scene, mesh, extras, shared),
+          extras.tileId
+        );
+      } catch (error) {
+        // no layer came to let go of the table: its hold goes here (a
+        // layer that came lets go as the failed load is released)
+        if (!this.dressed.get(scene)?.city) {
+          shared.release();
+        }
+        throw error;
+      }
       // the murals hang on the full LoD2 only (the far level's walls are
       // simplified by half a metre: lib/city/tileset.ts FAR_CITY_ERROR)
       if ((tile as { geometricError?: number }).geometricError === 0) {
