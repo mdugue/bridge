@@ -213,9 +213,10 @@ Mesh; ein „Gebäude“ ist je Eckpunkt gekennzeichnet, damit sich eines
 abreißen lässt.
 
 **glTF** — das Standard-Dateiformat für 3D-Modelle, oft „das JPEG der
-3D-Welt“ genannt. Gebäude und Gelände kommen als glTF-Dateien im Browser
-an, komprimiert und gezippt (`.glb.gz`), sodass jeder glTF-Betrachter sie
-öffnen kann.
+3D-Welt“ genannt. Der Build schreibt Gebäude und Gelände als
+glTF-Dateien; für den Weg in den Browser wird jede noch dichter gepackt
+(`.glbp.gz`: was eine Wand und ihre Nachbarin beide sagen, steht nur
+einmal darin) und dort wieder zu demselben glTF entpackt, Bit für Bit.
 
 **3D Tiles** — ein offener Standard (des OGC, des Gremiums hinter vielen
 Geodaten-Standards) zum Streamen großer 3D-Welten: Eine kleine Indexdatei

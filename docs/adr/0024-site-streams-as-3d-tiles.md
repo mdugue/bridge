@@ -20,7 +20,9 @@ they do.
   published for the same checkout
   ([ADR 0037](./0037-sites-providers-and-per-site-data.md)).
 - **The city is an OGC 3D Tiles 1.1 tileset of glTF 2.0 content**
-  (meshopt, quantised, pre-gzipped), streamed by 3DTilesRendererJS. Per
+  (meshopt, quantised), streamed by 3DTilesRendererJS; each glTF travels
+  as a pack the viewer unpacks to it
+  ([ADR 0062](./0062-tile-files-travel-as-packs.md)). Per
   site tile: the buildings (one mesh, a feature id per vertex, a property
   table per object — `EXT_mesh_features`, `EXT_structural_metadata`) over
   the terrain at two levels, coarse far off and fine near the camera.
@@ -55,8 +57,9 @@ they do.
 
 - The world is bounded by the data, not by boot cost; collision, picking
   and demolish work on every loaded tile.
-- Content opens in any glTF / 3D Tiles tool; the per-object table is
-  inspectable metadata.
+- The content the bake writes (and its cache keeps) opens in any glTF /
+  3D Tiles tool; the per-object table is inspectable metadata. The
+  published file is its pack (ADR 0062).
 - Anything that builds a `/data` URL goes through the manifest.
 - A bake module's maths goes through `PMath`; a test holds the modules to
   it, and CI's ledger check compares every baked byte with a file another

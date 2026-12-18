@@ -54,6 +54,20 @@ test("the boot's downloads are its tile's coarse ground, far buildings and raste
   expect(
     isBootDownload(`/d/landcover_${SPAWN}.r1024.032fa33e.png`, SPAWN)
   ).toBe(true);
+  // (as the packs they travel as: lib/city/raster-pack.ts, mesh-pack.ts)
+  expect(isBootDownload(`/d/horizon_${SPAWN}.79bea154.rpk`, SPAWN)).toBe(true);
+  expect(
+    isBootDownload(`/d/landcover_${SPAWN}.r1024.032fa33e.rpk`, SPAWN)
+  ).toBe(true);
+  expect(isBootDownload(`/d/city_${SPAWN}_far.870304aa.glbp.gz`, SPAWN)).toBe(
+    true
+  );
+  expect(isBootDownload(`/d/terrain_${SPAWN}_l1.19183b92.glbp.gz`, SPAWN)).toBe(
+    true
+  );
+  expect(isBootDownload(`/d/city_${SPAWN}.da222229.glbp.gz`, SPAWN)).toBe(
+    false
+  );
   // the full buildings and the fine ground follow the first picture
   expect(isBootDownload(`/d/city_${SPAWN}.da222229.glb.gz`, SPAWN)).toBe(false);
   expect(isBootDownload(`/d/terrain_${SPAWN}_l0.5f1244e6.glb.gz`, SPAWN)).toBe(

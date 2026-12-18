@@ -1,5 +1,6 @@
 /** The renderer's requests through the viewer's one fetch. */
 import { TILE_FETCH_BUDGET_MS } from "@/lib/city/fetch-retry";
+import { isMeshPack } from "@/lib/city/mesh-pack";
 import { CONTENT_RANK, contentRank } from "@/lib/city/stream-order";
 import { abortError } from "@/lib/city/task-gate";
 import type { AheadRequest } from "./boot-ahead";
@@ -7,6 +8,7 @@ import { bootLine } from "./boot-line";
 import { eitherSignal, fetchBytes } from "./fetch-optional";
 import type { FetchedBytes } from "./fetch-optional";
 import { pageView } from "./page-view";
+import { unpackMeshOffThread } from "./wire-client";
 
 /** Rejects with the abort once `signal` fires, after `then`; `stop` ends
  *  the watch. */
@@ -41,9 +43,11 @@ function whenAborted(
  * network failure is retried while the page is visible, so a tile that hit
  * a blip stays loading (its coarse level shown, the boot waiting) instead
  * of failing; one that gives up is brought back later (tile-retry.ts). The
- * `.glb.gz` content is pre-gzipped (static hosts do not compress binary
+ * `.glbp.gz` content is pre-gzipped (static hosts do not compress binary
  * types) and inflated natively inside the retries — unless the host already
- * did (isGzipped). Content comes back as its bytes, which the renderer
+ * did (isGzipped). It is a mesh pack (lib/city/mesh-pack.ts), unpacked to
+ * the plain glb it stands for in the wire workers (wire-client.ts), off
+ * this thread. Content comes back as its bytes, which the renderer
  * parses as they are (no Response to copy them through again); JSON as a
  * Response, which the renderer reads itself; a status no retry fixes as an
  * empty Response with that status, which the renderer reports.
@@ -119,9 +123,16 @@ export class ContentFetchPlugin {
       if (!got.ok) {
         return new Response(null, { status: got.status });
       }
-      return new URL(url, pageView.href).pathname.endsWith(".json")
-        ? new Response(got.bytes, { status: got.status })
-        : got.bytes.buffer;
+      if (new URL(url, pageView.href).pathname.endsWith(".json")) {
+        return new Response(got.bytes, { status: got.status });
+      }
+      if (!isMeshPack(got.bytes)) {
+        return got.bytes.buffer;
+      }
+      const glb = await unpackMeshOffThread(got.bytes, {
+        signal: either.signal,
+      });
+      return glb.buffer;
     } finally {
       boots?.();
       either.release();

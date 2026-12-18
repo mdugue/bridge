@@ -66,6 +66,7 @@ import {
 } from "./context";
 import { bedsIn, shapeDigest } from "./lines";
 import { landmarkFile } from "./landmarks";
+import { publishMesh } from "./mesh-wire";
 import { sideFiles } from "./side-files";
 import { offset, spawnFrame } from "./frame";
 import { groundFile, heightOver } from "./ground";
@@ -243,7 +244,8 @@ export async function bakeCity(tile: string): Promise<{
   // The tile's object table, once for every building content of it: the
   // quarters and both their levels draw with the tile's feature ids.
   const objectsFile = `objects_${tile}.glb.gz`;
-  const objects = publish(
+  // (as it travels: a mesh pack of that glb, mesh-wire.ts)
+  const objects = await publishMesh(
     objectsFile,
     await cached(objectsFile, key, () => {
       const { table } = built().input;
@@ -339,10 +341,11 @@ export async function bakeCity(tile: string): Promise<{
           )
         )
     );
+    // each as it travels: a mesh pack of the glb (mesh-wire.ts)
     quarters.push({
       extent,
-      far: publish(farName, farGlb),
-      file: publish(name, glb),
+      far: await publishMesh(farName, farGlb),
+      file: await publishMesh(name, glb),
       index,
     });
   }

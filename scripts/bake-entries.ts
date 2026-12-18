@@ -82,6 +82,18 @@ export const BAKE_ENTRIES = {
     "scripts/downsample-raster.ts",
     "lib/city/tile.ts",
   ],
+  /** a raster as it travels: a pack or a smaller PNG (raster-wire.ts) */
+  rasterWire: [
+    "scripts/prepare/side-bakes.ts",
+    "scripts/raster-wire.ts",
+    "lib/city/raster-pack.ts",
+  ],
+  /** a glb as it travels: the mesh pack (lib/city/mesh-pack.ts) */
+  meshWire: [
+    "scripts/prepare/mesh-wire.ts",
+    "scripts/mesh-pack-write.ts",
+    "lib/city/mesh-pack.ts",
+  ],
   /** the spawn tile's frame (the recenter offset) */
   frame: ["scripts/prepare/frame.ts", "scripts/bake-city-mesh.ts"],
   /** a tile's buildings, on the ground's heights and the tracks' tops */

@@ -13,7 +13,11 @@ import type { TileArtifact, TileArtifactKind } from "../../lib/city/tile";
 import type { ColonyCrop } from "../crop-raster";
 import { HINT, SITE, TILES, at, fail, log, publish, since } from "./context";
 import { publishLevels, publishPlatforms } from "./lines";
-import { publishClassRaster, publishColonies } from "./side-bakes";
+import {
+  publishClassRaster,
+  publishColonies,
+  publishRaster,
+} from "./side-bakes";
 
 // --- 1. side files --------------------------------------------------------------
 
@@ -41,7 +45,10 @@ function checkedBytes(
 
 /** A raster baked from another side file (`bakedFrom`), published; none
  *  where an optional one's source is absent (its twin goes without it). */
-async function bakedTwin(artifact: TileArtifact): Promise<string | undefined> {
+async function bakedTwin(
+  kind: TileArtifactKind,
+  artifact: TileArtifact
+): Promise<string | undefined> {
   const from = artifact.bakedFrom;
   if (!from) {
     return undefined;
@@ -50,6 +57,7 @@ async function bakedTwin(artifact: TileArtifact): Promise<string | undefined> {
   const src = at(source);
   if (existsSync(src)) {
     return await publishClassRaster(
+      kind,
       artifact.file,
       src,
       from.raster,
@@ -107,13 +115,17 @@ export async function publishSideFiles(): Promise<void> {
         continue;
       }
       if (artifact.bakedFrom) {
-        names[kind] = await bakedTwin(artifact);
+        names[kind] = await bakedTwin(kind, artifact);
         continue;
       }
       const source = sideFileSource(SITE, artifact.file);
       const src = at(source);
       if (existsSync(src)) {
-        names[kind] = publish(artifact.file, checkedBytes(kind, source, src));
+        const bytes = checkedBytes(kind, source, src);
+        // a raster as it travels (raster-wire.ts), anything else as it is
+        names[kind] = artifact.file.endsWith(".png")
+          ? await publishRaster(kind, artifact.file, bytes)
+          : publish(artifact.file, bytes);
       } else if (artifact.required) {
         fail(`missing source file ${source}${HINT}`);
       } else {

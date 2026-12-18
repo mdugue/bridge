@@ -1,11 +1,15 @@
 /**
  * The side files step 1 of scripts/prepare-data.ts bakes (side-files.ts
- * publishes the rest as they are): the colony crops and the downsampled
- * class rasters. Their entries name this module (bake-entries.ts
- * `colonies`, `classRaster`), which imports no other step: a change to
- * the lines re-bakes none of them.
+ * publishes the rest as they are): the colony crops, the downsampled
+ * class rasters, and every raster as it travels (`publishRaster`: a pack
+ * or a smaller PNG, raster-wire.ts). Their entries name this module
+ * (bake-entries.ts `colonies`, `classRaster`, `rasterWire`), which imports
+ * no other step: a change to the lines re-bakes none of them.
  */
+import { createHash } from "node:crypto";
+import { isRasterPack } from "../../lib/city/raster-pack";
 import { sideFileSource, tileArtifacts } from "../../lib/city/tile";
+import type { TileArtifactKind } from "../../lib/city/tile";
 import { BAKE_ENTRIES } from "../bake-entries";
 import { cropColonyRaster } from "../crop-raster";
 import type { ColonyCrop } from "../crop-raster";
@@ -13,6 +17,7 @@ import {
   downsampleClassRaster,
   downsampleInterleaved,
 } from "../downsample-raster";
+import { RASTER_WIRE, wireRaster } from "../raster-wire";
 import {
   SITE,
   at,
@@ -23,6 +28,41 @@ import {
   publish,
   utf8,
 } from "./context";
+
+/** The extension a raster pack is published under (a PNG keeps its own). */
+export const RASTER_PACK_EXT = ".rpk";
+
+/**
+ * A raster of `kind` published as it travels (raster-wire.ts): `png` is
+ * the raster as baked, `file` its name in the artifact table. A pack is
+ * published under `RASTER_PACK_EXT`, anything else under `file`'s own
+ * name; a kind the table of wires does not name goes as it is.
+ */
+export async function publishRaster(
+  kind: TileArtifactKind,
+  file: string,
+  png: Uint8Array
+): Promise<string> {
+  const wire = RASTER_WIRE[kind];
+  if (!wire) {
+    return publish(file, png);
+  }
+  const key = cacheKey(
+    [],
+    BAKE_ENTRIES.rasterWire,
+    createHash("sha1").update(png).digest("hex"),
+    wire
+  );
+  const bytes = await cached(
+    `${file}.wire`,
+    key,
+    async () => await wireRaster(png, wire)
+  );
+  return publish(
+    isRasterPack(bytes) ? file.replace(/\.png$/u, RASTER_PACK_EXT) : file,
+    bytes
+  );
+}
 
 /**
  * The colony raster cropped to its colonies, and the half-resolution twin
@@ -65,14 +105,19 @@ export async function publishColonies(
     return cropped?.low ?? new Uint8Array();
   });
   // the full raster first: the manifest lists the files in publish order
-  const cultivatedRaster = publish(file, full);
-  return { crop, cultivatedLow: publish(lowFile, low), cultivatedRaster };
+  const cultivatedRaster = await publishRaster("cultivatedRaster", file, full);
+  return {
+    crop,
+    cultivatedLow: await publishRaster("cultivatedLow", lowFile, low),
+    cultivatedRaster,
+  };
 }
 
 /** A raster downsampled to the size the artifact table names
  *  (lib/city/tile.ts), published: a class raster, or one of `channels`
  *  interleaved bytes a texel. */
 export async function publishClassRaster(
+  kind: TileArtifactKind,
   file: string,
   src: string,
   raster: number,
@@ -84,5 +129,5 @@ export async function publishClassRaster(
       ? await downsampleInterleaved(src, raster, channels)
       : await downsampleClassRaster(src, raster)
   );
-  return publish(file, bytes);
+  return await publishRaster(kind, file, bytes);
 }

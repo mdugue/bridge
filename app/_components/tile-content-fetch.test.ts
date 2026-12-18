@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { AheadRequest } from "./boot-ahead";
 import { bootLine } from "./boot-line";
 import type { FetchedBytes } from "./fetch-optional";
+import { feedPageView } from "./page-view";
 import { ContentFetchPlugin } from "./tile-content-fetch";
 
 /** A request of the boot's that never answers, and whether it was stopped. */
@@ -53,10 +54,76 @@ test("the stream's end stops the boot's request a tile still waits on", async ()
   expect(stopped()).toBe(true);
 });
 
+test("a mesh pack the boot fetched ahead comes back as the plain glb it stands for", async () => {
+  const { MeshoptDecoder, MeshoptEncoder } = await import("meshoptimizer");
+  const { packMesh } = await import("../../scripts/mesh-pack-write");
+  const { writeMeshGlb } = await import("../../scripts/tile-glb");
+  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+  const glb = await writeMeshGlb({
+    positions: Float32Array.of(
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      4,
+      0,
+      3,
+      0,
+      0,
+      0,
+      4,
+      0,
+      3,
+      0,
+      0,
+      3
+    ),
+    normals: Float32Array.of(
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0
+    ),
+    name: "wall",
+    extras: {},
+    weld: true,
+  });
+  const pack = packMesh(glb);
+  // (the tests run without a document: the page a worker's scene is fed)
+  feedPageView({ hidden: false, href: "https://city.test/", onLine: true });
+  const plugin = new ContentFetchPlugin(() => ({
+    abort: () => {
+      // (nothing to stop: it has answered)
+    },
+    got: Promise.resolve({ ok: true, status: 200, bytes: pack }),
+  }));
+  const got = await plugin.fetchData("https://city.test/a.glbp.gz", {});
+  const bytes = new Uint8Array(got as ArrayBuffer);
+  // "glTF": what the renderer tells a glb by
+  expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("glTF");
+  expect(new TextDecoder().decode(pack.subarray(0, 4))).toBe("BRM1");
+});
+
 test("while the boot tile's first contents are on the line, another tile's content does not ask", async () => {
   const SPAWN = "33412_5656_2_sn";
-  const far = `https://city.test/city_${SPAWN}_far.870304aa.glb.gz`;
-  const other = "https://city.test/city_33410_5656_2_sn_far.0c1d2e3f.glb.gz";
+  const far = `https://city.test/city_${SPAWN}_far.870304aa.glbp.gz`;
+  const other = "https://city.test/city_33410_5656_2_sn_far.0c1d2e3f.glbp.gz";
   const farAnswer = Promise.withResolvers<FetchedBytes>();
   // (a status no retry fixes: the answer the plugin passes on without
   // reading the page's address, which a test has none of)

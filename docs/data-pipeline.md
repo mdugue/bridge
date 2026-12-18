@@ -874,18 +874,19 @@ Tiles frame); the terrain shares the tile's bounding box, each quarter's
 buildings have a box around their own vertices (ADR 0068):
 
 ```
-root                                        refine ADD
-└ tile            (no content)              refine ADD      error 100 000
-  ├ buildings far city_<t>_q<n>_far.glb.gz  refine REPLACE  error 4 (FAR_CITY_ERROR)
-  │ └ buildings   city_<t>_q<n>.glb.gz                      error 0
+root                                         refine ADD
+└ tile            (no content)               refine ADD      error 100 000
+  ├ buildings far city_<t>_q<n>_far.glbp.gz  refine REPLACE  error 4 (FAR_CITY_ERROR)
+  │ └ buildings   city_<t>_q<n>.glbp.gz                      error 0
   ├ … one pair per quarter with buildings (n 0 SW, 1 SE, 2 NW, 3 NE)
-  └ terrain L1    terrain_<t>_l1            refine REPLACE  error 40 (COARSE_TERRAIN_ERROR)
-    └ terrain L0  terrain_<t>_l0                            error 0
+  └ terrain L1    terrain_<t>_l1             refine REPLACE  error 40 (COARSE_TERRAIN_ERROR)
+    └ terrain L0  terrain_<t>_l0                             error 0
 ```
 
 A building goes whole to the quarter its ensemble's middle stands in
 (`scripts/city-quarters.ts`); the quarters keep the tile's feature ids and
-carry no table: the tile's object table is `objects_<t>.glb.gz`, named on
+carry no table: the tile's object table is `objects_<t>.glb.gz` (published
+as a mesh pack like the contents, `objects_<t>.glbp.gz`), named on
 every building node (`CityFiles.objects`).
 
 The buildings load whenever the tile is in view: far off the same glTF
@@ -932,12 +933,106 @@ smaller — the buildings' streams, not a TIN's positions. Over Dresden's
 60 glbs: 132.9 → 126.9 MB gzipped (−4.5 %; near buildings −6.1 %, far
 buildings −4.3 %, terrain −2.4 %), decoded to the same bytes. three's
 GLTFLoader reads both names; `simplifyGlb` hands a written glb back to
-glTF-Transform under the EXT name (`toExtMeshopt`). Pre-gzipped at level 9 as
-`.glb.gz`, because static hosts do not compress binary types; the client
-inflates them with `DecompressionStream` when the gzip magic is there (a
-host that adds `Content-Encoding: gzip` has the browser do it first). They
-open in any glTF or 3D Tiles tool that reads `KHR_meshopt_compression`
-(three.js, gltfpack; glTF-Transform after `toExtMeshopt`).
+glTF-Transform under the EXT name (`toExtMeshopt`). The bake's cache keeps
+them gzipped at level 9 as `.glb.gz`; they open in any glTF or 3D Tiles
+tool that reads `KHR_meshopt_compression` (three.js, gltfpack;
+glTF-Transform after `toExtMeshopt`). What is *published* is each one's
+mesh pack, `.glbp.gz` — see [Packs on the wire](#packs-on-the-wire) — and
+the rows below name the glb a pack unpacks to.
+
+### Packs on the wire
+
+A tile's glTF and rasters are published as packs
+([ADR 0062](./adr/0062-tile-files-travel-as-packs.md)): the bake's file
+with what it says twice said once, unpacked by the viewer in its wire
+workers (`app/_components/wire-client.ts`) to what it parsed before.
+
+**A mesh pack** (`lib/city/mesh-pack.ts`, written by
+`scripts/mesh-pack-write.ts`, published by `scripts/prepare/mesh-wire.ts`
+as `<stem>.glbp.gz`, gzipped at libdeflate's level 12 because static hosts
+do not compress binary types; the client inflates it with
+`DecompressionStream` when the gzip magic is there) is a header — the
+plain glb's JSON and one step a buffer view — and the steps' streams:
+
+| Step | What it keeps | Where it pays |
+|---|---|---|
+| `pool` | each position once, in the order of first use, and per vertex how far back its position was first used | flat-shaded meshes: 40 % of a building tile's vertices are new positions, 46 % of a kerb's |
+| `normals` | per face component (triangles joined through the vertices they share) what the baked normal differs by from the one its triangles give; per vertex on a smooth mesh, against the component's first vertex where a few faces hang together | every mesh: a fifth to a half of the normals' bytes |
+| `tuples` | an attribute's distinct tuples once, per vertex which one | the buildings' `_FACADE`: a wall's vertices carry the same few numbers |
+| `decoded`, `plain` | the bake's own meshopt stream, or the bytes it decodes to where those gzip smaller | everything else |
+
+Each choice is taken only where it gzips smaller than the stream it
+replaces. `packMesh` unpacks what it wrote and compares it, view by view,
+with what the glb decodes to; a difference is an error. The unpacked glb
+is plain (one buffer, no meshopt), so three's loader has nothing left to
+decode.
+
+**A raster pack** (`lib/city/raster-pack.ts`, `<stem>.rpk`) codes each
+channel as a plane through a binary adaptive range coder
+(`lib/city/range-coder.ts`): a *label* plane (ids, bits, codes: a texel
+asked whether it is its western, northern, north-eastern or north-western
+neighbour, flat ground a run length, channels that change together
+`joined` into one texel) or a *soft* plane (a field: the texel predicted
+as JPEG-LS predicts it and corrected by its context, the rest coded by
+its size). A soft plane may be given a `near`: its rests are rounded to
+steps of 2·near + 1, so a texel arrives within `near` of its baked value.
+`scripts/raster-wire.ts` holds the one table of how each kind travels
+(`RASTER_WIRE`) and publishes the smallest of the pack, the PNG as baked
+and that PNG deflated harder (libdeflate's level 12, no filter or the row
+above); the viewer tells a pack from a PNG by its first bytes.
+
+| Kind | Travels | Arrives |
+|---|---|---|
+| land cover (all sizes), paving, markings, sports, colonies | label or soft planes, exact; the paving's and the sports' channels joined | exactly |
+| edge distances (5 cm a step) | soft: the road's edge `near` 1, the meadow's 2 | within 5 cm / 10 cm |
+| sky view | soft, `near` 3 | within 1.2 % of the sky |
+| horizon (0.18° / 0.35° a step) | soft, `near` 3 | within 0.5° / 1.1° (the shader fades a horizon's shadow over ±0.8°) |
+| NDVI | soft, `near` 2 | within 0.8 % of the index |
+
+Dresden's fifteen tiles, published bytes (MB; the buildings and the total
+2026-12-17, with the quarters of ADR 0068, the rest 2026-11-29):
+
+| Kind | Before | Packed | |
+|---|--:|--:|--:|
+| near buildings (the quarters) | 34.7 | 19.4 | −44 % |
+| far buildings (the quarters) | 21.4 | 10.4 | −51 % |
+| object tables | 5.2 | 4.2 | −18 % |
+| fine terrain | 30.9 | 19.9 | −36 % |
+| coarse terrain | 6.8 | 3.6 | −47 % |
+| edge distances (full and far twin) | 29.5 | 10.6 | −64 % |
+| horizon | 16.8 | 7.9 | −53 % |
+| sky view | 8.2 | 3.3 | −60 % |
+| NDVI | 7.3 | 4.1 | −44 % |
+| paving (full and far twin) | 12.0 | 6.9 | −42 % |
+| land cover (three sizes) | 4.8 | 4.0 | −16 % |
+| markings, sports, colonies | 4.9 | 3.3 | −33 % |
+| **every tile file** (`published.tiles`) | **189.5** | **104.7** | **−44.7 %** |
+
+**What `near` does to the picture** was measured, not assumed: eleven QA
+views (tier 1's eight, `ao-wall-foot`, `low-sun`, `oblique-400`) rendered
+from the unpacked build and from the packed one on SwiftShader, `lite`,
+800 × 500, the scene held still (`e2e/snapshot-shot.spec.ts` with
+`PLATES_DIR`, compared by `scripts/plates.ts` `compare`). Five are the
+same picture within tier 1's tolerance (`ao-wall-foot`, `low-sun`,
+`modell-night`, `rooftops`, `shore-eye`). In `lamps-july-night`,
+`oblique-400`, `fountain-july-day` and `across-400`, 7 to 173 of 400 000
+pixels differ by more than 3 of 255, the largest by 22: single pixels on
+an edge. In `street-crossings` 0.58 % of the pixels differ, all but 38
+of them by 4 to 8 steps: a meadow's tint, which follows the NDVI. In
+`street-crossings-comic` 0.67 % move, by up to 139: the Comic style's
+ink along a lawn's edge is a threshold on the edge distance, and its
+dashes fall elsewhere. Tier 1 therefore says *changed* for six views;
+none of it is found on the two plates side by side without the diff.
+With the sky view and the horizon at `near` 2 and the meadow's edge at 1
+the same six views moved, by as much: the steps from 2 to 3 added
+nothing a plate shows. A real GPU's look at full resolution is still
+owed (the PR's snapshots).
+
+**What unpacking costs** (the cloud container's four cores, about half a
+desktop's speed): a building tile 0.06–0.17 s, a fine terrain 0.09 s, a
+1024² soft raster 0.12 s, the 2048² edge distances 0.35 s — on a wire
+worker, never in a frame. The build's packing adds about three minutes to
+a cold bake of Dresden (the rasters 6 s a tile, the buildings 12 s).
 
 | File | From | Via | Contents |
 |---|---|---|---|
@@ -1196,7 +1291,7 @@ weld and quantisation, the gzip), then the fine grounds (≈ 140, the line
 levels' ≈ 20 among them: Delatin and the DGMs' LZW).
 
 **Publish.** Each file is written to `public/data/<site>/` as
-`<stem>.<8 hex of sha1>.<ext>` (`.glb.gz` keeps both suffixes), whole or
+`<stem>.<8 hex of sha1>.<ext>` (`.glbp.gz` keeps both suffixes), whole or
 not at all (`scripts/publisher.ts`: a part file renamed into place, so a
 killed run leaves a part file the next one prunes, never a truncated file
 under a name it trusts);
@@ -1326,8 +1421,8 @@ the sites' directories lies `public/data/sites.json`, the build's index
 of its sites, which the server reads and no visitor fetches: it is in no
 class.
 
-The rule for a file's bytes on the wire: `.png`, `.webp` and `.gz` at face
-value; `.json` and `.geojson` gzipped at level 6; any other extension is an
+The rule for a file's bytes on the wire: `.png`, `.rpk`, `.webp` and `.gz`
+at face value; `.json` and `.geojson` gzipped at level 6; any other extension is an
 error, never a guess. The text figures are the pinned Bun's zlib's, not
 what a host sends (zlib 1.3 gives 0.6–2.2 % other bytes at the same level,
 and the host sends brotli): a stand-in kept constant, so the figure moves
@@ -1335,7 +1430,8 @@ with the files and with Bun's version only. A request is a file. Per tile,
 the ledger reads the tileset's names in seven sets:
 
 - **far** — what a tile in view costs from afar: the far buildings with
-  their side files (the facade reading, the sky view), the coarse terrain,
+  their side files (the facade reading, the sky view, the tile's object
+  table), the coarse terrain,
   the rasters it reads and its coarse side files (bridges, traffic,
   crowns);
 - **fine** — the fine level beyond the ground detail's reach
