@@ -9,8 +9,8 @@
 import type { OsmBuildingLut } from "./city-mesh";
 import type { FacadeColours } from "./facade-colours-file";
 
-/** The OSM table with the photos' colour on each Building that has none
- *  mapped. */
+/** The OSM table with the photos' colour on each Building they read; a
+ *  mapped colour still comes first (`buildingTint`). */
 export function withPhotoColour(
   lut: OsmBuildingLut | undefined,
   file: Pick<FacadeColours, "buildings"> | undefined
@@ -21,10 +21,7 @@ export function withPhotoColour(
   }
   const out: OsmBuildingLut = { ...lut };
   for (const [id, photoColour] of found) {
-    const own = lut?.[id];
-    if (!own?.colour) {
-      out[id] = { ...own, photoColour };
-    }
+    out[id] = { ...lut?.[id], photoColour };
   }
   return out;
 }

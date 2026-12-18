@@ -2090,7 +2090,7 @@ visual-variable codebook is in
   OSM maps no `building:colour`, a Building's plaster hue is read on the
   panoramas the facade traits are read on (`facade_colour.py`):
   `bun run fetch` rectifies each panorama onto the LoD2 walls it sees (up
-  to three drives a wall, `MAX_SEQ_COLOUR`) and caches per photo and wall
+  to three drives a wall, `MAX_SEQ`) and caches per photo and wall
   the median of the brighter half of the smooth upper-wall pixels the
   segmentation calls building, the openings cut out, where at least 1 m²
   was seen (`<t>.colour.jsonl`). The step `facade-colour` drops readings

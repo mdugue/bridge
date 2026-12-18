@@ -88,8 +88,6 @@ MAX_SEQ = 3
 # the traits' fetch: the window axes' place is the mean of the drives that
 # saw the wall (window_axes.py), so as many as there are, up to this
 MAX_SEQ_TRAITS = 6
-# the drives a wall's colour is read from (facade_colour.py): two must agree
-MAX_SEQ_COLOUR = 3
 
 # the glass reading (facade_glass.py): any camera, a little further out
 PHOTO_FIELDS = (
@@ -1055,7 +1053,7 @@ def fetch(tile: Tile, kind: str = "facades") -> None:
                 tile, "images", {"fields": IMAGE_FIELDS, "is_pano": "true"}, NEAR_M
             ),
         )
-        max_seq = {"traits": MAX_SEQ_TRAITS, "colour": MAX_SEQ_COLOUR}.get(kind, MAX_SEQ)
+        max_seq = MAX_SEQ_TRAITS if kind == "traits" else MAX_SEQ
         jobs = plan(city, images, tile.epsg, max_seq)
         out = {"traits": traits_path(tile), "colour": colour_path(tile)}.get(kind, cache_path(tile))
     done = _done(out)
@@ -1155,14 +1153,16 @@ def _note_fails(out: Path, owns: list[dict], tried: int, known: set[str]) -> Non
             f.write(json.dumps(r, separators=(",", ":")) + "\n")
 
 
-def _records(path: Path) -> list[dict]:
+def records(path: Path) -> list[dict]:
+    """A measurement cache's readings, one per image and wall, each with
+    its image's `seq` and `img`."""
     out = []
     for line in path.read_text().splitlines():
         try:
             r = json.loads(line)
         except ValueError:
             continue
-        out.extend(w | {"seq": r["seq"]} for w in r.get("walls", []))
+        out.extend(w | {"seq": r["seq"], "img": r.get("img")} for w in r.get("walls", []))
     return out
 
 
@@ -1190,7 +1190,7 @@ def run(tile: Tile) -> None:
         write_readings(out, {})
         return
     city = json.loads(tile.cityjson.read_text())
-    buildings = readings(city, _records(path), _signs(tile))
+    buildings = readings(city, records(path), _signs(tile))
     write_readings(out, buildings)
     grades = [collections.Counter(v[k] for v in buildings.values()) for k in range(3)]
     print(
