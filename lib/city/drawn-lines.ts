@@ -462,7 +462,7 @@ function materialRow(
       url: places.osm,
     };
   }
-  return d.wall === "brick"
+  return d.wall === "brick" || d.context === "brick"
     ? {
         label: "Material",
         value: "Ziegel, wie die Nachbarschaft",

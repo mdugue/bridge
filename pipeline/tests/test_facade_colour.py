@@ -1,4 +1,5 @@
 import datetime
+import json
 
 import numpy as np
 import pytest
@@ -80,3 +81,38 @@ def test_one_drive_alone_gives_no_colour():
 
 def _rgb(hexa):
     return [int(hexa[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+
+
+def test_two_drives_agree_only_within_agree_ab_of_each_other():
+    a = np.array([70.0, 5.0, 20.0])
+    assert agreed([a, a + [0, 0, -4]]) is not None
+    # 9 apart: each lies within AGREE_AB of their midpoint, yet they differ
+    assert agreed([a, a + [0, 0, -9]]) is None
+    # a third drive far off is dropped, the two near ones stand
+    got = agreed([a, a + [0, 1, 0], a + [0, 20, 0]])
+    assert got is not None and abs(got[1] - 5.5) < 1
+
+
+def test_glass_and_metal_walls_are_not_read(tmp_path):
+    from types import SimpleNamespace
+
+    from bake.facade_colour import mirrors_of
+
+    (tmp_path / "dlm").mkdir()
+    (tmp_path / "dlm" / "osmbuild_t.json").write_text(
+        json.dumps({"objects": {"a": {"material": "glass"}, "b": {"material": "brick"}}})
+    )
+    (tmp_path / "dlm" / "windows_t.json").write_text(
+        json.dumps(
+            {
+                "buildings": {
+                    "c": [
+                        {"oid": "c", "wi": 0, "glass": {"glass": True}},
+                        {"oid": "c", "wi": 1, "glass": {"glass": False}},
+                    ]
+                }
+            }
+        )
+    )
+    tile = SimpleNamespace(id="t", out=lambda folder, name: tmp_path / folder / name)
+    assert mirrors_of(tile) == {"a", ("c", 0)}

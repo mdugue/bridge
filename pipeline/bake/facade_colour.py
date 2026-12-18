@@ -15,8 +15,11 @@ pixels the segmentation calls building, the openings cut out
   - a wall in the sun (the sun at the photo's time above SUN_MIN_EL and
     on the wall's side) is read before one in shade: shade is lit by the
     blue sky and reads cool and grey;
+  - a wall that is glass or metal (OSM's material, or the photos' glass
+    the `windows` step read) is not read: it shows what it mirrors;
   - per sequence (one drive) the median of its readings, and the colour
-    stands where at least MIN_SEQ drives agree within AGREE_AB in a*b*.
+    stands where at least MIN_SEQ drives lie within AGREE_AB of each
+    other in a*b*.
 
 Measured on the Dresden tile 33412_5656 (spike, 2026-12-17): two drives
 at the same wall differ by Δab 4.0, two different houses by 11.3; where
@@ -121,13 +124,17 @@ def sunlit(normal, el: float, az_grid: float) -> bool:
 
 
 def agreed(per_seq: list[np.ndarray]) -> np.ndarray | None:
-    """The colour (Lab) at least MIN_SEQ drives agree on: the median of
-    those within AGREE_AB (a*b*) of all drives' median, or None."""
-    if len(per_seq) < MIN_SEQ:
-        return None
-    centre = np.median(np.array(per_seq), 0)
-    near = [v for v in per_seq if np.hypot(*(v[1:] - centre[1:])) < AGREE_AB]
-    return np.median(np.array(near), 0) if len(near) >= MIN_SEQ else None
+    """The colour (Lab) at least MIN_SEQ drives agree on: the drive
+    farthest from the others' median dropped until every pair lies within
+    AGREE_AB (a*b*), the median of those left; None when too few are."""
+    left = list(per_seq)
+    while len(left) >= MIN_SEQ:
+        ab = np.array(left)[:, 1:]
+        if max(np.hypot(*(p - q)) for p in ab for q in ab) < AGREE_AB:
+            return np.median(np.array(left), 0)
+        far = np.hypot(*(ab - np.median(ab, 0)).T)
+        left.pop(int(np.argmax(far)))
+    return None
 
 
 def building_colours(readings: list[dict], root: dict[str, str]) -> dict[str, str]:
@@ -153,9 +160,16 @@ def building_colours(readings: list[dict], root: dict[str, str]) -> dict[str, st
     return out
 
 
-def readings_of(tile: Tile, city: dict, records: list[dict], when: dict[str, float]) -> list[dict]:
+def readings_of(
+    tile: Tile,
+    city: dict,
+    records: list[dict],
+    when: dict[str, float],
+    mirrors: frozenset | set = frozenset(),
+) -> list[dict]:
     """The cache's readings that count, each with its Lab colour and
-    whether its wall was in the sun."""
+    whether its wall was in the sun; none on an object or wall (oid, wi)
+    in `mirrors`."""
     normal = {(w["oid"], w["wi"]): w["n"] for w in facades.walls(city)}
     x0, y0, x1, y1 = tile.bounds
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
@@ -167,6 +181,8 @@ def readings_of(tile: Tile, city: dict, records: list[dict], when: dict[str, flo
         n = normal.get((r["oid"], r["wi"]))
         if r.get("m2", 0) < MIN_M2 or "rgb" not in r or n is None or r["img"] not in when:
             continue
+        if r["oid"] in mirrors or (r["oid"], r["wi"]) in mirrors:
+            continue
         v = lab(r["rgb"])
         if foliage(v):
             continue
@@ -174,6 +190,21 @@ def readings_of(tile: Tile, city: dict, records: list[dict], when: dict[str, flo
             el, az = sun(when[r["img"]], lon, lat)
             sun_at[r["img"]] = (el, az - math.degrees(gamma))
         out.append(r | {"lab": v, "lit": sunlit(n, *sun_at[r["img"]])})
+    return out
+
+
+def mirrors_of(tile: Tile) -> set:
+    """The objects OSM maps as glass or metal and the walls (oid, wi) the
+    `windows` step read as glass: their photos show what they mirror."""
+    out: set = set()
+    osm = tile.out("dlm", f"osmbuild_{tile.id}.json")
+    if osm.exists():
+        objects = json.loads(osm.read_text()).get("objects", {})
+        out |= {k for k, o in objects.items() if o.get("material") in ("glass", "metal")}
+    windows = tile.out("dlm", f"windows_{tile.id}.json")
+    if windows.exists():
+        for walls in json.loads(windows.read_text()).get("buildings", {}).values():
+            out |= {(w["oid"], w["wi"]) for w in walls if (w.get("glass") or {}).get("glass")}
     return out
 
 
@@ -195,7 +226,7 @@ def run(tile: Tile) -> None:
         return
     city = json.loads(tile.cityjson.read_text())
     when = {i["id"]: i["captured_at"] for i in json.loads(images.read_text())["data"]}
-    readings = readings_of(tile, city, facades.records(path), when)
+    readings = readings_of(tile, city, facades.records(path), when, mirrors_of(tile))
     root = {oid: root_of(city, oid) for oid in {r["oid"] for r in readings}}
     buildings = building_colours(readings, root)
     write(out, buildings)

@@ -2098,7 +2098,7 @@ visual-variable codebook is in
   marks a reading sunlit where the sun at the photo's time stood 8° up
   and on the wall's side (Mapillary's `captured_at`; the grid's
   convergence turned out), takes per drive the median and keeps the
-  Building's colour where two drives agree within Δa*b* 5 — the sunlit
+  Building's colour where two drives lie within Δa*b* 5 of each other (the drive farthest off dropped until they do; walls OSM maps as glass or metal and walls the photos read as glass are not read) — the sunlit
   drives first, all drives where the sun alone gives no two; a Building's
   parts are read together → `dlm/facadecolour_<t>.json` (`#rrggbb` per
   Building). The building bake (`lib/city/photo-colour.ts`) gives it to

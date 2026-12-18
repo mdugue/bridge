@@ -95,16 +95,16 @@ STEPS = {
     # What Mapillary's panoramas say about the facades (measured by the
     # fetch): three readings per building for the clay.
     "facades": facades.run,
-    # The plaster's colour per building on the same panoramas (measured by
-    # the fetch): the hue the building bake gives a wall OSM has no colour
-    # for.
-    "facade-colour": facade_colour.run,
     # The same measurements per wall: the ground floor's bays and store
     # signs (OSM's shops where no photo shows one).
     "shopfronts": shopfronts.run,
     # The facade traits per wall (the fetch's trait profiles): the windows
     # and their surrounds the building bake models.
     "windows": windows.run,
+    # The plaster's colour per building on the same panoramas (measured by
+    # the fetch): the hue the building bake gives a wall OSM has no colour
+    # for; after `osm-buildings` and `windows`, whose glass it leaves out.
+    "facade-colour": facade_colour.run,
     "walls": walls.run,
     "stairs": stairs.run,
     "surface": surface.run,
