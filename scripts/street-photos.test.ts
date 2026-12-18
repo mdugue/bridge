@@ -1,14 +1,19 @@
 import { expect, test } from "bun:test";
+import { packFootprints, readFootprints } from "../lib/city/footprint-pack";
+import type { FootprintPack } from "../lib/city/footprint-pack";
 import {
   CELL_M,
   cellsInOrder,
   isoWeek,
   lonLatBox,
   idsIn,
+  looksOut,
   newestIn,
+  poseFault,
   shuffled,
   usable,
   verticalFov,
+  wallsOf,
 } from "./street-photos";
 import type { PanoramaxItem } from "./street-photos";
 
@@ -99,4 +104,62 @@ test("a cell's lat/lon box holds all four of its corners", () => {
 test("the ISO week", () => {
   expect(isoWeek(new Date("2026-10-30T12:00:00Z"))).toBe("2026-W44");
   expect(isoWeek(new Date("2027-01-01T12:00:00Z"))).toBe("2026-W53");
+});
+
+/** A 20 m block with a 10 m court at 1000/2000, and an empty object. */
+const block = (): FootprintPack => {
+  const pack = readFootprints(
+    packFootprints([
+      [],
+      [
+        [
+          [1000, 2000],
+          [1020, 2000],
+          [1020, 2020],
+          [1000, 2020],
+        ],
+        [
+          [1005, 2005],
+          [1015, 2005],
+          [1015, 2015],
+          [1005, 2015],
+        ],
+      ],
+    ])
+  );
+  if (!pack) {
+    throw new Error("the block does not read back");
+  }
+  return pack;
+};
+
+test("a camera in a footprint or at its wall is passed over, one in the court or on the street is not", () => {
+  const walls = wallsOf([block()]);
+  expect(poseFault(walls, 1002, 2010)).toBe("inside");
+  expect(poseFault(walls, 1010, 1998.5)).toBe("wall");
+  expect(poseFault(walls, 1010, 2010)).toBeNull();
+  expect(poseFault(walls, 1010, 1990)).toBeNull();
+  expect(poseFault(walls, -5000, 0)).toBeNull();
+});
+
+test("a camera looking out of the site is passed over, one looking in is not", () => {
+  const tiles = [
+    [0, 0, 2000, 2000],
+    [2000, 0, 4000, 2000],
+  ];
+  // 7 m inside the south edge: south leaves the site, north stays in it
+  expect(looksOut(tiles, 1000, 7, 180)).toBe(true);
+  expect(looksOut(tiles, 1000, 7, 0)).toBe(false);
+  // across the inner seam the next tile goes on
+  expect(looksOut(tiles, 1990, 1000, 90)).toBe(false);
+  expect(looksOut(tiles, 3990, 1000, 90)).toBe(true);
+});
+
+test("a cell's newest photo that does not fit gives way to the next", () => {
+  const cell: [number, number, number, number] = [0, 0, 400, 400];
+  const items = [
+    item("a", 10, 10, "2026-01-01T00:00:00Z"),
+    item("b", 20, 20, "2026-06-01T00:00:00Z"),
+  ];
+  expect(newestIn(items, cell, new Set(), (i) => i.id !== "b")?.id).toBe("a");
 });
