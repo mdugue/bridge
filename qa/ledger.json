@@ -400,8 +400,8 @@
   },
   "code": {
     "product": {
-      "total": 166115,
-      "app": 68461,
+      "total": 166123,
+      "app": 68469,
       "lib": 46608,
       "components": 1418,
       "scripts": 13951,
@@ -412,10 +412,10 @@
     "readWith": "chromium 159.0.8154.6, google / swiftshader",
     "firstLoad": {
       "files": 50,
-      "gzip": 1140297,
+      "gzip": 1140361,
       "workerOnly": {
         "files": 8,
-        "gzip": 33572
+        "gzip": 33573
       }
     },
     "phoneLiteSpawnCache": {
