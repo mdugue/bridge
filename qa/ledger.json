@@ -5,15 +5,15 @@
   "published": {
     "files": 772,
     "boot": {
-      "bytes": 45219,
+      "bytes": 45209,
       "files": 3
     },
     "tiles": {
-      "bytes": 104687365,
+      "bytes": 104687398,
       "files": 712
     },
     "site": {
-      "bytes": 3521783,
+      "bytes": 3521785,
       "files": 40
     },
     "server": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 10111,
+        "bytes": 10108,
         "files": 1
       },
       "minimap": {
@@ -78,12 +78,12 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13848,
+        "bytes": 13841,
         "files": 1
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2414,
+        "bytes": 2416,
         "files": 1
       },
       "trams": {
@@ -107,7 +107,7 @@
     "far": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 2567870,
+        "bytes": 2567770,
         "files": 14
       },
       "median": {
@@ -121,7 +121,7 @@
         "files": 14
       },
       "site": {
-        "bytes": 35392801,
+        "bytes": 35392834,
         "files": 208
       }
     },
@@ -254,7 +254,7 @@
     "all": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 7610064,
+        "bytes": 7609964,
         "files": 48
       },
       "median": {
@@ -264,11 +264,11 @@
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 9435089,
+        "bytes": 9435097,
         "files": 48
       },
       "site": {
-        "bytes": 104687365,
+        "bytes": 104687398,
         "files": 712
       }
     },
@@ -400,19 +400,19 @@
   },
   "code": {
     "product": {
-      "total": 168444,
+      "total": 168749,
       "app": 68607,
-      "lib": 47657,
+      "lib": 47738,
       "components": 1418,
-      "scripts": 15297,
-      "pipeline/bake": 35465
+      "scripts": 15309,
+      "pipeline/bake": 35677
     }
   },
   "browser": {
     "readWith": "chromium 158.0.8127.36, google / swiftshader",
     "firstLoad": {
       "files": 53,
-      "gzip": 1145270,
+      "gzip": 1145272,
       "workerOnly": {
         "files": 10,
         "gzip": 34171

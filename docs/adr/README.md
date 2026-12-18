@@ -49,12 +49,13 @@ how it is built.
 | [0067](./0067-frag-die-stadt-is-a-line-and-a-caption-on-a-desktop.md) | On a desktop Frag die Stadt is a line at the bottom centre and, talking, a caption over a soft veil; first questions stand over the field and as flags at landmarks in view |
 | [0068](./0068-a-tiles-buildings-come-in-quarters.md) | A tile's buildings come in its four quarters, each a far/near pair with its own box; the quarters keep the tile's feature ids and draw with one object table per tile, a file of its own, shared in the viewer by every quarter and level |
 | [0069](./0069-frag-die-stadt-directs-a-scene.md) | Frag die Stadt directs a scene: framed into the picture the HUD leaves free, shots (mark, facade, overview, view from here), layers' stages, fixed ways on, the course under each question, first questions only with evidence |
+| [0070](./0070-facade-hue-read-from-street-panoramas.md) | A facade's hue and saturation are read from street panoramas where OSM maps no colour; its lightness stays the palette's, baked into the tint |
 
 ## Numbering
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0069), checked against main and the open PRs' branches.
+highest ever used (0070), checked against main and the open PRs' branches.
 
 ## Format
 

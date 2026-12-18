@@ -379,7 +379,11 @@ function drawnOf(
     ...(look.colour ? { colour: look.colour } : {}),
     ...(look.material ? { material: look.material } : {}),
     ...(look.materialFrom ? { materialFrom: look.materialFrom } : {}),
-    ...(wall === "brick" ? { context } : {}),
+    // a brick front read for its hue from the photos is still brick
+    ...(wall === "brick" ||
+    (wall === "photos" && brickWalls(attrs, context, look))
+      ? { context }
+      : {}),
     roof: o.roof,
     ...(look.roof_colour ? { roofColour: look.roof_colour } : {}),
     storey,
