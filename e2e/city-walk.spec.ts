@@ -2430,12 +2430,24 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     const trianglesBefore = await page.evaluate(
       () => window.__poc?.stats?.layerStats.city.triangles ?? 0
     );
-    await page.evaluate(() => window.__poc?.handle?.demolishAtCrosshair());
-    await page.waitForFunction(
-      (before) => (window.__poc?.stats?.buildingCount ?? 0) < before,
-      buildingsBefore,
-      { timeout: slow(30_000) }
-    );
+    // Asked again until it takes: a pick answers nothing while a building
+    // layer on its ray has its index in the BVH worker, and the idle build
+    // may take the quarter under the aim (or its neighbour) between the
+    // aim's probe and the demolish (ADR 0068: more, smaller layers).
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate((before) => {
+            const poc = window.__poc;
+            if ((poc?.stats?.buildingCount ?? before) < before) {
+              return true;
+            }
+            poc?.handle?.demolishAtCrosshair();
+            return false;
+          }, buildingsBefore),
+        { intervals: [2000], timeout: slow(30_000) }
+      )
+      .toBe(true);
     // The mesh itself shrank (its index was filtered), not just the count.
     const trianglesAfter = await page.evaluate(
       () => window.__poc?.stats?.layerStats.city.triangles ?? 0
