@@ -2060,6 +2060,14 @@ compile is started into its target and leaves it set — the frames name
 their own. *Once fixed* (the build takes the target from its work item
 throughout): nothing to undo. Not reported yet.
 
+**A failed pipeline in the crash trail.** three names only the material
+of a pipeline that failed to build. Before that error the trail notes
+`compiling`: the compile in flight (`compile-lanes.ts`
+`compileInFlight`), how many are queued and the current render target
+(`three-console.ts` `pipelineFailureContext`) — what the stale target
+above would have needed to be placed from its first report (Sentry
+CITY-WALK-13).
+
 **three r187: an attribute whose GPU buffer failed to allocate stays
 half made** — its entry without a buffer — and the dispose of its
 geometry throws on it midway (`destroyAttribute`). *Worked around* in

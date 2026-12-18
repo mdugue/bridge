@@ -1262,35 +1262,39 @@ export function createNameplate(deps: NameplateDeps): Nameplate {
     // docs/rendering.md, "Workarounds for
     // upstream bugs").
     compile: async (renderer, camera) =>
-      await compileInTurn(renderer, async () => {
-        if (disposed) {
-          return;
-        }
-        const shown = [letters.visible, shadow.visible] as const;
-        const { toneMapping } = renderer;
-        const colorSpace = renderer.outputColorSpace;
-        letters.visible = true;
-        shadow.visible = true;
-        renderer.toneMapping = NoToneMapping;
-        renderer.outputColorSpace = LinearSRGBColorSpace;
-        let compiling: Promise<void>;
-        try {
-          // onto the canvas, which stays the target (`compileInto`): put
-          // back to the target found set — the selection outline's
-          // two-channel blur, after its compile — the shadow's first build
-          // gave a two-component output the canvas refused
-          compiling = compileInto(
-            renderer,
-            null,
-            async () => await renderer.compileAsync(scene, camera)
-          );
-        } finally {
-          [letters.visible, shadow.visible] = shown;
-          renderer.outputColorSpace = colorSpace;
-          renderer.toneMapping = toneMapping;
-        }
-        await compiling;
-      }),
+      await compileInTurn(
+        renderer,
+        async () => {
+          if (disposed) {
+            return;
+          }
+          const shown = [letters.visible, shadow.visible] as const;
+          const { toneMapping } = renderer;
+          const colorSpace = renderer.outputColorSpace;
+          letters.visible = true;
+          shadow.visible = true;
+          renderer.toneMapping = NoToneMapping;
+          renderer.outputColorSpace = LinearSRGBColorSpace;
+          let compiling: Promise<void>;
+          try {
+            // onto the canvas, which stays the target (`compileInto`): put
+            // back to the target found set — the selection outline's
+            // two-channel blur, after its compile — the shadow's first build
+            // gave a two-component output the canvas refused
+            compiling = compileInto(
+              renderer,
+              null,
+              async () => await renderer.compileAsync(scene, camera)
+            );
+          } finally {
+            [letters.visible, shadow.visible] = shown;
+            renderer.outputColorSpace = colorSpace;
+            renderer.toneMapping = toneMapping;
+          }
+          await compiling;
+        },
+        "nameplate"
+      ),
     shown: () =>
       letters.visible && subject && layout
         ? { title: subject.text.title, mode: layout.mode, spot: layout.spot }

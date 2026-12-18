@@ -508,29 +508,33 @@ export function createSelectionOutline(deps: {
     // once the outline is disposed.
     compile: async (renderer, camera) => {
       const inTurn = async (into: RenderTarget, root: Object3D, view: Camera) =>
-        await compileInTurn(renderer, async () => {
-          if (outlineDisposed) {
-            return;
-          }
-          held = true;
-          lastUsed = performance.now();
-          const shown = [shape.visible, flow.visible] as const;
-          shape.visible = true;
-          flow.visible = true;
-          // not awaited in the try: the shapes are put back as soon as the
-          // compile is started; `into` stays the target (`compileInto`)
-          let compiling: Promise<void> | undefined;
-          try {
-            compiling = compileInto(
-              renderer,
-              into,
-              async () => await renderer.compileAsync(root, view)
-            );
-          } finally {
-            [shape.visible, flow.visible] = shown;
-          }
-          await compiling;
-        });
+        await compileInTurn(
+          renderer,
+          async () => {
+            if (outlineDisposed) {
+              return;
+            }
+            held = true;
+            lastUsed = performance.now();
+            const shown = [shape.visible, flow.visible] as const;
+            shape.visible = true;
+            flow.visible = true;
+            // not awaited in the try: the shapes are put back as soon as the
+            // compile is started; `into` stays the target (`compileInto`)
+            let compiling: Promise<void> | undefined;
+            try {
+              compiling = compileInto(
+                renderer,
+                into,
+                async () => await renderer.compileAsync(root, view)
+              );
+            } finally {
+              [shape.visible, flow.visible] = shown;
+            }
+            await compiling;
+          },
+          `outline ${into.texture.name}`
+        );
       await Promise.all([
         inTurn(mask, scene, camera),
         inTurn(across, blurAcross.quad, blurAcross.quad.camera),

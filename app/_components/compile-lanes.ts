@@ -81,9 +81,23 @@ function ask(line: Line): void {
   });
 }
 
+/** The compile in flight on each renderer, by the name its caller gave. */
+const inFlight = new WeakMap<object, string>();
+
+/**
+ * The compile in flight on `renderer`, or null between turns: what the
+ * crash trail names beside an error of three's own (create-app.ts), since
+ * a pipeline that fails to build says its material, never which compile
+ * built it (Sentry CITY-WALK-13).
+ */
+export function compileInFlight(renderer: object): string | null {
+  return inFlight.get(renderer) ?? null;
+}
+
 /**
  * Runs `start` once every compile queued before it on `renderer` has
- * settled, and resolves as the compile it starts does. `start` makes the
+ * settled, and resolves as the compile it starts does. `label` names the
+ * turn while it runs (`compileInFlight`). `start` makes the
  * `compileAsync` call itself, with whatever it sets up for the call's
  * synchronous half (the target, a swap, a clipping group) and puts back
  * right after.
@@ -102,7 +116,8 @@ function ask(line: Line): void {
  */
 export async function compileInTurn(
   renderer: object,
-  start: () => Promise<void>
+  start: () => Promise<void>,
+  label = "compile"
 ): Promise<void> {
   const line = lineOf(renderer);
   // its turn: `advance` marks the line busy and lets this one go on
@@ -110,9 +125,11 @@ export async function compileInTurn(
     line.waiting.push(resolve);
     ask(line);
   });
+  inFlight.set(renderer, label);
   try {
     await start();
   } finally {
+    inFlight.delete(renderer);
     line.busy = false;
     advance(line);
   }

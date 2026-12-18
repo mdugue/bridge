@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   betweenCompiles,
+  compileInFlight,
   compileInLanes,
   compileInto,
   compileInTurn,
@@ -207,4 +208,26 @@ test("a compile is started into its target and leaves it set", async () => {
   expect(result).toBe(7);
   // nothing put back after the call
   expect(set).toEqual(["mask"]);
+});
+
+test("a renderer's compile in flight is named while its turn runs, a failed one too", async () => {
+  const renderer = {};
+  const { step, end, fail } = heldSteps();
+  expect(compileInFlight(renderer)).toBeNull();
+  const first = watch(
+    compileInTurn(renderer, async () => await step(item("a")), "outline")
+  );
+  const second = watch(
+    compileInTurn(renderer, async () => await step(item("b")), "nameplate")
+  );
+  await settle();
+  expect(compileInFlight(renderer)).toBe("outline");
+  fail("a", new Error("lost"));
+  await settle();
+  expect(first.settled).toBe(true);
+  expect(compileInFlight(renderer)).toBe("nameplate");
+  end("b");
+  await settle();
+  expect(second.settled).toBe(true);
+  expect(compileInFlight(renderer)).toBeNull();
 });
