@@ -1626,7 +1626,8 @@ adapter; a script that never arrives is the network's ("network: …",
 not fetch before `alive` (the bundler's classic bootstrap pulls the
 scene's chunks with `importScripts`, and a failed one throws a
 NetworkError) — one that throws or stays silent "Die Ansicht startet
-nicht." An aborted boot (a StrictMode remount, a navigation) stops
+nicht.", and the crash trail notes which of the two (`worker  no hello:
+threw` or `silent`). An aborted boot (a StrictMode remount, a navigation) stops
 waiting at once and ends the worker, so the next boot does not wait on
 it.
 Where that matches the page, the page hands it the canvas as an
