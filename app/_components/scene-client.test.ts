@@ -1,9 +1,10 @@
 /**
  * scene-client.ts: how a scene worker's error before its hello is read —
- * a script or chunk that did not arrive is the network's.
+ * a script or chunk that did not arrive is the network's — and how a
+ * rejection nobody caught in it is heard.
  */
 import { describe, expect, test } from "bun:test";
-import { errorOutcome } from "./scene-client";
+import { errorOutcome, workerRejection } from "./scene-client";
 
 describe("errorOutcome", () => {
   test("a bare error event before alive: the script did not load", () => {
@@ -30,6 +31,42 @@ describe("errorOutcome", () => {
     expect(errorOutcome(true, undefined)).toBe("threw");
     expect(errorOutcome(true, "Uncaught NetworkError: failed to load")).toBe(
       "threw"
+    );
+  });
+});
+
+describe("workerRejection", () => {
+  test("the GPU refusing is a failed allocation, not an error", () => {
+    // what a browser rejects a lost device's popErrorScope with
+    expect(
+      workerRejection({ name: "OperationError", message: "the scope is gone" })
+    ).toEqual({
+      kind: "alloc-failed",
+      detail: "worker rejection OperationError: the scope is gone",
+    });
+  });
+
+  test("anything else is an error with its name and its own stack", () => {
+    const heard = workerRejection({
+      name: "TypeError",
+      message: "x is undefined",
+      stack: "build@scene.js:1:2",
+    });
+    expect(heard.kind).toBe("error");
+    if (heard.kind === "error") {
+      expect(heard.message).toBe(
+        "scene worker: unhandled rejection: TypeError: x is undefined"
+      );
+      expect(heard.reason.name).toBe("TypeError");
+      expect(heard.reason.stack).toBe("build@scene.js:1:2");
+    }
+  });
+
+  test("an error that crossed without a stack gets none of the page's", () => {
+    const heard = workerRejection({ name: "Error", message: "no" });
+    expect(heard.kind === "error" && heard.reason.stack).toBe("");
+    expect(heard.kind === "error" && heard.message).toBe(
+      "scene worker: unhandled rejection: no"
     );
   });
 });

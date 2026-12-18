@@ -1368,7 +1368,7 @@ export async function createCityWalkApp(
   // three's own errors (a pipeline that failed to build, and why): into
   // the trail, which saw only what came after them (three-console.ts)
   const trailThree = opts.trail
-    ? routeThreeErrors(opts.trail.error)
+    ? routeThreeErrors(opts.trail.error, opts.trail.note)
     : () => {
         // no trail: three prints as it does
       };

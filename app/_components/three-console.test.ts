@@ -1,6 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { error, warn } from "three/webgpu";
-import { routeThreeErrors, threeErrorText } from "./three-console";
+import {
+  READBACK_KIND,
+  routeThreeErrors,
+  threeErrorText,
+} from "./three-console";
+import { PROBLEM_KINDS } from "@/lib/city/crash-reports";
 
 let undo: (() => void) | null = null;
 afterEach(() => {
@@ -105,4 +110,35 @@ test("a second app's route replaces the first's: an error is noted once", () => 
     console.error = original;
   }
   expect(noted).toEqual(["second THREE.once", "second THREE.again"]);
+});
+
+test("a GPU-time read-back three caught is a breadcrumb, not an error", () => {
+  const errors: string[] = [];
+  const asides: [string, string][] = [];
+  const original = console.error;
+  console.error = () => {
+    // swallowed for the test
+  };
+  try {
+    undo = routeThreeErrors(
+      (text) => {
+        errors.push(text);
+      },
+      (kind, text) => {
+        asides.push([kind, text]);
+      }
+    );
+    // as WebGPUTimestampQueryPool's catch calls it
+    error("Error resolving queries:", new Error("the mapping was refused"));
+    error("WebGPURenderer: Render pipeline creation failed (x_1): a reason");
+  } finally {
+    console.error = original;
+  }
+  expect(asides).toEqual([
+    [READBACK_KIND, "THREE.Error resolving queries: the mapping was refused"],
+  ]);
+  expect(errors).toEqual([
+    "THREE.WebGPURenderer: Render pipeline creation failed (x_1): a reason",
+  ]);
+  expect(PROBLEM_KINDS.has(READBACK_KIND)).toBe(false);
 });
