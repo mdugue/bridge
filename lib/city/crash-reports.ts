@@ -150,15 +150,18 @@ const LEAVING_PROBLEMS: ReadonlySet<string> = new Set([
   "boot failed",
 ]);
 /**
- * The signs of a GPU the system took (ADR 0047): a device lost, or an
- * allocation refused, while the page is hidden or just after a long
- * absence — what create-app's resume guard calls a reclaim. It notes
+ * The signs of a GPU the system took (ADR 0047): a device lost, an
+ * allocation refused or a frame failed, while the page is hidden or just
+ * after a long absence — what create-app's resume guard calls a reclaim. It notes
  * `gpu reclaimed` only as it stops the render, after the device's own
  * word: the order the signs arrive in must not decide the report.
  */
 const RECLAIM_PROBLEMS: ReadonlySet<string> = new Set([
   "device-lost",
   "alloc-failed",
+  // the scene notes none where it knows of the absence; one that failed
+  // before it read of the return is the same reclaim (`lossSeenByPage`)
+  "frame failed",
 ]);
 /** create-app's window after a return, in the trail's seconds. */
 const RECLAIM_WINDOW_S = RESUME_WINDOW_MS / 1000;

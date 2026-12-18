@@ -45,7 +45,7 @@ import {
 } from "@/lib/city/snapshot";
 import type { Snapshot } from "@/lib/city/snapshot";
 import { arrivalOf as recoveryArrival } from "@/lib/city/gpu-recovery";
-import { restoresLook } from "@/lib/city/gpu-safety";
+import { lossSeenByPage, restoresLook } from "@/lib/city/gpu-safety";
 import { AltitudeStick } from "./altitude-stick";
 import { BootError } from "./boot-error";
 import { flyIntoLine } from "./prompt-flight";
@@ -1264,9 +1264,18 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
           // emergency the same incident, renewed rather than raised again
           // (gpu-safety.ts) — and the page reloads where the player stood
           // once in view; one it may not recover from says so.
-          onReload: (how) => {
+          onReload: (told) => {
             if (aborter.signal.aborted) {
               return;
+            }
+            // The page's word on a return from the background wins over
+            // the scene's, which may not have read of it yet.
+            const how = lossSeenByPage(told, {
+              hidden: document.hidden,
+              resumedS: trail.resumedS(),
+            });
+            if (how !== told) {
+              trail.note("gpu reclaimed", `the scene said ${told}`);
             }
             const recovers = recoveries.onLoss(
               how,

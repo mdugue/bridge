@@ -1463,7 +1463,14 @@ command encoder" before any device-lost arrives. A failed probe, a device
 lost while hidden, or a frame that fails within 5 s of a return after at
 least 10 s away (by the wall clock: iOS stops `performance.now()` while
 the device sleeps) is noted `gpu reclaimed`: the page reloads at the same
-level, at most three times in 30 minutes.
+level, at most three times in 30 minutes. The scene hears of the page's
+visibility by message, and a frame under way when the page left can fail
+before the scene has read that it was away: it then tells a loss in use.
+The page has the last word (`lossSeenByPage`, by the crash trail's own
+record of the return): such a loss is a reclaim too, noted `gpu
+reclaimed` with what the scene said, and the page no lighter for it
+(Sentry CITY-WALK-6, 2026-12-16: a frame failed 15 ms after 17 s hidden,
+and the next page came back a level lighter).
 
 **Crashes and slow pages are reported** where the build has a DSN
 (`NEXT_PUBLIC_SENTRY_DSN`, ADR 0043). A page the browser kills runs no
@@ -1490,9 +1497,9 @@ that dies, in its boot or later, comes in as *Recovery page died (phase,
 backend)* with a fingerprint of its own. What a page notes after `render
 stopped`, `reloading` or `gpu reclaimed`, or once it ended clean
 (pagehide, the viewer's end), a failed load or boot while it is hidden,
-and a reclaim's own word — a `device-lost` or `alloc-failed` while hidden
-or within 5 s of a return, noted before the page knows to say `gpu
-reclaimed` — is its **aftermath** (`isAftermath`): a breadcrumb, no
+and a reclaim's own word — a `device-lost`, `alloc-failed` or `frame
+failed` while hidden or within 5 s of a return, noted before the page
+knows to say `gpu reclaimed` — is its **aftermath** (`isAftermath`): a breadcrumb, no
 event, no session error — the rejection from freeing what the dead
 device held, the fetches a reload cancels. A page that does not reload
 notes `gpu failed`, reported even past saving: after a reclaim, the

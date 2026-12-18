@@ -7,6 +7,7 @@ import {
   parseTrail,
   pushBeat,
   pushEvent,
+  resumedFor,
 } from "@/lib/city/crash-trail";
 import type { Trail, TrailBeat, TrailEvent } from "@/lib/city/crash-trail";
 import { STORAGE_KEYS } from "./storage-keys";
@@ -257,6 +258,11 @@ export interface CrashTrail {
   set: (
     patch: Partial<Pick<Trail, "backend" | "pixelRatio" | "safety">>
   ) => void;
+  /**
+   * How long ago (s) the page came back from a long stretch in the
+   * background, when that is recent (crash-trail.ts `resumedFor`).
+   */
+  resumedS: () => number | undefined;
   /** The page leaves normally: the record ends clean. */
   end: () => void;
 }
@@ -379,6 +385,7 @@ export function startCrashTrail(listener?: TrailListener): CrashTrail {
       write();
       console.info(TAG, JSON.stringify(patch));
     },
+    resumedS: () => resumedFor(trail, seconds()),
     end: () => {
       trail.state = "clean";
       note("end");
