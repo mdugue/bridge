@@ -462,7 +462,7 @@ function materialRow(
       url: places.osm,
     };
   }
-  return d.wall === "brick"
+  return d.wall === "brick" || d.context === "brick"
     ? {
         label: "Material",
         value: "Ziegel, wie die Nachbarschaft",
@@ -494,6 +494,16 @@ function wallColourRow(
       source: "osm",
       detail: `building:colour = ${d.colour ?? "?"}, aufgehellt`,
       url: places.osm,
+    };
+  }
+  if (d.wall === "photos") {
+    return {
+      ...base,
+      method: "detected",
+      source: "mapillary",
+      detail:
+        "Straßenfotos: Farbton des Putzes, wie mindestens zwei Fahrten ihn sehen; Helligkeit aus der Palette",
+      url: places.photos,
     };
   }
   const use = functionWords(o.facts.function);
