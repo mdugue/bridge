@@ -136,6 +136,9 @@ export interface OsmLook {
   material?: string;
   /** roof, `#rrggbb` */
   roof_colour?: string;
+  /** walls as the street photos show them, `#rrggbb` (only hue and
+   *  saturation count: lib/city/photo-colour.ts) */
+  photoColour?: string;
 }
 
 /** A mapped wall material → the palette family it reads as. Glass and metal
@@ -156,6 +159,10 @@ const WALL_LIGHTNESS: [number, number] = [0.45, 0.9];
 const ROOF_LIGHTNESS: [number, number] = [0.3, 0.8];
 /** And its saturation: a red wall stays a dusty red, not a signal. */
 const MAX_SATURATION = 0.45;
+/** A photo's saturation, capped lower: the colour of a wall in daylight
+ *  through a phone's or a car camera's processing, not a mapper's
+ *  choice of swatch. */
+const PHOTO_MAX_SATURATION = 0.35;
 
 function hslOf(r: number, g: number, b: number): [number, number, number] {
   const max = Math.max(r, g, b);
@@ -199,6 +206,23 @@ function rgbOfHsl(h: number, sat: number, l: number): [number, number, number] {
   return [channel(h + 1 / 3), channel(h), channel(h - 1 / 3)];
 }
 
+/** `#rrggbb` → HSL (0–1), or null. */
+function hslOfHex(hex: string): [number, number, number] | null {
+  const m =
+    /^#(?<red>[0-9a-f]{2})(?<green>[0-9a-f]{2})(?<blue>[0-9a-f]{2})$/iu.exec(
+      hex
+    );
+  const channels = m?.groups;
+  if (!channels) {
+    return null;
+  }
+  return hslOf(
+    Number.parseInt(channels.red, 16) / 255,
+    Number.parseInt(channels.green, 16) / 255,
+    Number.parseInt(channels.blue, 16) / 255
+  );
+}
+
 /**
  * A mapped colour (`#rrggbb`) brought into the clay's register: its hue
  * kept, its saturation capped and its lightness held in `range`, with the
@@ -210,19 +234,11 @@ export function osmColourTint(
   hex: string,
   range: [number, number] = WALL_LIGHTNESS
 ): TintRgb | null {
-  const m =
-    /^#(?<red>[0-9a-f]{2})(?<green>[0-9a-f]{2})(?<blue>[0-9a-f]{2})$/iu.exec(
-      hex
-    );
-  const channels = m?.groups;
-  if (!channels) {
+  const hsl = hslOfHex(hex);
+  if (!hsl) {
     return null;
   }
-  const [h, sat, l] = hslOf(
-    Number.parseInt(channels.red, 16) / 255,
-    Number.parseInt(channels.green, 16) / 255,
-    Number.parseInt(channels.blue, 16) / 255
-  );
+  const [h, sat, l] = hsl;
   const jitter = (hash01(`${objectId}#L`) - 0.5) * 2 * LIGHT_JITTER;
   const held = Math.min(Math.max(l, range[0]), range[1]) + jitter;
   const [r, g, b] = rgbOfHsl(h, Math.min(sat, MAX_SATURATION), clamp01(held));
@@ -244,10 +260,11 @@ function readNumber(v: unknown): number | undefined {
 /**
  * Where a building's wall colour comes from, as `buildingTint` decides it
  * (the inquiry card names it, lib/city/drawn-facts.ts): OSM's
- * `building:colour`, else a palette — the mapped `building:material`'s,
- * the neighbourhood's brick, or its use's.
+ * `building:colour`, else the street photos' hue on a palette's
+ * lightness (lib/city/photo-colour.ts), else a palette — the mapped
+ * `building:material`'s, the neighbourhood's brick, or its use's.
  */
-export type WallColourSource = "osm" | "material" | "brick" | "use";
+export type WallColourSource = "osm" | "photos" | "material" | "brick" | "use";
 
 /** The palette a wall draws from where OSM maps no colour, and why. */
 function wallFamily(
@@ -272,6 +289,19 @@ export function isStructure(fn: string | undefined): boolean {
   return fn !== undefined && fn.split("_")[0] !== "31001";
 }
 
+/** The photos' colour as HSL, unless the walls are glass or metal: a
+ *  photo of those shows what they mirror, not their own colour. */
+function photoHsl(look: OsmLook): [number, number, number] | null {
+  if (
+    !look.photoColour ||
+    look.material === "glass" ||
+    look.material === "metal"
+  ) {
+    return null;
+  }
+  return hslOfHex(look.photoColour);
+}
+
 /** Where `buildingTint` takes a building's wall colour from. */
 export function wallColourSource(
   attrs: Record<string, unknown> = {},
@@ -280,6 +310,9 @@ export function wallColourSource(
 ): WallColourSource {
   if (look.colour && osmColourTint("", look.colour)) {
     return "osm";
+  }
+  if (photoHsl(look)) {
+    return "photos";
   }
   return wallFamily(attrs, facades, look).from;
 }
@@ -338,6 +371,17 @@ export function buildingTint(
   r = clamp01(r + jitter);
   g = clamp01(g + jitter);
   b = clamp01(b + jitter);
+
+  // The street photos' hue and saturation on the palette's lightness: the
+  // photo's own lightness is its camera's exposure, not the wall's.
+  const photo = photoHsl(look);
+  if (photo) {
+    [r, g, b] = rgbOfHsl(
+      photo[0],
+      Math.min(photo[1], PHOTO_MAX_SATURATION),
+      hslOf(r, g, b)[2]
+    );
+  }
 
   return [
     srgbChannelToLinear(r),

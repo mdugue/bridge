@@ -6,6 +6,7 @@ import { directImports } from "../../scripts/bake-sources";
 import { bakeFileProblems, parseBakeFile } from "./bake-file";
 import type { BakeFile } from "./bake-file";
 import type { FacadeMaterial } from "./building-tint";
+import { FACADE_COLOURS_FILE, facadeColourSource } from "./facade-colours-file";
 import { FACADES_FILE } from "./facades-file";
 import type { WallMaterial } from "./city-mesh";
 import type { FountainStyle, MonumentForm, MonumentKind } from "./features";
@@ -93,6 +94,7 @@ const SPECS: [BakeFile, string[]][] = [
     FACADES_FILE,
     perTile((s, t) => sideFileSource(s, tileArtifacts(t).facades.file)),
   ],
+  [FACADE_COLOURS_FILE, perTile(facadeColourSource)],
 ];
 
 /** The city mesh's and the terrain's tile sources, by their path in `src`. */
