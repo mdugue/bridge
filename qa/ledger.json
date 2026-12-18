@@ -5,11 +5,11 @@
   "published": {
     "files": 772,
     "boot": {
-      "bytes": 45172,
+      "bytes": 45174,
       "files": 3
     },
     "tiles": {
-      "bytes": 189469593,
+      "bytes": 189475699,
       "files": 712
     },
     "site": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 10099,
+        "bytes": 10093,
         "files": 1
       },
       "minimap": {
@@ -78,7 +78,7 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13813,
+        "bytes": 13821,
         "files": 1
       },
       "tileset-spawn": {
@@ -107,7 +107,7 @@
     "far": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 4786222,
+        "bytes": 4787220,
         "files": 14
       },
       "median": {
@@ -121,7 +121,7 @@
         "files": 14
       },
       "site": {
-        "bytes": 67648357,
+        "bytes": 67654463,
         "files": 208
       }
     },
@@ -254,7 +254,7 @@
     "all": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 13526696,
+        "bytes": 13527694,
         "files": 48
       },
       "median": {
@@ -264,11 +264,11 @@
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 17194988,
+        "bytes": 17198195,
         "files": 48
       },
       "site": {
-        "bytes": 189469593,
+        "bytes": 189475699,
         "files": 712
       }
     },
@@ -400,19 +400,19 @@
   },
   "code": {
     "product": {
-      "total": 165846,
+      "total": 166151,
       "app": 68497,
-      "lib": 46527,
+      "lib": 46608,
       "components": 1418,
-      "scripts": 13939,
-      "pipeline/bake": 35465
+      "scripts": 13951,
+      "pipeline/bake": 35677
     }
   },
   "browser": {
     "readWith": "chromium 159.0.8154.6, google / swiftshader",
     "firstLoad": {
       "files": 50,
-      "gzip": 1140533,
+      "gzip": 1140540,
       "workerOnly": {
         "files": 8,
         "gzip": 33572
