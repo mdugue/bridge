@@ -15,7 +15,7 @@ dependencies = [
   "scikit-image==0.26.0",
   "scipy==1.18.1",
   "shapely==2.2.0",
-  "tokenizers==0.23.3",
+  "tokenizers==1.0.0",
   "zipfile-deflate64==0.2.0",
 ]
 
