@@ -11,6 +11,7 @@ import {
   newestIn,
   poseFault,
   shuffled,
+  throttleWaitMs,
   usable,
   verticalFov,
   wallsOf,
@@ -162,4 +163,15 @@ test("a cell's newest photo that does not fit gives way to the next", () => {
     item("b", 20, 20, "2026-06-01T00:00:00Z"),
   ];
   expect(newestIn(items, cell, new Set(), (i) => i.id !== "b")?.id).toBe("a");
+});
+
+test("a throttled search waits and asks again, a failed one does not", () => {
+  expect(throttleWaitMs(429, null, 1)).toBe(10_000);
+  expect(throttleWaitMs(429, null, 2)).toBe(20_000);
+  expect(throttleWaitMs(503, "7", 1)).toBe(7000);
+  expect(throttleWaitMs(429, "3600", 1)).toBe(120_000);
+  expect(throttleWaitMs(429, "Wed, 21 Oct 2026 07:28:00 GMT", 1)).toBe(10_000);
+  expect(throttleWaitMs(429, null, 4)).toBeNull();
+  expect(throttleWaitMs(500, null, 1)).toBeNull();
+  expect(throttleWaitMs(404, "5", 1)).toBeNull();
 });

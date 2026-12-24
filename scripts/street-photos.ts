@@ -388,21 +388,62 @@ function gridHeading(epsg: number, item: PanoramaxItem): number {
 /** Cells the service may fail on in a row before the run gives up. */
 const FAILS_IN_A_ROW = 5;
 
+/** Tries a throttled search gets before its cell is skipped. */
+const THROTTLED_TRIES = 4;
+
+/**
+ * How long to wait before asking again after a throttled answer (HTTP
+ * 429 or 503), or null where the answer is not one or the tries are
+ * spent. Panoramax throttles a run that asks cell after cell; without
+ * the wait five throttled cells in a row ended the run with 2 photos.
+ * `Retry-After` in seconds wins; else 10 s, doubling per try.
+ */
+export function throttleWaitMs(
+  status: number,
+  retryAfter: string | null,
+  tries: number
+): number | null {
+  if ((status !== 429 && status !== 503) || tries >= THROTTLED_TRIES) {
+    return null;
+  }
+  const seconds = Number(retryAfter);
+  if (retryAfter !== null && Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds, 120) * 1000;
+  }
+  return 10_000 * 2 ** (tries - 1);
+}
+
 /**
  * One cell's photos since 2023 (a page: a cell rarely holds more), or
  * null where the service fails on it: that cell is skipped, not the run.
+ * A throttled answer is waited out (`throttleWaitMs`) and asked again.
  */
 async function searchCell(bbox: number[]): Promise<PanoramaxItem[] | null> {
   try {
-    const r = await fetch(
-      `${API}/search?bbox=${bbox.join(",")}&limit=200&datetime=2023-01-01T00:00:00Z/..`,
-      { signal: AbortSignal.timeout(60_000) }
-    );
-    if (!r.ok) {
-      process.stderr.write(`Panoramax: HTTP ${r.status}, Zelle übersprungen\n`);
-      return null;
+    for (let tries = 1; ; tries += 1) {
+      const r = await fetch(
+        `${API}/search?bbox=${bbox.join(",")}&limit=200&datetime=2023-01-01T00:00:00Z/..`,
+        { signal: AbortSignal.timeout(60_000) }
+      );
+      if (r.ok) {
+        return ((await r.json()) as { features: PanoramaxItem[] }).features;
+      }
+      const wait = throttleWaitMs(
+        r.status,
+        r.headers.get("retry-after"),
+        tries
+      );
+      if (wait === null) {
+        process.stderr.write(
+          `Panoramax: HTTP ${r.status}, Zelle übersprungen\n`
+        );
+        return null;
+      }
+      process.stderr.write(
+        `Panoramax: HTTP ${r.status}, nächster Versuch in ${wait / 1000} s\n`
+      );
+      await Bun.sleep(wait);
     }
-    return ((await r.json()) as { features: PanoramaxItem[] }).features;
   } catch (error) {
     process.stderr.write(`Panoramax: ${String(error)}, Zelle übersprungen\n`);
     return null;
