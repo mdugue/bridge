@@ -45,7 +45,9 @@ there is nothing to say, and never merges, resolves or deletes.
   listed buildings without name or address. Writes `osm-gaps/<site>/`.
 - `bun scripts/street-photos.ts <site> [--n N] [--seed S] [--skip FILE]`
   — the newest usable Panoramax photo in each of N 400 m cells (a street,
-  not MapComplete's close-ups; flat, aimed, placed within 6 m; none whose
+  not MapComplete's close-ups; flat, aimed, placed within 6 m; none
+  standing inside a LoD2 footprint, within 2.5 m of a wall or looking
+  out of the site; none whose
   id FILE's text names, the earlier reports; the cells in an
   order each ISO week draws anew; needs the site prepared) as a
   snapshot at its pose and the photo, `shots/foto-<site>-<n>.json` and
