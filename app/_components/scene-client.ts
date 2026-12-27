@@ -26,7 +26,7 @@ import type {
   SceneApp,
   SceneKeys,
 } from "./create-app";
-import { NO_GPU_MESSAGE } from "./gpu-support";
+import { NO_GPU_MESSAGE } from "@/lib/city/no-gpu";
 import type { ModelHud, ViewMode } from "./model-rig";
 import { plateLetters } from "./nameplate-glyphs";
 import { pageState } from "./page-view";
