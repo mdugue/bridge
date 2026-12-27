@@ -114,9 +114,8 @@ type ReportLevel = "fatal" | "error" | "warning";
  * up on the network ("network: …", the detail the viewer gives a load it
  * retried in vain), which is the connection's failure, not the viewer's,
  * and one that found no WebGPU adapter (NO_GPU_MESSAGE, as far as the
- * trail kept it), which is the device's: the page said so, a warning; a
- * failed allocation the page survived is a warning; everything else an
- * error.
+ * trail kept it), the device's: a warning, as a failed allocation the
+ * page survived; everything else an error.
  */
 function problemLevel(event: TrailEvent): ReportLevel {
   switch (event.kind) {

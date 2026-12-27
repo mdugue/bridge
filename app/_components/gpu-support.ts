@@ -1,7 +1,4 @@
-/**
- * What a browser must bring for the viewer, probed before the renderer is
- * made. The sentence for one without WebGPU is lib/city/no-gpu.ts.
- */
+/** What a browser must bring for the viewer, probed before it boots. */
 import { NO_GPU_MESSAGE } from "@/lib/city/no-gpu";
 
 /**
