@@ -1,4 +1,5 @@
 import {
+  emptyAsk,
   emptyTiming,
   FPS_BUCKETS,
   firstAt,
@@ -9,6 +10,7 @@ import {
   trailPhase,
 } from "./crash-trail";
 import type {
+  AskSums,
   SummaryMark,
   TimingSums,
   Trail,
@@ -647,7 +649,56 @@ function stretch(trail: Trail) {
     fpsSum: (stats?.fpsSum ?? 0) - (sent?.fpsSum ?? 0),
     fps: (stats?.fps ?? []).map((n, i) => n - (sent?.fps[i] ?? 0)),
     timing: timingSince(stats?.timing, sent?.timing),
+    ask: askSince(stats?.ask, sent?.ask),
   };
+}
+
+/** The answers' sums since a mark (all of them without one). */
+function askSince(now: AskSums | undefined, then?: AskSums): AskSums {
+  const a = now ?? emptyAsk();
+  const b = then ?? emptyAsk();
+  return {
+    answers: a.answers - b.answers,
+    failed: a.failed - b.failed,
+    ms: a.ms - b.ms,
+    firstTexts: a.firstTexts - b.firstTexts,
+    firstTextMs: a.firstTextMs - b.firstTextMs,
+    calls: a.calls - b.calls,
+    belegt: a.belegt - b.belegt,
+    unbelegt: a.unbelegt - b.unbelegt,
+    frei: a.frei - b.frei,
+  };
+}
+
+/**
+ * Frag die Stadt's answers in a stretch, as measurements: how many, the
+ * share that failed, the mean time to the first word and to the end, the
+ * mean tool calls, and the share of checked sentences the twin's data did
+ * not bear out (ask-evidence.ts). Counts and times only — no question, no
+ * answer, no model.
+ */
+function askMeasurements(
+  ask: AskSums,
+  measure: (name: string, value: number | undefined, unit: string) => void
+): void {
+  if (ask.answers <= 0) {
+    return;
+  }
+  measure("ask_answers", ask.answers, "none");
+  measure("ask_failed", ask.failed / ask.answers, "ratio");
+  measure("ask_answer_s", ask.ms / ask.answers / 1000, "second");
+  if (ask.firstTexts > 0) {
+    measure(
+      "ask_first_text_s",
+      ask.firstTextMs / ask.firstTexts / 1000,
+      "second"
+    );
+  }
+  measure("ask_calls", ask.calls / ask.answers, "none");
+  const checked = ask.belegt + ask.unbelegt;
+  if (checked > 0) {
+    measure("ask_unbelegt", ask.unbelegt / checked, "ratio");
+  }
 }
 
 /** The frame times' sums since a mark (all of them without one). */
@@ -669,7 +720,11 @@ function timingSince(now: TimingSums | undefined, then?: TimingSums) {
  */
 export function summaryDue(trail: Trail): boolean {
   const sent = trail.report?.sent;
-  return !sent || (trail.stats?.beats ?? 0) > sent.beats;
+  return (
+    !sent ||
+    (trail.stats?.beats ?? 0) > sent.beats ||
+    (trail.stats?.ask?.answers ?? 0) > (sent.ask?.answers ?? 0)
+  );
 }
 
 /** Where a summary sent now leaves the page (`TrailReport.sent`). */
@@ -681,6 +736,7 @@ export function summaryMark(trail: Trail): SummaryMark {
     fpsSum: stats?.fpsSum ?? 0,
     fps: [...(stats?.fps ?? [])],
     timing: stats?.timing ? { ...stats.timing } : undefined,
+    ask: stats?.ask ? { ...stats.ask } : undefined,
     count: (trail.report?.sent?.count ?? 0) + 1,
   };
 }
@@ -730,6 +786,7 @@ export function summaryReport(
     measure("heap_max", trail.stats?.maxHeapMB, "megabyte");
     measure("cpu_max", trail.stats?.maxCpuMB, "megabyte");
   }
+  askMeasurements(part.ask, measure);
   return {
     ...base,
     event_id: id,
