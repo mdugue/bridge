@@ -292,8 +292,7 @@ export async function withRetry<T>(
     if ("answer" in next) {
       return next.answer;
     }
-    firstFailure ??= env.visibleMs();
-    const spent = env.visibleMs() - firstFailure;
+    const spent = env.visibleMs() - (firstFailure ??= env.visibleMs());
     if (spent + next.delayMs > budgetMs) {
       const state = env.describe?.();
       throw new NetworkError(
