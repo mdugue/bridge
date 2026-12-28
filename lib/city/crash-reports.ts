@@ -16,6 +16,7 @@ import type {
   TrailEvent,
 } from "./crash-trail";
 import { RESUME_WINDOW_MS } from "./gpu-safety";
+import { NO_GPU_MESSAGE } from "./no-gpu";
 
 /**
  * The viewer's reports to an error tracker, built from the crash trail
@@ -111,9 +112,10 @@ type ReportLevel = "fatal" | "error" | "warning";
  * How bad a problem is: a lost device, a GPU the page could not recover
  * from and a failed boot end the page (fatal) — except a boot that gave
  * up on the network ("network: …", the detail the viewer gives a load it
- * retried in vain), which is the connection's failure, not the viewer's; a
- * failed allocation the page survived is a warning; everything else an
- * error.
+ * retried in vain), which is the connection's failure, not the viewer's,
+ * and one that found no WebGPU adapter (NO_GPU_MESSAGE, as far as the
+ * trail kept it), the device's: a warning, as a failed allocation the
+ * page survived; everything else an error.
  */
 function problemLevel(event: TrailEvent): ReportLevel {
   switch (event.kind) {
@@ -122,6 +124,9 @@ function problemLevel(event: TrailEvent): ReportLevel {
       return "fatal";
     }
     case "boot failed": {
+      if (event.detail && NO_GPU_MESSAGE.startsWith(event.detail)) {
+        return "warning";
+      }
       return event.detail?.startsWith("network:") ? "error" : "fatal";
     }
     case "alloc-failed": {
