@@ -133,6 +133,42 @@ export interface TrailStats {
   maxCpuMB?: number;
   /** the frame times of the counted beats, summed (optional) */
   timing?: TimingSums;
+  /** the answers of Frag die Stadt, summed (optional: none asked yet) */
+  ask?: AskSums;
+}
+
+/**
+ * What one answer of *Frag die Stadt* measured, without a word of it: how
+ * long it took, how many steps, and how its sentences stood against the
+ * twin's data (lib/city/ask-evidence.ts). The page summary sends the sums
+ * (crash-reports.ts `summaryReport`), never a question or an answer.
+ */
+export interface AnswerMeasure {
+  /** from the question sent to the answer's end (ms) */
+  ms: number;
+  /** to the first word of text (ms), if any came */
+  firstTextMs?: number;
+  /** the tool calls it made, the follow-up chips not counted */
+  calls: number;
+  belegt: number;
+  unbelegt: number;
+  frei: number;
+  /** it ended in an error */
+  failed: boolean;
+}
+
+/** The answers' measures summed, for means over any stretch. */
+export interface AskSums {
+  answers: number;
+  failed: number;
+  ms: number;
+  /** the answers that had a first word, and their times summed */
+  firstTexts: number;
+  firstTextMs: number;
+  calls: number;
+  belegt: number;
+  unbelegt: number;
+  frei: number;
 }
 
 /**
@@ -246,6 +282,8 @@ export interface SummaryMark {
   fps: number[];
   /** the frame times' sums then (optional: older records lack them) */
   timing?: TimingSums;
+  /** the answers' sums then (optional) */
+  ask?: AskSums;
   /** summaries sent so far */
   count: number;
 }
@@ -424,6 +462,46 @@ export function pushBeat(trail: Trail, beat: TrailBeat): void {
       sums.gpuMs += beat.gpuMs;
     }
   }
+}
+
+export function emptyAsk(): AskSums {
+  return {
+    answers: 0,
+    failed: 0,
+    ms: 0,
+    firstTexts: 0,
+    firstTextMs: 0,
+    calls: 0,
+    belegt: 0,
+    unbelegt: 0,
+    frei: 0,
+  };
+}
+
+/** Counts one answer of Frag die Stadt in the page's stats. */
+export function countAnswer(trail: Trail, m: AnswerMeasure): void {
+  trail.stats ??= emptyStats();
+  trail.stats.ask ??= emptyAsk();
+  const sums = trail.stats.ask;
+  sums.answers += 1;
+  sums.failed += m.failed ? 1 : 0;
+  sums.ms += m.ms;
+  if (m.firstTextMs !== undefined) {
+    sums.firstTexts += 1;
+    sums.firstTextMs += m.firstTextMs;
+  }
+  sums.calls += m.calls;
+  sums.belegt += m.belegt;
+  sums.unbelegt += m.unbelegt;
+  sums.frei += m.frei;
+}
+
+/** One answer as a line of the trail's events: numbers only. */
+export function formatAnswer(m: AnswerMeasure): string {
+  const first =
+    m.firstTextMs === undefined ? "" : ` first ${Math.round(m.firstTextMs)}ms`;
+  const failed = m.failed ? " failed" : "";
+  return `${Math.round(m.ms)}ms${first} ${m.calls} calls ${m.belegt}/${m.unbelegt}/${m.frei} belegt/unbelegt/frei${failed}`;
 }
 
 export function emptyTiming(): TimingSums {

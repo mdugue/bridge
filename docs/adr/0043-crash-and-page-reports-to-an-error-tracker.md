@@ -21,8 +21,11 @@ policy that are true for this code.
    died in use, and offers the trail as text to copy (`?trail=1` always).
 2. **Four kinds of report**, built from the trail
    (`lib/city/crash-reports.ts`): a crash, a problem on this page (capped),
-   a summary per stretch in view (frame rates, memory, boot times) and a
-   session for the crash-free rate per release.
+   a summary per stretch in view (frame rates, memory, boot times, and
+   Frag die Stadt's answers in numbers only: count, failures, time to the
+   first word and to the end, tool calls, the share of checked sentences
+   the twin does not bear out) and a session for the crash-free rate per
+   release.
 3. **Sentry's envelope protocol in beacons, no SDK**, to the site's own
    origin (`/r/e`), which a rewrite forwards to the tracker. Any tracker
    that takes envelopes works.

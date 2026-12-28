@@ -1,4 +1,6 @@
 import {
+  countAnswer,
+  formatAnswer,
   createTrail,
   endedInCrash,
   formatBeat,
@@ -8,7 +10,12 @@ import {
   pushBeat,
   pushEvent,
 } from "@/lib/city/crash-trail";
-import type { Trail, TrailBeat, TrailEvent } from "@/lib/city/crash-trail";
+import type {
+  AnswerMeasure,
+  Trail,
+  TrailBeat,
+  TrailEvent,
+} from "@/lib/city/crash-trail";
 import { STORAGE_KEYS } from "./storage-keys";
 
 /**
@@ -257,6 +264,11 @@ export interface CrashTrail {
   set: (
     patch: Partial<Pick<Trail, "backend" | "pixelRatio" | "safety">>
   ) => void;
+  /**
+   * One answer of Frag die Stadt, in numbers only (AnswerMeasure): counted
+   * for the page summary and noted as an event.
+   */
+  answer: (measure: AnswerMeasure) => void;
   /** The page leaves normally: the record ends clean. */
   end: () => void;
 }
@@ -378,6 +390,10 @@ export function startCrashTrail(listener?: TrailListener): CrashTrail {
       Object.assign(trail, patch);
       write();
       console.info(TAG, JSON.stringify(patch));
+    },
+    answer: (measure) => {
+      countAnswer(trail, measure);
+      note("answer", formatAnswer(measure));
     },
     end: () => {
       trail.state = "clean";

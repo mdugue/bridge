@@ -17,7 +17,7 @@ import {
   tunnelRewrites,
 } from "./crash-reports";
 import type { Payload } from "./crash-reports";
-import { createTrail, pushBeat, pushEvent } from "./crash-trail";
+import { countAnswer, createTrail, pushBeat, pushEvent } from "./crash-trail";
 import type { Trail } from "./crash-trail";
 import { NO_GPU_MESSAGE } from "./no-gpu";
 
@@ -485,6 +485,55 @@ test("the summary says where the frames' time went, for the stretch", () => {
   >;
   expect(next.frame_cpu_ms).toEqual({ value: 4, unit: "millisecond" });
   expect(next.frame_gpu_ms).toBeUndefined();
+});
+
+test("Frag die Stadt's answers go out as numbers of the stretch, never words", () => {
+  const trail = page();
+  trail.report = {
+    sid: ID,
+    release: "bridge@abc",
+    environment: "production",
+    problems: 0,
+    ended: false,
+  };
+  trail.report.sent = summaryMark(trail);
+  expect(summaryDue(trail)).toBe(false);
+  countAnswer(trail, {
+    ms: 6000,
+    firstTextMs: 2000,
+    calls: 3,
+    belegt: 3,
+    unbelegt: 1,
+    frei: 2,
+    failed: false,
+  });
+  // a failed one: no first word, nothing to weigh
+  countAnswer(trail, {
+    ms: 2000,
+    calls: 1,
+    belegt: 0,
+    unbelegt: 0,
+    frei: 0,
+    failed: true,
+  });
+  // an answer alone makes a summary due, without a beat in view
+  expect(summaryDue(trail)).toBe(true);
+  expect(summaryReport(trail, ID, ctx).measurements).toMatchObject({
+    ask_answers: { value: 2, unit: "none" },
+    ask_failed: { value: 0.5, unit: "ratio" },
+    ask_answer_s: { value: 4, unit: "second" },
+    ask_first_text_s: { value: 2, unit: "second" },
+    ask_calls: { value: 2, unit: "none" },
+    ask_unbelegt: { value: 0.25, unit: "ratio" },
+  });
+  // The next stretch counts only its own, and one without answers none.
+  trail.report.sent = summaryMark(trail);
+  pushBeat(trail, beat(10, 30));
+  const next = summaryReport(trail, ID, ctx).measurements as Record<
+    string,
+    unknown
+  >;
+  expect(Object.keys(next).filter((k) => k.startsWith("ask_"))).toEqual([]);
 });
 
 const DSN = "https://k3y@o1.ingest.de.sentry.io/42";
