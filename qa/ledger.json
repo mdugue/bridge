@@ -400,9 +400,9 @@
   },
   "code": {
     "product": {
-      "total": 166156,
-      "app": 68493,
-      "lib": 46617,
+      "total": 166150,
+      "app": 68489,
+      "lib": 46615,
       "components": 1418,
       "scripts": 13951,
       "pipeline/bake": 35677
@@ -412,7 +412,7 @@
     "readWith": "chromium 159.0.8154.6, google / swiftshader",
     "firstLoad": {
       "files": 50,
-      "gzip": 1140588,
+      "gzip": 1140574,
       "workerOnly": {
         "files": 8,
         "gzip": 33576
