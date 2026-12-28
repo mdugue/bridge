@@ -130,7 +130,8 @@ load into the browser.
   the visitor's key like any question.
 - `FRAG_SECRET` must be set on a production server, or the routes answer
   501; every refusal logs a status and reason code, never the key or the
-  conversation. A new reason a turn is refused or ends with is a row in
+  conversation. How answers went reaches the page reports as numbers
+  only, never words, key, provider or model (ADR 0043). A new reason a turn is refused or ends with is a row in
   the table; its codes are kebab-case, so a provider's code (`"401"`,
   `max_tokens`) is never read as ours. `FRAG_FAKE=1` is a scripted model for local tests only
   and is ignored on Vercel. One request takes at most eight model turns

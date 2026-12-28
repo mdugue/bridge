@@ -1391,6 +1391,12 @@ cabled Web Inspector) print it as one line:
 - the picture style, walking or flying, the camera's height above the
   ground.
 
+An `answer` event is one answer of *Frag die Stadt* in numbers only
+(`formatAnswer`: its time, the time to its first word, its tool calls,
+its sentences belegt / unbelegt / frei, whether it failed); the page
+summaries send the stretch's means as `ask_answers`, `ask_failed`,
+`ask_answer_s`, `ask_first_text_s`, `ask_calls` and `ask_unbelegt`.
+
 An older record prints as it was.
 
 A beat is cheap: the two figures that walk the whole scene — `gpu`'s
