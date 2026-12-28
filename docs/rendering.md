@@ -1505,7 +1505,9 @@ device held, the fetches a reload cancels. A page that does not reload
 notes `gpu failed`, reported even past saving: after a reclaim, the
 failure card's only word. Levels: a lost device, `gpu failed` and a
 failed boot are fatal, a boot that gave up on the network (`network: …`)
-an error, a failed allocation the page survived (`alloc-failed`) a
+an error, a boot that found no WebGPU adapter behind an advertised
+`navigator.gpu` (the sentence of `lib/city/no-gpu.ts`: the device's lack,
+which the page names) a warning, a failed allocation the page survived (`alloc-failed`) a
 warning, the rest errors; `gpu reclaimed`, `memory emergency`,
 `net-retry`, `net-wait` and `safety` are breadcrumbs only. Every report
 is tagged `safety` (the device's level), `resumed_s` (seconds since the

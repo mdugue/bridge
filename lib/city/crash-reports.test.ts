@@ -19,6 +19,7 @@ import {
 import type { Payload } from "./crash-reports";
 import { createTrail, pushBeat, pushEvent } from "./crash-trail";
 import type { Trail } from "./crash-trail";
+import { NO_GPU_MESSAGE } from "./no-gpu";
 
 const ID = "0123456789abcdef0123456789abcdef";
 const ctx = {
@@ -233,6 +234,9 @@ test("a problem's level says whether the page survived it", () => {
   expect(level("boot failed", "Die Grafik ist ausgefallen")).toBe("fatal");
   // A boot that gave up on the network is the connection's failure.
   expect(level("boot failed", "network: Load failed")).toBe("error");
+  // A device without a WebGPU adapter was told so: not the viewer's end.
+  expect(level("boot failed", NO_GPU_MESSAGE)).toBe("warning");
+  expect(level("boot failed", NO_GPU_MESSAGE.slice(0, 120))).toBe("warning");
   // An allocation the page shed memory for and survived.
   expect(level("alloc-failed", "RangeError: out of bounds")).toBe("warning");
 });
