@@ -43,13 +43,18 @@ how it is built.
 | [0061](./0061-the-scene-runs-in-a-worker.md) | The scene runs in a worker on an OffscreenCanvas and touches no DOM; the page hosts it; a browser whose worker cannot draw is told so, and the page runs the same server only for debugging (`?thread=main`, `?inspect=1`) |
 | [0063](./0063-the-hud-is-built-on-ui-sdk.md) | The HUD's parts are our code on UI SDK's headless behaviours: no generated files, no second behaviour library, popups in the top layer, the phone's sheets as drawers with snap points |
 | [0064](./0064-the-page-is-one-action-surface-for-people-and-agents.md) | The page is one action surface: Frag die Stadt changes the view through UI SDK's agent bridge (`bediene`, the Stadtansicht), checked on the server from what the card sent, undone with *Zurück*; one palette; WebMCP where the browser offers it |
-| [0066](./0066-frag-die-stadt-answers-in-the-city.md) | Frag die Stadt answers in the city: the question docks beside the selection's cards, shows the last turn (*Verlauf* for all), says what an answer changed in a notice with its way back |
+| [0065](./0065-the-scene-has-stand-ins-on-the-page.md) | The places worth reaching in the picture have invisible stand-ins over the canvas, placed by the scene when the view settles (at most 24, never under a panel, no pointer): the keyboard, a screen reader and the agent bridge reach into the 3D view through them |
+| [0066](./0066-frag-die-stadt-answers-in-the-city.md) | Frag die Stadt answers in the city: the last turn shows (on a desktop see 0067) (*Verlauf* for all), says what an answer changed in a notice with its way back |
+| [0067](./0067-frag-die-stadt-is-a-line-and-a-caption-on-a-desktop.md) | On a desktop Frag die Stadt is a line at the bottom centre and, talking, a caption over a soft veil; first questions stand over the field and as flags at landmarks in view |
+| [0068](./0068-a-tiles-buildings-come-in-quarters.md) | A tile's buildings come in its four quarters, each a far/near pair with its own box; the quarters keep the tile's feature ids and draw with one object table per tile, a file of its own, shared in the viewer by every quarter and level |
+| [0069](./0069-frag-die-stadt-directs-a-scene.md) | Frag die Stadt directs a scene: framed into the picture the HUD leaves free, shots (mark, facade, overview, view from here), layers' stages, fixed ways on, the course under each question, first questions only with evidence |
+| [0070](./0070-facade-hue-read-from-street-panoramas.md) | A facade's hue and saturation are read from street panoramas where OSM maps no colour; its lightness stays the palette's, baked into the tint |
 
 ## Numbering
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0066; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
+highest ever used (0070; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
 
 ## Format
 

@@ -545,6 +545,10 @@ const ShadowStudy = ({
   );
 };
 
+/** The two links beside Sonne & Zeit's label. */
+const TIME_LINK =
+  "text-[11px] text-primary hover:underline disabled:pointer-events-none disabled:opacity-50";
+
 /** A date's minute of the day as a share of the day, else `fallback`. */
 const dayShare = (date: Date | null | undefined, fallback: number) =>
   isRealDate(date) ? minutesOfDay(date) / (24 * 60) : fallback;
@@ -555,6 +559,7 @@ const SunControls = ({
   latLng,
   minutes,
   onDefaultTime,
+  onNow,
   onStudy,
   ownLight,
   previewSun,
@@ -569,6 +574,8 @@ const SunControls = ({
    *  `OwnLight`): why the time does not apply, and the controls rest */
   ownLight: string | null;
   onDefaultTime: () => void;
+  /** today, at the clock's minute */
+  onNow: () => void;
   onStudy: () => void;
   previewSun: (day: Date, minutes: number) => void;
   ready: boolean;
@@ -625,15 +632,28 @@ const SunControls = ({
       <div className="flex items-center justify-between">
         <span className={SECTION_LABEL}>Sonne &amp; Zeit</span>
         {/* Same affordance as Darstellung's reset, one section down. */}
-        <button
-          className="text-[11px] text-primary hover:underline disabled:pointer-events-none disabled:opacity-50"
-          disabled={resting}
-          onClick={onDefaultTime}
-          title="Zurück auf 14:00 — die Tageszeit, mit der die Szene startet und auf die ihr Licht abgestimmt ist"
-          type="button"
-        >
-          Standardzeit
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            className={TIME_LINK}
+            disabled={resting}
+            id="sun-now"
+            onClick={onNow}
+            title="Heutiges Datum und aktuelle Uhrzeit"
+            type="button"
+          >
+            Jetzt
+          </button>
+          <button
+            className={TIME_LINK}
+            disabled={resting}
+            id="sun-default"
+            onClick={onDefaultTime}
+            title="Zurück auf den 18. Juli, 14:00 — der Sommertag, mit dem die Szene startet und auf den ihr Licht abgestimmt ist"
+            type="button"
+          >
+            Standardzeit
+          </button>
+        </div>
       </div>
       <div className="grid grid-cols-[1fr_auto] items-center gap-2">
         <Popover>
@@ -843,6 +863,8 @@ export interface SceneSidebarProps {
   look: LookValues;
   minutes: number;
   onDefaultTime: () => void;
+  /** Jetzt: today's date at the current time */
+  onNow: () => void;
   /** Bild speichern: the picture with its legend (image-export.ts) */
   onExport: () => void;
   /** the Verschattungsstudie sheet (image-export.ts) */
@@ -988,6 +1010,7 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
             <SunControls
               day={props.day}
               onDefaultTime={props.onDefaultTime}
+              onNow={props.onNow}
               onStudy={props.onStudy}
               latLng={info?.latLng ?? null}
               minutes={props.minutes}

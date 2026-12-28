@@ -337,6 +337,31 @@ keeps its *Hier auch* ("here too"). A selection holds up to eight
 things; a ninth pushes out the oldest. The places an answer of *Frag
 die Stadt* shows are selected the same way.
 
+**By keyboard and screen reader:** once the view stands still, the
+things in it you can reach — what is selected, the places of the last
+answer, the stops of a walk, the landmarks — are a list called *Im
+Bild* ("in view") that `Tab` reaches. Focus shows a ring and the name at
+the thing itself; the arrow keys go to the next one in that direction
+on screen, typing the first letters of a name jumps to it, and `Enter`
+or `Space` asks it as a click would. Inside the list the letters spell
+and do not walk. A screen reader hears how many places the view holds
+when it settles on others. Up to 24 are in the list; one hidden behind a
+house or under a card is left out.
+
+**The answer's places in the picture:** each place of Frag die Stadt's
+last answer that the settled view shows carries its chip's number on a
+disc where it stands; a tap selects it, as the chip would. A place the
+answer names that is picked or a landmark carries the number on that.
+
+**More at once, a design, Modell:** with the mouse, a drag with `Shift`
+held draws a rectangle over the picture; the places it touches light up
+and join the selection when you let go (a walk's stops are views, not
+things, and stay out). A design you loaded shows a dashed handle at its
+middle: drag it and the design follows the pointer over the ground; in
+the list, `Alt` with an arrow moves it a metre that way on screen
+(`Shift` too: ten). In Modell, `+` and `−` in the list zoom about the
+place in focus, which stays where it is, and the new scale is said.
+
 ## The panel
 
 The button in the corner opens a panel with three tabs.
@@ -469,10 +494,16 @@ The button in the corner opens a panel with three tabs.
   my view) puts your settings back; "what would it look like …" changes
   them on trial only, with *Übernehmen* (keep) or *Zurück* (back). Where
   the answer selected its places over yours, *Vorherige Auswahl*
-  (previous selection) in the notice brings yours back. The question
-  stands at the bottom beside the selection's cards, which no longer
-  move aside for it, and shows the last answer only; the clock at its
-  top (*Verlauf*) shows the whole conversation. On a phone the question
+  (previous selection) in the notice brings yours back. On a desktop
+  *Fragen* shows the field *Frag die Stadt …* at the bottom in the middle
+  of the free width (and hides it again); up to three landmarks in view
+  then carry a small flag with a question that a click asks: the camera
+  flies there at once and the flag turns into the field. The flags
+  follow the view.
+  Opened, a few first questions stand over
+  the line. The answer shows as a caption over a soft shade, the last
+  one only; *Verlauf* in the line's menu (···) shows the whole
+  conversation, the older turns fainter. On a phone the question
   is a sheet at the bottom: a bar with the field and one line that says
   what is happening or what the answer changed; an answer raises it to
   half the screen, at the top it shows the whole conversation, and a
@@ -490,12 +521,20 @@ The button in the corner opens a panel with three tabs.
   questions about it ("Erzähl mir von diesem Gebäude.", "Was steht
   daneben?"); a tap asks in the conversation, the model gets the
   selection with its facts, and the answer appears, shortened, in the
-  card too, marked "Erzählt von … (KI)" (told by … (AI)). The camera frames the places it names itself, mostly from
-  above at a slant, so they are seen whole; under the answer each place
+  card too, marked "Erzählt von … (KI)" (told by … (AI)). The camera frames the places it names itself into the part of
+  the picture no panel covers: what stands well in the picture already is
+  only marked, a building is shown low from the front with the sun
+  behind, several places in an overview, and "what do I see" only turns
+  the view. An answer that switches a data layer on flies to where it is
+  seen (the counter with the most cyclists, the busiest street). Under
+  the answer each place
   is a button (a click flies there, *Alle zeigen* shows them together
   while they lie close enough), "nearby" shows the reach it took with
-  *enger* (narrower) and *weiter* (wider), and two or three follow-up
-  questions wait to be tapped. Questions of how many, which is first
+  *enger* (narrower) and *weiter* (wider), after a new style, layer or
+  time fixed ways on (two other styles, *Wie vorher*, *Ebene aus*, *Eine
+  Stunde später*), and at most two follow-up questions that repeat
+  nothing asked before wait to be tapped. The first questions ask about
+  what is seen, and only where the Stadtwissen knows the answer. Questions of how many, which is first
   and how far ("How many lime trees stand here?", "Which is the tallest
   building?", "How far is it to the Kreuzkirche?") it answers by
   counting, ranking and measuring in the city model — every LoD2
@@ -527,8 +566,12 @@ The button in the corner opens a panel with three tabs.
 - **Sonne & Zeit** ("sun and time") — a date picker and a time-of-day slider.
   The slider's colour band marks that day's real sunrise and sunset. The
   sun's position is computed for Dresden for the chosen instant; shadows,
-  sky, fog colours and the dusk glow in buildings follow it. *Standardzeit*
-  returns to 14:00, the time the default look is tuned for.
+  sky, fog colours and the dusk glow in buildings follow it. The scene
+  opens on a summer day, 18 July of the current year, at 14:00: the trees
+  in full leaf, the sun high but still casting readable shadows, sunset
+  after 21:00. *Jetzt* ("now") sets today's date and the current time;
+  *Standardzeit* returns to the summer day at 14:00, the instant the
+  default look is tuned for.
   Below, the **Verschattungsstudie** ("shadow study"): chips for 21 March,
   21 June and 21 December of the year shown and for 9, 12, 15 and 18
   o'clock set the sun in one click; *Als Blatt speichern* renders the

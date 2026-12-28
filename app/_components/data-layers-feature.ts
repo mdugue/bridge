@@ -3,7 +3,7 @@ import type { AskSet } from "@/lib/city/ask-solids";
 import type { FeatureInquiry } from "@/lib/city/inquiry-features";
 import type { TrafficHourStatus } from "@/lib/city/traffic-hours";
 import { createDataOverlays } from "./data-overlays";
-import type { DataOverlayOptions } from "./data-overlays";
+import type { DataOverlays, DataOverlayOptions } from "./data-overlays";
 import type { SpineHooks } from "./feature-seam";
 import { setDataTime } from "./glass";
 import { trafficAskSet } from "./traffic-ask";
@@ -34,6 +34,8 @@ export interface TrafficBuilder {
 export interface DataLayers {
   /** what the probe can ask on the shown site-wide layers */
   asks: () => AskSet<FeatureInquiry>[];
+  /** where the shown bicycle counters stand (layer-stages.ts) */
+  bikeStages: DataOverlays["bikeStages"];
   dispose: () => void;
   /** the layers' scene parts, by name (the HUD census) */
   parts: () => { bikes?: Object3D; trams?: Object3D };
@@ -74,6 +76,7 @@ export function startDataLayers(
   ];
   return {
     asks: overlays.asks,
+    bikeStages: overlays.bikeStages,
     dispose: () => {
       for (const stop of off) {
         stop();

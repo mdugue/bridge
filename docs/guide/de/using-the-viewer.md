@@ -358,6 +358,34 @@ Kamera so, dass alles Ausgewählte im Bild ist. Jede Karte behält ihr
 eine Auswahl; ein neuntes verdrängt das älteste. Die Orte, die eine
 Antwort von *Frag die Stadt* zeigt, sind auf dieselbe Weise ausgewählt.
 
+**Mit Tastatur und Bildschirmleser:** Sobald das Bild stillsteht, sind
+die Dinge darin, die du erreichen kannst — das Ausgewählte, die Orte der
+letzten Antwort, die Stationen eines Spaziergangs, die Wahrzeichen —
+eine Liste namens *Im Bild*, die `Tab` erreicht. Der Fokus zeigt einen
+Ring und den Namen am Ding selbst; die Pfeiltasten gehen zum nächsten in
+dieser Richtung auf dem Bildschirm, die ersten Buchstaben eines Namens
+springen zu ihm, und `Enter` oder `Leertaste` befragen es wie ein Klick.
+In der Liste schreiben die Buchstaben und gehen nicht. Ein
+Bildschirmleser hört, wie viele Orte das Bild hält, wenn es auf andere
+stehen bleibt. Bis zu 24 stehen in der Liste; eines hinter einem Haus
+oder unter einer Karte fehlt.
+
+**Die Orte der Antwort im Bild:** Jeder Ort der letzten Antwort von Frag
+die Stadt, den das stehende Bild zeigt, trägt die Nummer seines Chips auf
+einer Scheibe, wo er steht; ein Tipp wählt ihn aus wie der Chip. Ist der
+Ort ausgewählt oder ein Wahrzeichen, trägt das die Nummer.
+
+**Mehreres auf einmal, ein Entwurf, Modell:** Mit der Maus zieht ein
+Ziehen mit gedrückter `Umschalt`-Taste ein Rechteck über das Bild; die
+Orte, die es berührt, leuchten auf und kommen beim Loslassen zur
+Auswahl dazu (die Stationen eines Spaziergangs sind Ansichten, keine
+Dinge, und bleiben draußen). Ein geladener Entwurf zeigt in seiner Mitte
+einen gestrichelten Griff: Zieh daran, und der Entwurf folgt dem Zeiger
+über den Boden; in der Liste schiebt ihn `Alt` mit einer Pfeiltaste
+einen Meter in diese Richtung auf dem Bildschirm (mit `Umschalt` zehn).
+Im Modell zoomen `+` und `−` in der Liste um den Ort im Fokus, der
+stehen bleibt, und der neue Maßstab wird angesagt.
+
 ## Das Feld
 
 Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
@@ -497,10 +525,14 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   meiner Ansicht* bringt deine Einstellungen zurück; „wie sähe es aus …“
   stellt es nur zur Probe um, mit *Übernehmen* oder *Zurück*. Hat die
   Antwort ihre Orte statt deiner Auswahl ausgewählt, holt *Vorherige
-  Auswahl* im Hinweis deine zurück. Die Frage steht unten neben den
-  Karten der Auswahl, die dafür nicht zur Seite rücken, und zeigt nur
-  die letzte Antwort; die Uhr oben (*Verlauf*) zeigt das ganze
-  Gespräch. Auf dem Telefon ist die Frage ein Blatt am unteren Rand:
+  Auswahl* im Hinweis deine zurück. Am Rechner blendet *Fragen* unten in der
+  Mitte der freien Fläche das Feld *Frag die Stadt …* ein (und wieder
+  aus); an bis zu drei Wahrzeichen im Bild hängt dann ein Fähnchen mit
+  einer Frage, die ein Klick stellt: die Kamera fliegt sofort hin, das
+  Fähnchen verwandelt sich ins Feld. Die Fähnchen folgen dem Blick. Geöffnet stehen über der Zeile ein paar erste Fragen.
+  Die Antwort erscheint als Untertitel über einem weichen Schatten,
+  nur die letzte; *Verlauf* im Menü (···) an der Zeile zeigt das ganze
+  Gespräch, die älteren Wechsel blasser. Auf dem Telefon ist die Frage ein Blatt am unteren Rand:
   unten als Leiste mit dem Eingabefeld und einer Zeile, die sagt, was
   gerade geschieht oder was die Antwort umgestellt hat; eine Antwort
   hebt es zur halben Höhe, ganz oben zeigt es das ganze Gespräch, und
@@ -520,12 +552,21 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   von diesem Gebäude.“, „Was steht daneben?“); ein Tipp fragt im
   Gespräch, das Modell bekommt das Ausgewählte mit seinen Fakten, und die
   Antwort steht gekürzt auch in der Karte, als „Erzählt von … (KI)“
-  gekennzeichnet. Die Kamera rahmt die genannten Orte selbst, meist von
-  schräg oben, so dass sie ganz zu sehen sind; darunter steht jeder Ort
+  gekennzeichnet. Die Kamera rahmt die genannten Orte selbst in den Teil
+  des Bildes, den keine Fläche verdeckt: was schon gut im Bild steht,
+  wird nur markiert, ein Gebäude zeigt sie niedrig von vorn mit der Sonne
+  im Rücken, mehrere Orte im Überblick, und „was sehe ich“ dreht nur den
+  Blick. Schaltet eine Antwort eine Datenebene ein, fliegt die Kamera
+  dorthin, wo man sie gut sieht (die Zählstelle mit den meisten
+  Radfahrern, die am stärksten befahrene Straße). Darunter steht jeder Ort
   als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
   solange sie nah genug beieinander liegen), bei „in der Nähe“ der
-  genommene Umkreis mit *enger* und *weiter*, und zwei oder drei
-  Folgefragen zum Antippen. Fragen nach Anzahl, Rang und Abstand („Wie
+  genommene Umkreis mit *enger* und *weiter*, nach einem neuen Stil,
+  einer Ebene oder einer Uhrzeit feste Wege (zwei andere Stile, *Wie
+  vorher*, *Ebene aus*, *Eine Stunde später*) und höchstens zwei
+  Folgefragen, die nichts wiederholen, was schon gefragt war. Die ersten
+  Fragen fragen nach dem, was man sieht, und nur, wo das Stadtwissen die
+  Antwort kennt. Fragen nach Anzahl, Rang und Abstand („Wie
   viele Linden stehen hier?“, „Welches ist das höchste Gebäude?“, „Wie
   weit ist es zur Kreuzkirche?“) beantwortet es, indem es im
   Stadtmodell zählt, ordnet und misst — jedes LoD2-Gebäude, die Bäume
@@ -561,8 +602,12 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   Farbband des Reglers markiert den echten Sonnenauf- und -untergang
   dieses Tages. Der Sonnenstand wird für Dresden für den gewählten
   Zeitpunkt berechnet; Schatten, Himmel, Nebelfarben und das Abendlicht in
-  den Gebäuden folgen ihm. *Standardzeit* springt zurück auf 14:00, die
-  Uhrzeit, auf die der Standard-Look abgestimmt ist.
+  den Gebäuden folgen ihm. Die Szene öffnet an einem Sommertag, dem
+  18. Juli des laufenden Jahres, um 14:00: die Bäume stehen voll im Laub,
+  die Sonne steht hoch, wirft aber noch lesbare Schatten, und sie geht
+  erst nach 21 Uhr unter. *Jetzt* stellt das heutige Datum und die
+  aktuelle Uhrzeit ein; *Standardzeit* springt zurück auf den Sommertag
+  um 14:00, auf den der Standard-Look abgestimmt ist.
   Darunter die **Verschattungsstudie**: Chips für den 21. März, 21. Juni
   und 21. Dezember des gezeigten Jahres und für 9, 12, 15 und 18 Uhr
   setzen die Sonne mit einem Klick; *Als Blatt speichern* rendert die

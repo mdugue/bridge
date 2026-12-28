@@ -17,8 +17,8 @@ const NEIGHBOUR = "33414_5656_2_sn";
 
 type Kind = "city" | "far" | "coarse" | "fine";
 const URIS: Record<Kind, (id: string) => string> = {
-  city: (id) => `city_${id}.15f084ef.glb.gz`,
-  far: (id) => `city_${id}_far.0c1d2e3f.glb.gz`,
+  city: (id) => `city_${id}_q0.15f084ef.glb.gz`,
+  far: (id) => `city_${id}_q0_far.0c1d2e3f.glb.gz`,
   coarse: (id) => `terrain_${id}_l1.5b9b066a.glb.gz`,
   fine: (id) => `terrain_${id}_l0.a7ae8fff.glb.gz`,
 };
@@ -47,8 +47,14 @@ function runOrder(tiles: OrderedTile[], boot: string | null = null) {
 
 const baked = (id: string, x: number): BakedTile => ({
   bounds: [x, 0, x + 2000, 2000],
-  city: URIS.city(id),
-  cityFar: URIS.far(id),
+  city: [
+    {
+      index: 0,
+      extent: [x, 0, 100, x + 1000, 1000, 150],
+      far: URIS.far(id),
+      file: URIS.city(id),
+    },
+  ],
   files: {
     city: {},
     terrain: {

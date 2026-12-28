@@ -914,7 +914,7 @@ test("a dressing hangs on its tile, its traffic handed the tile; released, it co
   expect(parts.bytes()).toBe(0);
 });
 
-test("a dressing hung while its compile runs leaves the root at its release, freed once that compile ends", async () => {
+test("a dressing is ready once its compile wait is over and hangs once its compile ends", async () => {
   jest.useFakeTimers();
   try {
     const furniture = new Group();
@@ -946,21 +946,23 @@ test("a dressing hung while its compile runs leaves the root at its release, fre
     fake.load();
     await flush();
     jest.advanceTimersByTime(COMPILE_WAIT_MS);
+    // the level's hand-over goes on; the dressing does not hang uncompiled
+    await handle.ready;
+    await flush();
+    expect(furniture.parent).toBeNull();
+    fake.compiles[0].end("done");
     expect(await handle.settled).toBe("hung");
     expect(furniture.parent).toBe(root);
-    // the tile goes as that compile ends (the plugin's last compile): the
-    // root's release disposes what hangs on it, so the dressing is down
-    fake.compiles[0].end("done");
+    // the root's release takes it down and frees it
     expect(parts.release()).toEqual([]);
     expect(furniture.parent).toBeNull();
-    await flush();
     expect(freed).toBe(1);
   } finally {
     jest.useRealTimers();
   }
 });
 
-test("a dressing taken down while its compile runs hears the scene no more", async () => {
+test("a dressing taken down hears the scene no more", async () => {
   jest.useFakeTimers();
   try {
     let loads = 0;
@@ -1000,16 +1002,15 @@ test("a dressing taken down while its compile runs hears the scene no more", asy
     fake.load();
     await flush();
     jest.advanceTimersByTime(COMPILE_WAIT_MS);
+    fake.compiles[0].end("done");
     expect(await handle.settled).toBe("hung");
-    // the tile goes; its free waits for the compile
+    // the tile goes
     expect(handle.dispose()).toEqual([]);
     expect(heard).toEqual(["unfollow"]);
     // the traffic layer switched on builds nothing for it
     look.set({ trafficLayer: true });
     await flush();
     expect(loads).toBe(0);
-    fake.compiles[0].end("done");
-    await flush();
     expect(heard).toEqual(["unfollow"]);
   } finally {
     jest.useRealTimers();

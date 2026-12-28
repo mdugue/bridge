@@ -2,6 +2,7 @@ import { expect, jest, test } from "bun:test";
 import { BoxGeometry, Group, Mesh, MeshBasicNodeMaterial } from "three/webgpu";
 import {
   COMPILE_WAIT_MS,
+  HANG_WAIT_MS,
   createLateParts,
   MAX_LATE_OVERTAKES,
 } from "./late-parts";
@@ -189,7 +190,7 @@ test("a part that hangs at its compile's end and ran out of memory never hangs, 
   expect(calls.allocation).toEqual([]);
 });
 
-test("a part that hangs at the wait comes down again when its compile then runs out of memory", async () => {
+test("a part past its compile wait is ready but hangs only once its compile ends, never when that runs out of memory", async () => {
   jest.useFakeTimers();
   try {
     const log: string[] = [];
@@ -202,9 +203,36 @@ test("a part that hangs at the wait comes down again when its compile then runs 
     jest.advanceTimersByTime(COMPILE_WAIT_MS);
     await handle.ready;
     await flush();
-    // hung while its compile runs on: settled as hung
-    expect(log).toEqual(["a build", "a hang"]);
+    // ready (a hand-over goes on), not hung while its compile runs on
+    expect(log).toEqual(["a build"]);
+    compiles[0].end("out of memory");
+    expect(await handle.settled).toBe("out of memory");
+    await flush();
+    expect(log).toEqual(["a build", "a free"]);
+    expect(freed.count).toBe(1);
+    expect(parts.bytes()).toBe(0);
+    expect(calls.changed).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("a part whose compile outlasts the hang wait hangs regardless, and comes down again when that compile runs out of memory", async () => {
+  jest.useFakeTimers();
+  try {
+    const log: string[] = [];
+    const { calls, compiles, host, load } = fakeHost();
+    const parts = createLateParts(host);
+    const { freed, part } = fakePart("a", log);
+    const handle = parts.add(part);
+    load();
+    await flush();
+    jest.advanceTimersByTime(COMPILE_WAIT_MS);
+    await flush();
+    expect(log).toEqual(["a build"]);
+    jest.advanceTimersByTime(HANG_WAIT_MS);
     expect(await handle.settled).toBe("hung");
+    expect(log).toEqual(["a build", "a hang"]);
     const { changed } = calls;
     compiles[0].end("out of memory");
     await flush();
@@ -235,7 +263,7 @@ test("a part that hangs at the wait and ran out of memory within it never hangs"
   expect(calls.changed).toBe(0);
 });
 
-test("a part disposed while its compile runs comes down now and is freed, and leaves the tile's weight, once the compile ends, once", async () => {
+test("a part disposed while its compile runs is freed, and leaves the tile's weight, once the compile ends, once", async () => {
   jest.useFakeTimers();
   try {
     const log: string[] = [];
@@ -253,10 +281,10 @@ test("a part disposed while its compile runs comes down now and is freed, and le
     await flush();
     jest.advanceTimersByTime(COMPILE_WAIT_MS);
     await flush();
-    expect(log).toEqual(["a build", "a hang"]);
+    expect(log).toEqual(["a build"]);
     const weighed = calls.reweigh;
     expect(handle.dispose()).toEqual([]);
-    expect(log).toEqual(["a build", "a hang", "a down"]);
+    expect(log).toEqual(["a build"]);
     expect(freed.count).toBe(0);
     // still on the GPU: still weighed (ADR 0047)
     expect(parts.bytes()).toBe(100);
@@ -401,7 +429,7 @@ test("a part with an owner goes when its owner goes", async () => {
   expect(log).toContain("traffic down");
 });
 
-test("a part added to an owner its compile's running out of memory took down never builds", async () => {
+test("a part added to an owner its compile's running out of memory gave up never builds", async () => {
   jest.useFakeTimers();
   try {
     const log: string[] = [];
@@ -411,8 +439,8 @@ test("a part added to an owner its compile's running out of memory took down nev
     const owner = parts.add(fakePart("dressing", log, { rank: null }).part);
     await flush();
     jest.advanceTimersByTime(COMPILE_WAIT_MS);
-    expect(await owner.settled).toBe("hung");
     compiles[0].end("out of memory");
+    expect(await owner.settled).toBe("out of memory");
     await flush();
     expect(log).toContain("dressing free");
     const child = parts.add(

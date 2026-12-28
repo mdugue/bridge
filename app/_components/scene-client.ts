@@ -26,7 +26,7 @@ import type {
   SceneApp,
   SceneKeys,
 } from "./create-app";
-import { NO_GPU_MESSAGE } from "./gpu-support";
+import { NO_GPU_MESSAGE } from "@/lib/city/no-gpu";
 import type { ModelHud, ViewMode } from "./model-rig";
 import { plateLetters } from "./nameplate-glyphs";
 import { pageState } from "./page-view";
@@ -92,8 +92,10 @@ const TOLD = [
   "setFollowPosition",
   "setModelPreset",
   "setModelScale",
+  "zoomModelAt",
   "setModelShear",
   "setModelTilt",
+  "setStandInPlaces",
   "setMoveInput",
   "setMovementMode",
   "setViewMode",
@@ -117,7 +119,9 @@ const ASKED = [
   "getGpuDebug",
   "getPipelineBudget",
   "getRenderInfo",
+  "inPicture",
   "inquireAt",
+  "layerStage",
   "pickTargets",
   "releaseGpu",
   "selectCandidate",
@@ -852,6 +856,7 @@ function handleOf(
     setFileColours: designCall("setFileColours"),
     setOnGround: designCall("setOnGround"),
     setPlacement: designCall("setPlacement"),
+    moveBy: designCall("moveBy"),
     setReplaceExisting: designCall("setReplaceExisting"),
     setScale: designCall("setScale"),
     status: designCall("status"),

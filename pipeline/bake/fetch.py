@@ -278,6 +278,7 @@ def fetch_tile(spec: Spec, tile: Tile, source: Adapter, lsc: bool = False) -> li
     _try("Mapillary facades", tile, lambda: facades.fetch(tile))
     _try("Mapillary facade traits", tile, lambda: facades.fetch(tile, "traits"))
     _try("Mapillary glass facades", tile, lambda: facades.fetch(tile, "glass"))
+    _try("Mapillary facade colours", tile, lambda: facades.fetch(tile, "colour"))
     _try(
         "Wikidata bridges",
         tile,

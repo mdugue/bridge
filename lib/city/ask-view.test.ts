@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { ASK_FOV, boundsTarget, frameTargets, streetView } from "./ask-view";
+import {
+  ASK_FOV,
+  boundsTarget,
+  frameTargets,
+  squareHeadings,
+  streetView,
+} from "./ask-view";
 import type { AskTarget, Framed } from "./ask-view";
 
 /** A block south of the church hides it from every eye south of it. */
@@ -117,7 +123,7 @@ test("a tall tower is seen from lower down than a spread square", () => {
   const spread = frameTargets(square, { aspect: 1.5, from: null });
   expect(tower.view.pitchDeg).toBeGreaterThan(spread.view.pitchDeg);
   expect(tower.view.pitchDeg).toBeLessThanOrEqual(-30);
-  expect(spread.view.pitchDeg).toBeGreaterThanOrEqual(-55);
+  expect(spread.view.pitchDeg).toBeGreaterThanOrEqual(-62);
 });
 
 test("it comes from the visitor's side and keeps the sun behind the camera", () => {
@@ -161,6 +167,30 @@ test("a heading whose sight lines a building cuts loses", () => {
     sightHit: () => ({ x: 5, y: -10, z: 190 }),
   });
   expect(own.view.headingDeg).toBe(0);
+});
+
+// a ring of taller houses cuts every sight line that comes in low
+const ringed = (
+  eye: { x: number; y: number; z: number },
+  p: {
+    x: number;
+    y: number;
+    z: number;
+  }
+) => {
+  const run = Math.hypot(eye.x - p.x, eye.y - p.y);
+  const slope = (eye.z - p.z) / run;
+  return slope < 2 ? { x: p.x + 30, y: p.y + 30, z: p.z } : null;
+};
+
+test("a place hidden from every side at one pitch is looked at from steeper", () => {
+  const house: AskTarget = { x: 0, y: 0, z: 0, h: 15, r: 8 };
+  const framed = frameTargets([house], {
+    aspect: 1.5,
+    from: null,
+    sightHit: ringed,
+  });
+  expect(-framed.view.pitchDeg).toBeGreaterThan(60);
 });
 
 test("a selection's place is its triangles' footprint centre, foot, height and radius", () => {
@@ -248,4 +278,18 @@ test("a foot the terrain knew is the glide's ground where none is under the eye"
   });
   expect(framed.ground).toBe(100);
   expect(framed.view.aboveGround).toBeGreaterThan(0);
+});
+
+test("a body's facades are looked at square on, its long sides first", () => {
+  // long axis east-west (world x): look north or south at the long sides
+  expect(squareHeadings([1, 0])).toEqual([180, 0, 90, 270]);
+});
+
+test("a lone place is looked at square on where its facades are known", () => {
+  const framed = frameTargets([church], {
+    aspect: 1.5,
+    from: { x: 300, y: -3000 },
+    facing: [17, 197, 107, 287],
+  });
+  expect([17, 197, 107, 287]).toContain(framed.view.headingDeg);
 });

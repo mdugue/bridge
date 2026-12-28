@@ -70,6 +70,7 @@ export const Weighed = ({
         {children}
         <span
           className="ml-0.5 align-super text-[9px] font-medium text-primary"
+          data-source=""
           data-testid="ask-sourced"
           title={`Steht so in: ${sentence.quellen.join("; ")}`}
         >

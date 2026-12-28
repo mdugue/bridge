@@ -56,6 +56,7 @@ test("an answer's chips come from its own tool calls, across its messages", () =
     places: [],
     questions: [],
     onFoot: false,
+    steps: [],
     near: null,
   });
 });

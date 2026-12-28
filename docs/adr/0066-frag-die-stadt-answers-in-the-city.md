@@ -13,15 +13,11 @@ than its text, which is the reassurance behind it.
 
 ## Decision
 
-- **The question stands beside the cards.** On a desktop the card is a
-  dock at the bottom, right of the selection's column (the same widths)
-  and left of the toolbar or the open sidebar; the cards never move for
-  it. Where the screen has no room beside the column, the dock covers
-  the column rather than shrink below 24rem. While it is open the
-  controls' hint bar is hidden; the Hörmodus's way out moves to the top.
-- **The last turn only.** The dock shows the last question with its
-  answer, chips and evidence. *Verlauf* (the clock button) shows the
-  whole conversation: the dock rises to the top of the screen.
+- **On a desktop, a line and a caption** (ADR 0067): no dock beside
+  the cards any more; the key's form and the Prüfstand keep a card
+  there.
+- **The last turn only.** The last question shows with its answer,
+  chips and evidence; *Verlauf* shows the whole conversation.
 - **Notices, not rows.** What an answer did is said in one line at the
   top of the screen with its way back, through UI SDK's toasts
   (`app/_components/ask-notices.tsx`): a changed view (*Zurück zu meiner
@@ -53,14 +49,21 @@ than its text, which is the reassurance behind it.
   question the card asked itself keeps the card, which tells the
   answer back.
 
+- **The answer's places carry their chips' numbers in the picture.**
+  Each place of the last answer that the settled view shows gets a
+  numbered disc in its stand-in (ADR 0065, `answerMarks`); a tap
+  selects it. A place that is picked or a landmark stands as that, with
+  its own height and reach, so its walls do not hide the answer's bare
+  point.
+
 ## Alternatives
 
 - **One sidebar for the chat and the cards.** Orderly, but the city
   loses a third of its width and the text stays in front.
 - **The answer as the stack's front card.** One column, but the text
   still takes the card's place.
-- **Marks at the named places in the scene** (Popover anchored to a
-  projected point) wait for the scene's stand-ins (ADR 0065).
+- **A Popover anchored to each named place.** A popup per place is
+  more than a number needs; the marks sit in the stand-ins instead.
 
 ## Consequences
 

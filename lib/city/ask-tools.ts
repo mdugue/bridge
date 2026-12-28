@@ -16,6 +16,7 @@ import { z } from "zod";
 import { ASK_LIMITS } from "./ask-city";
 import { CITY_VIEW_LABEL } from "./city-view-model";
 import { RENDER_STYLES } from "./render-style";
+import { SHOTS } from "./ask-shots";
 
 const coordinate = z.number();
 
@@ -260,6 +261,12 @@ export const showTool = toolDefinition({
         "bei mehreren Orten: alle in einer Ansicht (true) oder nur den ersten (false, wenn er die Antwort ist und die anderen Vergleiche sind)"
       ),
     aus_der_luft: z.boolean().default(true),
+    bild: z
+      .enum(SHOTS)
+      .optional()
+      .describe(
+        "die Bildsorte: markieren (der Ort ist schon gut im Bild: kein Flug, nur die Nummer), fassade (ein Gebäude, Fragen nach Bau, Stil, Alter: schräg von vorn, niedrig, Sonne im Rücken), ueberblick (mehrere Orte, „wo“, Vergleiche), blick (die Kamera bleibt stehen und dreht sich nur: „was sehe ich“, Richtungen, Sichtachsen). Ohne Angabe: markieren, wenn alles schon im Bild steht, sonst ueberblick."
+      ),
   }),
 });
 

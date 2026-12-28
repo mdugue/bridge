@@ -2086,6 +2086,34 @@ visual-variable codebook is in
   Spitze, Glaskugelhaus, Gläserne Manufaktur, Ammonhof, Congress Center)
   and no plastered or stone wall above 0.9 but one clad in white panels;
   the facade profiles' openings share had read a stucco house at 0.99.
+- **Facade colours from street photos** `◎ detected` (ADR 0070) — where
+  OSM maps no `building:colour`, a Building's plaster hue is read on the
+  panoramas the facade traits are read on (`facade_colour.py`):
+  `bun run fetch` rectifies each panorama onto the LoD2 walls it sees (up
+  to three drives a wall, `MAX_SEQ`) and caches per photo and wall
+  the median of the brighter half of the smooth upper-wall pixels the
+  segmentation calls building, the openings cut out, where at least 1 m²
+  was seen (`<t>.colour.jsonl`). The step `facade-colour` drops readings
+  under 2 m² and green ones (leaves where a photo has no segmentation),
+  marks a reading sunlit where the sun at the photo's time stood 8° up
+  and on the wall's side (Mapillary's `captured_at`; the grid's
+  convergence turned out), takes per drive the median and keeps the
+  Building's colour where two drives lie within Δa*b* 5 of each other (the drive farthest off dropped until they do; walls OSM maps as glass or metal and walls the photos read as glass are not read) — the sunlit
+  drives first, all drives where the sun alone gives no two; a Building's
+  parts are read together → `dlm/facadecolour_<t>.json` (`#rrggbb` per
+  Building). The building bake (`lib/city/photo-colour.ts`) gives it to
+  each Building without an OSM colour; `buildingTint` puts its hue and
+  its saturation, capped at 0.35, on the lightness of the swatch the
+  palette would have drawn (jitter and height shift included): the
+  photo's own lightness is its camera's exposure. A glass or metal wall
+  (OSM's or the photos' glass) keeps its palette. On the spike tile
+  (Dresden 33412_5656, 2026-12-17) two drives at one wall differed by
+  Δa*b* 4.0, two different houses by 11.3; where the photo and a
+  mapper's colour were both clearly coloured, 73 % of the hues lay within
+  30°; the lightness correlated with nothing (Spearman 0.23). Many mapped
+  colours are signal swatches (`#0000ff`), so the mapped colours are a
+  rough check, not the truth. Grey-world and white-patch balance per
+  panorama were tried and did no better.
 - **Landmarks from Wikidata** `◎ detected` `❝ taken` (HUD *Erkunden* → *Orte*; plan 050)
   — `bun run fetch` asks Wikidata per tile (`wikibase:box`, instance of a
   subclass of *architectural structure* Q811979, ≥ 2 sitelinks, all of
@@ -2182,8 +2210,9 @@ the pointer), it answers in a card ([ADR 0042](./adr/0042-inquiry-cards-on-deman
 - **How a building is drawn, and from what** `❝ taken` — the bake's own
   decisions behind the walls, roof, storeys and windows, which the style
   columns carry only as their outcome: where the wall colour came from
-  (OSM `building:colour`, else the palette of OSM's `building:material`,
-  the neighbourhood's brick, or the use's), the mapped material (or
+  (OSM `building:colour`, else the street photos' hue, else the palette
+  of OSM's `building:material`, the neighbourhood's brick, or the
+  use's), the mapped material (or
   Wikidata's for a landmark), where the roof colour came from (DOP, OSM
   `roof:colour`, palette), where the storey came from (OSM
   `building:levels`, the street photos, the estimate from the height),

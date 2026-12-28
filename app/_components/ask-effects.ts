@@ -11,7 +11,8 @@ import type { UIMessage } from "@tanstack/ai-react";
 import { useEffect, useRef } from "react";
 import { SHOWN_TOOLS } from "@/lib/city/ask-tools";
 import type { OperateStep } from "@/lib/city/ask-surface";
-import { showPlaces } from "./ask-scene-tools";
+import { showLayerStage, showPlaces } from "./ask-scene-tools";
+import { layersSwitchedOn } from "@/lib/city/layer-stages";
 import type { AskPlace, AskScene } from "./ask-scene-tools";
 
 const SHOWN = new Set<string>(SHOWN_TOOLS.map((t) => t.name));
@@ -60,7 +61,10 @@ export type Operate = (steps: readonly OperateStep[]) => void;
 export function runShown(
   scene: AskScene,
   call: ShownCall,
-  operate: Operate
+  operate: Operate,
+  /** whether the call's answer shows places of its own (a `zeige`,
+   *  perhaps arriving later): a layer's stage then gives way */
+  answerShows: () => boolean = () => false
 ): void {
   const a = call.input;
   switch (call.name) {
@@ -72,6 +76,7 @@ export function runShown(
             ziele: a.ziele as AskPlace[],
             alle: a.alle as boolean | undefined,
             aus_der_luft: a.aus_der_luft as boolean | undefined,
+            bild: a.bild,
           },
           Array.isArray(call.output.gezeigt)
             ? (call.output.gezeigt as string[])
@@ -83,7 +88,16 @@ export function runShown(
     }
     case "bediene": {
       if (Array.isArray(a.schritte)) {
-        operate(a.schritte as OperateStep[]);
+        const steps = a.schritte as OperateStep[];
+        // a list of layers names those that stay on too: only one that
+        // was off before counts as switched on
+        // the first layer switched on: to where it is seen, if it is not
+        // (one flight, not one per layer)
+        const key = layersSwitchedOn(steps).find((k) => !scene.layerOn?.(k));
+        operate(steps);
+        if (key) {
+          void showLayerStage(scene, key, answerShows);
+        }
       }
       break;
     }
@@ -93,6 +107,11 @@ export function runShown(
   }
 }
 
+/** The question a shown call answers (its id's first part). */
+function questionOf(call: ShownCall): string {
+  return call.id.slice(0, call.id.lastIndexOf("/"));
+}
+
 /** Carries out every shown call of the conversation once, as it arrives. */
 export function useShownEffects(
   messages: readonly UIMessage[],
@@ -100,11 +119,20 @@ export function useShownEffects(
   operate: Operate
 ): void {
   const done = useRef(new Set<string>());
+  // the questions whose answers show places (`zeige`) as far as known
+  const showing = useRef(new Set<string>());
   useEffect(() => {
-    for (const call of shownCalls(messages)) {
+    const calls = shownCalls(messages);
+    for (const call of calls) {
+      if (call.name === "zeige") {
+        showing.current.add(questionOf(call));
+      }
+    }
+    for (const call of calls) {
       if (!done.current.has(call.id)) {
         done.current.add(call.id);
-        runShown(scene, call, operate);
+        const q = questionOf(call);
+        runShown(scene, call, operate, () => showing.current.has(q));
       }
     }
   }, [messages, scene, operate]);

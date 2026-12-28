@@ -24,6 +24,7 @@ from . import (
     dop_balance,
     dormers,
     edges,
+    facade_colour,
     facades,
     fetch,
     furniture,
@@ -100,6 +101,10 @@ STEPS = {
     # The facade traits per wall (the fetch's trait profiles): the windows
     # and their surrounds the building bake models.
     "windows": windows.run,
+    # The plaster's colour per building on the same panoramas (measured by
+    # the fetch): the hue the building bake gives a wall OSM has no colour
+    # for; after `osm-buildings` and `windows`, whose glass it leaves out.
+    "facade-colour": facade_colour.run,
     "walls": walls.run,
     "stairs": stairs.run,
     "surface": surface.run,
@@ -353,7 +358,9 @@ class Bake:
 # known only once it ran, and the refusal comes before the first step;
 # `took_extract` fails a bake whose step reads the extract while listed
 # here, so the list cannot hide one.
-OSM_FREE = frozenset({"skyview", "roofs", "dormers", "windows", "facades", "plinths", "lamp-water"})
+OSM_FREE = frozenset(
+    {"skyview", "roofs", "dormers", "windows", "facades", "facade-colour", "plinths", "lamp-water"}
+)
 
 
 def reads_osm(step: str) -> bool:

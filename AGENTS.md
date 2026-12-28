@@ -90,7 +90,9 @@ Breaking one of these breaks something that tests may not catch.
 `page-view.ts`, and what only the page has (input, layout, web fonts,
 pointer lock) comes as a call over `scene-protocol.ts` (oxlint guards
 `document`, `window`, `location`). A HUD read is the mirror or a promise;
-a spec that writes then reads awaits `handle.sync()` (ADR 0061).
+a spec that writes then reads awaits `handle.sync()` (ADR 0061). What
+the HUD reaches in the picture is a stand-in the scene places when the
+view settles, never an element per frame or per building (ADR 0065).
 
 **Frame.** Data stays in the provider's UTM (25833 Saxony and Berlin,
 25832 Hamburg, Bavaria, NRW). `x = E − cx`, `z = −(N − cy)`, `y` = height;

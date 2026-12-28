@@ -621,6 +621,27 @@ async function aimAtBuilding(page: Page): Promise<void> {
   // scene graph the render loop maintains; demolishing in the same tick as
   // the fly has been seen to pick nothing on a loaded runner.
   await waitForFrames(page, 1);
+  // The fly glides and brings other quarters near (ADR 0068): once the
+  // glide has ended and the stream settled, a pick finds the building —
+  // none answers while a building layer on its ray has its index in the
+  // BVH worker (`nearestCityHit`), and the quarter under the aim is the
+  // next it builds. The probe's selection is taken back. (Polled from
+  // here: a page function's promise would pass waitForFunction at once.)
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => {
+          const api = window.__poc?.handle;
+          if (!api || api.viewMoving() || api.streamBusy()) {
+            return false;
+          }
+          const found = await api.inquireAt();
+          api.clearInquiry();
+          return found?.kind === "building";
+        }),
+      { intervals: [500], timeout: slow(90_000) }
+    )
+    .toBe(true);
 }
 
 /**
@@ -1107,11 +1128,24 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       // The look is fixed: under the picture style only the fog's slider
       // is left, in plain view.
       await expect(page.locator("#atmosphere")).toBeVisible();
+      // The page opens on the summer day; *Jetzt* sets today, and
+      // *Standardzeit* the summer day again.
+      const sunDate = page.locator("#sun-date");
+      await expect(sunDate).toContainText("18. Juli");
+      await page.locator("#sun-now").click();
+      const today = new Intl.DateTimeFormat("de-DE", {
+        day: "numeric",
+        month: "long",
+      }).format(new Date());
+      await expect(sunDate).toContainText(today);
+      await page.locator("#sun-default").click();
+      await expect(sunDate).toContainText("18. Juli");
       // A style that draws in its own light rests the date and time, and
       // says why; leaving it brings them back.
       await page.evaluate(() => window.__poc?.look?.set({ style: "figure" }));
       await expect(page.getByTestId("own-light")).toBeVisible();
       await expect(page.locator("#sun-date")).toBeDisabled();
+      await expect(page.locator("#sun-now")).toBeDisabled();
       await page.evaluate(() => window.__poc?.look?.set({ style: "pastel" }));
       await expect(page.getByTestId("own-light")).toHaveCount(0);
       await expect(page.locator("#sun-date")).toBeEnabled();
@@ -1403,7 +1437,9 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await expect(
         card.getByRole("button", { name: "Wann wurde sie geweiht?" })
       ).toBeVisible();
-      // a new conversation clears the card and draws new first questions
+      // a new conversation (in the field's menu) clears the card and
+      // draws new first questions
+      await card.getByTestId("ask-more").click();
       await card.getByTestId("ask-new").click();
       await expect(card).not.toContainText("George Bähr");
       await expect(card.getByTestId("ask-starter")).toHaveCount(4);
@@ -1778,7 +1814,11 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       camera: "perspective",
       clay: ["clay|niches"],
     });
-    // From far off the far building level shows, its clay uncut.
+    // From far off the far building level shows, its clay uncut. Far off
+    // but inside the stream's reach (the fog's end at the default *Nebel*,
+    // ≈ 2.8 km): 2.4 km back. Further out only the sun's shadow camera
+    // reaches the city, and only while the sun is low (winter): in July
+    // the far level never streamed in.
     const home = await page.evaluate(() => {
       const handle = window.__poc?.handle;
       if (!handle) {
@@ -1786,7 +1826,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       }
       const state = handle.getCameraState();
       const { x, y, z } = state.pos;
-      handle.flyTo({ x, y: y + 2500, z: z + 2500 }, { x, y, z });
+      handle.flyTo({ x, y: y + 1700, z: z + 1700 }, { x, y, z });
       return state;
     });
     try {
@@ -2380,6 +2420,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     // Runs after the read-only tests: a demolish rebuilds the tile's BVH and
     // the minimap's 2369 footprint polygons, and a main thread busy with that
     // makes Playwright's actionability checks on the minimap crawl.
+    // (counted once the view over the aim has settled: the fly brings
+    // other quarters near)
+    await aimAtBuilding(page);
     const buildingsBefore = await page.evaluate(
       () => window.__poc?.stats?.buildingCount ?? 0
     );
@@ -2387,13 +2430,24 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     const trianglesBefore = await page.evaluate(
       () => window.__poc?.stats?.layerStats.city.triangles ?? 0
     );
-    await aimAtBuilding(page);
-    await page.evaluate(() => window.__poc?.handle?.demolishAtCrosshair());
-    await page.waitForFunction(
-      (before) => (window.__poc?.stats?.buildingCount ?? 0) < before,
-      buildingsBefore,
-      { timeout: slow(30_000) }
-    );
+    // Asked again until it takes: a pick answers nothing while a building
+    // layer on its ray has its index in the BVH worker, and the idle build
+    // may take the quarter under the aim (or its neighbour) between the
+    // aim's probe and the demolish (ADR 0068: more, smaller layers).
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate((before) => {
+            const poc = window.__poc;
+            if ((poc?.stats?.buildingCount ?? before) < before) {
+              return true;
+            }
+            poc?.handle?.demolishAtCrosshair();
+            return false;
+          }, buildingsBefore),
+        { intervals: [2000], timeout: slow(30_000) }
+      )
+      .toBe(true);
     // The mesh itself shrank (its index was filtered), not just the count.
     const trianglesAfter = await page.evaluate(
       () => window.__poc?.stats?.layerStats.city.triangles ?? 0
