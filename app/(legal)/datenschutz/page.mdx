@@ -68,7 +68,12 @@ kann, schickt er Berichte:
   der Viewer ausfällt),
 - je Besuch eine Zusammenfassung, wie er lief: Zeit bis zum ersten Bild und
   bis alles geladen war, Bildrate, wie lange ein Bild den Prozessor und die
-  Grafikkarte beschäftigt, belegter Grafik- und Arbeitsspeicher,
+  Grafikkarte beschäftigt, belegter Grafik- und Arbeitsspeicher; hast du
+  *Frag die Stadt* benutzt, dazu nur in Zahlen, wie viele Antworten es gab,
+  wie lange sie bis zum ersten Wort und bis zum Ende brauchten, wie viele
+  Schritte sie nachschlugen, wie viele fehlschlugen und welcher Anteil ihrer
+  Sätze nicht aus dem Stadtmodell belegt war – nie deine Fragen, die
+  Antworten, deinen Schlüssel, Anbieter oder Modell,
 - Beginn und Ende des Besuchs, normal oder mit Absturz.
 
 Ein Bericht enthält Browser, Betriebssystem und Gerätetyp (User-Agent),
@@ -82,7 +87,8 @@ Bildrate, Rechenzeit je Bild auf Prozessor und Grafikkarte, gezeichnete Pixel, d
 (meist die des Bildschirms), Grafik- und Arbeitsspeicher, geladene und gerade
 ladende Kacheln, ob der Browser sich für online hält, wann die Seite im
 Hintergrund lag, Bildstil, Gehen oder Fliegen, Höhe der Kamera über dem
-Boden), Zeitpunkte – nach einem Absturz auch, wie bald darauf die Seite
+Boden, die Antworten von *Frag die Stadt* in denselben Zahlen wie oben),
+Zeitpunkte – nach einem Absturz auch, wie bald darauf die Seite
 wieder geöffnet wurde –, eine zufällige Kennung des einzelnen Seitenaufrufs
 und die Version der Seite.
 
@@ -251,7 +257,9 @@ Anbieter, damit das Modell die Ansicht für dich umstellen kann. Was es
 umstellt, nimmt *Zurück zu meiner Ansicht* wieder zurück. Hast du dich mit *Standort* oder
 *Live* in die Stadt gesetzt, ist diese Stelle ungefähr dein wirklicher
 Standort. Die Seite speichert weder das Gespräch noch den Schlüssel noch
-deine Stelle und protokolliert nichts davon. Beim Prüfen eines neuen Schlüssels (`/api/schluessel`) fragt
+deine Stelle und protokolliert nichts davon; die Fehler- und
+Leistungsberichte zählen nur, wie die Antworten liefen
+([siehe dort](#fehlerberichte)). Beim Prüfen eines neuen Schlüssels (`/api/schluessel`) fragt
 sie den Anbieter, ob er gilt, ohne etwas zu verarbeiten. Was der Anbieter
 mit deinen Fragen tut, regeln deine Vereinbarung mit ihm und seine
 Datenschutzhinweise – es ist dein Konto, und die Kosten trägst du.

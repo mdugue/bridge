@@ -1638,6 +1638,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   onCardAnswer={handleCardAnswer}
                   onCardTaken={handleCardTaken}
                   onClose={closeAsk}
+                  onMeasured={(measure) => pageTrail().answer(measure)}
                   detail={askOver}
                   onPlaces={setAskPlaces}
                   onQuestion={handleQuestion}
