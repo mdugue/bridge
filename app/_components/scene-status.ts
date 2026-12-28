@@ -25,10 +25,12 @@ import type {
   SkippedStages,
   StageFractions,
 } from "@/lib/city/load-stages";
-import type { FootprintPoly } from "@/lib/city/minimap";
+import { NO_FOOTPRINTS } from "@/lib/city/minimap";
+import type { MapFootprints } from "@/lib/city/minimap";
 import type { PlayerPose } from "@/lib/city/pose";
 import { createSliceStore, dataEqual } from "@/lib/city/slice-store";
 import type { SliceStore } from "@/lib/city/slice-store";
+import type { StandInView } from "@/lib/city/stand-ins";
 import type { TrafficHourStatus } from "@/lib/city/traffic-hours";
 import { layerErrorText } from "./boot-error";
 import type { CityWalkOptions, CityWalkStats, SiteInfo } from "./create-app";
@@ -54,6 +56,16 @@ export interface AskedInquiry {
   inquiry: Inquiry;
   /** everything the question's ray met (the strip beside the tap) */
   along: InquiryAlong | null;
+  /** everything picked (Shift+click, *Mehrere*, *Frag die Stadt*'s
+   *  places), `inquiry` among them at `active`; `adding`: the card's
+   *  *Mehrere* is on */
+  picked: {
+    active: number;
+    adding: boolean;
+    picks: Inquiry[];
+    /** an answer's own selection (create-app.ts `pickPlaces`) */
+    quiet?: boolean;
+  };
 }
 
 export interface SceneStatusSlices {
@@ -67,7 +79,7 @@ export interface SceneStatusSlices {
   gpuFailure: string | null;
   stats: HudStats | null;
   /** every loaded tile's building footprints, for the minimap */
-  footprints: FootprintPoly[];
+  footprints: MapFootprints;
   /** smoothed, whole frames per second */
   fps: number | null;
   /** the site as the tileset describes it (`onSiteInfo`) */
@@ -86,6 +98,9 @@ export interface SceneStatusSlices {
   pose: PlayerPose | null;
   /** the loaded design (ADR 0054), for the *Entwurf* panel */
   design: DesignStatus | null;
+  /** the stand-ins over the canvas (ADR 0065), as the scene last placed
+   *  them */
+  standIns: StandInView;
 }
 
 export type SceneStatus = SliceStore<SceneStatusSlices>;
@@ -98,7 +113,7 @@ const INITIAL: SceneStatusSlices = {
   streamError: null,
   gpuFailure: null,
   stats: null,
-  footprints: [],
+  footprints: NO_FOOTPRINTS,
   fps: null,
   site: null,
   mode: "walk",
@@ -109,6 +124,7 @@ const INITIAL: SceneStatusSlices = {
   trafficHour: null,
   pose: null,
   design: null,
+  standIns: { moving: false, points: [] },
 };
 
 /**
@@ -163,6 +179,7 @@ export type SceneReports = Required<
     | "onBikeCounts"
     | "onBusy"
     | "onDesign"
+    | "onStandIns"
     | "onError"
     | "onErrorCleared"
     | "onFatal"
@@ -202,7 +219,7 @@ export function sceneReports(
   {
     footprints,
     live,
-  }: { footprints: () => FootprintPoly[] | undefined; live: () => boolean }
+  }: { footprints: () => MapFootprints | undefined; live: () => boolean }
 ): SceneReports {
   // The render stopped for good (onFatal): its message stays, and a tile
   // still in flight failing must not add a layer's hole under its card.
@@ -270,14 +287,17 @@ export function sceneReports(
     onModelView: on((view) => {
       status.set("modelView", view);
     }),
-    onInquiry: on((inquiry, along) => {
-      status.set("inquiry", inquiry ? { inquiry, along } : null);
+    onInquiry: on((inquiry, along, picked) => {
+      status.set("inquiry", inquiry ? { inquiry, along, picked } : null);
     }),
     onPose: on((pose) => {
       status.set("pose", pose);
     }),
     onDesign: on((design) => {
       status.set("design", design);
+    }),
+    onStandIns: on((view) => {
+      status.set("standIns", view);
     }),
   };
 }
@@ -311,4 +331,42 @@ export function useSceneStatus<K extends keyof SceneStatusSlices>(
   key: K
 ): SceneStatusSlices[K] {
   return useSlice(useSceneStatusStore(), key);
+}
+
+/** What Frag die Stadt asks of the Detailansicht while it is open. */
+export interface AskOver {
+  /** a question the Detailansicht asked is told there: it stays */
+  card?: boolean;
+  /** the selection a typed question was asked over: the answer has the
+   *  screen until something is selected anew */
+  hushed?: AskedInquiry | null;
+  open: boolean;
+  /** the key's form or the Prüfstand take the screen */
+  whole?: boolean;
+}
+
+/**
+ * Whether the Detailansicht shows for what is selected, on a phone, where
+ * one sheet speaks at a time: always, except over Frag die Stadt while
+ * that takes the screen (`whole`), for a selection its answer made itself
+ * (`quiet`) and for the one a typed question was asked over (`hushed`).
+ * A question the Detailansicht asked itself keeps it (`card`).
+ */
+export function detailShows(
+  inquiry: AskedInquiry | null,
+  ask: AskOver
+): boolean {
+  if (!inquiry) {
+    return false;
+  }
+  if (!ask.open) {
+    return true;
+  }
+  if (ask.whole) {
+    return false;
+  }
+  return (
+    ask.card === true ||
+    (inquiry.picked.quiet !== true && inquiry !== ask.hushed)
+  );
 }

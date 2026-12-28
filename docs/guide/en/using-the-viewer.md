@@ -3,10 +3,9 @@
 *Deutsch: [Bedienung](../de/using-the-viewer.md)*
 
 The interface is in German. This page walks through it label by label. You
-need a browser with **WebGPU** (the newer graphics interface most current
-browsers offer) or, where that is missing, **WebGL2** (every current
-desktop and mobile browser has it; the picture is the same, but the view
-may stutter briefly while new areas appear), and, for a smooth picture, a
+need a browser with **WebGPU** (the newer graphics interface: Chrome,
+Edge, and Safari from iOS and macOS 26 offer it) and, for a smooth
+picture, a
 reasonably recent graphics card. Phones are supported: they automatically
 get a lighter render budget.
 
@@ -71,7 +70,7 @@ wait until the scene is up.
 | `↑` `↓` / `←` `→` | walk forward and back / turn left and right |
 | `Shift` | sprint |
 | `F` | switch between walking and flying (take off / land) |
-| `Space` / `Shift` (or `E` / `Q`) | up / down while flying |
+| `Space` / `C` (or `E` / `Q`) | up / down while flying |
 | `1` – `9` | glide to the first to ninth viewpoint |
 | Mouse wheel (or a two-finger trackpad gesture, or pinching on it) | move towards the spot under the pointer (the crosshair in immersive mode), or back from it: on foot along the ground, flying along the line to that spot, which stays under the pointer; each step covers most of the way left, never past it, and over the sky the flight stays level |
 | `Alt` + mouse wheel | zoom (narrows or widens the field of view) |
@@ -80,6 +79,7 @@ wait until the scene is up.
 | *Standort* (toolbar, bottom right) | teleport to where you really are |
 | Click on a building | ask it: a card says what the data knows about it |
 | `I` | ask what stands under the mouse pointer (immersive: at the centre) |
+| `⌘K` / `Ctrl+K` or *Suchen* (toolbar) | one input for everything: fly to a landmark, switch the way of seeing, picture style and data layers, or hand what you typed to *Frag die Stadt* |
 | `R` | demolish the building under the mouse pointer (immersive: at the centre) |
 | `V` | switch to the next picture style (Pastell → Comic → Film noir → Sin City → Papier → Strich → Schwarzplan) |
 | `M` | switch to *Modell*, the city in parallel projection, and back (see [Modell](#modell-the-city-as-a-planner-draws-it)) |
@@ -93,6 +93,7 @@ wait until the scene is up.
 | *Live* (toolbar, only with a compass) | view and position follow you and your phone — flying too — until you switch it off, drag or use the joystick |
 | *Fliegen* (toolbar) | switch between walking and flying (take off / land) |
 | *Modell* (toolbar) | switch to the city in parallel projection and back |
+| *Suchen* (toolbar) | find landmarks, ways of seeing, picture styles and data layers, or ask the city |
 | Long press on a building | ask it |
 | ⌄ under the toolbar | fold the toolbar into one button (⋮ opens it again) |
 | Altitude slider (above the toolbar, flying only) | push up to climb, down to sink; let go to hold the height |
@@ -320,6 +321,47 @@ as one, from a typical daily curve. A **bicycle counter** says the
 bicycles of the last full hour per direction and when they were counted.
 Both cards name their source and licence.
 
+**Selecting several things at once:** `Shift`+click (or `Shift`+`I`)
+adds what you ask to the selection instead of replacing it; a second
+`Shift`+click on the same thing takes it out again. On a touch screen,
+which has no `Shift`, *Mehrere* above the card switches this on: every
+long press then adds. Everything selected carries the hatch and the
+outline, and lies as a stack of slightly turned, numbered cards behind
+the open one (on a phone as small cards above the sheet) — a click
+brings one to the front, the × takes it out. You leaf through the
+stack by swiping or flicking the front card aside (it flies off and the
+next moves up, round and round), with the arrows beside the count
+("2 / 5") or with ← and →; on a phone, swipe across the sheet. *Alle
+zeigen* ("show all") sets the camera so that everything selected is in view. Each card
+keeps its *Hier auch* ("here too"). A selection holds up to eight
+things; a ninth pushes out the oldest. The places an answer of *Frag
+die Stadt* shows are selected the same way.
+
+**By keyboard and screen reader:** once the view stands still, the
+things in it you can reach — what is selected, the places of the last
+answer, the stops of a walk, the landmarks — are a list called *Im
+Bild* ("in view") that `Tab` reaches. Focus shows a ring and the name at
+the thing itself; the arrow keys go to the next one in that direction
+on screen, typing the first letters of a name jumps to it, and `Enter`
+or `Space` asks it as a click would. Inside the list the letters spell
+and do not walk. A screen reader hears how many places the view holds
+when it settles on others. Up to 24 are in the list; one hidden behind a
+house or under a card is left out.
+
+**The answer's places in the picture:** each place of Frag die Stadt's
+last answer that the settled view shows carries its chip's number on a
+disc where it stands; a tap selects it, as the chip would. A place the
+answer names that is picked or a landmark carries the number on that.
+
+**More at once, a design, Modell:** with the mouse, a drag with `Shift`
+held draws a rectangle over the picture; the places it touches light up
+and join the selection when you let go (a walk's stops are views, not
+things, and stay out). A design you loaded shows a dashed handle at its
+middle: drag it and the design follows the pointer over the ground; in
+the list, `Alt` with an arrow moves it a metre that way on screen
+(`Shift` too: ten). In Modell, `+` and `−` in the list zoom about the
+place in focus, which stays where it is, and the new scale is said.
+
 ## The panel
 
 The button in the corner opens a panel with three tabs.
@@ -411,15 +453,23 @@ The button in the corner opens a panel with three tabs.
   scene: each stop glides slowly to its view, sets today's date at the
   hour the stop is best seen (a facade in evening light, a square at
   night) and, where the stop asks, a picture style; a walk leaves Modell
-  once, since it tells what you see. The card tells the stop already
-  during the glide there; you can look around during the glide, it still
-  lands at the stop, and the light moves with it to the next stop's hour.
-  It adds what is special about today or this season and names one detail
-  to find in the picture. What the model does not show — a statue, a
+  once, since it tells what you see. The speaker at the top reads each
+  stop aloud, already during the glide there; you can look around during
+  the glide and it still lands on the stop, and the light travels with
+  the glide to the next stop's hour. In Chrome Google's online voice
+  "Google Deutsch" reads, elsewhere the device's best voice; another
+  can be chosen, online voices marked as such
+  ([privacy](/datenschutz#frag-die-stadt)). The title is read slower,
+  "Genauer hingesehen" set off by a pause. The card tells the stop, adds
+  what is special about today or this season, and names one detail to
+  find in the picture. What the model does not show — a statue, a
   relief, an inscription, an interior — a Wikimedia Commons photo in the
-  card shows, with its author and licence: a landscape one across the top,
-  a portrait one beside the text (above it on a phone); a click shows it
-  whole. It is served by this site, not by Wikimedia. *Belege* ("sources") folds out every claim the stop makes
+  card shows, with its author and licence: a wide one across the top, a
+  tall one beside the text (above it on a phone); a click shows it
+  whole. It is served by this
+  site, not by Wikimedia. Where the text names a building or monument of
+  the stop, the name is a button that picks it and opens its card; what
+  the text only points at is listed below it under *Im Bild*. *Belege* ("sources") folds out every claim the stop makes
   with the source it comes from — Wikipedia, an institution's page, the
   city model's own data; legends are told as legends. *Weiter* and
   *Zurück* move between the stops, × ends the walk and gives the picture
@@ -429,14 +479,74 @@ The button in the corner opens a panel with three tabs.
   walk runs. How they are written: [walks.md](../../walks.md).
 - **Frag die Stadt** (ask the city) — questions about the city in your
   own words ("Who built the Frauenkirche?", "What is in front of me?",
-  "What does this look like in the evening?"). A language model searches
+  "What does this look like in the evening?"). The four first
+  suggestions are drawn anew for each conversation and read the moment:
+  the landmark you look at, the time set, the season or the city's
+  data layers; the pen at the top starts a new conversation. A
+  language model searches
   what the city model knows — the buildings' names, addresses, use and
   height, the landmarks with what Wikidata says of them —, flies the view
-  to the place, sets the time, picture style or a data layer where it
-  helps, and answers in a few sentences with its source. Under each
-  answer it lists what it looked up and did; every answer is marked *KI*
-  (AI). It runs on your own key from a provider (Anthropic, OpenAI,
-  OpenRouter or the Vercel AI Gateway) and at your cost, mostly under a
+  to the place, sets the time, picture style, way of seeing, a data
+  layer or a sidebar control where it helps — with the same controls you
+  use, seeing what you changed on them since the last question — and
+  answers in a few sentences with its source. Where it changed something,
+  a notice at the top says so, and *Zurück zu meiner Ansicht* (back to
+  my view) puts your settings back; "what would it look like …" changes
+  them on trial only, with *Übernehmen* (keep) or *Zurück* (back). Where
+  the answer selected its places over yours, *Vorherige Auswahl*
+  (previous selection) in the notice brings yours back. On a desktop
+  *Fragen* shows the field *Frag die Stadt …* at the bottom in the middle
+  of the free width (and hides it again); up to three landmarks in view
+  then carry a small flag with a question that a click asks: the camera
+  flies there at once and the flag turns into the field. The flags
+  follow the view.
+  Opened, a few first questions stand over
+  the line. The answer shows as a caption over a soft shade, the last
+  one only; *Verlauf* in the line's menu (···) shows the whole
+  conversation, the older turns fainter. On a phone the question
+  is a sheet at the bottom: a bar with the field and one line that says
+  what is happening or what the answer changed; an answer raises it to
+  half the screen, at the top it shows the whole conversation, and a
+  touch on the city lowers it again. *Mehr* (···) at the field has
+  reading aloud, a new conversation and the key. An answer's places are
+  marked in the city; a tap on one opens its card as a sheet of its own
+  over the answer, and its × leads back to it. Above each
+  answer one line says what it looked up and did (a click lists every
+  step); every answer is marked *KI* (AI), and the places it shows are
+  buttons in the text itself that fly there. Once the answer is done,
+  each sentence whose numbers, years or names stand in what it looked up
+  carries its source in small type; a sentence with a number no source
+  holds is underlined with dots: the model said that on its own. The
+  Detailansicht of a building, monument, tree or bridge offers two
+  questions about it ("Erzähl mir von diesem Gebäude.", "Was steht
+  daneben?"); a tap asks in the conversation, the model gets the
+  selection with its facts, and the answer appears, shortened, in the
+  card too, marked "Erzählt von … (KI)" (told by … (AI)). The camera frames the places it names itself into the part of
+  the picture no panel covers: what stands well in the picture already is
+  only marked, a building is shown low from the front with the sun
+  behind, several places in an overview, and "what do I see" only turns
+  the view. An answer that switches a data layer on flies to where it is
+  seen (the counter with the most cyclists, the busiest street). Under
+  the answer each place
+  is a button (a click flies there, *Alle zeigen* shows them together
+  while they lie close enough), "nearby" shows the reach it took with
+  *enger* (narrower) and *weiter* (wider), after a new style, layer or
+  time fixed ways on (two other styles, *Wie vorher*, *Ebene aus*, *Eine
+  Stunde später*), and at most two follow-up questions that repeat
+  nothing asked before wait to be tapped. The first questions ask about
+  what is seen, and only where the Stadtwissen knows the answer. Questions of how many, which is first
+  and how far ("How many lime trees stand here?", "Which is the tallest
+  building?", "How far is it to the Kreuzkirche?") it answers by
+  counting, ranking and measuring in the city model — every LoD2
+  building, the trees of the street-tree register, the bridges, the
+  tram stops; a ranking stands under the answer as bars, each a button
+  that flies there. Without a key, a few questions answered
+  ahead stand above the key field (those about the nearest landmark
+  first): a tap shows the answer with its sources and flies there,
+  marked "Vorab erzählt von … (KI)" (told ahead by … (AI)); every
+  sentence in it stands so in Wikidata. It runs on your own key from a provider (Anthropic, OpenAI,
+  Google Gemini, OpenRouter or the Vercel AI Gateway; the picker offers
+  a fast and a thorough model per maker) and at your cost, mostly under a
   cent per question; the key stays in your browser
   ([privacy](/datenschutz#frag-die-stadt)). Also from *Fragen* in the
   toolbar. As a **voice guide**: *Sprechen* takes a question by
@@ -456,8 +566,12 @@ The button in the corner opens a panel with three tabs.
 - **Sonne & Zeit** ("sun and time") — a date picker and a time-of-day slider.
   The slider's colour band marks that day's real sunrise and sunset. The
   sun's position is computed for Dresden for the chosen instant; shadows,
-  sky, fog colours and the dusk glow in buildings follow it. *Standardzeit*
-  returns to 14:00, the time the default look is tuned for.
+  sky, fog colours and the dusk glow in buildings follow it. The scene
+  opens on a summer day, 18 July of the current year, at 14:00: the trees
+  in full leaf, the sun high but still casting readable shadows, sunset
+  after 21:00. *Jetzt* ("now") sets today's date and the current time;
+  *Standardzeit* returns to the summer day at 14:00, the instant the
+  default look is tuned for.
   Below, the **Verschattungsstudie** ("shadow study"): chips for 21 March,
   21 June and 21 December of the year shown and for 9, 12, 15 and 18
   o'clock set the sun in one click; *Als Blatt speichern* renders the

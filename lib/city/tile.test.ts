@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { DRESDEN } from "../../sites/dresden";
+import { facadeColourSource } from "./facade-colours-file";
 import {
   wallSourceFile,
   cityMeshSourceFiles,
@@ -12,7 +13,6 @@ import {
   manifestUrl,
   OSM_KINDS,
   pickFiles,
-  SMALL_RASTER_PX,
   stairSourceFile,
   TERRAIN_RASTER_KINDS,
   terraceSourceFile,
@@ -44,6 +44,8 @@ test("the cadastre, hedges and scan crowns are optional side files", () => {
   expect(a.trees).toEqual({
     file: "trees_33412_5656_2_sn.geojson",
     required: false,
+    // a source of the tile's tree files, never served itself
+    source: true,
   });
   expect(a.lowveg.file).toBe("lowveg_33412_5656_2_sn.geojson");
   // Only tiles with a laser scan have them; prepare-data names the file in
@@ -60,7 +62,6 @@ test("only the class rasters and the vegetation rows are required", () => {
     "landcover",
     "landcoverCoarse",
     "landcoverLow",
-    "landcoverSmall",
     "vegrows",
   ]);
 });
@@ -72,15 +73,6 @@ test("the coarse terrain reads a 1024² class raster baked from the 4096² one",
     raster: COARSE_RASTER_PX,
   });
   expect(COARSE_RASTER_PX).toBe(1024);
-});
-
-test("the minimap reads a 512² class raster baked from the 4096² one", () => {
-  const { landcover, landcoverSmall } = tileArtifacts(PRIMARY_TILE);
-  expect(landcoverSmall.bakedFrom).toEqual({
-    file: landcover.file,
-    raster: SMALL_RASTER_PX,
-  });
-  expect(SMALL_RASTER_PX).toBe(512);
 });
 
 test("the dressing and OSM columns name only kinds of the table", () => {
@@ -195,6 +187,7 @@ test("every file a bake step writes or reads is one the build knows", () => {
     kerbSourceFile(DRESDEN, PRIMARY_TILE),
     stairSourceFile(DRESDEN, PRIMARY_TILE),
     terraceSourceFile(DRESDEN, PRIMARY_TILE),
+    facadeColourSource(DRESDEN, PRIMARY_TILE),
   ];
   for (const path of sources) {
     known.add(nodePath.basename(path));

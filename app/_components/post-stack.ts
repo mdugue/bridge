@@ -23,7 +23,6 @@ import type {
   WebGPURenderer,
 } from "three/webgpu";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
-import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import {
   clamp,
   distance,
@@ -34,7 +33,6 @@ import {
   max,
   min,
   mix,
-  nodeObject,
   pow,
   renderOutput,
   rtt,
@@ -65,12 +63,19 @@ import type { LookValues } from "@/lib/city/look-controls";
 import { NAMEPLATE_TYPES } from "@/lib/city/nameplate-type";
 import { RENDER_STYLE_BY_ID } from "@/lib/city/render-style";
 import type { PaperKind, RenderStyleDef } from "@/lib/city/render-style";
-import { compileInLanes, compileInTurn } from "./compile-lanes";
+import {
+  betweenCompiles,
+  compileInLanes,
+  compileInto,
+  compileInTurn,
+} from "./compile-lanes";
+import { streamTimings } from "./stream-timing";
 import type { Compiling } from "./compile-lanes";
 import { crownsPrinted } from "./crown-season";
 import { DATA_MARKS, dataMarks } from "./glass";
 import { crownSwayShare } from "./vegetation-layer";
 import { fxaa } from "./fxaa";
+import { createSmaa } from "./smaa";
 import { createLensBlur, LENS_TALLEST_PX } from "./lens-blur";
 import { createMotionBlur } from "./motion-blur";
 import type { SceneFog } from "./height-fog";
@@ -200,6 +205,25 @@ export interface PostStack {
    * started too (compile-lanes.ts): a tile drops its CPU copies on it.
    */
   compile: (object: Object3D) => Promise<void>;
+  /**
+   * The WGSL three built for `object` under `view` (the walk/fly camera
+   * without one), for the scene's target: what the limits test counts
+   * (lib/city/wgsl-budget.ts, plan 094). A debug read, through three's
+   * public `renderer.debug.getShaderAsync`, which runs a compile — so it
+   * takes its turn like one, after the drawable's own compile. Null for a
+   * drawable whose geometry was disposed while the read waited or ran (its
+   * tile left: compiling it would upload buffers nothing frees again),
+   * and while a cut is held (the read would look the drawable up outside
+   * its clipping group). It reads the drawable's own material: not a
+   * swap's override (paper-scene.ts), not the shadow pass's build.
+   */
+  shadersOf: (
+    object: Object3D,
+    view?: Camera
+  ) => Promise<{
+    vertexShader: string | null;
+    fragmentShader: string | null;
+  } | null>;
   /** `compile` again for a material changed in place (a clay that turns
    *  to cutting its niches' openings, a new build of the same material
    *  object): the record of what compiled is dropped for it first. */
@@ -238,8 +262,13 @@ export interface PostStack {
   /** The loading veil this frame (load-veil.ts): the frontier's ring
    *  around the world-space point `centreX`, `centreZ`. */
   setLoadVeil: (state: VeilState, centreX: number, centreZ: number) => void;
-  /** Follows the canvas (the scene target is drawing-buffer sized). */
+  /** Follows the canvas (the scene target is drawing-buffer sized): at
+   *  once, or — a compile in flight — as soon as it has settled
+   *  (compile-lanes.ts `betweenCompiles`); the frames meanwhile draw the
+   *  targets as they were, stretched over the canvas. */
   setSize: () => void;
+  /** A size asked for and not yet taken (`setSize`). */
+  sizing: () => boolean;
   /**
    * Modell (plan 055): a parallel view draws without depth of field, depth
    * grading and vignette — far means higher up the sheet there, and a haze
@@ -398,8 +427,8 @@ interface Antialiasing {
 }
 
 /**
- * SMAA reads a texture and renders three passes of its own into three
- * full-resolution half-float targets, so there is one SMAA for every frame
+ * SMAA (smaa.ts) reads a texture and renders two passes of its own into
+ * two full-resolution byte targets, so there is one SMAA for every frame
  * and its input is a texture binding the frame switches (`read`): the lens
  * blur's composite, a style's frame in `beforeAa`, or — nothing drawn
  * before it — the scene target, the contact shadows multiplied in after
@@ -419,11 +448,10 @@ function antialiasingOf(
 ): Antialiasing {
   if (kind === "smaa") {
     const input = texture(beforeAa.texture);
-    const node = smaa(input);
+    const own = createSmaa(input, new Vector2(scene.width, scene.height));
     // 1 while SMAA reads the scene target: its contact shadows come after
     const raw = uniform(0);
-    // reason: as above, SMAANode's vec4 output
-    const antialiased = nodeObject(node) as unknown as V4;
+    const antialiased = own.color;
     return {
       afterPre: vec4(
         antialiased.rgb.mul(mix(float(1), occlusion, raw)),
@@ -434,10 +462,8 @@ function antialiasingOf(
         input.value = from;
         raw.value = isRaw ? 1 : 0;
       },
-      setSize: () => {
-        // SMAA follows the renderer's size by itself
-      },
-      dispose: () => node.dispose(),
+      setSize: own.setSize,
+      dispose: own.dispose,
     };
   }
   const texel = uniform(new Vector2());
@@ -508,6 +534,10 @@ function drawablesOf(root: Object3D): Drawable[] {
  * ready behind them.
  */
 const COMPILE_LANES = 4;
+
+/** How often `shadersOf` reads a build before it gives up: a second read
+ *  finds everything compiled and lets no frame in. */
+const SHADER_READS = 3;
 
 /**
  * The frame: the scene drawn into its own target — a top-level render, so
@@ -950,22 +980,25 @@ export function createPostStack(
     if (stackDisposed || left(object)) {
       return;
     }
-    const previous = renderer.getRenderTarget();
     const { visible, frustumCulled } = object;
     object.visible = true;
     object.frustumCulled = false;
-    renderer.setRenderTarget(target);
-    // not awaited inside the try: the target goes back as the call returns
+    // not awaited inside the try: the drawable's flags go back as the call
+    // returns; the scene target stays set (`compileInto`)
     let compiling: Promise<void>;
     try {
       // its materials shown too: one hidden for now (drawn only after
       // dark) would compile nothing
-      compiling = withNightMaterialsShown(
-        object,
-        async () => await renderer.compileAsync(object, view, scene)
+      compiling = compileInto(
+        renderer,
+        target,
+        async () =>
+          await withNightMaterialsShown(
+            object,
+            async () => await renderer.compileAsync(object, view, scene)
+          )
       );
     } finally {
-      renderer.setRenderTarget(previous);
       object.visible = visible;
       object.frustumCulled = frustumCulled;
     }
@@ -974,9 +1007,60 @@ export function createPostStack(
   /** Queues a compile made by `now` behind the ones in flight. */
   const inTurn =
     (now: (object: Object3D) => Promise<void>) =>
-    async (object: Object3D): Promise<void> =>
-      await compileInTurn(renderer, async () => await now(object));
+    async (object: Object3D): Promise<void> => {
+      // (the two parts of a drawable's compile, apart: its wait behind the
+      // compiles in flight, and its own call — `?trace=1` tells whether a
+      // slow tile waits for the line or for its own builds)
+      const queued = streamTimings.now();
+      await compileInTurn(renderer, async () => {
+        streamTimings.since("compile:turn-wait", queued);
+        await streamTimings.timed(
+          "compile:call",
+          async () => await now(object)
+        );
+      });
+    };
   const compileOne = inTurn(async (object) => await compileNow(object));
+  /**
+   * `shadersOf`, in a compile's turn. three reads the build back for the
+   * target set once its compile has resolved, so the scene's target stays
+   * set over the call — and a frame that got in meanwhile ends on the
+   * canvas (`render`), which the read would then look up: the drawable is
+   * compiled first, so that the read's own compile awaits nothing a frame
+   * fits into, and a read that still found another target is made again.
+   */
+  const shadersNow = async (object: Object3D, view: Camera) => {
+    await compileNow(object, view);
+    for (let attempt = 0; attempt < SHADER_READS; attempt += 1) {
+      if (stackDisposed || left(object) || cut) {
+        return null;
+      }
+      const previous = renderer.getRenderTarget();
+      const { visible, frustumCulled } = object;
+      object.visible = true;
+      object.frustumCulled = false;
+      renderer.setRenderTarget(target);
+      let reading: ReturnType<typeof renderer.debug.getShaderAsync>;
+      try {
+        reading = withNightMaterialsShown(
+          object,
+          async () => await renderer.debug.getShaderAsync(scene, view, object)
+        );
+      } finally {
+        object.visible = visible;
+        object.frustumCulled = frustumCulled;
+      }
+      try {
+        const shaders = await reading;
+        if (renderer.getRenderTarget() === target) {
+          return shaders;
+        }
+      } finally {
+        renderer.setRenderTarget(previous);
+      }
+    }
+    return null;
+  };
   /**
    * The cameras the frames are drawn with, one of each kind: the walk/fly
    * camera, and once it was asked for (`warmView`) Modell's parallel one.
@@ -1080,24 +1164,21 @@ export function createPostStack(
     if (stackDisposed) {
       return;
     }
-    const previous = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    // not awaited inside the try: the target goes back as the call returns
-    let compiling: Promise<void>;
-    try {
-      compiling = aloneUnder(
-        group,
-        object,
-        async () =>
-          await withNightMaterialsShown(
-            object,
-            async () => await renderer.compileAsync(group, view, scene)
-          )
-      );
-    } finally {
-      renderer.setRenderTarget(previous);
-    }
-    await compiling;
+    // the scene target stays set (`compileInto`)
+    await compileInto(
+      renderer,
+      target,
+      async () =>
+        await aloneUnder(
+          group,
+          object,
+          async () =>
+            await withNightMaterialsShown(
+              object,
+              async () => await renderer.compileAsync(group, view, scene)
+            )
+        )
+    );
   };
   const newHold = (
     group: ClippingGroup,
@@ -1280,6 +1361,8 @@ export function createPostStack(
     }
   };
 
+  /** a size asked for, waiting for the compile in flight (`setSize`) */
+  let sizeAsked = false;
   let stylesWarm: Promise<void> | null = null;
   const warmOnce = async () => {
     try {
@@ -1346,6 +1429,20 @@ export function createPostStack(
       await stack.compile(root);
     },
     anchorCount: () => anchors.count(),
+    shadersOf: async (object, view = camera) => {
+      let shaders: Awaited<ReturnType<typeof shadersNow>> = null;
+      // heard from now on: a tile that leaves while the read waits for its
+      // turn, or between its builds, is `left`
+      const unwatch = watchGone(drawablesOf(object));
+      try {
+        await compileInTurn(renderer, async () => {
+          shaders = await shadersNow(object, view);
+        });
+      } finally {
+        unwatch();
+      }
+      return shaders;
+    },
     holdCut: async (group, roots, view) => {
       if (cut?.group !== group || cut.view !== view) {
         letGo();
@@ -1478,15 +1575,32 @@ export function createPostStack(
       settled: lensSettled(lensState, lensWanted(), lensAim),
     }),
     setSize: () => {
-      renderer.getDrawingBufferSize(size);
-      target.setSize(size.x, size.y);
-      beforeAa.setSize(size.x, size.y);
-      // the lens blur's targets, its copy among them (the motion blur
-      // draws there while the lens rests)
-      lensBlur?.setSize(size.x, size.y);
-      antialiasing.setSize(size);
-      outline.setSize(size.x, size.y);
+      if (sizeAsked) {
+        return;
+      }
+      sizeAsked = true;
+      // A compile in flight made its pipelines from the scene target's
+      // and the outline's textures as they were when it was called; a
+      // resize destroys them, and the pipelines it makes after would have
+      // no depth format (an upstream workaround: docs/rendering.md,
+      // "Workarounds for upstream bugs"). Taken once it settles, at the
+      // canvas's size then.
+      betweenCompiles(renderer, () => {
+        sizeAsked = false;
+        if (stackDisposed) {
+          return;
+        }
+        renderer.getDrawingBufferSize(size);
+        target.setSize(size.x, size.y);
+        beforeAa.setSize(size.x, size.y);
+        // the lens blur's targets, its copy among them (the motion blur
+        // draws there while the lens rests)
+        lensBlur?.setSize(size.x, size.y);
+        antialiasing.setSize(size);
+        outline.setSize(size.x, size.y);
+      });
     },
+    sizing: () => sizeAsked,
     setSelection: (selection, flash) => outline.set(selection, flash),
     sceneDepth: depthTexture,
     setOverlay: (next) => {

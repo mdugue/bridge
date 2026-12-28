@@ -18,7 +18,6 @@ import { MeshoptDecoder as meshoptDecoder } from "three/addons/libs/meshopt_deco
 import type {
   AreaFeature,
   BridgeFeature,
-  CanopyExtraFeature,
   CultivatedFeature,
   FurnitureFeature,
   MapillaryFeature,
@@ -29,22 +28,22 @@ import type {
   RiversideFeature,
   TrafficFeature,
   TramFeature,
-  TreeFeature,
   VegRowFeature,
 } from "@/lib/city/features";
-import { orchardTrees, vineRows } from "@/lib/city/cultivated";
+import { vineRows } from "@/lib/city/cultivated";
 import { HOUSE_STRIDE } from "@/lib/city/window-niches";
 import type { LookValues } from "@/lib/city/look-controls";
-import {
-  pointFeatures,
-  ROWS_MEASURED,
-  unpackPoints,
-} from "@/lib/city/point-pack";
 import { sportFixtures } from "@/lib/city/sport";
 import type { SportTable } from "@/lib/city/sport";
-import { offMonuments, plantedRows } from "@/lib/city/tree-placement";
-import type { TreeVeto } from "@/lib/city/tree-placement";
-import { coarseCrownsStandIn, unpackCrowns } from "@/lib/city/coarse-crowns";
+import { coarseCrowns, coarseCrownsStandIn } from "@/lib/city/coarse-crowns";
+import {
+  placedTreeSteps,
+  registerFacts,
+  registerTree,
+  TREE_RUN,
+  unpackTreeFile,
+} from "@/lib/city/tree-table";
+import type { treeAt, TreePack } from "@/lib/city/tree-table";
 import {
   keepOrder,
   siteTileOfTile,
@@ -52,7 +51,9 @@ import {
 } from "@/lib/city/stream-order";
 import type { OrderedTile } from "@/lib/city/stream-order";
 import type { TerrainBounds } from "@/lib/city/terrain-geometry";
-import { ownsPoint } from "@/lib/city/tileset";
+import { contentExtras, ownsPoint } from "@/lib/city/tileset";
+import type { AheadRequest } from "./boot-ahead";
+import { bootLine } from "./boot-line";
 import type {
   CityExtras,
   ContentExtras,
@@ -66,7 +67,10 @@ import {
   moreSetsSteps,
   treeSets,
 } from "@/lib/city/ask-items";
+import type { AskedTree } from "@/lib/city/ask-items";
 import { askSets } from "@/lib/city/ask-solids";
+import { trafficStage } from "@/lib/city/layer-stages";
+import type { LayerStage } from "@/lib/city/layer-stages";
 import type { AskSet } from "@/lib/city/ask-solids";
 import { isAllocationFailure } from "@/lib/city/gpu-allocation";
 import type { FeatureInquiry } from "@/lib/city/inquiry-features";
@@ -74,6 +78,11 @@ import { mapillaryParts } from "@/lib/city/mapillary";
 import type { GroundContext } from "@/lib/city/ground-clamp";
 import { dressCity } from "./city-layer";
 import type { CityLayer } from "./city-layer";
+import { createCityObjects } from "./city-objects";
+import type { CityObjects, HeldCityObjects } from "./city-objects";
+import { createSharedRasters } from "./shared-rasters";
+import { readTableFile } from "@/lib/city/object-table-glb";
+import { TILE_FETCH_BUDGET_MS } from "@/lib/city/fetch-retry";
 import { GltfContentPlugin } from "./gltf-content";
 import type { FacadeReadings } from "@/lib/city/facade-reading";
 import { coarseCrownSteps } from "./coarse-crowns-layer";
@@ -81,9 +90,11 @@ import type { CrownWarmup } from "./crown-season";
 import { buildVineyards } from "./cultivated-layer";
 import {
   eitherSignal,
+  fetchBytes,
   fetchFeatures,
   fetchOptionalBinary,
   fetchOptionalJson,
+  isAbortError,
 } from "./fetch-optional";
 import { furnitureSteps } from "./furniture-layer";
 import { buildLamps } from "./lamp-layer";
@@ -103,6 +114,8 @@ import { buildRiverside } from "./riverside-layer";
 import { buildSportFixtures } from "./sport-fixtures";
 import type { SportFixtureLayer } from "./sport-fixtures";
 import { cpuDroppable, createGridShare, dressTerrain } from "./terrain-layer";
+import type { FetchBounds } from "@/lib/city/fetch-order";
+import type { ReachBox } from "@/lib/city/ground-reach";
 import type { GridShare, GroundUniforms, TerrainLayer } from "./terrain-layer";
 import { dressFences } from "./fence-layer";
 import { dressKerbs } from "./kerb-layer";
@@ -131,6 +144,7 @@ import { bvhBytesUnder } from "./collision";
 import {
   finished,
   giveBack,
+  inRuns,
   inSlices,
   onlyWhile,
 } from "@/lib/city/build-steps";
@@ -151,27 +165,20 @@ import type { TrafficBuilder } from "./data-layers-feature";
 import type { TrafficDetail } from "./traffic-layer";
 import { tramSteps } from "./tram-layer";
 import { treeInventorySteps } from "./tree-inventory-layer";
-import {
-  buildCrownWarmup,
-  vegetationSteps,
-  loadNdviSampler,
-} from "./vegetation-layer";
-import type {
-  VegetationContext,
-  VegetationControl,
-  VegetationFeatures,
-} from "./vegetation-layer";
+import { buildCrownWarmup, vegetationSteps } from "./vegetation-layer";
+import type { VegetationContext, VegetationControl } from "./vegetation-layer";
 import { footMaterialFor } from "./tree-foot";
 import { follow } from "./feature-seam";
 import type { Watch } from "./feature-seam";
 import type { DressingEnvironment } from "./scene-environment";
-import { setClaySkyView } from "./visual-style";
+import { setClayHorizon, setClaySkyView } from "./visual-style";
 import type { StyleResources } from "./visual-style";
 import { dressWalls } from "./wall-layer";
 import { tileNichesOffThread } from "./window-niche-client";
 import type { NicheResult } from "./window-niche-client";
 import { nicheInput } from "./window-niche-layer";
 import type { NicheField } from "./window-niche-layer";
+import { pageView } from "./page-view";
 
 /**
  * The world as it streams in: OGC 3D Tiles (lib/city/tileset.ts) through
@@ -254,6 +261,8 @@ export interface TrafficSlot {
   hide: () => void;
   /** the ask set for the probe, once the bodies are built */
   asks: () => AskSet<FeatureInquiry> | null;
+  /** the tile's busiest counted section (layer-stages.ts), or null */
+  stage: () => LayerStage | null;
   /** the tile the bodies will hang on (`dressingPart`, as it hangs):
    *  from now on they show and hide with the look's layer (its value of
    *  now first), until `dispose` */
@@ -300,6 +309,12 @@ export interface TileStreamContext {
   pinnedGround?: () => (x: number, y: number) => number | null;
   /** the ground's look strengths (by reference) */
   ground: GroundUniforms;
+  /** whether a ground level lying in `box` starts on its close-range
+   *  rasters' twins (ground-reach-follow.ts); without it, the full ones */
+  groundFar?: (box: ReachBox) => boolean;
+  /** a tile's place in the rasters' downloads, from its bounds: its
+   *  distance from the eye (lib/city/fetch-order.ts); unset, as asked */
+  rasterRank?: (bounds: FetchBounds) => number;
   /** the scene's season and look (scene-environment.ts): a dressing
    *  lands with them as they are now */
   environment: DressingEnvironment;
@@ -333,6 +348,9 @@ export interface TileStreamContext {
   /** a site tile's exact extent (the tileset's root extras) */
   tileBounds: (tileId: string) => TerrainBounds | undefined;
   tilesetUrl: string;
+  /** a request the boot already made for this URL, handed over once
+   *  (boot-ahead.ts) */
+  ahead?: (url: string) => AheadRequest | undefined;
   /**
    * The traffic bodies' builder, from the data layers' feature
    * (data-layers-feature.ts), which starts on the first switch-on: the
@@ -425,6 +443,9 @@ interface Dressed {
   nicheCopyBytes?: number;
   /** the city's hold on its shared sky-view raster (not weighed) */
   svf?: RasterHold;
+  /** the city's hold on its terrain's horizon (not weighed): the skyline
+   *  its windows and glass mirror (city-mirror.ts) */
+  horizon?: RasterHold;
   terrain?: TerrainLayer;
 }
 
@@ -816,39 +837,40 @@ function buildSport(
 }
 
 /**
- * The tile's trees as one control: the canopy (DLM rows, DOM1 crowns, scan
- * crowns) and, where the tile has them, the street-tree cadastre
- * (tree-inventory-layer.ts). A cadastre tree vetoes the canopy point it
- * stands on (`keepTree`), and its trunk and broadleaf crown ride in the
- * canopy's chunk meshes (instances, not draw calls); only its reshaped
+ * The tile's trees as one control, from its tree files (the level's own
+ * and, on a fine level, its coarse level's: lib/city/tree-table.ts): the
+ * canopy's, the scan's and the rows' trees and, where the tile has them,
+ * the street-tree cadastre's (tree-inventory-layer.ts), whose trunks and
+ * broadleaf crowns ride in the canopy's chunk meshes; only its reshaped
  * silhouettes (flame, cone, weeping) are meshes of its own.
  * @yields {void} once per finished run, to hand the thread back.
  */
 function* tileVegetationSteps(
-  features: Omit<VegetationFeatures, "extraTrees" | "keepTree">,
-  inventoryTrees: TreeFeature[],
+  packs: readonly TreePack[],
+  offset: TileStreamContext["offset"],
   vegCtx: VegetationContext
-): Steps<{ keepTree?: TreeVeto; vegetation: VegetationControl }> {
+): Steps<VegetationControl> {
+  const year = new Date().getFullYear();
+  const register = yield* inRuns(registerFacts(packs), TREE_RUN, (run) =>
+    run.map((fact) => registerTree(fact, offset, year))
+  );
   const inventory =
-    inventoryTrees.length > 0
-      ? yield* treeInventorySteps(inventoryTrees, vegCtx, features.ndviAt)
-      : null;
+    register.length > 0 ? yield* treeInventorySteps(register, vegCtx) : null;
   const canopy = yield* vegetationSteps(
     {
-      ...features,
-      keepTree: inventory?.keepTree,
+      trees: yield* placedTreeSteps(packs, offset, (t) => t.p),
       extraTrees: inventory?.instances,
     },
     vegCtx
   );
   if (!inventory) {
-    return { vegetation: canopy };
+    return canopy;
   }
   const own = inventory.control;
   const group = new Group();
   group.name = "vegetation";
   group.add(canopy.group, own.group);
-  const vegetation: VegetationControl = {
+  return {
     group,
     chunks: canopy.chunks,
     cells: own.cells,
@@ -859,7 +881,50 @@ function* tileVegetationSteps(
       return a || b;
     },
   };
-  return { keepTree: inventory.keepTree, vegetation };
+}
+
+/**
+ * A level's tree file (lib/city/tree-table.ts), or none where the level
+ * names none. A file the level names that does not come or is not one is
+ * none too, and said through the dressing's failure hook (the trail's
+ * `dressing failed`, the HUD's hole): the rest of the tile is still built.
+ */
+export async function fetchTrees(
+  file: string | undefined,
+  url: (file: string) => string,
+  ctx: Pick<TileStreamContext, "onDressingFailed">,
+  tile: string,
+  signal?: AbortSignal
+): Promise<TreePack[]> {
+  if (!file) {
+    return [];
+  }
+  const buffer = await fetchOptionalBinary(url(file), signal);
+  const pack = buffer ? unpackTreeFile(buffer) : null;
+  if (!pack) {
+    ctx.onDressingFailed?.(new Error("Bäume: Tabelle nicht lesbar"), tile);
+  }
+  return pack ? [pack] : [];
+}
+
+/** A tree of the tile's table as its card knows it (lib/city/ask-items.ts). */
+function askedTree(t: ReturnType<typeof treeAt>): AskedTree {
+  let source: AskedTree["source"] = "dom";
+  if (t.row) {
+    source = "row";
+  } else if (t.scan) {
+    source = "lsc";
+  }
+  let leaf: AskedTree["leaf"];
+  if (t.p.evergreen) {
+    leaf = t.photo ? "photo" : "forest";
+  }
+  return {
+    p: t.p,
+    source,
+    ...(t.measured > 0 ? { height: t.measured } : {}),
+    ...(leaf ? { leaf } : {}),
+  };
 }
 
 /** `Promise.all` over named promises: no position to get out of step. */
@@ -1034,6 +1099,7 @@ export function trafficSlot(src: TrafficSource): TrafficSlot {
       }
     },
     asks: () => set,
+    stage: () => trafficStage(src.features),
     attach: (at) => {
       tile = at;
       // a layer that is off draws nothing, and one never switched on has
@@ -1092,13 +1158,16 @@ async function buildCoarseDressing(
   const tile = extras.tileId;
   const fetchKind = async <T>(file: string | undefined): Features<T> =>
     file ? await fetchFeatures<T>(url(file), signal) : [];
-  const [traffic, bridges, crownBytes] = await Promise.all([
+  const [traffic, bridges, packs] = await Promise.all([
     fetchKind<TrafficFeature>(files.traffic),
     fetchKind<BridgeFeature>(files.bridge),
-    files.crowns
-      ? fetchOptionalBinary(url(files.crowns), signal)
-      : Promise.resolve(null),
+    fetchTrees(files.dressingCoarse, url, ctx, tile, signal),
   ]);
+  // (first, in slices: a forest tile's third is some 28 000 trees)
+  const placed = await inSlices(
+    placedTreeSteps(packs, offset, (t) => t.p),
+    { signal }
+  );
   // the same bridges as the fine level draws (its decks are measured, the
   // piers stand on the ground in reach), the same owner per seam
   const owns = (x: number, y: number) => ownsPoint(extent, x, y);
@@ -1143,23 +1212,27 @@ async function buildCoarseDressing(
           asks,
         })
       : undefined;
-  const crowns = (crownBytes && unpackCrowns(crownBytes)) ?? [];
-  const vegetation =
-    crowns.length > 0
-      ? await inSlices(
-          coarseCrownSteps(crowns, {
+  const vegetation = packs.some((p) => p.trees.length + p.register.length > 0)
+    ? await inSlices(
+        coarseCrownSteps(
+          coarseCrowns(
+            placed,
+            registerFacts(packs).map((fact) => registerTree(fact, offset, 0))
+          ),
+          {
             heightAt: terrain.heightAt,
             offset,
             sunDirection: ctx.sunDirection,
-          }),
-          { signal }
-        ).catch((error: unknown) => {
-          // the bridges and the traffic's slot built, never hung: freed
-          // with the build
-          disposeDressing({ tile, rail, traffic: flows });
-          throw error;
-        })
-      : undefined;
+          }
+        ),
+        { signal }
+      ).catch((error: unknown) => {
+        // the bridges and the traffic's slot built, never hung: freed
+        // with the build
+        disposeDressing({ tile, rail, traffic: flows });
+        throw error;
+      })
+    : undefined;
   return {
     asks: asks.length > 0 || flows ? asks : undefined,
     rail: rail && rail.children.length > 0 ? rail : undefined,
@@ -1195,25 +1268,9 @@ async function buildDressing(
     const file = d[kind];
     return file ? await fetchFeatures<T>(url(file), signal) : [];
   };
-  // The canopy points come packed (lib/city/point-pack.ts, prepare-data.ts):
-  // no parse, the same features for the vegetation. Not a pack = off.
-  // whether the canopy holds the tree rows' trees (point-pack.ts)
-  let rowsMeasured = false;
-  const getPoints = async (
-    kind: "canopy" | "canopyx"
-  ): Promise<CanopyExtraFeature[]> => {
-    const file = d[kind];
-    const buffer = file ? await fetchOptionalBinary(url(file), signal) : null;
-    const points = buffer ? unpackPoints(buffer) : null;
-    if (kind === "canopy" && points) {
-      rowsMeasured = (points.flags & ROWS_MEASURED) !== 0;
-    }
-    return points ? (pointFeatures(points) as CanopyExtraFeature[]) : [];
-  };
   const {
-    rows: mappedRows,
-    canopy,
-    ndviAt,
+    rows,
+    treePacks,
     lamps: osmLamps,
     monuments,
     furniture: osmFurniture,
@@ -1223,8 +1280,6 @@ async function buildDressing(
     ballast,
     platforms,
     sportTable,
-    inventory,
-    scanTrees,
     hedges,
     cultivated,
     trams,
@@ -1232,10 +1287,13 @@ async function buildDressing(
     traffic,
   } = await allNamed({
     rows: get<VegRowFeature>("vegrows"),
-    canopy: getPoints("canopy"),
-    ndviAt: extras.ndvi
-      ? loadNdviSampler(url(extras.ndvi), terrain.bounds, signal)
-      : Promise.resolve(null),
+    // The tile's trees, placed by the build: the level's own file and
+    // its coarse level's, which holds the third of them that level draws
+    // and is loaded before this one shows.
+    treePacks: Promise.all([
+      fetchTrees(extras.coarseDressing, url, ctx, tile, signal),
+      fetchTrees(d.dressing, url, ctx, tile, signal),
+    ]),
     lamps: get<LampFeature>("lamps"),
     monuments: get<MonumentFeature>("monuments"),
     furniture: get<FurnitureFeature>("furniture"),
@@ -1250,10 +1308,6 @@ async function buildDressing(
     sportTable: extras.sportTable
       ? fetchOptionalJson<SportTable>(url(extras.sportTable), signal)
       : Promise.resolve(null),
-    // the street-tree cadastre (tree-inventory-layer.ts)
-    inventory: get<TreeFeature>("trees"),
-    // laser-scan crowns outside the canopy mask (tiles with a laser scan)
-    scanTrees: getPoints("canopyx"),
     hedges: get<LowVegFeature>("lowveg"),
     // allotments, orchards, vineyards (cultivated-layer.ts)
     cultivated: get<CultivatedFeature>("cultivated"),
@@ -1261,9 +1315,7 @@ async function buildDressing(
     river: get<RiversideFeature>("riverside"),
     traffic: get<TrafficFeature>("traffic"),
   });
-  // A canopy that holds its tile's tree rows' trees (DOM1's crown peaks
-  // along them) leaves only the hedges to be planted from the rows.
-  const rows = plantedRows(mappedRows, rowsMeasured);
+  const packs = treePacks.flat();
   const fromMapillary = mapillaryParts(mly);
   const lamps = [...osmLamps, ...fromMapillary.lamps];
   const furniture = [...osmFurniture, ...fromMapillary.furniture];
@@ -1284,29 +1336,11 @@ async function buildDressing(
       offset: ctx.offset,
       heightAt: ctx.pinnedGround?.() ?? ctx.heightAt,
     };
-    // Orchard trees join the cadastre as its "small" archetype, appended: an
-    // index stays the trees file's (and its facts row), the orchard's past it.
-    const trees = [...inventory, ...orchardTrees(cultivated)];
-    const ownCanopy = offMonuments(canopy, monuments);
-    const ownScan = offMonuments(scanTrees, monuments);
-    const { vegetation, keepTree } = await inSlices(
-      tileVegetationSteps(
-        {
-          rows,
-          // The laser-scan crowns outside the canopy mask join the canopy as
-          // ordinary trees (they carry the same measured `h`); the bake already
-          // dropped the ones a cadastre tree claims.
-          canopy: [...ownCanopy, ...ownScan],
-          ndviAt: ndviAt ?? undefined,
-        },
-        trees,
-        {
-          offset: ctx.offset,
-          heightAt: terrain.heightAt,
-          sunDirection: ctx.sunDirection,
-          footMaterial: (sun) => footMaterialFor(terrain, sun),
-        }
-      ),
+    const vegetation = await inSlices(
+      tileVegetationSteps(packs, ctx.offset, {
+        sunDirection: ctx.sunDirection,
+        footMaterial: (sun) => footMaterialFor(terrain, sun),
+      }),
       { signal }
     );
     // (its season: from the environment, as the plugin queues it)
@@ -1409,7 +1443,7 @@ async function buildDressing(
       // its span from the first step to the last, the pauses included
       const start = streamTimings.now();
       const own = [
-        ...treeSets(trees, askCtx),
+        ...treeSets(registerFacts(packs), askCtx),
         ...askSets(monumentItems(monuments, askCtx)),
       ];
       yield;
@@ -1418,8 +1452,7 @@ async function buildDressing(
       // every other tree, the hedges, lamps, furniture, stops and landings
       const more = yield* moreSetsSteps(
         {
-          canopy: ownCanopy,
-          scan: ownScan,
+          trees: yield* placedTreeSteps(packs, ctx.offset, askedTree),
           rows,
           hedges,
           lamps: ownLamps,
@@ -1427,8 +1460,7 @@ async function buildDressing(
           trams,
           river,
         },
-        askCtx,
-        keepTree
+        askCtx
       );
       // all at once, in their order: a question finds the tile's sets whole
       for (const set of [...own, ...(bridgeSet ? [bridgeSet] : []), ...more]) {
@@ -1698,6 +1730,11 @@ export class DressingPlugin {
    * free those again.
    */
   private readonly compiles = new Map<Object3D, number>();
+  /** tile → its horizon raster's name, as its terrain's extras give it
+   *  (`shareHorizon`) */
+  private readonly horizonNames = new Map<string, string>();
+  /** tile → the city tile waiting for its terrain to name its horizon */
+  private readonly horizonWaiting = new Map<string, () => void>();
   /** each content root's own geometries (its glTF's and the water's), and
    *  the roots whose own compile still runs (disposeContentNow) */
   private readonly contentOf = new WeakMap<Object3D, Set<BufferGeometry>>();
@@ -1740,6 +1777,12 @@ export class DressingPlugin {
    * renderer's parse slots, only to free them at once.
    */
   private readonly loadAborts = new WeakMap<Object3D, AbortController>();
+  /** each tile's object table, one for all of its building contents
+   *  (city-objects.ts, ADR 0068), while one of them holds it */
+  private readonly objectTables = createSharedRasters<CityObjects>(
+    async (file, signal) => await this.fetchObjects(file, signal),
+    (objects) => objects.dispose()
+  );
 
   private readonly ctx: TileStreamContext;
   /** a hung dressing's crowns changed: once per season change for all */
@@ -1920,6 +1963,8 @@ export class DressingPlugin {
     return (
       held +
       own +
+      // a city's table, its texture and its positions' padding
+      (dressed.city?.heldBytes ?? 0) +
       dressed.late.bytes() +
       (dressed.nicheCopyBytes ?? 0) -
       (dressed.sharedBytes ?? 0)
@@ -1927,7 +1972,7 @@ export class DressingPlugin {
   }
 
   private readonly url = (file: string): string =>
-    new URL(file, new URL(this.ctx.tilesetUrl, window.location.href)).href;
+    new URL(file, new URL(this.ctx.tilesetUrl, pageView.href)).href;
 
   async processTileModel(scene: Object3D, tile: object): Promise<void> {
     this.tileOf.set(scene, tile);
@@ -1941,6 +1986,16 @@ export class DressingPlugin {
     this.settles.set(scene, settle);
     try {
       await this.dressContent(scene, tile);
+    } catch (error) {
+      // A dressing that threw fails the load, and the renderer never
+      // records a failed load's scene: what was dressed so far (the
+      // buildings among `cities`, their late parts) is freed here.
+      if (this.sceneOf.get(tile) === scene) {
+        this.sceneOf.delete(tile);
+      }
+      this.leave(scene);
+      this.release(scene);
+      throw error;
     } finally {
       // The renderer records the content in the continuation of this call
       // and then says so (`landed`); a load it drops says nothing, and by
@@ -1950,7 +2005,8 @@ export class DressingPlugin {
   }
 
   private async dressContent(scene: Object3D, tile: object): Promise<void> {
-    const extras = scene.userData as ContentExtras;
+    // the glTF's own extras with the side files its tile names
+    const extras = contentExtras(scene.userData, tile);
     // The content's own mesh by its node name ("terrain", "city"); the fine
     // terrain also carries a "stairs" node.
     const mesh = meshNamed(scene, extras.kind) ?? firstMesh(scene);
@@ -1962,11 +2018,36 @@ export class DressingPlugin {
     // tile before anything can unload it.)
     let dressed: Promise<void> | undefined;
     if (extras.kind === "city") {
-      streamTimings.timedSync(
-        "tile:city",
-        () => this.dressCity(scene, mesh, extras),
+      const { objects } = extras;
+      if (!objects) {
+        throw new Error(
+          `city content of ${extras.tileId} names no object table`
+        );
+      }
+      const shared = await streamTimings.timed(
+        "tile:objects",
+        async () => await this.cityObjects(objects),
         extras.tileId
       );
+      // left while its table came: the renderer frees what it holds
+      if (this.disposed || this.released.has(scene)) {
+        shared.release();
+        return;
+      }
+      try {
+        streamTimings.timedSync(
+          "tile:city",
+          () => this.dressCity(scene, mesh, extras, shared),
+          extras.tileId
+        );
+      } catch (error) {
+        // no layer came to let go of the table: its hold goes here (a
+        // layer that came lets go as the failed load is released)
+        if (!this.dressed.get(scene)?.city) {
+          shared.release();
+        }
+        throw error;
+      }
       // the murals hang on the full LoD2 only (the far level's walls are
       // simplified by half a metre: lib/city/tileset.ts FAR_CITY_ERROR)
       if ((tile as { geometricError?: number }).geometricError === 0) {
@@ -1979,6 +2060,8 @@ export class DressingPlugin {
         async () => await this.dressTerrain(scene, mesh, extras),
         extras.tileId
       ));
+      // (the boot tile's ground has its rasters: the line is everyone's)
+      bootLine.groundIn(extras.tileId);
     }
     // The renderer shows the tile once this resolves: its programs are
     // ready by then instead of compiling inside a frame. (A tile that left
@@ -2040,12 +2123,61 @@ export class DressingPlugin {
     );
   }
 
-  private dressCity(scene: Object3D, mesh: Mesh, extras: CityExtras): void {
+  /**
+   * A tile's object table, fetched once for all of its building contents
+   * (each quarter, both levels) and held while one of them does: `release`
+   * once that one is done with it (the layer's dispose). A table that
+   * cannot be fetched fails the content's load, like its glTF would.
+   */
+  private async cityObjects(file: string): Promise<HeldCityObjects> {
+    const objects = await this.objectTables.acquire(file);
+    let released = false;
+    const release = () => {
+      if (!released) {
+        released = true;
+        this.objectTables.release(file);
+      }
+    };
+    if (!objects) {
+      release();
+      throw new Error(`Failed to load the object table ${file}`);
+    }
+    return { objects, release };
+  }
+
+  /** A tile's object table file, taken from the boot's head start where
+   *  it asked for it (boot-ahead.ts), else fetched with the tiles' retries. */
+  private async fetchObjects(
+    file: string,
+    signal: AbortSignal
+  ): Promise<CityObjects> {
+    const url = this.url(file);
+    const ahead = this.ctx.ahead?.(url);
+    const got =
+      (ahead ? await ahead.got.catch(() => null) : null) ??
+      (await fetchBytes(url, {
+        signal,
+        budgetMs: TILE_FETCH_BUDGET_MS,
+        gunzip: true,
+      }));
+    if (!got.ok) {
+      throw new Error(`Failed to fetch ${url}: HTTP ${got.status}`);
+    }
+    return createCityObjects(readTableFile(got.bytes));
+  }
+
+  private dressCity(
+    scene: Object3D,
+    mesh: Mesh,
+    extras: CityExtras,
+    shared: HeldCityObjects
+  ): void {
     const demolished = this.stream.demolished.get(extras.tileId) ?? new Set();
     const city = dressCity(
       mesh,
       extras.tileId,
       this.ctx.styleResources,
+      shared,
       demolished,
       this.stream.demolishedGroups
     );
@@ -2055,17 +2187,31 @@ export class DressingPlugin {
     if (extras.svf) {
       this.shareSkyView(scene, entry, extras);
     }
+    this.shareHorizon(scene, entry, extras.tileId);
     // What street photos say about the facades lands after the buildings
-    // show; until then (and without it) they are drawn as before.
-    if (extras.facades) {
-      void fetchOptionalJson<FacadeReadings>(this.url(extras.facades)).then(
-        (readings) => {
-          if (readings && this.dressed.get(scene) === entry) {
-            city.facadeReadings(readings);
-          }
-          return null;
-        }
+    // show; until then (and without it) they are drawn as before. Read
+    // once for the tile's table, whichever of its contents comes first.
+    if (extras.facades && !shared.objects.facadesAsked) {
+      shared.objects.facadesAsked = true;
+      void this.readFacades(shared.objects, extras.facades);
+    }
+  }
+
+  /** The facade readings of a city tile, fetched until the stream goes
+   *  (an abort then is no error to report). */
+  private async readFacades(objects: CityObjects, file: string): Promise<void> {
+    try {
+      const readings = await fetchOptionalJson<FacadeReadings>(
+        this.url(file),
+        this.lifetime.signal
       );
+      if (readings) {
+        objects.facadeReadings(readings);
+      }
+    } catch (error) {
+      if (!isAbortError(error)) {
+        throw error;
+      }
     }
   }
 
@@ -2083,7 +2229,11 @@ export class DressingPlugin {
         tile: tileId,
         root: scene,
         city,
-        murals: async () => await source.forTile(tileId),
+        // a quarter hangs the murals on the buildings it draws
+        murals: async () => {
+          const all = await source.forTile(tileId);
+          return all.filter((m) => city.holdsBuilding(m.building));
+        },
         build: async (murals, signal) =>
           await buildMurals(murals, {
             fileUrl: source.fileUrl,
@@ -2157,7 +2307,10 @@ export class DressingPlugin {
   ): void {
     const bounds = this.ctx.tileBounds(extras.tileId);
     // not weighed: a building tile weighs no raster
-    entry.svf = this.rasters.holder(scene, { weighed: false });
+    entry.svf = this.rasters.holder(scene, {
+      rank: bounds && this.ctx.rasterRank?.(bounds),
+      weighed: false,
+    });
     void entry.svf.acquire("svf", extras).then((texture) => {
       const { city } = entry;
       if (texture && bounds && city && this.dressed.get(scene) === entry) {
@@ -2174,6 +2327,60 @@ export class DressingPlugin {
     });
   }
 
+  /**
+   * The facades' skyline (the horizon the terrain reads for its far
+   * shadows) lands after the buildings show; the clay mirrors the sky
+   * alone until then. A building tile's extras do not name it: its
+   * terrain's do, so a city tile that comes first waits for its terrain's
+   * name (`noteHorizon`). Held until the city tile leaves — the terrain
+   * holds the same raster, so it costs no byte more.
+   */
+  private shareHorizon(scene: Object3D, entry: Dressed, tileId: string): void {
+    const raster = this.horizonNames.get(tileId);
+    if (!raster) {
+      this.horizonWaiting.set(tileId, () => {
+        if (this.dressed.get(scene) === entry) {
+          this.shareHorizon(scene, entry, tileId);
+        }
+      });
+      return;
+    }
+    const bounds = this.ctx.tileBounds(tileId);
+    entry.horizon?.release();
+    entry.horizon = this.rasters.holder(scene, { weighed: false });
+    const named: CityExtras & { horizon: string } = {
+      kind: "city",
+      tileId,
+      horizon: raster,
+    };
+    void entry.horizon.acquire("horizon", named).then((texture) => {
+      const { city } = entry;
+      if (texture && bounds && city && this.dressed.get(scene) === entry) {
+        const [minX, minY, maxX, maxY] = bounds;
+        const { cx, cy } = this.ctx.offset;
+        setClayHorizon(
+          city.mesh.material as MeshStandardNodeMaterial,
+          texture,
+          [minX - cx, maxY - cy],
+          [maxX - minX, maxY - minY]
+        );
+      }
+      return null;
+    });
+  }
+
+  /** A terrain level names its tile's horizon: a city tile waiting for it
+   *  takes it now (`shareHorizon`). */
+  private noteHorizon(extras: TerrainExtras): void {
+    if (!extras.horizon) {
+      return;
+    }
+    this.horizonNames.set(extras.tileId, extras.horizon);
+    const waiting = this.horizonWaiting.get(extras.tileId);
+    this.horizonWaiting.delete(extras.tileId);
+    waiting?.();
+  }
+
   /** Dresses a terrain level's ground and queues the rest of its dressing
    *  (`dressed`: built and compiled — wrapped, since an async function
    *  would wait for a promise it returns). */
@@ -2188,6 +2395,7 @@ export class DressingPlugin {
     // when other tiles' dressings have started (one shared matrix gave the
     // water sheets another tile's frame — their triangles chosen over dry
     // land, the river left without them).
+    this.noteHorizon(extras);
     scene.updateMatrix();
     mesh.updateMatrix();
     const toData = new Matrix4().multiplyMatrices(scene.matrix, mesh.matrix);
@@ -2195,7 +2403,9 @@ export class DressingPlugin {
     this.loadAborts.set(scene, own);
     const either = eitherSignal(own.signal, this.lifetime.signal);
     let terrain: TerrainLayer;
-    const rasters = this.rasters.holder(scene);
+    const rasters = this.rasters.holder(scene, {
+      rank: this.ctx.rasterRank?.(extras.bounds),
+    });
     try {
       terrain = await dressTerrain(mesh, extras, toData, {
         fogColor: this.ctx.fogColor,
@@ -2203,6 +2413,7 @@ export class DressingPlugin {
         offset: this.ctx.offset,
         rasters,
         grids: this.grids,
+        far: this.ctx.groundFar,
         signal: either.signal,
       });
     } catch (error) {
@@ -2395,6 +2606,7 @@ export class DressingPlugin {
       return;
     }
     this.rasters.clear();
+    this.objectTables.clear();
   }
 
   /**
@@ -2673,6 +2885,7 @@ export class DressingPlugin {
       free(() => dressed.city?.dispose());
     }
     dressed.svf?.release();
+    dressed.horizon?.release();
     if (dressed.terrain) {
       this.stream.terrains.delete(dressed.terrain);
       free(() => dressed.terrain?.dispose());
@@ -2702,15 +2915,42 @@ export function dropLoaderResult(tile: unknown): void {
 }
 
 /**
- * How many tile contents a phone downloads (per origin) and parses at once.
- * The tile renderer's own queues (25 downloads, 5 parses) asked for the
+ * How many tile contents a phone parses at once (its downloads:
+ * `STREAM_DOWNLOADS`). The tile renderer's own queues (25 downloads, 5
+ * parses) asked for the
  * boot's eleven contents in one millisecond, and a parse holds its decoded
  * glTF, its rasters and its compile until it is through: several hundred
  * MB on the page's process before anything reached the GPU, and Safari
  * ended the page at the first frame. Two parses keep a neighbour coming
  * while the spawn tile compiles.
  */
-export const PHONE_STREAM = { parses: 2, downloadsPerOrigin: 4 } as const;
+export const PHONE_STREAM = { parses: 2 } as const;
+
+/**
+ * How many tile contents download at once (per origin): a desktop's
+ * six, a phone's four — and three on every tier until the boot's first
+ * frame. The renderer's own 25 asked for every content in view in one go
+ * (fifteen files, 24 MB at Dresden's start), and over one connection they
+ * share the line evenly with the rasters: on a 10 Mbit line the spawn
+ * tile's coarse ground, 2 MB of rasters asked for at second 8, had them at
+ * second 29. A few at a time, in our order (the boot's tile first, the
+ * coarse ground before the buildings, nearer before farther), the line
+ * goes to what the first frame waits for; a fast line is kept busy by six.
+ */
+export const STREAM_DOWNLOADS = { boot: 3, desktop: 6, mobile: 4 } as const;
+
+/** Sets how many contents `tiles` downloads at once: the boot's few, or
+ *  the tier's from its first frame on (create-app.ts). */
+export function setStreamDownloads(
+  tiles: TilesRenderer,
+  tier: DeviceTier,
+  booting: boolean
+): void {
+  // reason: the queue is ours (`orderStreaming`), a DownloadPriorityQueue
+  tiles.downloadQueue.maxJobsPerOrigin = booting
+    ? STREAM_DOWNLOADS.boot
+    : STREAM_DOWNLOADS[tier];
+}
 
 /**
  * Gives the renderer queues of its own, in our order (lib/city/stream-order.ts:
@@ -2734,12 +2974,9 @@ export function orderStreaming(
   parse.priorityCallback = order;
   tiles.parseQueue = parse;
   const download = new DownloadPriorityQueue();
-  download.maxJobsPerOrigin =
-    tier === "mobile"
-      ? PHONE_STREAM.downloadsPerOrigin
-      : tiles.downloadQueue.maxJobsPerOrigin;
   download.priorityCallback = order;
   tiles.downloadQueue = download;
+  setStreamDownloads(tiles, tier, bootTile() !== null);
   // a full cache admits loads in the order it keeps tiles: ground first
   // there too (the cache is the renderer's module-wide one, used by no
   // other renderer here; wrapped once)
@@ -2770,10 +3007,13 @@ export function createTileStream(
   world: Group,
   cameras: { camera: Camera; height: number; width: number }[]
 ): TileStream {
-  const tiles = new TilesRenderer(ctx.tilesetUrl);
+  // the page's address, not a worker's script's: the renderer resolves the
+  // tileset's own paths against the URL it is given (and, for a relative
+  // one, against `location`, patches/3d-tiles-renderer@0.5.4.patch)
+  const tiles = new TilesRenderer(new URL(ctx.tilesetUrl, pageView.href).href);
   orderStreaming(tiles, ctx.tier, ctx.bootTile);
   setRasterTier(ctx.tier);
-  tiles.registerPlugin(new ContentFetchPlugin());
+  tiles.registerPlugin(new ContentFetchPlugin(ctx.ahead));
   // The decoder's own workers: without them a tile's meshopt buffers (75 MB
   // decoded for a dense building tile) decode on the main thread, inside
   // the parse that lands it. Idempotent: a remount keeps the same workers.

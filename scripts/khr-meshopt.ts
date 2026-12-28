@@ -14,7 +14,7 @@
  * Build-time only; no DOM.
  */
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
-import { ownBuffer, pad, readGlb, writeGlb } from "./glb-container";
+import { ownBuffer, pad, readGlb, writeGlb } from "../lib/city/glb-container";
 
 const EXT = "EXT_meshopt_compression";
 const KHR = "KHR_meshopt_compression";

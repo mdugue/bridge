@@ -7,6 +7,7 @@
  * the clay without cutting the LoD2 wall. No panels, no glass, no handle.
  * Pure, no THREE.
  */
+import * as PMath from "./portable-math";
 import type { DoorFeature } from "./features";
 import { joinsAlong, SINK } from "./ground-join";
 import type { JoinPoint } from "./ground-join";
@@ -98,7 +99,7 @@ export function wallShiftAlong(
   positions: ArrayLike<number>,
   triangles: readonly number[]
 ): [number, number] {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const len = PMath.hypot(b[0] - a[0], b[1] - a[1]);
   if (len < 1e-3) {
     return [0, 0];
   }
@@ -165,7 +166,7 @@ export function wallShiftKnots(
   positions: ArrayLike<number>,
   triangles: readonly number[]
 ): WallKnots {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const len = PMath.hypot(b[0] - a[0], b[1] - a[1]);
   if (len < 1e-3) {
     return { f: [0, 1], s: [0, 0] };
   }
@@ -202,7 +203,51 @@ export function wallShiftKnots(
     }
     return shift;
   });
-  return { f, s: fillGaps(f, read) };
+  return thinned({ f, s: fillGaps(f, read) });
+}
+
+/** A band may stand this much further off its wall than the wall was read
+ *  at a knot left out, and sink this much into it: the first is under the
+ *  tile's position step (16 bits over its extent, 3.4 cm), the second a
+ *  sixth of the least a band stands proud (the Gurtgesims' 6 cm). */
+export const KNOT_OFF_M = 0.03;
+export const KNOT_SUNK_M = 0.01;
+
+/**
+ * The knots without those the wall does not need: a knot stays only where
+ * the straight line between the knots kept round it would leave the wall
+ * as read there — sunk into it by more than `KNOT_SUNK_M` or standing more
+ * than `KNOT_OFF_M` off it. A flat wall keeps its two ends, a bent one a
+ * knot at each bend; every piece between two knots is a piece of every
+ * band's mesh, and a wall read each metre was a hundred thousand of them a
+ * dense tile for some fourteen thousand straight walls.
+ */
+export function thinned(k: WallKnots): WallKnots {
+  const last = k.f.length - 1;
+  if (last < 2) {
+    return k;
+  }
+  const keep = [0];
+  let from = 0;
+  while (from < last) {
+    // the furthest knot the line from `from` reaches with every knot
+    // between them on it
+    let to = from + 1;
+    for (let j = from + 2; j <= last; j += 1) {
+      let fits = true;
+      for (let m = from + 1; m < j && fits; m += 1) {
+        const w = (k.f[m] - k.f[from]) / (k.f[j] - k.f[from]);
+        const off = k.s[from] + (k.s[j] - k.s[from]) * w - k.s[m];
+        fits = off <= KNOT_OFF_M && off >= -KNOT_SUNK_M;
+      }
+      if (fits) {
+        to = j;
+      }
+    }
+    keep.push(to);
+    from = to;
+  }
+  return { f: keep.map((i) => k.f[i]), s: keep.map((i) => k.s[i]) };
 }
 
 /** The triangles whose box reaches the box round a stretch (mesh frame)
@@ -268,7 +313,7 @@ export function eaveAlong(
   /** the host's roof triangles: each one's first vertex index */
   roofs: readonly number[]
 ): number | undefined {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const len = PMath.hypot(b[0] - a[0], b[1] - a[1]);
   if (len < 1e-3) {
     return undefined;
   }
@@ -318,7 +363,7 @@ function roofAt(
     const [p0, p1, p2] = [v(0), v(1), v(2)];
     const face = cross(sub(p1, p0), sub(p2, p0));
     // facing up, not a wall
-    if (face[2] <= 0.05 * Math.hypot(...face)) {
+    if (face[2] <= 0.05 * PMath.hypot(...face)) {
       continue;
     }
     const plane = (x: number, y: number) =>
@@ -397,7 +442,7 @@ export function rayHit(
   const fx = e1y * e2z - e1z * e2y;
   const fy = e1z * e2x - e1x * e2z;
   const fz = e1x * e2y - e1y * e2x;
-  if (fx * nx + fy * ny + fz * nz <= 0.7 * Math.hypot(fx, fy, fz)) {
+  if (fx * nx + fy * ny + fz * nz <= 0.7 * PMath.hypot(fx, fy, fz)) {
     return undefined;
   }
   const dx = -nx;

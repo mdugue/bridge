@@ -18,16 +18,17 @@
 export const KEY_PLUMBING = ["scripts/prepare/context.ts"] as const;
 
 /**
- * The step modules whose exports reach other bakes only as values those
- * bakes' keys carry: the frame (`offset`; the buildings' bake, which also
- * reads `spawnFrame`, lists frame.ts among its entries) and the side
- * files' published names (in the glTF `extras`). A bake that imports one leaves it out of its key,
- * with what only it imports, so a change to the buildings' bake (the
- * frame's) does not re-bake the grounds; the frame still walks its own
- * imports where it is an entry (`frame`, `city`), and the side files bake nothing
- * themselves (side-bakes.ts does). bake-entries.test.ts pins what each
- * exports: a function a bake would call for its bytes belongs in that
- * bake's module.
+ * The step modules whose exports reach other bakes only as values: the
+ * frame (`offset`, which those bakes' keys carry; the buildings' bake,
+ * which also reads `spawnFrame`, lists frame.ts among its entries) and the
+ * side files' published names (which go into the tileset, on each
+ * content's tile, and into no key: a name that changes re-bakes nothing).
+ * A bake that imports one leaves it out of its key, with what only it
+ * imports, so a change to the buildings' bake (the frame's) does not
+ * re-bake the grounds; the frame still walks its own imports where it is
+ * an entry (`frame`, `city`), and the side files bake nothing themselves
+ * (side-bakes.ts does). bake-entries.test.ts pins what each exports: a
+ * function a bake would call for its bytes belongs in that bake's module.
  */
 export const KEY_VALUES = [
   "scripts/prepare/frame.ts",
@@ -67,16 +68,14 @@ const GROUND = [
 export const BAKE_ENTRIES = {
   /** a tile's colony raster, cropped to its colonies, and its phone twin */
   colonies: ["scripts/prepare/side-bakes.ts", "scripts/crop-raster.ts"],
-  /** the canopy points packed (and thinned under roofs and sheds) */
-  canopy: [
-    "scripts/prepare/side-bakes.ts",
-    "lib/city/point-pack.ts",
-    "lib/city/roof-trees.ts",
-    "lib/city/small-buildings.ts",
-    "lib/city/site.ts",
-  ],
   /** the site's line levels (ADR 0041) */
   lineLevels: ["scripts/prepare/lines.ts", "scripts/line-levels.ts"],
+  /** a tile's platforms, cut back from the site's drawn tracks */
+  platforms: [
+    "scripts/prepare/lines.ts",
+    "scripts/line-levels.ts",
+    "lib/city/platform-clearance.ts",
+  ],
   /** a class raster downsampled; the artifact table names its size */
   classRaster: [
     "scripts/prepare/side-bakes.ts",
@@ -102,12 +101,8 @@ export const BAKE_ENTRIES = {
   ],
   /** a tile's fine ground (its TIN and heights) */
   ground: GROUND,
-  /** a tile's coarse crowns */
-  coarseCrowns: [
-    "scripts/prepare/terrain.ts",
-    "scripts/coarse-crowns.ts",
-    ...GROUND,
-  ],
+  /** a tile's two dressing files: its trees on the fine ground */
+  dressing: ["scripts/prepare/dressing.ts", "scripts/bake-trees.ts", ...GROUND],
   /** a terrain level's glTF (fineChildren: the gates cut the walls) */
   terrain: [
     "scripts/prepare/terrain.ts",
@@ -116,6 +111,8 @@ export const BAKE_ENTRIES = {
     "lib/city/fences.ts",
     "lib/city/tile.ts",
   ],
+  /** the site's minimap picture: land cover, bridge decks, buildings */
+  minimap: ["scripts/prepare/minimap.ts", "scripts/bake-minimap.ts"],
   /** the ground plate under every tile without terrain */
   plate: [
     "scripts/prepare/plate.ts",
@@ -130,6 +127,7 @@ export const BAKE_ENTRIES = {
     "scripts/prepare/stadtwissen.ts",
     "scripts/bake-stadtwissen.ts",
     "scripts/prepare/landmarks.ts",
+    "lib/city/stop-grouping.ts",
   ],
   /** the city in numbers (the start page) */
   siteStats: [

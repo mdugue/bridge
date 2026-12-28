@@ -24,7 +24,10 @@ server.
 3. **Text appears only on demand.** A click, a long press or `I` asks
    what is under the pointer; the answer is a non-modal card in the HUD
    (a bottom sheet on touch), its name repeated in the scene (point 4). It shows only measured or mapped
-   facts, never an estimate, with a source line per source.
+   facts, never an estimate, with a source line per source. The one
+   exception is asked for: a question put to *Frag die Stadt* from the
+   card brings its answer back into it, marked as a model's narration
+   (ADR 0056).
 4. **The scene is wordless until asked.** The asked element is marked in
    the scene — a pencil hatch in the clay and an outline along its
    silhouette — and named beside it while the question stands: one
@@ -35,6 +38,13 @@ server.
    unasked.
 5. **An ensemble is asked as one:** LoD2 objects under one named OSM
    outline answer together, across tile edges.
+6. **Several things can be asked at once.** A selection holds up to eight
+   (`MAX_PICKS`): Shift+click or Shift+`I` adds or takes one out, the
+   card's *Mehrere* does so on a touch screen, and the places an answer
+   of *Frag die Stadt* shows (ADR 0056) are selected by rays from above.
+   The hatch and the outline cover the whole selection (the outline's mask
+   is a union of triangles: no more memory for eight than for one); one
+   card is open at a time, the others a click away above it.
 
 ## Consequences
 

@@ -316,10 +316,7 @@ def tree_points(tile: Tile) -> np.ndarray:
     wrote, as (x, y)."""
     pts: list[tuple[float, float]] = []
     for name in ("canopy", "canopyx", "trees", "lowveg"):
-        path = tile.data / "dlm" / f"{name}_{tile.id}.geojson"
-        if not path.exists():
-            continue
-        for f in json.loads(path.read_text()).get("features", []):
+        for f in tile.features(name):
             g = f.get("geometry") or {}
             if g.get("type") == "Point":
                 pts.append(tuple(g["coordinates"][:2]))
@@ -1834,7 +1831,10 @@ def measured_walls(tile: Tile, city: dict, ids: list[str]) -> dict[int, list[dic
 def run(tile: Tile) -> None:
     out = tile.out("dlm", f"dormers_{tile.id}.geojson")
     city_path = tile.data / "cityjson" / f"lod2_{tile.id}.city.json"
-    if not tile.products.dom or not tile.raw_raster("dom1").exists() or not city_path.exists():
+    here = tile.products.dom and city_path.exists()
+    if here and not tile.raw_raster("dom1").exists() and tile.raw_absent(out, "no DOM1 here"):
+        return
+    if not here or not tile.raw_raster("dom1").exists():
         print(f"{tile.id}: no surface model — no dormers")
         write_geojson(out, [], tile.epsg, tile.credit)
         return

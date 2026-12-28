@@ -5,6 +5,7 @@ import {
 } from "3d-tiles-renderer/core";
 import { TilesRenderer } from "3d-tiles-renderer/three";
 import { createLookState } from "@/lib/city/look-state";
+import { packTreeFile } from "@/lib/city/tree-table";
 import {
   BoxGeometry,
   BufferAttribute,
@@ -42,6 +43,9 @@ import {
   followEnvironment,
   handOverWaitMs,
   PHONE_STREAM,
+  STREAM_DOWNLOADS,
+  fetchTrees,
+  setStreamDownloads,
   orderStreaming,
   takesOver,
   trafficSlot,
@@ -234,6 +238,9 @@ test("the stream's dispose releases every dressed tile, quietly", async () => {
       acquire: async () => await Promise.resolve(null),
       settle: () => {
         // an unweighed hold settles nothing
+      },
+      drop: () => {
+        // (nothing held)
       },
       release: () => {
         freed.push("sky view");
@@ -746,21 +753,23 @@ test("a load the renderer keeps is not freed", async () => {
   expect(freed.value).toBe(false);
 });
 
-test("a phone streams fewer contents at once, on queues of their own in our order", () => {
+test("a phone parses fewer contents at once, on queues of their own in our order", () => {
   const phone = new TilesRenderer("https://example.com/tileset.json");
   const desktop = new TilesRenderer("https://example.com/tileset.json");
   orderStreaming(phone, "mobile", () => null);
-  orderStreaming(desktop, "desktop", () => null);
+  orderStreaming(desktop, "desktop", () => "a");
   expect(phone.parseQueue.maxJobs).toBe(PHONE_STREAM.parses);
-  expect(phone.downloadQueue.maxJobsPerOrigin).toBe(
-    PHONE_STREAM.downloadsPerOrigin
-  );
-  // a desktop keeps the renderer's limits, on queues of its own
+  expect(phone.downloadQueue.maxJobsPerOrigin).toBe(STREAM_DOWNLOADS.mobile);
+  // a desktop keeps the renderer's parses, on queues of its own
   expect(desktop.parseQueue).not.toBe(DEFAULT_PARSE_QUEUE);
   expect(desktop.parseQueue.maxJobs).toBe(DEFAULT_PARSE_QUEUE.maxJobs);
   expect(desktop.downloadQueue).not.toBe(DEFAULT_DOWNLOAD_QUEUE);
-  expect(desktop.downloadQueue.maxJobsPerOrigin).toBe(
-    DEFAULT_DOWNLOAD_QUEUE.maxJobsPerOrigin
+  // until the boot's first frame the line is the spawn tile's
+  expect(desktop.downloadQueue.maxJobsPerOrigin).toBe(STREAM_DOWNLOADS.boot);
+  setStreamDownloads(desktop, "desktop", false);
+  expect(desktop.downloadQueue.maxJobsPerOrigin).toBe(STREAM_DOWNLOADS.desktop);
+  expect(DEFAULT_DOWNLOAD_QUEUE.maxJobsPerOrigin).toBeGreaterThan(
+    STREAM_DOWNLOADS.desktop
   );
   // not the renderer's error order: a tile's coarse ground before its
   // buildings
@@ -905,7 +914,7 @@ test("a dressing hangs on its tile, its traffic handed the tile; released, it co
   expect(parts.bytes()).toBe(0);
 });
 
-test("a dressing hung while its compile runs leaves the root at its release, freed once that compile ends", async () => {
+test("a dressing is ready once its compile wait is over and hangs once its compile ends", async () => {
   jest.useFakeTimers();
   try {
     const furniture = new Group();
@@ -937,21 +946,23 @@ test("a dressing hung while its compile runs leaves the root at its release, fre
     fake.load();
     await flush();
     jest.advanceTimersByTime(COMPILE_WAIT_MS);
+    // the level's hand-over goes on; the dressing does not hang uncompiled
+    await handle.ready;
+    await flush();
+    expect(furniture.parent).toBeNull();
+    fake.compiles[0].end("done");
     expect(await handle.settled).toBe("hung");
     expect(furniture.parent).toBe(root);
-    // the tile goes as that compile ends (the plugin's last compile): the
-    // root's release disposes what hangs on it, so the dressing is down
-    fake.compiles[0].end("done");
+    // the root's release takes it down and frees it
     expect(parts.release()).toEqual([]);
     expect(furniture.parent).toBeNull();
-    await flush();
     expect(freed).toBe(1);
   } finally {
     jest.useRealTimers();
   }
 });
 
-test("a dressing taken down while its compile runs hears the scene no more", async () => {
+test("a dressing taken down hears the scene no more", async () => {
   jest.useFakeTimers();
   try {
     let loads = 0;
@@ -991,16 +1002,15 @@ test("a dressing taken down while its compile runs hears the scene no more", asy
     fake.load();
     await flush();
     jest.advanceTimersByTime(COMPILE_WAIT_MS);
+    fake.compiles[0].end("done");
     expect(await handle.settled).toBe("hung");
-    // the tile goes; its free waits for the compile
+    // the tile goes
     expect(handle.dispose()).toEqual([]);
     expect(heard).toEqual(["unfollow"]);
     // the traffic layer switched on builds nothing for it
     look.set({ trafficLayer: true });
     await flush();
     expect(loads).toBe(0);
-    fake.compiles[0].end("done");
-    await flush();
     expect(heard).toEqual(["unfollow"]);
   } finally {
     jest.useRealTimers();
@@ -1702,4 +1712,51 @@ test("an ask builder that throws in idle time is reported and lets the tile go",
   expect(failures).toHaveLength(1);
   expect(d.buildAsks).toBeUndefined();
   expect(asksOf(d)).toEqual([]);
+});
+
+test("a tree file that does not come or is not one is said, and the rest still draws", async () => {
+  const real = globalThis.fetch;
+  const said: string[] = [];
+  const ctx = {
+    onDressingFailed: (error: unknown, tile: string) => {
+      said.push(`${tile}: ${(error as Error).message}`);
+    },
+  };
+  const fetched = async (body: () => Response) => {
+    // reason: the stub answers any URL the same
+    globalThis.fetch = (async () =>
+      await Promise.resolve(body())) as unknown as typeof fetch;
+    return await fetchTrees(
+      "trees.drs.gz",
+      (name) => `/data/${name}`,
+      ctx,
+      "t1"
+    );
+  };
+  try {
+    // a deploy without the file, then bytes that are no tree file
+    expect(await fetched(() => new Response(null, { status: 404 }))).toEqual(
+      []
+    );
+    expect(
+      await fetched(() => new Response(new Uint8Array(64).fill(7)))
+    ).toEqual([]);
+    expect(said).toEqual([
+      "t1: Bäume: Tabelle nicht lesbar",
+      "t1: Bäume: Tabelle nicht lesbar",
+    ]);
+    // a good file is one pack, and nothing is said
+    const file = packTreeFile({
+      origin: [1, 2, 3],
+      trees: new Uint16Array(6),
+      register: new Uint16Array(0),
+    });
+    const good = await fetched(() => new Response(new Uint8Array(file)));
+    expect(good).toHaveLength(1);
+    expect(said).toHaveLength(2);
+    // a level that names no file asks for none
+    expect(await fetchTrees(undefined, String, ctx, "t1")).toEqual([]);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

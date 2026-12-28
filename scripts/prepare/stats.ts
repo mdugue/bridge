@@ -2,8 +2,9 @@
  * The city in numbers of scripts/prepare-data.ts, for the start page. Its
  * bake's entries name this module (bake-entries.ts `siteStats`).
  */
+import * as PMath from "../../lib/city/portable-math";
 import sharp from "sharp";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
   buildingHeights,
@@ -13,6 +14,10 @@ import {
   SITE_STATS_FILE,
 } from "../../lib/city/site-stats";
 import type { SiteStats } from "../../lib/city/site-stats";
+import {
+  readFootprints,
+  unpackedFootprints,
+} from "../../lib/city/footprint-pack";
 import {
   cityMeshSourceFiles,
   sideFileSource,
@@ -72,7 +77,8 @@ export async function publishStats(
   publisher.publishPlain(SITE_STATS_FILE, stats);
 }
 
-const round = (n: number, d = 3) => Math.round(n * 10 ** d) / 10 ** d;
+const round = (n: number, d = 3) =>
+  Math.round(n * PMath.pow(10, d)) / PMath.pow(10, d);
 
 async function siteStats(
   footprintFiles: ReadonlyMap<string, string>,
@@ -110,9 +116,13 @@ async function siteStats(
     );
     const prints = footprintFiles.get(tile);
     if (prints) {
-      footprint += footprintArea(
-        readJson(path.join(OUT_DIR, prints)) as [number, number][][][]
+      const pack = readFootprints(
+        Bun.gunzipSync(readFileSync(path.join(OUT_DIR, prints)))
       );
+      if (!pack) {
+        throw new Error(`${prints}: not a footprint file`);
+      }
+      footprint += footprintArea(unpackedFootprints(pack));
     }
     landmarks += landmarkFile(tile)?.landmarks.length ?? 0;
   }

@@ -20,6 +20,7 @@ pages follow.
 | a **developer** new to the repo | [AGENTS.md](../AGENTS.md) for stack, commands and the hard rules, then [rendering.md](./rendering.md) and [data-pipeline.md](./data-pipeline.md); the architecture's decisions are the [ADRs](./adr/README.md), starting with [0024](./adr/0024-site-streams-as-3d-tiles.md) (the tileset), [0027](./adr/0027-webgpu-renderer-and-tsl.md) (WebGPURenderer, TSL), [0037](./adr/0037-sites-providers-and-per-site-data.md) (cities and the pipeline) and [0010](./adr/0010-opaque-clay-buildings-only.md) (the look) |
 | about to **change a data → feature transformation** | [data-flow.md](./data-flow.md) + [transformations.md](./transformations.md) (and the rule below) |
 | about to **render another place** | [portability.md](./portability.md), the site config ([ADR 0037](./adr/0037-sites-providers-and-per-site-data.md)) and [plan 017](./plans/017-germany-wide-sites.md) |
+| about to **write the Konserve** (*Frag die Stadt*'s answers told ahead) | [konserve.md](./konserve.md): the file, what an answer may say, the check ([ADR 0056](./adr/0056-frag-die-stadt-runs-on-the-visitors-key.md)) |
 | about to **write a walk** (the *Spaziergänge*) | [walks.md](./walks.md): what makes a walk worth taking, the file, the Stadtwissen to write from, the checks ([ADR 0055](./adr/0055-stadtwissen-and-written-walks.md)) |
 | looking at what the **scheduled agents** do (Sentry, open data, OSM gaps, street photos) | [routines.md](./routines.md): each routine's skill, script, schedule and the issue it reports to |
 | wondering **why** something is the way it is | [adr/](./adr/README.md), the architecture decision records — including the move to WebGPU + TSL node materials ([ADR 0027](./adr/0027-webgpu-renderer-and-tsl.md)) |
@@ -41,6 +42,7 @@ docs/
 ├── transformations.md     the ledger: every transformation built / experimental / planned / discontinued, with why
 ├── portability.md         degradation matrix + porting checklist for other locations
 ├── walks.md               writing a walk: what makes one worth taking, the file, the checks
+├── konserve.md            writing Frag die Stadt's answers told ahead
 ├── routines.md            the scheduled agents: skills, scripts, what they may and never do
 ├── data-streams.md        what the sources carry that no bake reads yet (survey, 2026-09-27)
 ├── adr/                   architecture decision records (one decision per file, numbered)

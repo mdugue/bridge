@@ -35,11 +35,16 @@ export default defineConfig({
   testDir: "./e2e",
   // The --headed snapshot harness renders every shots/*.json at the full
   // profile and overwrites the PNGs; it only runs when asked for (bun run shots).
-  testIgnore: process.env.SHOTS ? [] : ["**/snapshot-shot.spec.ts"],
+  // (and the ledger's browser read only where it is handed a folder:
+  // bun run ledger -- --browser)
+  testIgnore: [
+    ...(process.env.SHOTS ? [] : ["**/snapshot-shot.spec.ts"]),
+    ...(process.env.LEDGER_OUT ? [] : ["**/ledger.spec.ts"]),
+  ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // Software-rendered WebGL is CPU-bound, so parallel viewer pages steal frames
+  // Software-rendered WebGPU is CPU-bound, so parallel viewer pages steal frames
   // from each other: on a 4-core runner two workers roughly halve each spec's
   // frame rate and push both past their timeout. Serial is slower on paper and
   // far faster in practice here.
@@ -48,7 +53,7 @@ export default defineConfig({
   // through the full post stack, so they run in tens of seconds, not
   // milliseconds. The `lite` scene profile (see app/_components/scene-profile.ts)
   // is what keeps that from being minutes: the specs load one tile instead of
-  // four and shadow-map at 512² instead of 3072². This has to be the config
+  // four and shadow-map at 256². This has to be the config
   // default rather than `test.setTimeout()` in the spec: under load the browser
   // context itself can take longer than Playwright's 30 s default to come up,
   // and that happens before any code in the test body runs.
@@ -79,12 +84,16 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: serverCommand(),
-    url: baseURL,
-    ignoreHTTPSErrors: devServer,
-    reuseExistingServer: !process.env.CI,
-    // A cold local production build has to fit in here too.
-    timeout: 240_000,
-  },
+  // The compared plates serve each commit themselves, on a port of its
+  // own (scripts/plates.ts sets PLATES_DIR and PORT).
+  webServer: process.env.PLATES_DIR
+    ? undefined
+    : {
+        command: serverCommand(),
+        url: baseURL,
+        ignoreHTTPSErrors: devServer,
+        reuseExistingServer: !process.env.CI,
+        // A cold local production build has to fit in here too.
+        timeout: 240_000,
+      },
 });

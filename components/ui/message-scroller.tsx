@@ -1,32 +1,58 @@
 "use client";
 
-import * as React from "react";
-import {
-  MessageScroller as MessageScrollerPrimitive,
-  useMessageScroller,
-  useMessageScrollerScrollable,
-  useMessageScrollerVisibility,
-} from "@shadcn/react/message-scroller";
+/**
+ * The chat's scroller: it keeps the newest line in view while an answer
+ * streams in, and lets go the moment the reader scrolls back up, until
+ * they return to the end themselves.
+ */
 import { cn } from "cn";
+import { Fragment, useEffect, useRef } from "react";
+import type { ComponentProps } from "react";
 
-import { Button } from "@/components/ui/button";
-import { ArrowDownIcon } from "lucide-react";
+/** How close to the end (px) still counts as reading the newest line. */
+const END_SLACK_PX = 48;
 
-function MessageScrollerProvider(
-  props: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>
-) {
-  return <MessageScrollerPrimitive.Provider {...props} />;
+/**
+ * The scroller shares no state, so its provider is a fragment; the name
+ * stays until the open Frag-die-Stadt drafts have landed, whose diffs a
+ * re-indented transcript would break.
+ */
+const MessageScrollerProvider = Fragment;
+
+/** Keep `el` at its end while `content` grows, unless the reader left
+ *  it: only a scroll back up lets go (growth, and the scroll our own
+ *  pinning causes, never move the view up), and reaching the end again
+ *  takes hold. */
+function followEnd(el: HTMLElement, content: Element) {
+  let atEnd = true;
+  let lastTop = el.scrollTop;
+  const onScroll = () => {
+    const top = el.scrollTop;
+    if (el.scrollHeight - top - el.clientHeight <= END_SLACK_PX) {
+      atEnd = true;
+    } else if (top < lastTop) {
+      atEnd = false;
+    }
+    lastTop = top;
+  };
+  const grown = new ResizeObserver(() => {
+    if (atEnd) {
+      el.scrollTop = el.scrollHeight;
+    }
+  });
+  el.addEventListener("scroll", onScroll, { passive: true });
+  grown.observe(content);
+  return () => {
+    el.removeEventListener("scroll", onScroll);
+    grown.disconnect();
+  };
 }
 
-function MessageScroller({
-  className,
-  ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Root>) {
+function MessageScroller({ className, ...props }: ComponentProps<"div">) {
   return (
-    <MessageScrollerPrimitive.Root
-      data-slot="message-scroller"
+    <div
       className={cn(
-        "group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden",
+        "relative flex size-full min-h-0 flex-col overflow-hidden",
         className
       )}
       {...props}
@@ -34,44 +60,50 @@ function MessageScroller({
   );
 }
 
+/** Follows its content's growth while the reader is at the end. */
 function MessageScrollerViewport({
   className,
+  children,
   ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
+}: ComponentProps<"section">) {
+  const viewport = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = viewport.current;
+    const content = el?.firstElementChild;
+    return el && content ? followEnd(el, content) : undefined;
+  }, []);
   return (
-    <MessageScrollerPrimitive.Viewport
-      data-slot="message-scroller-viewport"
+    <section
+      aria-label="Gespräch"
       className={cn(
-        "size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
+        "size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content",
         className
       )}
+      ref={viewport}
       {...props}
-    />
+    >
+      {children}
+    </section>
   );
 }
 
 function MessageScrollerContent({
   className,
   ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Content>) {
+}: ComponentProps<"div">) {
   return (
-    <MessageScrollerPrimitive.Content
-      data-slot="message-scroller-content"
+    <div
+      aria-relevant="additions"
       className={cn("flex h-max min-h-full flex-col gap-6", className)}
+      role="log"
       {...props}
     />
   );
 }
 
-function MessageScrollerItem({
-  className,
-  scrollAnchor = false,
-  ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Item>) {
+function MessageScrollerItem({ className, ...props }: ComponentProps<"div">) {
   return (
-    <MessageScrollerPrimitive.Item
-      data-slot="message-scroller-item"
-      scrollAnchor={scrollAnchor}
+    <div
       className={cn(
         "min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]",
         className
@@ -81,50 +113,10 @@ function MessageScrollerItem({
   );
 }
 
-function MessageScrollerButton({
-  direction = "end",
-  className,
-  children,
-  render,
-  variant = "secondary",
-  size = "icon-sm",
-  ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Button> &
-  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
-  return (
-    <MessageScrollerPrimitive.Button
-      data-slot="message-scroller-button"
-      data-direction={direction}
-      data-variant={variant}
-      data-size={size}
-      direction={direction}
-      className={cn(
-        "absolute inset-s-1/2 -translate-x-1/2 border-border bg-background text-foreground transition-[translate,scale,opacity] duration-200 hover:bg-muted hover:text-foreground data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-400 data-[active=false]:ease-[cubic-bezier(0.7,0,0.84,0)] data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-[cubic-bezier(0.23,1,0.32,1)] data-[direction=end]:bottom-4 data-[direction=end]:data-[active=false]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:data-[active=false]:-translate-y-full rtl:translate-x-1/2 data-[direction=start]:[&_svg]:rotate-180",
-        className
-      )}
-      render={render ?? <Button variant={variant} size={size} />}
-      {...props}
-    >
-      {children ?? (
-        <>
-          <ArrowDownIcon />
-          <span className="sr-only">
-            {direction === "end" ? "Scroll to end" : "Scroll to start"}
-          </span>
-        </>
-      )}
-    </MessageScrollerPrimitive.Button>
-  );
-}
-
 export {
-  MessageScrollerProvider,
   MessageScroller,
-  MessageScrollerViewport,
   MessageScrollerContent,
   MessageScrollerItem,
-  MessageScrollerButton,
-  useMessageScroller,
-  useMessageScrollerScrollable,
-  useMessageScrollerVisibility,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
 };

@@ -1,5 +1,5 @@
+import * as PMath from "./portable-math";
 import type { DrawnFacts } from "./drawn-facts";
-import type { FootprintPoly } from "./minimap";
 import type { ObjectFacts } from "./object-facts";
 import type { OsmBuildingRow } from "./osm-buildings-file";
 import type { CityJsonDocument } from "./types";
@@ -39,6 +39,10 @@ export type OsmBuildingFacts = OsmBuildingRow & {
   /** the material is Wikidata's (a landmark's) or the street photos'
    *  (a glass front, lib/city/photo-glass.ts), where OSM names none */
   materialFrom?: "photos" | "wikidata";
+  /** the plaster's colour the street photos agree on, `#rrggbb`, where OSM
+   *  maps none (lib/city/photo-colour.ts): only its hue and saturation
+   *  are drawn */
+  photoColour?: string;
   /** the Wikidata item of the landmark it belongs to (landmarks.py) */
   wikidata?: string;
 };
@@ -95,7 +99,7 @@ export const FLOODLIT_SHARE = 0.6;
 /** A roof triangle within this of level counts as flat (cos 10°). */
 const FLAT_NORMAL_Z = 0.985;
 /** A roof triangle within this of upright is a step's wall the bake clad
- *  as roof (scripts/bake-city-mesh.ts `withRoofSteps`; cos 85°): no part
+ *  as roof (scripts/city-lod2.ts `withRoofSteps`; cos 85°): no part
  *  of the roof's area. */
 const STEP_NORMAL_Z = 0.087;
 /** An object whose roof is flat over this share of its area is flat-roofed:
@@ -135,7 +139,7 @@ export function markFlatRoofs(
     const nx = uy * wz - uz * wy;
     const ny = uz * wx - ux * wz;
     const nz = ux * wy - uy * wx;
-    const area = Math.hypot(nx, ny, nz);
+    const area = PMath.hypot(nx, ny, nz);
     const o = mesh.objectIds[v];
     const up = area > 0 ? Math.abs(nz) / area : 0;
     if (up >= STEP_NORMAL_Z && o < objects.length) {
@@ -167,7 +171,7 @@ export const GROUNDED_SLACK_M = 3;
  * building is its own tree, so it always does). A Building drawn only by
  * its parts has no geometry (no height, base 0) and takes no part. `asBuilt`
  * holds the base and eave of the objects the storeys' street lift moved
- * (scripts/bake-city-mesh.ts `liftToStreet`) as LoD2 built them: whether a
+ * (scripts/city-windows.ts `liftToStreet`) as LoD2 built them: whether a
  * part stands on the ground is LoD2's, and a part lifted while the tree's
  * lowest, in a courtyard, stayed would end up over the slack. In place.
  */
@@ -242,7 +246,12 @@ export function inheritedLook(
   root?: OsmBuildingFacts
 ): Pick<
   OsmBuildingFacts,
-  "colour" | "context" | "material" | "materialFrom" | "roof_colour"
+  | "colour"
+  | "context"
+  | "material"
+  | "materialFrom"
+  | "photoColour"
+  | "roof_colour"
 > {
   const from = own?.material ? own : passedToParts(root);
   return {
@@ -251,6 +260,8 @@ export function inheritedLook(
     // where the material came from goes with the material
     material: from?.material,
     materialFrom: from?.materialFrom,
+    // read per Building (facade_colour.py): its parts share it
+    photoColour: own?.photoColour ?? root?.photoColour,
     roof_colour: own?.roof_colour ?? root?.roof_colour,
   };
 }
@@ -270,7 +281,7 @@ export function isFloodlit(
   }
   const group = table.group[i];
   const seed = group > 0 ? group : table.rough[table.ensemble[i]] * 1000;
-  const h = Math.sin(seed * 12.9898 + 78.233) * 43_758.5453;
+  const h = PMath.sin(seed * 12.9898 + 78.233) * 43_758.5453;
   return h - Math.floor(h) < FLOODLIT_SHARE;
 }
 
@@ -331,7 +342,7 @@ export interface CityObjectRow {
   tint: Rgb;
   /** a flat-roofed town house (lib/city/windows.ts `flatTownHouse`): the
    *  bake dresses it with a town house's plinth and cornices, not as a
-   *  block (scripts/bake-city-mesh.ts `markTownHouses`); not in the table */
+   *  block (scripts/city-windows.ts `markTownHouses`); not in the table */
   townHouse?: boolean;
   /** the windows the clay draws on its walls (lib/city/windows.ts; none
    *  when absent) */
@@ -541,23 +552,6 @@ export function countBuildings(
     }
   }
   return count;
-}
-
-/** Footprint polygons of the live objects. */
-export function footprintPolys(
-  footprints: readonly [number, number][][][],
-  alive: (objectIndex: number) => boolean
-): FootprintPoly[] {
-  const out: FootprintPoly[] = [];
-  for (let i = 0; i < footprints.length; i += 1) {
-    const polys = footprints[i];
-    if (alive(i)) {
-      for (const pts of polys) {
-        out.push({ pts });
-      }
-    }
-  }
-  return out;
 }
 
 /**

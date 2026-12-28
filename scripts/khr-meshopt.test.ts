@@ -3,7 +3,7 @@ import { LoadingManager, Vector3 } from "three";
 import type { Mesh } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { readGlb } from "./glb-container";
+import { readGlb } from "../lib/city/glb-container";
 import { toExtMeshopt } from "./khr-meshopt";
 import { simplifyGlb, writeMeshGlb } from "./tile-glb";
 
@@ -110,4 +110,45 @@ test("gltf-transform reads it again under its EXT name, and simplifies it", asyn
   const { json } = readGlb<Json>(far);
   expect(json.extensionsRequired).toContain("KHR_meshopt_compression");
   expect(far.length).toBeLessThan(glb.length);
+});
+
+test("the far glb leaves out the objects it is told to drop", async () => {
+  const { positions, indices } = grid();
+  // object 0 the grid's west half (x < 19), object 1 its east half
+  const ids = new Float32Array(positions.length / 3).map((_, v) =>
+    positions[3 * v] < 19 ? 0 : 1
+  );
+  const glb = await writeMeshGlb({
+    name: "city",
+    positions,
+    indices,
+    normals: new Float32Array(positions.length).map((_, i) =>
+      i % 3 === 2 ? 1 : 0
+    ),
+    attributes: { _FEATURE_ID_0: ids },
+    extras: { kind: "city", tileId: "t" },
+  });
+  const far = await simplifyGlb(glb, 0.001, (id) => id === 1);
+  const loader = new GLTFLoader(new LoadingManager());
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const gltf = await loader.parseAsync(far.slice().buffer, "");
+  let mesh: Mesh | undefined;
+  gltf.scene.traverse((o) => {
+    mesh ??= (o as Mesh).isMesh ? (o as Mesh) : undefined;
+  });
+  gltf.scene.updateMatrixWorld(true);
+  const position = mesh?.geometry.getAttribute("position");
+  expect(position?.count ?? 0).toBeGreaterThan(0);
+  // every vertex left is the west half's (a triangle across the seam
+  // touches it: it is the west's when its first corner is)
+  const p = new Vector3();
+  let east = 0;
+  for (let i = 0; i < (position?.count ?? 0); i += 1) {
+    p.fromBufferAttribute(position as never, i).applyMatrix4(
+      mesh?.matrixWorld as never
+    );
+    east = Math.max(east, p.x);
+  }
+  // (the whole grid reaches 38)
+  expect(east).toBeLessThanOrEqual(20 + 1e-3);
 });

@@ -5,8 +5,9 @@ description = "The offline geodata bakes: provider downloads -> the per-tile art
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "laspy[lazrs]==2.7.0",
-  "numpy==2.5.4",
-  "onnxruntime==1.31.1",
+  "networkx==3.7",
+  "numpy==2.5.5",
+  "onnxruntime==1.32.0",
   "pillow==13.0.0",
   "pyogrio==0.13.0",
   "pyproj==3.8.0",
@@ -14,12 +15,12 @@ dependencies = [
   "scikit-image==0.26.0",
   "scipy==1.18.1",
   "shapely==2.2.0",
-  "tokenizers==0.23.3",
+  "tokenizers==1.0.0",
   "zipfile-deflate64==0.2.0",
 ]
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "ruff==0.17.3"]
+dev = ["pyright[nodejs]==1.1.414", "pytest==9.2.0", "ruff==0.17.8"]
 
 [tool.uv]
 package = false
@@ -29,6 +30,20 @@ pythonpath = ["."]
 # A glob that finds nothing fails the run instead of skipping it, silently
 # green (the committed-markings test once globbed a moved folder for a week).
 empty_parameter_set_mark = "fail_at_collect"
+
+# The type checker over the bakes (plan 089). Its findings are held to
+# typecheck-baseline.json by typecheck.py, which only lets them shrink and
+# fails on any other setting here (SETTINGS there). The tests are not checked
+# yet: the bakes first. The platform is pinned: on Windows the count differs. Not under bake/, and in the dev
+# group, so neither the settings nor the pin re-key a step
+# (step_cache.code_hash, step_cache.locked_runtime).
+[tool.pyright]
+include = ["bake"]
+pythonVersion = "3.12"
+pythonPlatform = "Linux"
+venvPath = "."
+venv = ".venv"
+stubPath = "typings"
 
 [tool.ruff]
 line-length = 100

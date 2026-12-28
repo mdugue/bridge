@@ -4,6 +4,7 @@ layers without geopandas, and the GeoJSON the viewer reads."""
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -126,6 +127,25 @@ class Tile:
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
+    def work(self, name: str) -> Path:
+        """A file one step hands a later one that the build never reads (the
+        lamps before their heights), beside the raw data: a file under
+        `data/` has one step that writes it."""
+        path = self.raw / "work" / self.data.name / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def raw_absent(self, out: Path, what: str) -> bool:
+        """A raw input its provider publishes is not on this machine, and the
+        step's file is committed: the file stays, as with a missing Basis-DLM
+        (`has_dlm`) — a bake on a partial `data/_raw` empties nothing. False
+        where the tile has no file yet: the step then writes its empty one,
+        for every tile carries the same files."""
+        if not out.exists():
+            return False
+        print(f"{self.id}: {what} — leaving {out.name} as it is")
+        return True
+
     def has_dlm(self, what: str) -> bool:
         """Whether the Basis-DLM is there; if not, say what is skipped. A step
         without it leaves its committed files alone rather than emptying them."""
@@ -150,6 +170,23 @@ class Tile:
         path = self.data / "dlm" / f"landcover_{tile_id or self.id}.png"
         return np.asarray(Image.open(path).convert("L")) if path.exists() else None
 
+    def features(
+        self, kind: str, near: tuple[float, float, float, float] | None = None
+    ) -> list[dict]:
+        """The features of the `<kind>_<tile>.geojson` an earlier step wrote:
+        this tile's, or with `near` (an extent) those of every tile of the
+        site that reaches into it (`SITE`: all), in the tiles' order. None
+        where a file is not baked."""
+        ids = [] if near is None else [t for t, b in self.neighbours() if overlaps(b, near)]
+        if self.id not in ids:
+            ids.append(self.id)
+        found: list[dict] = []
+        for tid in ids:
+            path = self.data / "dlm" / f"{kind}_{tid}.geojson"
+            if path.exists():
+                found += json.loads(path.read_text()).get("features", [])
+        return found
+
     def neighbours(self) -> list[tuple[str, tuple[float, float, float, float]]]:
         """Every committed tile of the site (its DGM on disk), this one
         included, as (id, bounds): what a seam-aware step reads beyond its
@@ -157,9 +194,14 @@ class Tile:
         found = []
         for tif in sorted((self.data / "dgm").glob("dgm1_*_tiff/dgm1_*.tif")):
             tid = tif.stem.removeprefix("dgm1_")
-            with rasterio.open(tif) as ds:
-                b = ds.bounds
-            found.append((tid, (b.left, b.bottom, b.right, b.top)))
+            # the extent its name gives (a 2 km tile's raster is exactly
+            # that); only a file of another scheme is opened to ask
+            bounds = named_extent(tid)
+            if bounds is None:
+                with rasterio.open(tif) as ds:
+                    b = ds.bounds
+                bounds = (b.left, b.bottom, b.right, b.top)
+            found.append((tid, bounds))
         return found
 
     def osm_extract(self) -> Path | None:
@@ -187,6 +229,10 @@ def owns(bounds: tuple[float, float, float, float], x: float, y: float) -> bool:
     `ownsPoint`, lib/city/tileset.ts)."""
     xmin, ymin, xmax, ymax = bounds
     return xmin <= x < xmax and ymin <= y < ymax
+
+
+# The extent every tile reaches into (`Tile.features`: the whole site).
+SITE = (-math.inf, -math.inf, math.inf, math.inf)
 
 
 def overlaps(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
@@ -328,6 +374,17 @@ def dgm_paths(tile: Tile, bounds: tuple[float, float, float, float]) -> list[Pat
         for path in sorted((tile.data / "dgm").glob("dgm1_*_tiff/dgm1_*.tif"))
         if (named := named_extent(path.stem.removeprefix("dgm1_"))) is None
         or overlaps(named, bounds)
+    ]
+
+
+def dom_paths(tile: Tile, bounds: tuple[float, float, float, float]) -> list[Path]:
+    """The DOM1 files on this machine that may cover `bounds`, by their
+    names as `dgm_paths`: a deck's ground opens its tile's neighbours, not
+    every surface model of the site."""
+    return [
+        path
+        for path in sorted((tile.raw / "dom1").glob("*.tif"))
+        if (named := named_extent(path.stem)) is None or overlaps(named, bounds)
     ]
 
 

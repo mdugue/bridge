@@ -13,6 +13,8 @@ import {
   trafficSpeed,
 } from "@/lib/city/traffic-hours";
 import type { TrafficHourStatus } from "@/lib/city/traffic-hours";
+import { bikeStages } from "@/lib/city/layer-stages";
+import type { LayerStage } from "@/lib/city/layer-stages";
 import type { TramTimetable } from "@/lib/city/tram-timetable";
 import { bikeAskSets } from "./bike-ask";
 import { createBikeFeed, createBikeLayer } from "./bike-layer";
@@ -41,6 +43,9 @@ export interface DataOverlays {
   /** what the probe can ask on the shown layers: the bicycle counters'
    *  columns (bike-ask.ts; the traffic's sections are the tiles') */
   asks: () => AskSet<FeatureInquiry>[];
+  /** where the shown bicycle counters stand, with their riders
+   *  (layer-stages.ts); none while the layer is off */
+  bikeStages: () => LayerStage[];
   dispose: () => void;
   /** the layers' scene parts, by name (the HUD census) */
   parts: () => { bikes?: Object3D; trams?: Object3D };
@@ -165,6 +170,7 @@ function bikeOverlay(
       on && layer?.group.visible
         ? bikeAskSets(layer.counters(), opts.ground, new Date())
         : [],
+    stages: () => (on && layer ? bikeStages(layer.counters()) : []),
     dispose: () => {
       feed.stop();
       layer?.dispose();
@@ -381,6 +387,7 @@ export function createDataOverlays(opts: DataOverlayOptions): DataOverlays {
       traffic.apply(layers.trafficLayer);
     },
     asks: () => bikes?.asks() ?? [],
+    bikeStages: () => bikes?.stages() ?? [],
     dispose: () => {
       disposed = true;
       aborter.abort();

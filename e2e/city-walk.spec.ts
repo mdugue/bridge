@@ -1,13 +1,15 @@
 import { SHADOW_RINGS } from "../lib/city/shadow-rings";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { Document, WebIO } from "@gltf-transform/core";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { fromArrayBuffer } from "geotiff";
 import proj4 from "proj4";
 import type { LookValues } from "../lib/city/look-controls";
 import { utmToLatLng } from "../lib/city/crs";
+import { readFootprints, unpackedFootprints } from "../lib/city/footprint-pack";
 import { EYE_HEIGHT } from "../lib/city/pose";
 import {
   parseSnapshot,
@@ -15,6 +17,7 @@ import {
   snapshotHref,
 } from "../lib/city/snapshot";
 import { tfwToBounds } from "../lib/city/tfw";
+import { SWIFTSHADER_WEBGPU } from "./swiftshader-webgpu";
 
 /**
  * Inner waits scale with the machine. Without a GPU every frame is rendered in
@@ -37,11 +40,25 @@ const LITE = `${SITE}?scene=lite`;
 
 /**
  * Wide enough to stay above the sidebar's 768 px mobile breakpoint (below it
- * shadcn's Sidebar becomes an off-canvas sheet and the minimap isn't
+ * the sidebar becomes an off-canvas drawer and the minimap isn't
  * reachable), small enough that the post stack isn't rasterizing a megapixel
  * per frame on the CPU.
  */
 const DESKTOP_VIEWPORT = { width: 800, height: 600 };
+
+/**
+ * The clay's budget (plan 094), which the "limits" test holds it to: the
+ * inter-stage variables it could still pass before WebGPU refuses its
+ * pipeline — of sixteen, `front_facing` takes one and the clay thirteen —
+ * (Modell's parallel camera passes one fewer: its direction to the eye
+ * is one for the whole view) — and the vertex buffers a building tile
+ * draws from, of eight. A budget,
+ * not a measurement to keep in step: a change that takes a variable or a
+ * buffer edits the number here, and its PR says what took it. three's own
+ * lighting and fog pass variables too, so a bump of three may take one.
+ */
+const CLAY_SPARE_VARIABLES = { parallel: 3, perspective: 2 } as const;
+const CLAY_VERTEX_BUFFERS = 4;
 
 /**
  * The whole-site spec's viewport. It needs no sidebar, and with several tiles
@@ -52,17 +69,9 @@ const DESKTOP_VIEWPORT = { width: 800, height: 600 };
  */
 const SITE_VIEWPORT = { width: 400, height: 300 };
 
-// Software-rendered WebGL so the smoke test also runs on headless CI boxes
-// without a GPU (ANGLE -> SwiftShader).
-test.use({
-  launchOptions: {
-    args: [
-      "--use-gl=angle",
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-    ],
-  },
-});
+// Software-rendered WebGPU so the smoke test also runs on headless CI boxes
+// without a GPU (swiftshader-webgpu.ts).
+test.use({ launchOptions: SWIFTSHADER_WEBGPU });
 
 /** Page/console errors seen since the last `expectNoErrors`. */
 interface ErrorLog {
@@ -189,11 +198,44 @@ function designBlockObj() {
   ].join("\n");
 }
 
+/** The block as OBJ in a textured material of its MTL (`block.mtl`,
+ *  `map_Kd block.png`). */
+function designBlockObjTextured() {
+  const faces = designBlockObj()
+    .split("\n")
+    .filter((line) => line.startsWith("f "))
+    .map((line) => {
+      const [a, b, c, d] = line.slice(2).split(" ");
+      return `f ${a}/1 ${b}/2 ${c}/3 ${d}/4`;
+    });
+  const obj = [
+    "mtllib block.mtl",
+    ...designBlockObj()
+      .split("\n")
+      .filter((line) => line.startsWith("v ")),
+    "vt 0 0",
+    "vt 1 0",
+    "vt 1 1",
+    "vt 0 1",
+    "usemtl putz",
+    ...faces,
+    "",
+  ].join("\n");
+  const mtl = ["newmtl putz", "Kd 1 1 1", "map_Kd block.png", ""].join("\n");
+  return { obj, mtl };
+}
+
 /**
  * The block as a Rhino .3dm in millimetres, Z up, its earth anchor at
- * (`east`, `north`) in EPSG:25833 and `height` m.
+ * (`east`, `north`) in EPSG:25833 and `height` m; with `dot`, a TextDot
+ * beside it, which three's loader would draw through a `<canvas>`.
  */
-async function designBlock3dm(east: number, north: number, height: number) {
+async function designBlock3dm(
+  east: number,
+  north: number,
+  height: number,
+  dot = false
+) {
   const { default: rhino3dm } = await import("rhino3dm");
   const rhino = await rhino3dm();
   const doc = new rhino.File3dm();
@@ -236,6 +278,9 @@ async function designBlock3dm(east: number, north: number, height: number) {
     data: { attributes: { position: { itemSize: 3, array } } },
   });
   doc.objects().add(mesh, new rhino.ObjectAttributes());
+  if (dot) {
+    doc.objects().addTextDot("A", [0, 0, 0], new rhino.ObjectAttributes());
+  }
   return [...doc.toByteArray()];
 }
 
@@ -401,12 +446,12 @@ async function dataUrl(page: Page, file: string): Promise<string> {
   return `/data${SITE}/${manifest.files[file] ?? file}`;
 }
 
-/** True when the browser has WebGL at all (render assertions need it). */
-async function hasWebGl(page: Page): Promise<boolean> {
-  return await page.evaluate(() => {
-    const probe = document.createElement("canvas");
-    return Boolean(probe.getContext("webgl2") ?? probe.getContext("webgl"));
-  });
+/** True when the browser gives a WebGPU adapter (render assertions need
+ *  it). */
+async function hasWebGpu(page: Page): Promise<boolean> {
+  return await page.evaluate(
+    async () => (await navigator.gpu?.requestAdapter()) != null
+  );
 }
 
 /** Turns one pointer type's drag across the canvas into synthetic events. */
@@ -419,7 +464,7 @@ async function dragAcrossCanvas(
     ({ kind, clientY }) => {
       const canvas = document.querySelector("canvas[data-engine]");
       if (!canvas) {
-        throw new Error("no WebGL canvas");
+        throw new Error("no scene canvas");
       }
       const fire = (type: string, x: number) =>
         canvas.dispatchEvent(
@@ -524,9 +569,11 @@ async function aimAtBuilding(page: Page): Promise<void> {
   // building whose bounding-box centre lies inside it — a perimeter block's
   // centre is its courtyard, and the ray would hit the ground.
   const footprintsRes = await page.request.get(
-    await dataUrl(page, "footprints_33412_5656_2_sn.json")
+    await dataUrl(page, "footprints_33412_5656_2_sn.fpr.gz")
   );
-  const footprints = (await footprintsRes.json()) as [number, number][][][];
+  const pack = readFootprints(gunzipSync(await footprintsRes.body()));
+  expect(pack).not.toBeNull();
+  const footprints = pack ? unpackedFootprints(pack) : [];
   const target = footprints
     .filter((polys) => polys.length === 1)
     .map(([ring]) => {
@@ -548,13 +595,15 @@ async function aimAtBuilding(page: Page): Promise<void> {
   expect(target).toBeDefined();
   const [centreX, centreY] = target?.centre ?? [0, 0];
   await page.evaluate(
-    ([easting, northing]) => {
+    async ([easting, northing]) => {
       const api = window.__poc?.handle;
       if (!api) {
         throw new Error("scene handle not published");
       }
-      // Stand on the ground there to learn its height, then hover above.
+      // Stand on the ground there to learn its height, then hover above
+      // (the scene answers in its own turn: sync reads the pose after it).
       api.teleportTo(easting, northing);
+      await api.sync();
       const ground = api.getCameraState().pos.y - 1.7;
       // EPSG:25833 -> world: x = X - cx, z = -(Y - cy), y = elevation.
       const x = easting - api.offset.cx;
@@ -572,6 +621,103 @@ async function aimAtBuilding(page: Page): Promise<void> {
   // scene graph the render loop maintains; demolishing in the same tick as
   // the fly has been seen to pick nothing on a loaded runner.
   await waitForFrames(page, 1);
+  // The fly glides and brings other quarters near (ADR 0068): once the
+  // glide has ended and the stream settled, a pick finds the building —
+  // none answers while a building layer on its ray has its index in the
+  // BVH worker (`nearestCityHit`), and the quarter under the aim is the
+  // next it builds. The probe's selection is taken back. (Polled from
+  // here: a page function's promise would pass waitForFunction at once.)
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => {
+          const api = window.__poc?.handle;
+          if (!api || api.viewMoving() || api.streamBusy()) {
+            return false;
+          }
+          const found = await api.inquireAt();
+          api.clearInquiry();
+          return found?.kind === "building";
+        }),
+      { intervals: [500], timeout: slow(90_000) }
+    )
+    .toBe(true);
+}
+
+/**
+ * WebGPU's per-pipeline limits, counted (plan 094): past eight vertex
+ * buffers, sixteen attributes or sixteen inter-stage variables a pipeline
+ * is invalid and its mesh draws nothing, with no error a spec would see.
+ * Reads a row for every build the scene draws with under the camera that
+ * shows (pipeline-budget.ts: three's own WGSL through its public debug
+ * hook, the buffers off the geometry) and holds each to the device's
+ * limits — and the clay to its budget.
+ */
+async function expectWithinLimits(
+  target: Page,
+  expected: {
+    camera: "parallel" | "perspective";
+    /** the clay's builds that must be among the rows */
+    clay: string[];
+    /** the fewest rows: a probe that walked next to nothing has counted
+     *  nothing */
+    builds: number;
+  }
+): Promise<void> {
+  const budget = await target.evaluate(async () => {
+    const handle = window.__poc?.handle;
+    if (!handle) {
+      throw new Error("handle not published");
+    }
+    return await handle.getPipelineBudget();
+  });
+  // the device was asked for no more than WebGPU's defaults
+  expect(budget.limits).toEqual({
+    maxInterStageShaderVariables: 16,
+    maxVertexAttributes: 16,
+    maxVertexBuffers: 8,
+  });
+  const row = (r: (typeof budget.rows)[number]) =>
+    `${r.key} [${r.draw}: ${r.layout}]`;
+  expect(budget.rows.length).toBeGreaterThanOrEqual(expected.builds);
+  expect(budget.rows.every((r) => r.camera === expected.camera)).toBe(true);
+  // every build was read, and every attribute its vertex stage names is
+  // one the geometry has
+  expect(budget.unread).toBe(0);
+  expect(budget.rows.filter((r) => r.unmatched.length > 0).map(row)).toEqual(
+    []
+  );
+  expect(
+    budget.rows
+      .filter((r) => r.breaches.length > 0)
+      .map((r) => `${row(r)}: ${r.breaches.join(", ")}`)
+  ).toEqual([]);
+  const clay = budget.rows.filter((r) => r.key.split("|")[0] === "clay");
+  expect(clay.map((r) => r.key)).toEqual(expect.arrayContaining(expected.clay));
+  const spare = CLAY_SPARE_VARIABLES[expected.camera];
+  for (const r of clay) {
+    expect(`${row(r)}: ${r.spare.interStage} spare`).toBe(
+      `${row(r)}: ${spare} spare`
+    );
+    expect(`${row(r)}: ${r.vertexBuffers} buffers`).toBe(
+      `${row(r)}: ${CLAY_VERTEX_BUFFERS} buffers`
+    );
+  }
+}
+
+/** Resolves once every compile queued on the scene's renderer has run: a
+ *  tile shows after its compile wait on SwiftShader, its compile later. */
+async function compilesSettled(target: Page): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        await target.evaluate(async () => {
+          const info = await window.__poc?.handle?.getRenderInfo();
+          return info?.compilesQueued ?? -1;
+        }),
+      { timeout: slow(120_000) }
+    )
+    .toBe(0);
 }
 
 /**
@@ -583,15 +729,15 @@ async function aimAtBuilding(page: Page): Promise<void> {
  * state. `serial` makes that ordering a guarantee and stops a broken boot from
  * being reported five times over.
  *
- * Two groups, two boots: CI runs each on a runner of its own (ci.yml, the e2e
- * matrix, by the `@desktop-hud` and `@desktop-render` tags). SwiftShader
- * leaves no room for a second page on the same cores, so a second runner is
- * the only way to run them side by side, and one more boot (~20 s on a
- * runner) is cheaper than the minute and a half the second group takes.
+ * Three groups, three boots: CI runs each on a runner of its own (ci.yml, the
+ * e2e matrix, by the `@desktop-hud`, `@desktop-render` and `@desktop-look`
+ * tags). SwiftShader leaves no room for a second page on the same cores, so
+ * another runner is the only way to run them side by side, and one more boot
+ * (~20 s on a runner) is cheaper than the minutes each group takes.
  */
 let page: Page;
 let errors: ErrorLog;
-let webgl = false;
+let gpu = false;
 
 /** Boots the shared desktop page for the enclosing describe. */
 function bootDesktopViewer(): void {
@@ -602,13 +748,13 @@ function bootDesktopViewer(): void {
     page = await context.newPage();
     errors = watchErrors(page);
     await page.goto(LITE);
-    webgl = await hasWebGl(page);
-    // On CI the SwiftShader flags above must yield WebGL; a silent skip
+    gpu = await hasWebGpu(page);
+    // On CI the SwiftShader flags above must yield WebGPU; a silent skip
     // would let a Chromium/Playwright bump turn the whole suite green.
     if (process.env.CI) {
-      expect(webgl).toBe(true);
+      expect(gpu).toBe(true);
     }
-    if (!webgl) {
+    if (!gpu) {
       return;
     }
     // Debug hook (dev/test builds only) is set after the first successful load.
@@ -620,13 +766,13 @@ function bootDesktopViewer(): void {
   });
 
   test.beforeEach(() => {
-    // Conditional runtime skip — render assertions are meaningless without WebGL.
-    test.skip(!webgl, "WebGL is genuinely unavailable in this environment");
+    // Conditional runtime skip — render assertions are meaningless without WebGPU.
+    test.skip(!gpu, "WebGPU is genuinely unavailable in this environment");
   });
 
   test.afterAll(async () => {
     // Errors logged after the last test's own check must not go unnoticed.
-    if (webgl) {
+    if (gpu) {
       expectNoErrors(errors);
     }
     await page?.context().close();
@@ -638,7 +784,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
   bootDesktopViewer();
 
   test("the renderer draws, with shadows, and every scene layer is built on the primary tile", async () => {
-    // Renderer booted -> exactly one sized WebGL canvas (the minimap adds
+    // Renderer booted -> exactly one sized scene canvas (the minimap adds
     // 2D canvases of its own; three.js tags its canvas with data-engine).
     const canvas = page.locator("canvas[data-engine]");
     await expect(canvas).toBeVisible({ timeout: slow(60_000) });
@@ -725,8 +871,10 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     });
     // The click glides there: where it lands is the glide's target (the
     // glide itself takes dozens of software-rendered frames).
-    const pose = await page.evaluate(() => {
+    const pose = await page.evaluate(async () => {
       const handle = window.__poc?.handle;
+      // the click reached the scene: its glide is in the mirror
+      await handle?.sync();
       return handle?.getGlideTarget() ?? handle?.getPose();
     });
     // 50 m on a 2 km tile — loose enough for the rounding a click position
@@ -742,11 +890,12 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     // no building, stair or deck lifts the camera here (ADR 0032), so its
     // height is the measured ground plus the eye.
     const at = { x: 412_060, y: 5_656_745 };
-    const state = await page.evaluate(({ x, y }) => {
+    const state = await page.evaluate(async ({ x, y }) => {
       const api = window.__poc?.handle;
       // On foot (the spawn view is aerial): the teleport then stands there.
       api?.setMovementMode("walk");
       api?.teleportTo(x, y);
+      await api?.sync();
       return api?.getCameraState();
     }, at);
     expect(state?.mode).toBe("walk");
@@ -856,9 +1005,11 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       undefined,
       { timeout: slow(45_000) }
     );
-    const state = await page.evaluate(() =>
-      window.__poc?.handle?.getCameraState()
-    );
+    const state = await page.evaluate(async () => {
+      // the HUD said it once it asked: the scene's pose follows in its turn
+      await window.__poc?.handle?.sync();
+      return window.__poc?.handle?.getCameraState();
+    });
     expect(state?.mode).toBe("walk");
     expect(Math.abs((state?.epsg.x ?? 0) - target.x)).toBeLessThan(1);
     expect(Math.abs((state?.epsg.y ?? 0) - target.y)).toBeLessThan(1);
@@ -977,11 +1128,24 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       // The look is fixed: under the picture style only the fog's slider
       // is left, in plain view.
       await expect(page.locator("#atmosphere")).toBeVisible();
+      // The page opens on the summer day; *Jetzt* sets today, and
+      // *Standardzeit* the summer day again.
+      const sunDate = page.locator("#sun-date");
+      await expect(sunDate).toContainText("18. Juli");
+      await page.locator("#sun-now").click();
+      const today = new Intl.DateTimeFormat("de-DE", {
+        day: "numeric",
+        month: "long",
+      }).format(new Date());
+      await expect(sunDate).toContainText(today);
+      await page.locator("#sun-default").click();
+      await expect(sunDate).toContainText("18. Juli");
       // A style that draws in its own light rests the date and time, and
       // says why; leaving it brings them back.
       await page.evaluate(() => window.__poc?.look?.set({ style: "figure" }));
       await expect(page.getByTestId("own-light")).toBeVisible();
       await expect(page.locator("#sun-date")).toBeDisabled();
+      await expect(page.locator("#sun-now")).toBeDisabled();
       await page.evaluate(() => window.__poc?.look?.set({ style: "pastel" }));
       await expect(page.getByTestId("own-light")).toHaveCount(0);
       await expect(page.locator("#sun-date")).toBeEnabled();
@@ -1007,9 +1171,11 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       () => window.__poc?.handle?.getPose().heading ?? 0
     );
     await dragAcrossCanvas(page, "mouse", 300);
-    const headingAfter = await page.evaluate(
-      () => window.__poc?.handle?.getPose().heading ?? 0
-    );
+    const headingAfter = await page.evaluate(async () => {
+      // the drag's turns reached the scene
+      await window.__poc?.handle?.sync();
+      return window.__poc?.handle?.getPose().heading ?? 0;
+    });
     expect(Math.abs(headingAfter - headingBefore)).toBeGreaterThan(0.2);
     expectNoErrors(errors);
   });
@@ -1066,6 +1232,8 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       // animation, a frame or three, and a slow runner's SwiftShader
       // frames take seconds each (the default 5 s ran out mid-animation)
       await expect(view).toHaveCount(0, { timeout: slow(10_000) });
+      // the place the story names is a button that picks it
+      await expect(card.getByTestId("walk-mention").first()).toBeVisible();
       const first = await card.getByRole("heading").textContent();
       await card.getByTestId("walk-next").click();
       await expect(card).toContainText("Station 2 von 9");
@@ -1083,7 +1251,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     expectNoErrors(errors);
   });
 
-  test("Frag die Stadt checks a key and marks its answer as generated", async () => {
+  test("Frag die Stadt checks a key, marks its answer as generated and what bears it out", async () => {
     // ADR 0056: the key check and the answer are the server's and the
     // provider's; the spec answers for both, so CI needs no key and no
     // provider. A key the provider refuses says so; a checked one opens
@@ -1107,14 +1275,96 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     });
     const events = [
       { type: "RUN_STARTED", runId: "r1", threadId: "t" },
+      // the server's briefing, which the card checks the answer against
+      // (question 1: the refused first ask keeps its row)
+      {
+        type: "CUSTOM",
+        name: "frag:vorab",
+        value: {
+          frage: 1,
+          vorab: {
+            genannt: [
+              {
+                name: "Frauenkirche",
+                quelle: "Wikidata, LoD2",
+                aussagen: { Architekt: "George Bähr" },
+              },
+            ],
+          },
+        },
+      },
       { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" },
       {
         type: "TEXT_MESSAGE_CONTENT",
         messageId: "m1",
-        delta: "Die Frauenkirche baute George Bähr (Quelle: Wikidata).",
+        delta:
+          "Die Frauenkirche baute George Bähr (Quelle: Wikidata). Geweiht wurde sie 2005 neu.",
       },
       { type: "TEXT_MESSAGE_END", messageId: "m1" },
+      // the follow-ups, a server tool: chips under the answer
+      {
+        type: "TOOL_CALL_START",
+        toolCallId: "c1",
+        toolCallName: "vorschlaege",
+      },
+      {
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "c1",
+        delta: '{"fragen":["Wann wurde sie geweiht?"]}',
+      },
+      {
+        type: "TOOL_CALL_END",
+        toolCallId: "c1",
+        input: { fragen: ["Wann wurde sie geweiht?"] },
+      },
+      // a ranking, a server tool: its places as bars under the answer
+      { type: "TOOL_CALL_START", toolCallId: "c2", toolCallName: "rangfolge" },
+      {
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "c2",
+        delta: '{"was":"gebaeude","nach":"hoehe","ganze_stadt":true}',
+      },
+      {
+        type: "TOOL_CALL_END",
+        toolCallId: "c2",
+        input: { was: "gebaeude", nach: "hoehe", ganze_stadt: true },
+      },
       { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
+      {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m1",
+        toolCallId: "c1",
+        content: '{"ok":true}',
+        role: "tool",
+      },
+      {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m1",
+        toolCallId: "c2",
+        content: JSON.stringify({
+          was: "gebaeude",
+          nach: "hoehe",
+          einheit: "m",
+          rangfolge: [
+            {
+              platz: 1,
+              name: "Neues Rathaus",
+              wert: 100.3,
+              x: 411_900,
+              y: 5_655_900,
+            },
+            {
+              platz: 2,
+              name: "Frauenkirche",
+              wert: 94.2,
+              x: 411_803,
+              y: 5_656_355,
+            },
+          ],
+        }),
+        role: "tool",
+      },
+      { type: "RUN_FINISHED", runId: "r2", threadId: "t" },
     ];
     let asked = 0;
     await page.route("**/api/frag", async (route) => {
@@ -1142,6 +1392,10 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await card
         .getByTestId("ask-key")
         .fill("sk-ant-api03-0123456789abcdefghij");
+      // the key names its provider; the picker offers its fast model first
+      await expect(card.getByTestId("ask-model")).toContainText(
+        "Claude Haiku 5.5"
+      );
       await card.getByRole("button", { name: "Prüfen und loslegen" }).click();
       await expect(card.getByRole("alert")).toContainText("nicht an");
       // the refused check is the browser's logged 401, asked for above
@@ -1161,9 +1415,34 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await card.getByTestId("ask-input").fill("Wer baute die Frauenkirche?");
       await card.getByTestId("ask-input").press("Enter");
       await expect(card).toContainText("George Bähr");
+      // the name the briefing holds bears its sentence out; the year no
+      // source holds is marked as the model's own
+      await expect(card.getByTestId("ask-sourced")).toHaveText("Wikidata");
+      await expect(card.getByTestId("ask-unsourced")).toContainText("2005");
+      await expect(card.getByTestId("ask-evidence")).toContainText(
+        "1 Satz belegt"
+      );
+      // the ranking's places, drawn from its result
+      const rank = card.getByTestId("ask-rank");
+      await expect(rank).toContainText(
+        "Gebäude nach Höhe, im ganzen Stadtmodell"
+      );
+      await expect(rank.getByTestId("ask-rank-row")).toHaveCount(2);
+      await expect(rank.getByTestId("ask-rank-row").first()).toContainText(
+        "100,3 m"
+      );
       // (the refused answer keeps its empty, labelled row, as an
       // uncoded refusal did before: the answer's label is the last)
       await expect(card.getByText("KI", { exact: true }).last()).toBeVisible();
+      await expect(
+        card.getByRole("button", { name: "Wann wurde sie geweiht?" })
+      ).toBeVisible();
+      // a new conversation (in the field's menu) clears the card and
+      // draws new first questions
+      await card.getByTestId("ask-more").click();
+      await card.getByTestId("ask-new").click();
+      await expect(card).not.toContainText("George Bähr");
+      await expect(card.getByTestId("ask-starter")).toHaveCount(4);
       await card
         .getByRole("button", { name: "Frag die Stadt schließen" })
         .click();
@@ -1172,6 +1451,254 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     await page.unroute("**/api/schluessel");
     await page.unroute("**/api/frag");
     await page.evaluate(() => sessionStorage.clear());
+    expectNoErrors(errors);
+  });
+
+  test("the Detailansicht asks Frag die Stadt about what it shows and tells the answer back", async () => {
+    // concept 6: a chip on the card asks in the chat; the question carries
+    // the card's building (its gml:id) with the pose, and the answer comes
+    // back into the card, marked as a model's narration
+    await page.route(
+      "**/api/schluessel",
+      async (route) =>
+        await route.fulfill({
+          json: { ok: true, token: "", expires: Date.now() + 60_000 },
+        })
+    );
+    let sent: Record<string, unknown> | null = null;
+    await page.route("**/api/frag", async (route) => {
+      const header = route.request().headers()["x-frag-ort"];
+      sent = header
+        ? (JSON.parse(decodeURIComponent(header)) as Record<string, unknown>)
+        : null;
+      const events = [
+        { type: "RUN_STARTED", runId: "r1", threadId: "t" },
+        { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" },
+        {
+          type: "TEXT_MESSAGE_CONTENT",
+          messageId: "m1",
+          delta: "Ein Wohnhaus aus dem Stadtmodell, fünf Geschosse hoch.",
+        },
+        { type: "TEXT_MESSAGE_END", messageId: "m1" },
+        { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
+      ];
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""),
+      });
+    });
+    await aimAtBuilding(page);
+    const box = await page.locator("canvas[data-engine]").boundingBox();
+    await withFramesHeld(page, async () => {
+      await page.mouse.click(
+        (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        (box?.y ?? 0) + (box?.height ?? 0) / 2
+      );
+      const inquiry = page.getByTestId("inquiry-card");
+      await expect(inquiry).toBeVisible();
+      const chip = inquiry.getByTestId("card-ask-chip").first();
+      await expect(chip).toHaveText("Erzähl mir von diesem Gebäude.");
+      await chip.click();
+      // no key yet: the chat asks for one, and the question waits
+      const ask = page.getByTestId("ask-card");
+      await ask
+        .getByTestId("ask-key")
+        .fill("sk-ant-api03-0123456789abcdefghij");
+      await ask.getByRole("button", { name: "Prüfen und loslegen" }).click();
+      await expect(ask).toContainText("Erzähl mir von diesem Gebäude.");
+      await expect(ask).toContainText("fünf Geschosse");
+      const narration = inquiry.getByTestId("card-narration");
+      // beside the chat, not under it
+      await expect(narration).toBeVisible();
+      await expect(narration).toContainText(
+        "Erzählt von Claude Haiku 5.5 (KI)"
+      );
+      await expect(narration).toContainText("fünf Geschosse");
+      expect(sent).toMatchObject({
+        auswahl: { art: "Gebäude", id: expect.stringMatching(/^DESNAT/u) },
+      });
+      await ask
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+      await page.keyboard.press("Escape");
+      await expect(inquiry).toBeHidden();
+    });
+    await page.unroute("**/api/schluessel");
+    await page.unroute("**/api/frag");
+    await page.evaluate(() => sessionStorage.clear());
+    expectNoErrors(errors);
+  });
+
+  test("Frag die Stadt answers ahead without a key", async () => {
+    // concept 1, the Konserve (data/dresden/frag/konserve.json): offered
+    // above the key form, played without a model, marked as told ahead
+    const home = await page.evaluate(
+      () => window.__poc?.handle?.getCameraState() ?? null
+    );
+    expect(home).not.toBeNull();
+    await withFramesHeld(page, async () => {
+      await openSidebar(page);
+      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await page.getByTestId("ask-open").click();
+      const card = page.getByTestId("ask-card");
+      const offered = card.getByTestId("ask-konserve-question");
+      await expect(offered).toHaveCount(4);
+      await offered.first().click();
+      const answer = card.getByTestId("ask-konserve-answer");
+      await expect(answer).toContainText(
+        "Vorab erzählt von Claude Opus 5.5 (KI)"
+      );
+      await expect(
+        answer.getByRole("link", { name: "Wikidata" })
+      ).toBeVisible();
+      await answer.getByRole("button", { name: "Andere Fragen" }).click();
+      await expect(offered.first()).toBeVisible();
+      await card
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+      await expect(card).toHaveCount(0);
+      // the answer's flight selected its place: its card goes with Escape
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("inquiry-card")).toHaveCount(0);
+    });
+    // back where the flight set out, for the tests after
+    await page.evaluate((state) => {
+      if (state) {
+        window.__poc?.handle?.applyCameraState(state);
+      }
+    }, home);
+    await waitForFrames(page, 2);
+    expectNoErrors(errors);
+  });
+
+  test("Frag die Stadt operates the view through the agent bridge and puts it back", async () => {
+    // ADR 0064: the question carries the controls the bridge sees, the
+    // Stadtansicht among them; the model's `bediene` is acknowledged by
+    // the server (here: the spec) and carried out by the card as the
+    // agent; *Zurück zu meiner Ansicht* undoes it through the same setters
+    await page.route(
+      "**/api/schluessel",
+      async (route) =>
+        await route.fulfill({
+          json: { ok: true, token: "", expires: Date.now() + 60_000 },
+        })
+    );
+    const input = {
+      schritte: [{ ref: "Stadtansicht", action: "setStyle", args: ["comic"] }],
+    };
+    const events = [
+      { type: "RUN_STARTED", runId: "r1", threadId: "t" },
+      { type: "TOOL_CALL_START", toolCallId: "b1", toolCallName: "bediene" },
+      {
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "b1",
+        delta: JSON.stringify(input),
+      },
+      { type: "TOOL_CALL_END", toolCallId: "b1", input },
+      {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m1",
+        toolCallId: "b1",
+        content: '{"ok":true}',
+        role: "tool",
+      },
+      { type: "TEXT_MESSAGE_START", messageId: "m2", role: "assistant" },
+      { type: "TEXT_MESSAGE_CONTENT", messageId: "m2", delta: "So, im Comic." },
+      { type: "TEXT_MESSAGE_END", messageId: "m2" },
+      { type: "RUN_FINISHED", runId: "r1", threadId: "t" },
+    ];
+    let sent: unknown = null;
+    await page.route("**/api/frag", async (route) => {
+      sent = route.request().postDataJSON();
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""),
+      });
+    });
+    const styleNow = async () =>
+      await page.evaluate(() => window.__poc?.look?.get().style ?? null);
+    const before = await styleNow();
+    expect(before).not.toBe("comic");
+    await withFramesHeld(page, async () => {
+      await openSidebar(page);
+      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await page.getByTestId("ask-open").click();
+      const card = page.getByTestId("ask-card");
+      await card
+        .getByTestId("ask-key")
+        .fill("sk-ant-api03-0123456789abcdefghij");
+      await card.getByRole("button", { name: "Prüfen und loslegen" }).click();
+      await card.getByTestId("ask-input").fill("Zeig es mir als Comic");
+      await card.getByTestId("ask-input").press("Enter");
+      await expect(card).toContainText("So, im Comic.");
+      await expect.poll(styleNow).toBe("comic");
+      // the Stadtansicht and the HUD's parts went with the question, the
+      // card's own controls did not
+      // one summary per question, the last one this question's
+      const bedienung = (
+        sent as {
+          forwardedProps?: { bedienung?: { regler: { label: string }[] }[] };
+        } | null
+      )?.forwardedProps?.bedienung?.at(-1);
+      const labels = bedienung?.regler.map((c) => c.label) ?? [];
+      expect(labels).toContain("Stadtansicht");
+      expect(labels).not.toContain("Deine Frage");
+      // the notice at the top of the screen (ask-notices.tsx) offers the
+      // visitor's own view back
+      await page
+        .getByTestId("ask-operated")
+        .getByRole("button", { name: "Zurück zu meiner Ansicht" })
+        .click();
+      await expect.poll(styleNow).toBe(before);
+      await expect(page.getByTestId("ask-operated")).toHaveCount(0);
+      await card
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+    });
+    await page.unroute("**/api/schluessel");
+    await page.unroute("**/api/frag");
+    await page.evaluate(() => sessionStorage.clear());
+    expectNoErrors(errors);
+  });
+
+  test("the palette finds places and the view's settings, and asks the rest", async () => {
+    // ADR 0064: one input — the landmarks from the key-free read route,
+    // the Stadtansicht's actions, and Frag die Stadt with what was typed
+    const styleNow = async () =>
+      await page.evaluate(() => window.__poc?.look?.get().style ?? null);
+    const before = await styleNow();
+    await withFramesHeld(page, async () => {
+      await page.keyboard.press("Control+k");
+      const palette = page.getByRole("dialog", { name: "Stadt durchsuchen" });
+      await expect(palette).toBeVisible();
+      await expect(
+        palette.getByRole("option", { name: "Frauenkirche" })
+      ).toBeVisible();
+      const search = palette.getByRole("combobox", {
+        name: "Suchen oder fragen",
+      });
+      await search.fill("Comic");
+      await palette.getByRole("option", { name: "Comic", exact: true }).click();
+      await expect(palette).toHaveCount(0);
+      await expect.poll(styleNow).toBe("comic");
+      await page.evaluate((style) => {
+        if (style) {
+          window.__poc?.look?.set({ style });
+        }
+      }, before);
+      await page.keyboard.press("Control+k");
+      await search.fill("Wie hoch ist der Zwinger?");
+      await palette
+        .getByRole("option", {
+          name: /Frag die Stadt: „Wie hoch ist der Zwinger\?“/u,
+        })
+        .click();
+      const card = page.getByTestId("ask-card");
+      await expect(card).toBeVisible();
+      await card
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+    });
     expectNoErrors(errors);
   });
 
@@ -1278,6 +1805,59 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
 test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
   bootDesktopViewer();
 
+  test("limits: every build is within WebGPU's limits, the clay two variables short", async () => {
+    // The spawn tile near the eye: its clay cuts its windows' openings
+    // (`clay|niches`), and the dressing's builds are all there.
+    await compilesSettled(page);
+    await expectWithinLimits(page, {
+      builds: 40,
+      camera: "perspective",
+      clay: ["clay|niches"],
+    });
+    // From far off the far building level shows, its clay uncut. Far off
+    // but inside the stream's reach (the fog's end at the default *Nebel*,
+    // ≈ 2.8 km): 2.4 km back. Further out only the sun's shadow camera
+    // reaches the city, and only while the sun is low (winter): in July
+    // the far level never streamed in.
+    const home = await page.evaluate(() => {
+      const handle = window.__poc?.handle;
+      if (!handle) {
+        throw new Error("handle not published");
+      }
+      const state = handle.getCameraState();
+      const { x, y, z } = state.pos;
+      handle.flyTo({ x, y: y + 1700, z: z + 1700 }, { x, y, z });
+      return state;
+    });
+    try {
+      await expect
+        .poll(
+          async () => {
+            await waitForFrames(page, 2);
+            await compilesSettled(page);
+            return await page.evaluate(async () => {
+              const budget = await window.__poc?.handle?.getPipelineBudget();
+              return budget?.rows.some((r) => r.key === "clay") ?? false;
+            });
+          },
+          { timeout: slow(120_000) }
+        )
+        .toBe(true);
+      await expectWithinLimits(page, {
+        builds: 5,
+        camera: "perspective",
+        clay: ["clay"],
+      });
+    } finally {
+      // back at the spawn for the tests after
+      await page.evaluate((state) => {
+        window.__poc?.handle?.applyCameraState(state);
+      }, home);
+      await waitForFrames(page, 2);
+    }
+    expectNoErrors(errors);
+  });
+
   test("a snapshot applied mid-flight wins over the glide", async () => {
     // A scenic flight owns the camera for up to 3.8 s; a pose set from outside
     // (snapshot apply, minimap click, QA flyTo) must cancel it, or the next
@@ -1356,12 +1936,12 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       // I asks under the pointer, not at the centre: find a spot off the
       // middle (clear of the panel on the right) where another building
       // stands, rest the pointer there and press I.
-      const off = await page.evaluate(() => {
+      const off = await page.evaluate(async () => {
         const h = window.__poc?.handle;
         if (!h) {
           throw new Error("scene handle not published");
         }
-        const centre = h.inquireAt();
+        const centre = await h.inquireAt();
         const same =
           centre?.kind === "building"
             ? new Set(centre.tree.map((o) => `${centre.tile}:${o.objectIndex}`))
@@ -1376,7 +1956,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
           [0.25, 0.35],
         ];
         for (const [x, y] of spots) {
-          const asked = h.inquireAt({ x, y });
+          const asked = await h.inquireAt({ x, y });
           if (
             asked?.kind === "building" &&
             !same.has(`${asked.tile}:${asked.picked.objectIndex}`)
@@ -1387,6 +1967,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
         return null;
       });
       expect(off).not.toBeNull();
+      // (the search asked, so its card is up: only a mounted card hears
+      // the key)
+      await expect(card).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(card).toBeHidden();
       await page.mouse.move(
@@ -1396,13 +1979,53 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       await page.keyboard.press("i");
       await expect(card).toBeVisible();
       await expect(card).not.toContainText(centreId);
+      // Shift+click adds the centre's building: two picks, the new one's
+      // card open; its × takes it out again
+      const stack = page.getByTestId("pick-stack");
+      await page.keyboard.down("Shift");
+      await page.mouse.click(
+        (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        (box?.y ?? 0) + (box?.height ?? 0) / 2
+      );
+      await page.keyboard.up("Shift");
+      // the first pick waits behind the open card, a little turned
+      await expect(stack.getByTestId("pick-card")).toHaveCount(1);
+      await expect(stack.getByTestId("pick-count")).toHaveText("2 / 2");
+      await expect(card).toContainText(centreId);
+      // the arrows leaf through the deck, round it
+      await stack.getByTestId("pick-next").click();
+      await expect(stack.getByTestId("pick-count")).toHaveText("1 / 2");
+      await expect(card).not.toContainText(centreId);
+      await stack.getByTestId("pick-next").click();
+      await expect(card).toContainText(centreId);
+      // the open card's × closes that card alone: the other pick stays
+      await card.getByRole("button", { name: "Karte schließen" }).click();
+      await expect(stack.getByTestId("pick-card")).toHaveCount(0);
+      await expect(card).toBeVisible();
+      await expect(card).not.toContainText(centreId);
+      // and Shift+click picks the centre's building again
+      await page.keyboard.down("Shift");
+      await page.mouse.click(
+        (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        (box?.y ?? 0) + (box?.height ?? 0) / 2
+      );
+      await page.keyboard.up("Shift");
+      await expect(stack.getByTestId("pick-count")).toHaveText("2 / 2");
+      await expect(card).toContainText(centreId);
+      // a click brings it to the front, the centre's building behind
+      await stack.getByTestId("pick-card").getByRole("button").first().click();
+      await expect(card).not.toContainText(centreId);
+      // × takes the centre's building out: one pick, no stack
+      await stack.getByRole("button", { name: /abwählen$/u }).click();
+      await expect(stack.getByTestId("pick-card")).toHaveCount(0);
+      await expect(card).not.toContainText(centreId);
       await page.keyboard.press("Escape");
       await expect(card).toBeHidden();
     });
     // the nameplate: a building with a name or an address is named in
     // the scene while the question stands (present, never judged)
-    const named = await page.evaluate(() => {
-      const asked = window.__poc?.handle?.inquireAt();
+    const named = await page.evaluate(async () => {
+      const asked = await window.__poc?.handle?.inquireAt();
       return (
         asked?.kind === "building" &&
         asked.tree.some((o) => o.facts.addr !== "" || o.facts.name !== "")
@@ -1423,8 +2046,13 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("inquiry-card")).toBeHidden();
     });
+    // the mirror after the Escape's call has reached the scene
     expect(
-      await page.evaluate(() => window.__poc?.handle?.nameplateShown() ?? null)
+      await page.evaluate(async () => {
+        const handle = window.__poc?.handle;
+        await handle?.sync();
+        return handle?.nameplateShown() ?? null;
+      })
     ).toBeNull();
     expectNoErrors(errors);
   });
@@ -1433,11 +2061,11 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     // Plan 052 phase 4: a street tree of the register, asked from above
     // and a little aside, answers with its species, where it stands and
     // the register as its source — the facts file fetched with the
-    // question.
-    const treesRes = await page.request.get(
-      await dataUrl(page, "trees_33412_5656_2_sn.geojson")
-    );
-    const trees = (await treesRes.json()) as {
+    // question. The register's source file is the build's: the viewer
+    // gets the trees as a table (lib/city/tree-table.ts).
+    const trees = JSON.parse(
+      readFileSync("data/dresden/dlm/trees_33412_5656_2_sn.geojson", "utf-8")
+    ) as {
       features: {
         geometry: { coordinates: [number, number] };
         properties: { h: number; s?: string };
@@ -1449,12 +2077,13 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     expect(tree).toBeDefined();
     const [east, north] = tree?.geometry.coordinates ?? [0, 0];
     await page.evaluate(
-      ([e, n]) => {
+      async ([e, n]) => {
         const api = window.__poc?.handle;
         if (!api) {
           throw new Error("scene handle not published");
         }
         api.teleportTo(e, n);
+        await api.sync();
         const ground = api.getCameraState().pos.y - 1.7;
         const x = e - api.offset.cx;
         const z = -(n - api.offset.cy);
@@ -1464,7 +2093,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       [east, north]
     );
     await waitForFrames(page, 1);
-    const asked = await page.evaluate(() => window.__poc?.handle?.inquireAt());
+    const asked = await page.evaluate(
+      async () => await window.__poc?.handle?.inquireAt()
+    );
     expect(asked?.kind).toBe("tree");
     await withFramesHeld(page, async () => {
       const card = page.getByTestId("inquiry-card");
@@ -1481,6 +2112,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
   });
 
   test("Modell: M enters a parallel view that turns, keeps its snapshot and leaves", async () => {
+    // (two dolly zooms, a turn, a preset's glide and two reads of the
+    // builds: more frames than the default budget)
+    test.setTimeout(slow(300_000));
     // Plan 055: the dolly zoom ends in the parallel camera; Q turns by a
     // quarter; the snapshot carries the Modell state; M glides back.
     const before = await page.evaluate(() =>
@@ -1506,6 +2140,14 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     expect(entered?.tiltDeg).toBeCloseTo(35.264, 2);
     expect((((entered?.turnDeg ?? 0) % 90) + 90) % 90).toBeCloseTo(45, 3);
     expect(entered?.scale).toBeGreaterThanOrEqual(250);
+    // limits: the parallel camera's builds are their own (three r187
+    // keys a build by the kind of camera)
+    await compilesSettled(page);
+    await expectWithinLimits(page, {
+      builds: 40,
+      camera: "parallel",
+      clay: ["clay"],
+    });
 
     await page.keyboard.press("KeyQ");
     await page.waitForFunction(
@@ -1522,6 +2164,28 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     expect(snapshot?.model?.preset).toBe("iso");
     // the perspective pose Modell leaves to stays a valid walk/fly pose
     expect(["walk", "fly"]).toContain(snapshot?.mode);
+
+    // limits: the Schnitt draws the clay from both sides, a build of its
+    // own (`clay|double`: the preset fills the cut faces, it holds no
+    // Ausschnitt). Read here, on the way out: Modell is left from it.
+    await page.evaluate(() => {
+      window.__poc?.handle?.setModelPreset("section");
+    });
+    await page.waitForFunction(
+      () => {
+        const hud = window.__poc?.handle?.getModelHud();
+        return hud?.preset === "section" && !hud.transitioning;
+      },
+      undefined,
+      { timeout: slow(90_000) }
+    );
+    await waitForFrames(page, 2);
+    await compilesSettled(page);
+    await expectWithinLimits(page, {
+      builds: 40,
+      camera: "parallel",
+      clay: ["clay|double"],
+    });
 
     await page.keyboard.press("KeyM");
     await page.waitForFunction(
@@ -1553,7 +2217,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       async (bytes) => {
         const design = window.__poc?.handle?.design;
         await design?.load([new File([new Uint8Array(bytes)], "block.glb")]);
-        return design?.status() ?? null;
+        return (await design?.status()) ?? null;
       },
       [...glb]
     );
@@ -1568,7 +2232,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       { timeout: slow(30_000) }
     );
     await waitForFrames(page, 1);
-    await page.evaluate(() => window.__poc?.handle?.design.remove());
+    await page.evaluate(async () => {
+      await window.__poc?.handle?.design.remove();
+    });
     await page.waitForFunction(
       (n) => (window.__poc?.stats?.layerStats.city.triangles ?? 0) === n,
       before,
@@ -1585,7 +2251,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     const status = await page.evaluate(async (text) => {
       const design = window.__poc?.handle?.design;
       await design?.load([new File([text], "block.ifc")]);
-      return design?.status() ?? null;
+      return (await design?.status()) ?? null;
     }, ifc);
     expect(status?.source).toBe("file");
     expect(status?.note).toContain("IfcMapConversion");
@@ -1606,7 +2272,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       api.flyTo({ x, y: 140, z: z + 90 }, { x, y: 122, z });
     });
     await waitForFrames(page, 1);
-    const asked = await page.evaluate(() => window.__poc?.handle?.inquireAt());
+    const asked = await page.evaluate(
+      async () => await window.__poc?.handle?.inquireAt()
+    );
     expect(asked?.kind).toBe("design");
     await withFramesHeld(page, async () => {
       const card = page.getByTestId("inquiry-card");
@@ -1617,7 +2285,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       await page.keyboard.press("Escape");
       await expect(card).toBeHidden();
     });
-    await page.evaluate(() => window.__poc?.handle?.design.remove());
+    await page.evaluate(async () => {
+      await window.__poc?.handle?.design.remove();
+    });
     expectNoErrors(errors);
   });
 
@@ -1625,16 +2295,16 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     const obj = await page.evaluate(async (text) => {
       const design = window.__poc?.handle?.design;
       await design?.load([new File([text], "block.obj")]);
-      return design?.status() ?? null;
+      return (await design?.status()) ?? null;
     }, designBlockObj());
     expect(obj?.source).toBe("here");
     expect(obj?.triangles).toBe(12);
     expect(obj?.size).toEqual([40, 30, 20]);
     // read in centimetres it shrinks about its foot, which stays
-    const cm = await page.evaluate(() => {
+    const cm = await page.evaluate(async () => {
       const design = window.__poc?.handle?.design;
-      design?.setScale({ unit: "cm", factor: 1 });
-      return design?.status() ?? null;
+      await design?.setScale({ unit: "cm", factor: 1 });
+      return (await design?.status()) ?? null;
     });
     expect(cm?.scale).toEqual({ unit: "cm", factor: 1 });
     expect(cm?.size[2]).toBeCloseTo(0.2, 6);
@@ -1645,7 +2315,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       async (bytes) => {
         const design = window.__poc?.handle?.design;
         await design?.load([new File([new Uint8Array(bytes)], "block.3dm")]);
-        return design?.status() ?? null;
+        return (await design?.status()) ?? null;
       },
       await designBlock3dm(412_300, 5_657_420, 112)
     );
@@ -1654,7 +2324,58 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     expect(rhino?.placement.north).toBeCloseTo(5_657_420, 1);
     expect(rhino?.placement.base).toBeCloseTo(112, 3);
     expect(rhino?.hidden ?? 0).toBeGreaterThan(0);
-    await page.evaluate(() => window.__poc?.handle?.design.remove());
+    expect(rhino?.note).not.toContain("Textpunkte");
+    // a TextDot is taken out in the Rhino worker (the prelude), the rest loads
+    const dotted = await page.evaluate(
+      async (bytes) => {
+        const design = window.__poc?.handle?.design;
+        await design?.load([new File([new Uint8Array(bytes)], "dot.3dm")]);
+        return (await design?.status()) ?? null;
+      },
+      await designBlock3dm(412_300, 5_657_420, 112, true)
+    );
+    expect(dotted?.note).toContain("Geo-Ankerpunkt");
+    expect(dotted?.note).toContain("Textpunkte");
+    expect(dotted?.triangles).toBe(rhino?.triangles);
+    expect(dotted?.size).toEqual(rhino?.size);
+    await page.evaluate(async () => {
+      await window.__poc?.handle?.design.remove();
+    });
+    expectNoErrors(errors);
+  });
+
+  test("an OBJ's textures decode in the scene's worker", async () => {
+    // three's TextureLoader makes an <img>, which the worker has not
+    const plain = await page.evaluate(async (text) => {
+      const design = window.__poc?.handle?.design;
+      await design?.load([new File([text], "block.obj")]);
+      return (await design?.status()) ?? null;
+    }, designBlockObj());
+    const textured = await page.evaluate(async ({ obj, mtl }) => {
+      const canvas = new OffscreenCanvas(64, 64);
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#c86450";
+        ctx.fillRect(0, 0, 64, 64);
+      }
+      const png = await canvas.convertToBlob({ type: "image/png" });
+      const design = window.__poc?.handle?.design;
+      await design?.load([
+        new File([obj], "block.obj"),
+        new File([mtl], "block.mtl"),
+        new File([png], "block.png"),
+      ]);
+      return (await design?.status()) ?? null;
+    }, designBlockObjTextured());
+    expect(textured?.triangles).toBe(12);
+    expect(textured?.note).toBeNull();
+    expect(textured?.hasLooks).toBe(true);
+    expect(textured?.texturesDropped).toBe(false);
+    // the decoded texture is weighed with it
+    expect(textured?.bytes ?? 0).toBeGreaterThan(plain?.bytes ?? 0);
+    await page.evaluate(async () => {
+      await window.__poc?.handle?.design.remove();
+    });
     expectNoErrors(errors);
   });
 
@@ -1665,7 +2386,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       async (text) => {
         const design = window.__poc?.handle?.design;
         await design?.load([new File([text], "plan.dxf")]);
-        return design?.status() ?? null;
+        return (await design?.status()) ?? null;
       },
       designPlanDxf([412_300, 5_657_420])
     );
@@ -1681,13 +2402,15 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       async (bytes) => {
         const design = window.__poc?.handle?.design;
         await design?.load([new File([new Uint8Array(bytes)], "plan.gpkg")]);
-        return design?.status() ?? null;
+        return (await design?.status()) ?? null;
       },
       await designPlanGpkg([412_300, 5_657_420])
     );
     expect(gpkg?.note).toContain("Rasen");
     expect(gpkg?.placement.north).toBeCloseTo(5_657_400, 0);
-    await page.evaluate(() => window.__poc?.handle?.design.remove());
+    await page.evaluate(async () => {
+      await window.__poc?.handle?.design.remove();
+    });
     expectNoErrors(errors);
   });
 
@@ -1697,6 +2420,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     // Runs after the read-only tests: a demolish rebuilds the tile's BVH and
     // the minimap's 2369 footprint polygons, and a main thread busy with that
     // makes Playwright's actionability checks on the minimap crawl.
+    // (counted once the view over the aim has settled: the fly brings
+    // other quarters near)
+    await aimAtBuilding(page);
     const buildingsBefore = await page.evaluate(
       () => window.__poc?.stats?.buildingCount ?? 0
     );
@@ -1704,13 +2430,24 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     const trianglesBefore = await page.evaluate(
       () => window.__poc?.stats?.layerStats.city.triangles ?? 0
     );
-    await aimAtBuilding(page);
-    await page.evaluate(() => window.__poc?.handle?.demolishAtCrosshair());
-    await page.waitForFunction(
-      (before) => (window.__poc?.stats?.buildingCount ?? 0) < before,
-      buildingsBefore,
-      { timeout: slow(30_000) }
-    );
+    // Asked again until it takes: a pick answers nothing while a building
+    // layer on its ray has its index in the BVH worker, and the idle build
+    // may take the quarter under the aim (or its neighbour) between the
+    // aim's probe and the demolish (ADR 0068: more, smaller layers).
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate((before) => {
+            const poc = window.__poc;
+            if ((poc?.stats?.buildingCount ?? before) < before) {
+              return true;
+            }
+            poc?.handle?.demolishAtCrosshair();
+            return false;
+          }, buildingsBefore),
+        { intervals: [2000], timeout: slow(30_000) }
+      )
+      .toBe(true);
     // The mesh itself shrank (its index was filtered), not just the count.
     const trianglesAfter = await page.evaluate(
       () => window.__poc?.stats?.layerStats.city.triangles ?? 0
@@ -1718,6 +2455,16 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     expect(trianglesAfter).toBeLessThan(trianglesBefore);
     expectNoErrors(errors);
   });
+});
+
+/**
+ * The look controls and the motion-keyed quality, on a page of their own:
+ * CI runs them, with the view link below, on a runner of their own (the
+ * `@desktop-look` shard), since the rendering group above had grown to
+ * twice the other shards. Each sets the pose and the time it needs itself.
+ */
+test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
+  bootDesktopViewer();
 
   /**
    * The style/post controls, each bound to real rendered frames: a shader that
@@ -1771,22 +2518,36 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     }
     // Night (scene-environment.ts): the lamps' halos and pools are drawn
     // by their shared materials after dark only, and compiled ahead by day
-    // all the same — a first night builds nothing inside a frame.
-    const builtBefore = await page.evaluate(() => {
+    // all the same — a first night builds nothing inside a frame. On
+    // SwiftShader a tile shows after its compile wait while its compile
+    // still waits for its turn: the night is asked once they have all run.
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(async () => {
+            const info = await window.__poc?.handle?.getRenderInfo();
+            return info?.compilesQueued ?? -1;
+          }),
+        { timeout: slow(120_000) }
+      )
+      .toBe(0);
+    const builtBefore = await page.evaluate(async () => {
       const handle = window.__poc?.handle;
       if (!handle) {
         throw new Error("handle not published");
       }
-      const before = handle.getRenderInfo().framedBuilds.other;
+      const info = await handle.getRenderInfo();
+      const before = info.framedBuilds.other;
       handle.setSun(new Date("2026-07-15T23:00:00.000Z"));
       return before;
     });
     let builtAfter: number;
     try {
       await waitForFrames(page, 2);
-      builtAfter = await page.evaluate(
-        () => window.__poc?.handle?.getRenderInfo().framedBuilds.other ?? -1
-      );
+      builtAfter = await page.evaluate(async () => {
+        const info = await window.__poc?.handle?.getRenderInfo();
+        return info?.framedBuilds.other ?? -1;
+      });
     } finally {
       // back to day for the tests after, whether or not the night held;
       // its shadow redraw lands here, not in theirs
@@ -1805,10 +2566,10 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     // every step). Asserted through __poc.regressed rather than pixels — the
     // pass's visual delta is exactly what SwiftShader renders least like a
     // GPU.
-    // On foot: the specs before leave the camera flying, 50 m over these
-    // frames, where the finest ring rightly redraws. What they asked of the
-    // rings is drawn first, one a frame (the last of them ends with a
-    // `setSun`, which asks all four).
+    // On foot: a camera left flying, 50 m over these frames, rightly
+    // redraws the finest ring. What the test before asked of the rings is
+    // drawn first, one a frame (it ends with a `setSun`, which asks all
+    // four).
     await page.evaluate(() => {
       const handle = window.__poc?.handle;
       const state = handle?.getCameraState();
@@ -1854,8 +2615,8 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
  * the link is read at the boot. A committed QA view on the spawn tile
  * (the lite profile streams that one) is the link.
  */
-test.describe("a view link", { tag: "@desktop-render" }, () => {
-  test("opens the page at the linked view, and Link kopieren writes one", async ({
+test.describe("a view link", { tag: "@desktop-look" }, () => {
+  test("opens the page at the linked view, Link kopieren writes one, and leaving ends the scene", async ({
     browser,
   }) => {
     const parsed = parseSnapshot(
@@ -1873,11 +2634,11 @@ test.describe("a view link", { tag: "@desktop-render" }, () => {
     const linkPage = await context.newPage();
     const linkErrors = watchErrors(linkPage);
     await linkPage.goto(snapshotHref(LITE, linked));
-    const gl = await hasWebGl(linkPage);
+    const gl = await hasWebGpu(linkPage);
     if (process.env.CI) {
       expect(gl).toBe(true);
     }
-    test.skip(!gl, "WebGL is genuinely unavailable in this environment");
+    test.skip(!gl, "WebGPU is genuinely unavailable in this environment");
     await linkPage.waitForFunction(
       () => window.__poc?.ready === true,
       undefined,
@@ -1918,6 +2679,43 @@ test.describe("a view link", { tag: "@desktop-render" }, () => {
       expect(back.snapshot.date).toBe(linked.date);
     }
     expectNoErrors(linkErrors);
+
+    // Leaving for the start page ends the scene: its teardown answers well
+    // inside the page's cut-off (scene-client.ts WORKER_TEARDOWN_MS, 3 s),
+    // not after three waited for the GPU's whole queue, and the start page
+    // takes a click.
+    await linkPage.evaluate(() => {
+      const handle = window.__poc?.handle;
+      if (!handle) {
+        return;
+      }
+      const dispose = handle.dispose.bind(handle);
+      handle.dispose = async () => {
+        const started = performance.now();
+        await dispose();
+        (window as { leftMs?: number }).leftMs = performance.now() - started;
+      };
+    });
+    await linkPage.getByRole("link", { name: "Andere Stadt wählen" }).click();
+    await linkPage.waitForURL((at) => at.pathname === "/");
+    const left = await linkPage.waitForFunction(
+      () => (window as { leftMs?: number }).leftMs,
+      undefined,
+      { timeout: slow(10_000) }
+    );
+    const leftMs = await left.jsonValue();
+    expect(leftMs).toBeLessThan(2000);
+    // nothing failed on the way out but the timestamps' read-back three
+    // logs once the device it waited on is gone (docs/rendering.md,
+    // "Workarounds for upstream bugs")
+    expect(linkErrors.page).toEqual([]);
+    expect(
+      linkErrors.console.filter(
+        (line) => !line.includes("THREE.Error resolving queries")
+      )
+    ).toEqual([]);
+    await linkPage.locator(`a[href="${SITE}"]`).first().click();
+    await linkPage.waitForURL((at) => at.pathname === SITE);
     await context.close();
   });
 });
@@ -1939,12 +2737,12 @@ test.describe("mobile", { tag: "@phone" }, () => {
     const phoneErrors = watchErrors(phonePage);
 
     await phonePage.goto(LITE);
-    const phoneGl = await hasWebGl(phonePage);
+    const phoneGl = await hasWebGpu(phonePage);
     if (process.env.CI) {
       expect(phoneGl).toBe(true);
     }
-    // Conditional runtime skip — render assertions are meaningless without WebGL.
-    test.skip(!phoneGl, "WebGL is genuinely unavailable in this environment");
+    // Conditional runtime skip — render assertions are meaningless without WebGPU.
+    test.skip(!phoneGl, "WebGPU is genuinely unavailable in this environment");
     await phonePage.waitForFunction(
       () => window.__poc?.ready === true,
       undefined,
@@ -1996,7 +2794,11 @@ test.describe("mobile", { tag: "@phone" }, () => {
       // a hidden toolbar has no box, and two missing boxes compare equal
       expect(flyingBox).not.toBeNull();
       await flyButton.tap();
-      await expect(phonePage.getByTestId("altitude-stick")).toHaveCount(0);
+      // the mode is the scene's: it answers once its turn comes, which a
+      // software-rendered compile in the worker can hold for seconds
+      await expect(phonePage.getByTestId("altitude-stick")).toHaveCount(0, {
+        timeout: slow(30_000),
+      });
       // The stick sits above the toolbar, so the toolbar doesn't jump.
       const walkingBox = await toolbar.boundingBox();
       expect(walkingBox?.y).toBe(flyingBox?.y);
@@ -2022,9 +2824,11 @@ test.describe("mobile", { tag: "@phone" }, () => {
       () => window.__poc?.handle?.getPose().heading ?? 0
     );
     await dragAcrossCanvas(phonePage, "touch", 400);
-    const headingAfter = await phonePage.evaluate(
-      () => window.__poc?.handle?.getPose().heading ?? 0
-    );
+    const headingAfter = await phonePage.evaluate(async () => {
+      // the drag's turns reached the scene
+      await window.__poc?.handle?.sync();
+      return window.__poc?.handle?.getPose().heading ?? 0;
+    });
     expect(Math.abs(headingAfter - headingBefore)).toBeGreaterThan(0.2);
 
     // Double-tap on the ground ahead travels there. Synthetic events with
@@ -2036,7 +2840,7 @@ test.describe("mobile", { tag: "@phone" }, () => {
     await phonePage.evaluate(() => {
       const canvas = document.querySelector("canvas[data-engine]");
       if (!canvas) {
-        throw new Error("no WebGL canvas");
+        throw new Error("no scene canvas");
       }
       const fire = (type: string, pointerId: number) =>
         canvas.dispatchEvent(
@@ -2079,7 +2883,7 @@ test.describe("mobile", { tag: "@phone" }, () => {
       await phonePage.evaluate((event) => {
         const canvas = document.querySelector("canvas[data-engine]");
         if (!canvas) {
-          throw new Error("no WebGL canvas");
+          throw new Error("no scene canvas");
         }
         const rect = canvas.getBoundingClientRect();
         canvas.dispatchEvent(
@@ -2120,6 +2924,37 @@ test.describe("mobile", { tag: "@phone" }, () => {
       await expect(phonePage.getByTestId("joystick")).toBeVisible();
     });
 
+    // Frag die Stadt is a sheet at the bottom (ask-sheet.tsx): above its
+    // bar the scene's controls yield, its menu holds the way out.
+    await phonePage.route(
+      "**/api/schluessel",
+      async (route) =>
+        await route.fulfill({
+          json: { ok: true, token: "", expires: Date.now() + 60_000 },
+        })
+    );
+    await withFramesHeld(phonePage, async () => {
+      await phonePage
+        .getByRole("button", { name: /Fragen/u })
+        .first()
+        .tap();
+      const dock = phonePage.getByTestId("ask-dock");
+      await expect(dock).toHaveAttribute("data-variant", "sheet");
+      await dock
+        .getByTestId("ask-key")
+        .fill("sk-ant-api03-0123456789abcdefghij");
+      await dock.getByRole("button", { name: "Prüfen und loslegen" }).tap();
+      await expect(dock.getByTestId("ask-input")).toBeVisible();
+      await expect(dock.getByTestId("ask-status")).toBeVisible();
+      await expect(phonePage.getByTestId("joystick")).toHaveCount(0);
+      await dock.getByTestId("ask-more").tap();
+      await phonePage
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .tap();
+      await expect(dock).toHaveCount(0);
+      await expect(phonePage.getByTestId("joystick")).toBeVisible();
+    });
+
     // Drawer opens with the scene settings.
     await withFramesHeld(phonePage, async () => {
       await phonePage
@@ -2143,8 +2978,8 @@ test.describe("mobile", { tag: "@phone" }, () => {
  * every tile in the tileset (scene-profile.ts). The specs above stream the
  * spawn tile alone, so this is the one that walks the multi-tile path — tile
  * events arriving while the spawn tile boots, dressings queued for several
- * tiles, the site-wide minimap footprints. A load event that throws there
- * leaves `ready` false forever, which is exactly what this waits on.
+ * tiles. A load event that throws there leaves `ready` false forever,
+ * which is exactly what this waits on.
  */
 test.describe("whole site streamed", () => {
   // A retry would start the same long boot again and run the job past
@@ -2172,11 +3007,14 @@ test.describe("whole site streamed", () => {
     const tilesErrors = watchErrors(tilesPage);
     try {
       await tilesPage.goto(`${LITE}&block=1`);
-      const tilesGl = await hasWebGl(tilesPage);
+      const tilesGl = await hasWebGpu(tilesPage);
       if (process.env.CI) {
         expect(tilesGl).toBe(true);
       }
-      test.skip(!tilesGl, "WebGL is genuinely unavailable in this environment");
+      test.skip(
+        !tilesGl,
+        "WebGPU is genuinely unavailable in this environment"
+      );
 
       await tilesPage.waitForFunction(
         () => window.__poc?.ready === true,
@@ -2194,19 +3032,6 @@ test.describe("whole site streamed", () => {
       expect(stats?.city.meshes ?? 0).toBeGreaterThan(1);
       expect(stats?.vegetation.instances ?? 0).toBeGreaterThan(1000);
 
-      // The minimap names every site tile's footprints up front, streamed
-      // or not: some lie west of the spawn tile (412 000 E).
-      const westmost = await tilesPage.evaluate(() => {
-        const polys = window.__poc?.handle?.getFootprints() ?? [];
-        let minX = Number.POSITIVE_INFINITY;
-        for (const poly of polys) {
-          for (const [x] of poly.pts) {
-            minX = Math.min(minX, x);
-          }
-        }
-        return minX;
-      });
-      expect(westmost).toBeLessThan(412_000);
       expectNoErrors(tilesErrors);
     } finally {
       await context.close();

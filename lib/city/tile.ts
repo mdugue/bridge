@@ -100,9 +100,11 @@ export function cityMeshSourceFiles(
 export interface TileArtifact {
   /** for a downsampled raster: the committed full-size file it is baked
    *  from (under data/<site>/dlm/) and its edge (px) */
-  bakedFrom?: { file: string; raster: number };
+  bakedFrom?: { channels?: 2 | 4; file: string; raster: number };
   /** made by prepare-data.ts from other side files: nothing committed */
   built?: true;
+  /** read by the build for a `built` row, never published */
+  source?: true;
   /** file name under public/data (before content hashing) */
   file: string;
   /** false = the loader treats a missing file as "feature off" */
@@ -119,9 +121,10 @@ export interface TerrainNaming {
   with?: readonly string[];
 }
 
-/** The edge of the class raster the minimap reads (it paints 256² per
- *  tile). */
-export const SMALL_RASTER_PX = 512;
+/** The edge of the rasters a fine level reads while it is far from the
+ *  camera (lib/city/ground-reach.ts): the paving, the edge
+ *  distances and the sports grounds at a quarter of their texels. */
+export const FAR_RASTER_PX = 1024;
 
 /**
  * One row per side file. Besides its name, a row says where the viewer
@@ -137,7 +140,12 @@ export const SMALL_RASTER_PX = 512;
  */
 interface ArtifactSpec {
   ask?: true;
-  bakedFrom?: { file: (tile: string) => string; raster: number };
+  bakedFrom?: {
+    /** the raster's interleaved channels (a PNG that many times as wide) */
+    channels?: 2 | 4;
+    file: (tile: string) => string;
+    raster: number;
+  };
   built?: true;
   /** named in the coarse terrain's extras: what that level is dressed with */
   coarse?: true;
@@ -145,6 +153,9 @@ interface ArtifactSpec {
   file: (tile: string) => string;
   osm?: true;
   required?: true;
+  /** a committed file the build reads and does not publish: a source of
+   *  a `built` row */
+  source?: true;
   terrain?: TerrainNaming;
 }
 
@@ -174,19 +185,14 @@ const ARTIFACTS = {
     bakedFrom: { file: named("landcover", "png"), raster: COARSE_RASTER_PX },
     terrain: { levels: { 1: ["landcover", "landcoverLow"] } },
   },
-  // The minimap's class raster: 1/16 of the phone raster's pixels.
-  landcoverSmall: {
-    file: (tile) => `landcover_${tile}.r${SMALL_RASTER_PX}.png`,
-    required: true,
-    bakedFrom: { file: named("landcover", "png"), raster: SMALL_RASTER_PX },
-  },
   vegrows: {
     file: named("vegrows", "geojson"),
     required: true,
     dressing: true,
   },
   // Optional: the canopy bake skips a tile without DOM1 (rows still plant).
-  canopy: { file: named("canopy", "geojson"), dressing: true },
+  // A source of the tile's tree table (`dressing`), never served.
+  canopy: { file: named("canopy", "geojson"), source: true },
   ndvi: {
     file: named("ndvi", "png"),
     terrain: { levels: { 0: ["ndvi"], 1: ["ndvi"] } },
@@ -197,16 +203,49 @@ const ARTIFACTS = {
     file: named("surface", "png"),
     terrain: { levels: { 0: ["surface"] } },
   },
+  // The same at FAR_RASTER_PX for a fine level far from the camera, where
+  // the patterns have faded and only the paving's kind still shows:
+  // 4 MiB on the GPU instead of 16. Downsampled (NEAREST) by prepare-data.
+  surfaceFar: {
+    file: (tile) => `surface_${tile}.r${FAR_RASTER_PX}.png`,
+    bakedFrom: {
+      channels: 4,
+      file: named("surface", "png"),
+      raster: FAR_RASTER_PX,
+    },
+    terrain: { levels: { 0: ["surfaceFar"] }, with: ["surface"] },
+  },
   // Optional: the smoothed road/meadow edge distances
   // (pipeline/bake/edges.py); without them the shader reads the class
   // texels (kerb band only, no parking lanes).
   edges: { file: named("edges", "png"), terrain: { levels: { 0: ["edges"] } } },
+  // Its twin for a fine level far from the camera (2 MiB instead of 8).
+  edgesFar: {
+    file: (tile) => `edges_${tile}.r${FAR_RASTER_PX}.png`,
+    bakedFrom: {
+      channels: 2,
+      file: named("edges", "png"),
+      raster: FAR_RASTER_PX,
+    },
+    terrain: { levels: { 0: ["edgesFar"] }, with: ["edges"] },
+  },
   // Optional: the OSM sports grounds (pipeline/bake/sport.py) — the index
   // raster and the table of grounds it names; without them the ground
   // under a pitch is its land-cover class.
   sport: {
     file: named("sport", "png"),
     terrain: { levels: { 0: ["sport"], 1: ["sport"] }, with: ["sportTable"] },
+  },
+  // Its twin for a fine level far from the camera (4 MiB instead of 16):
+  // the same rows of the same table.
+  sportFar: {
+    file: (tile) => `sport_${tile}.r${FAR_RASTER_PX}.png`,
+    bakedFrom: {
+      channels: 4,
+      file: named("sport", "png"),
+      raster: FAR_RASTER_PX,
+    },
+    terrain: { levels: { 0: ["sportFar"] }, with: ["sport", "sportTable"] },
   },
   sportTable: {
     file: named("sport", "json"),
@@ -302,7 +341,8 @@ const ARTIFACTS = {
   // Optional: the street-tree cadastre (pipeline/bake/trees.py), the OSM
   // hedges and the laser-scan crowns outside the canopy mask
   // (pipeline/bake/lowveg.py; only tiles with a laser scan have them).
-  trees: { file: named("trees", "geojson"), dressing: true },
+  // A source of the tree table and of the tree facts, never served.
+  trees: { file: named("trees", "geojson"), source: true },
   // What the card says about those trees (species, location, age, the
   // measured sizes) — fetched with the first question about a tree on the
   // tile (ADR 0042), never to draw.
@@ -315,12 +355,19 @@ const ARTIFACTS = {
     coarse: true,
   },
   lowveg: { file: named("lowveg", "geojson"), dressing: true, osm: true },
-  canopyx: { file: named("canopyx", "geojson"), dressing: true },
-  // The coarse level's trees, a third of them (lib/city/coarse-crowns.ts):
-  // baked by prepare-data.ts from the tree files above, no committed
-  // source.
-  crowns: {
-    file: (tile) => `crowns_${tile}.crw.gz`,
+  canopyx: { file: named("canopyx", "geojson"), source: true },
+  // A terrain level's trees, placed by the build (scripts/bake-trees.ts,
+  // lib/city/tree-table.ts), no committed source: the fine level's file,
+  // and the coarse level's — which holds the third of the tile's trees
+  // that level draws (lib/city/coarse-crowns.ts), and which the fine level
+  // reads beside its own (`TerrainFiles.coarseDressing`).
+  dressing: {
+    file: (tile) => `dressing_${tile}.drs.gz`,
+    built: true,
+    dressing: true,
+  },
+  dressingCoarse: {
+    file: (tile) => `dressing_${tile}.c.drs.gz`,
     built: true,
     coarse: true,
   },
@@ -346,8 +393,8 @@ export const DRESSING_KINDS: readonly DressingKind[] = kindsWith("dressing");
  * show beyond the fine level's reach — the counted traffic (a data layer
  * read from the air, which stopped at every tile the fine level had not
  * reached yet), the bridges, which it rides and which the coarse level
- * draws (the buildings leave LoD2's bridge slabs out), and its own trees,
- * a third of the fine level's (lib/city/coarse-crowns.ts).
+ * draws (the buildings leave LoD2's bridge slabs out), and its dressing
+ * file: its own trees, a third of the tile's (lib/city/coarse-crowns.ts).
  */
 export type CoarseDressingKind = KindsWith<"coarse">;
 export const COARSE_DRESSING_KINDS: readonly CoarseDressingKind[] =
@@ -401,12 +448,16 @@ export function tileArtifacts(
       file: spec.file(tile),
       required: spec.required === true,
       ...(spec.built ? { built: true as const } : {}),
+      ...(spec.source ? { source: true as const } : {}),
       ...(spec.terrain ? { terrain: spec.terrain } : {}),
       ...(spec.bakedFrom
         ? {
             bakedFrom: {
               file: spec.bakedFrom.file(tile),
               raster: spec.bakedFrom.raster,
+              ...(spec.bakedFrom.channels
+                ? { channels: spec.bakedFrom.channels }
+                : {}),
             },
           }
         : {}),

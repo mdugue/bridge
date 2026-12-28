@@ -12,6 +12,7 @@
  * (`joinStretches`).
  * Pure, no THREE.
  */
+import * as PMath from "./portable-math";
 import type { PlinthFeature } from "./features";
 import { joinsAlong, SINK } from "./ground-join";
 import type { JoinPoint } from "./ground-join";
@@ -41,8 +42,21 @@ const MITRE_MAX_DEG = 135;
 /** Ends this close meet. */
 const MEET_M = 0.02;
 
-/** A cross-section in the wall's frame: out of the wall, up. */
-type Profile = readonly (readonly [number, number])[];
+/** A point of a cross-section in the wall's frame: out of the wall, up;
+ *  and, where the section rounds, the normal (out, up) both faces meeting
+ *  there take — so one face turns its shading from one to the next, a
+ *  round drawn with a single facet. */
+type ProfilePoint =
+  | readonly [number, number]
+  | readonly [number, number, number, number];
+/** A cross-section: its points in order. */
+type Profile = readonly ProfilePoint[];
+
+/** The normal (out, up) at `deg` from out towards up: a round's bend. */
+const bend = (deg: number): [number, number] => [
+  PMath.cos((deg * Math.PI) / 180),
+  PMath.sin((deg * Math.PI) / 180),
+];
 
 /** Triangles with a normal per vertex: one smooth across a rounded
  *  profile's facets, NaN (flat) on the ends. */
@@ -87,7 +101,7 @@ const noShift: WallShift = () => [0, 0];
  * A straight run of `profile` along the wall from a to b (the street to its
  * right), pushed onto `out` as triangles counter-clockwise from outside: a
  * face per profile edge except those in `hidden` (in the wall, in the
- * ground), shaded smooth over the vertices in `smooth`, and a cap on each
+ * ground), shaded by the normal a point carries, else flat, and a cap on each
  * end not mitred. The profile runs up the front, over the top and down
  * the back, convex.
  */
@@ -96,17 +110,16 @@ function extrude(
   run: Run,
   offset: { cx: number; cy: number },
   profile: Profile,
-  hidden: readonly number[],
-  smooth: readonly number[]
+  hidden: readonly number[]
 ): void {
   const { a, b } = run;
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const len = PMath.hypot(b[0] - a[0], b[1] - a[1]);
   if (len < 1e-3) {
     return;
   }
   const t = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
   const n: [number, number] = [t[1], -t[0]];
-  const at = (end: 0 | 1, [o, z]: readonly [number, number]): number[] => {
+  const at = (end: 0 | 1, [o, z]: ProfilePoint): number[] => {
     const p = end === 0 ? a : b;
     const s = end === 0 ? run.sa : run.sb;
     const m = (end === 0 ? run.ma : run.mb) ?? n;
@@ -119,14 +132,13 @@ function extrude(
   // each profile edge's normal in the wall's frame (out, up)
   const edge = profile.map((p, k) => {
     const q = profile[(k + 1) % profile.length];
-    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    const l = PMath.hypot(q[0] - p[0], q[1] - p[1]) || 1;
     return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l];
   });
   const normalAt = (k: number, v: number): number[] => {
-    const e = edge[k];
-    const other = edge[(v === k ? k - 1 + profile.length : v) % profile.length];
-    const both = smooth.includes(v) ? [e[0] + other[0], e[1] + other[1]] : e;
-    const l = Math.hypot(both[0], both[1]) || 1;
+    const p = profile[v];
+    const both = p.length === 4 ? [p[2], p[3]] : edge[k];
+    const l = PMath.hypot(both[0], both[1]) || 1;
     return [(n[0] * both[0]) / l, (n[1] * both[0]) / l, both[1] / l];
   };
   const flat = [Number.NaN, Number.NaN, Number.NaN];
@@ -200,7 +212,7 @@ export function plinthPieces(
       foot: p.g[i] - PLINTH_SINK,
       top: p.top[i],
     }))
-    .filter((q) => Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]) > 1e-3)
+    .filter((q) => PMath.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]) > 1e-3)
     .map((q) => {
       const [sa, sb] = shift(q.a, q.b, q.top - 0.6, q.top - 0.2);
       return { ...q, sa, sb };
@@ -239,7 +251,7 @@ function cornerGroups(
 
 /** A run's unit direction. */
 const runDirection = (r: { a: readonly number[]; b: readonly number[] }) => {
-  const l = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
+  const l = PMath.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
   return [(r.b[0] - r.a[0]) / l, (r.b[1] - r.a[1]) / l];
 };
 
@@ -249,12 +261,12 @@ function corners(
   runs: readonly { a: readonly number[]; b: readonly number[] }[]
 ): [number, number][] {
   const out: [number, number][] = [];
-  const minCos = Math.cos((MITRE_MAX_DEG * Math.PI) / 180);
+  const minCos = PMath.cos((MITRE_MAX_DEG * Math.PI) / 180);
   for (let i = 0; i < runs.length; i += 1) {
     const r = runs[i];
     for (let j = 0; j < runs.length; j += 1) {
       const s = runs[j];
-      if (i === j || Math.hypot(r.b[0] - s.a[0], r.b[1] - s.a[1]) > MEET_M) {
+      if (i === j || PMath.hypot(r.b[0] - s.a[0], r.b[1] - s.a[1]) > MEET_M) {
         continue;
       }
       const [u, v] = [runDirection(r), runDirection(s)];
@@ -273,7 +285,7 @@ const SHARED_SHIFT_SIN = 0.4;
 
 /** A run's unit normal. */
 const runNormal = (r: { a: readonly number[]; b: readonly number[] }) => {
-  const l = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
+  const l = PMath.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
   return [(r.b[1] - r.a[1]) / l, -(r.b[0] - r.a[0]) / l];
 };
 
@@ -335,27 +347,35 @@ export function plinthMesh(
 }
 
 /** The plinth's section: up the front, over a quarter-round shoulder
- *  into the top, back into the wall. */
+ *  into the top, back into the wall. The shoulder is one facet whose
+ *  normal bends from out to up: the light rolls over it as over the round
+ *  it stands for, at a third of its triangles. */
 function plinthProfile(foot: number, top: number): Profile {
   const { proud, back, round } = PLINTH;
-  const shoulder = [0, 30, 60, 90].map((deg): [number, number] => {
-    const r = (deg * Math.PI) / 180;
-    return [proud * Math.cos(r), top - round + round * Math.sin(r)];
-  });
-  return [[-back, foot], [proud, foot], ...shoulder, [-back, top]];
+  return [
+    [-back, foot],
+    [proud, foot],
+    [proud, top - round, ...bend(0)],
+    [0, top, ...bend(90)],
+    [-back, top],
+  ];
 }
 
 /** The Gurtgesims's section: a flat underside, a half-round nose, a wash
- *  back to the wall. */
+ *  back to the wall. The nose is two facets, their normals bending from
+ *  down over out to up (a half turn needs the middle one). */
 function corniceProfile(z: number): Profile {
   const { proud, back, height, wash } = CORNICE;
-  const rx = proud * 0.7;
-  const cx = proud - rx;
-  const nose = [-90, -45, 0, 45, 90].map((deg): [number, number] => {
-    const r = (deg * Math.PI) / 180;
-    return [cx + rx * Math.cos(r), z + height / 2 + (height / 2) * Math.sin(r)];
-  });
-  return [[-back, z], ...nose, [-back, z + height + wash]];
+  const cx = proud * 0.3;
+  // the wash's own normal, so it shades flat from the nose to the wall
+  const washUp = bend(90 - (PMath.atan2(wash, cx + back) * 180) / Math.PI);
+  return [
+    [-back, z],
+    [cx, z, ...bend(-90)],
+    [proud, z + height / 2, ...bend(0)],
+    [cx, z + height, ...washUp],
+    [-back, z + height + wash],
+  ];
 }
 
 /**
@@ -429,7 +449,7 @@ export function withoutSegments(
   segments: readonly (readonly (readonly number[])[])[]
 ): Stretch[] {
   return stretches.flatMap((st) => {
-    const len = Math.hypot(st.b[0] - st.a[0], st.b[1] - st.a[1]);
+    const len = PMath.hypot(st.b[0] - st.a[0], st.b[1] - st.a[1]);
     if (len < 1e-6) {
       return [st];
     }
@@ -489,7 +509,7 @@ export function lineStretches(
  *  short of one another, and the bake leaves the party wall's end out). */
 export const BRIDGE_M = 1.2;
 /** …turning by no more than this, and standing no further aside. */
-const BRIDGE_COS = Math.cos((20 * Math.PI) / 180);
+const BRIDGE_COS = PMath.cos((20 * Math.PI) / 180);
 const BRIDGE_ASIDE_M = 0.4;
 
 /** How the levels of stretches that meet are made one: a plinth's take the
@@ -520,10 +540,10 @@ function links(st: readonly Stretch[]): Link[] {
     starts.set(k, [...(starts.get(k) ?? []), j]);
   }
   const dir = (s: Stretch) => {
-    const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1;
+    const l = PMath.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1;
     return [(s.b[0] - s.a[0]) / l, (s.b[1] - s.a[1]) / l];
   };
-  const minCos = Math.cos((MITRE_MAX_DEG * Math.PI) / 180);
+  const minCos = PMath.cos((MITRE_MAX_DEG * Math.PI) / 180);
   const found: Link[] = [];
   for (let i = 0; i < st.length; i += 1) {
     const s = st[i];
@@ -561,7 +581,7 @@ function linkOf(
   minCos: number
 ): { d: number; corner: boolean } | undefined {
   const g = [t.a[0] - s.b[0], t.a[1] - s.b[1]];
-  const d = Math.hypot(g[0], g[1]);
+  const d = PMath.hypot(g[0], g[1]);
   const [u, v] = [dir(s), dir(t)];
   const cos = u[0] * v[0] + u[1] * v[1];
   if (d <= MEET_M) {
@@ -624,7 +644,7 @@ export function joinStretches(
   for (let i = 0; i < st.length; i += 1) {
     const s = st[i];
     const r = root(i);
-    const w = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+    const w = PMath.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
     const l = level.get(r) ?? {
       lo: Number.POSITIVE_INFINITY,
       hi: levelling === "plinth" ? Number.NEGATIVE_INFINITY : 0,
@@ -668,7 +688,7 @@ function onLine(
   to: readonly number[],
   p: readonly number[]
 ): number[] {
-  const l = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+  const l = PMath.hypot(to[0] - from[0], to[1] - from[1]) || 1;
   const u = [(to[0] - from[0]) / l, (to[1] - from[1]) / l];
   const k = (p[0] - from[0]) * u[0] + (p[1] - from[1]) * u[1];
   return [from[0] + u[0] * k, from[1] + u[1] * k];
@@ -757,7 +777,7 @@ function along(run: Run, k: WallKnots): Run[] {
   if (k.f.length <= 2) {
     return [{ ...run, sa: k.s[0], sb: k.s.at(-1) ?? 0 }];
   }
-  const len = Math.hypot(run.b[0] - run.a[0], run.b[1] - run.a[1]);
+  const len = PMath.hypot(run.b[0] - run.a[0], run.b[1] - run.a[1]);
   const n: [number, number] = [
     (run.b[1] - run.a[1]) / len,
     -(run.b[0] - run.a[0]) / len,
@@ -793,31 +813,26 @@ function extrudeBand(
   s: Stretch
 ): void {
   if (kind === "plinth") {
-    // the edges: bottom, front, the shoulder's three facets, top, back
-    extrude(mesh, run, offset, plinthProfile(s.lo, s.hi), [0, 6], [2, 3, 4, 5]);
+    // the edges: bottom, front, shoulder, top, back
+    extrude(mesh, run, offset, plinthProfile(s.lo, s.hi), [0, 4]);
   } else if (kind === "cornice") {
-    // the back (in the wall); smooth from the underside's front edge
-    // over the nose into the wash
-    const profile = corniceProfile(s.hi);
-    extrude(mesh, run, offset, profile, [profile.length - 1], [1, 2, 3, 4, 5]);
+    // the edges: underside, the nose's two, wash, back (in the wall)
+    extrude(mesh, run, offset, corniceProfile(s.hi), [4]);
   } else {
-    // the underside and the back in the wall; smooth over the quarter
-    // round into the lip
-    extrude(mesh, run, offset, eaveProfile(s.hi), [0, 6], [1, 2, 3, 4]);
+    // the edges: underside in the wall, round, lip, top, back
+    extrude(mesh, run, offset, eaveProfile(s.hi), [0, 4]);
   }
 }
 
 /** The Traufgesims's section: out of the wall along its underside, round
- *  a quarter-round up to the lip, back over the top into the wall. */
+ *  a quarter-round up to the lip, back over the top into the wall. The
+ *  round is one facet whose normal bends from down to out. */
 function eaveProfile(z: number): Profile {
   const { proud, back, height, rise } = EAVE_CORNICE;
-  const round = [0, 30, 60, 90].map((deg): [number, number] => {
-    const r = (deg * Math.PI) / 180;
-    return [proud * Math.sin(r), z + rise * (1 - Math.cos(r))];
-  });
   return [
     [-back, z],
-    ...round,
+    [0, z, ...bend(-90)],
+    [proud, z + rise, ...bend(0)],
     [proud - 0.02, z + height],
     [-back, z + height],
   ];
@@ -834,11 +849,11 @@ export function straightRuns(
     const a = line[0];
     const b = line.at(-1) ?? a;
     const last = out.at(-1);
-    if (last && Math.hypot(last[1][0] - a[0], last[1][1] - a[1]) < 0.01) {
+    if (last && PMath.hypot(last[1][0] - a[0], last[1][1] - a[1]) < 0.01) {
       const u = [last[1][0] - last[0][0], last[1][1] - last[0][1]];
       const v = [b[0] - a[0], b[1] - a[1]];
       const cos =
-        (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v));
+        (u[0] * v[0] + u[1] * v[1]) / (PMath.hypot(...u) * PMath.hypot(...v));
       if (cos > 0.9999) {
         last[1] = b;
         continue;
@@ -856,7 +871,7 @@ export function straightRuns(
  *  the foot is checked here. */
 export function plinthJoins(f: PlinthFeature): JoinPoint[] {
   return plinthPieces(f).flatMap(({ a, b, foot: z }) => {
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = PMath.hypot(b[0] - a[0], b[1] - a[1]);
     if (len < 1e-3) {
       return [];
     }

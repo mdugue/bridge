@@ -2,8 +2,8 @@
  * Step 1 of scripts/prepare-data.ts: each tile's side files, published as
  * they are, with the lines' levels (lines.ts), or baked (side-bakes.ts).
  * A value module (bake-entries.ts `KEY_VALUES`): the buildings and the
- * terrain read its published names, values their keys carry, and no key
- * walks it.
+ * terrain hand its published names on to the tileset (lib/city/tileset.ts
+ * `CityFiles`, `TerrainFiles`); no key carries them and none walks it.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseBakeFile } from "../../lib/city/bake-file";
@@ -11,24 +11,9 @@ import { FACADES_FILE } from "../../lib/city/facades-file";
 import { sideFileSource, tileArtifacts } from "../../lib/city/tile";
 import type { TileArtifact, TileArtifactKind } from "../../lib/city/tile";
 import type { ColonyCrop } from "../crop-raster";
-import {
-  HINT,
-  MODE,
-  OWN,
-  SITE,
-  TILES,
-  at,
-  fail,
-  log,
-  publish,
-  since,
-} from "./context";
+import { HINT, SITE, TILES, at, fail, log, publish, since } from "./context";
 import { publishLevels, publishPlatforms } from "./lines";
-import {
-  publishCanopy,
-  publishClassRaster,
-  publishColonies,
-} from "./side-bakes";
+import { publishClassRaster, publishColonies } from "./side-bakes";
 
 // --- 1. side files --------------------------------------------------------------
 
@@ -54,13 +39,33 @@ function checkedBytes(
   return bytes;
 }
 
-/** Publishes every side file of the tiles this run bakes, into `sideFiles`.
- *  A ground warmer needs none; a tile warmer its own tiles'. */
+/** A raster baked from another side file (`bakedFrom`), published; none
+ *  where an optional one's source is absent (its twin goes without it). */
+async function bakedTwin(artifact: TileArtifact): Promise<string | undefined> {
+  const from = artifact.bakedFrom;
+  if (!from) {
+    return undefined;
+  }
+  const source = sideFileSource(SITE, from.file);
+  const src = at(source);
+  if (existsSync(src)) {
+    return await publishClassRaster(
+      artifact.file,
+      src,
+      from.raster,
+      from.channels
+    );
+  }
+  if (artifact.required) {
+    fail(`missing source file ${source}${HINT}`);
+  }
+  return undefined;
+}
+
+/** Publishes every tile's side files, into `sideFiles`. */
 export async function publishSideFiles(): Promise<void> {
   const sidesStarted = performance.now();
-  for (const tile of MODE.kind === "ground"
-    ? []
-    : TILES.filter((t) => OWN.has(t))) {
+  for (const tile of TILES) {
     const names: Published = {};
     const artifacts = Object.entries(tileArtifacts(tile)) as [
       TileArtifactKind,
@@ -68,10 +73,11 @@ export async function publishSideFiles(): Promise<void> {
     ][];
     for (const [kind, artifact] of artifacts) {
       // A `built` row has no committed source and this loop does not
-      // publish it: the coarse crowns are baked from the tree files on the
-      // fine ground (`publishCrowns`), the phones' colony raster is cropped
-      // with the colony raster (`publishColonies`).
-      if (artifact.built) {
+      // publish it: the dressing files are baked from the tree files on
+      // the fine ground (prepare/dressing.ts), the phones' colony raster
+      // is cropped with the colony raster (`publishColonies`). A `source`
+      // row is read by such a bake and never served.
+      if (artifact.built || artifact.source) {
         continue;
       }
       if (
@@ -87,13 +93,6 @@ export async function publishSideFiles(): Promise<void> {
         continue;
       }
       if (
-        (kind === "canopy" || kind === "canopyx") &&
-        existsSync(at(sideFileSource(SITE, artifact.file)))
-      ) {
-        names[kind] = await publishCanopy(tile, artifact.file);
-        continue;
-      }
-      if (
         (kind === "rail" || kind === "tram") &&
         existsSync(at(sideFileSource(SITE, artifact.file)))
       ) {
@@ -104,20 +103,11 @@ export async function publishSideFiles(): Promise<void> {
         kind === "platform" &&
         existsSync(at(sideFileSource(SITE, artifact.file)))
       ) {
-        names[kind] = publishPlatforms(artifact.file);
+        names[kind] = await publishPlatforms(artifact.file);
         continue;
       }
       if (artifact.bakedFrom) {
-        const source = sideFileSource(SITE, artifact.bakedFrom.file);
-        const src = at(source);
-        if (!existsSync(src)) {
-          fail(`missing source file ${source}${HINT}`);
-        }
-        names[kind] = await publishClassRaster(
-          artifact.file,
-          src,
-          artifact.bakedFrom.raster
-        );
+        names[kind] = await bakedTwin(artifact);
         continue;
       }
       const source = sideFileSource(SITE, artifact.file);
