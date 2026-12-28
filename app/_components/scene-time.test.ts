@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { composeDate, frameGate, splitDate, tweenMinutes } from "./scene-time";
+import {
+  composeDate,
+  frameGate,
+  splitDate,
+  summerDay,
+  tweenMinutes,
+} from "./scene-time";
 
 test("a day and a minute compose to a local instant and split back", () => {
   const day = new Date(2026, 11, 21);
@@ -15,6 +21,14 @@ test("seconds are dropped: the sliders show whole minutes", () => {
   const parts = splitDate(new Date(2026, 5, 1, 23, 59, 40));
   expect(parts.minutes).toBe(23 * 60 + 59);
   expect(parts.day.getDate()).toBe(1);
+});
+
+test("the page opens on a summer day of the visitor's year", () => {
+  const day = summerDay(new Date(2026, 11, 16, 22, 30));
+  expect([day.getFullYear(), day.getMonth(), day.getDate()]).toEqual([
+    2026, 6, 18,
+  ]);
+  expect(splitDate(day).minutes).toBe(0);
 });
 
 /** A frame clock the test advances by hand. */

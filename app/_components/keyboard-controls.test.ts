@@ -3,6 +3,7 @@ import { attachKeyboardControls } from "./keyboard-controls";
 import type { KeyboardActions, KeyboardTargets } from "./keyboard-controls";
 
 interface FiredKey {
+  altKey?: boolean;
   code: string;
   ctrlKey?: boolean;
   metaKey?: boolean;
@@ -102,6 +103,16 @@ test("a browser chord (Cmd/Ctrl+V, +F, +R) fires no one-shot", () => {
   expect(calls.filter((c) => !c.startsWith("press:"))).toEqual([]);
 });
 
+test("Ctrl+C copies: it presses no movement key (C sinks, a press ends a glide)", () => {
+  const { fire, calls } = harness();
+  fire("keydown", { code: "KeyC", ctrlKey: true });
+  fire("keydown", { code: "KeyS", ctrlKey: true });
+  expect(calls).toEqual([]);
+  // Alt is the scene's own modifier (Alt + wheel zooms): the keys still move
+  fire("keydown", { code: "KeyW", altKey: true });
+  expect(calls).toEqual(["press:KeyW"]);
+});
+
 test("a ⌘ chord never holds a movement key (macOS sends it no keyup)", () => {
   const { fire, calls } = harness();
   fire("keydown", { code: "KeyA", metaKey: true });
@@ -150,7 +161,7 @@ test("a toggle group's item keeps its arrows; a toolbar's plain button does not"
   // walk/fly/Modell in the panel: its arrows move between the items
   fire("keydown", {
     code: "ArrowRight",
-    target: focused("[data-slot=toggle-group-item]", "[role=group] button"),
+    target: focused("[data-group-item]", "[role=group] button"),
   });
   // the HUD's toolbar after a click on Modell: the arrows still pan
   fire("keydown", {
@@ -158,6 +169,16 @@ test("a toggle group's item keeps its arrows; a toolbar's plain button does not"
     target: focused("[role=toolbar] button", "button"),
   });
   expect(calls).toEqual(["press:ArrowLeft"]);
+});
+
+test("among the stand-ins over the canvas, typing spells a name: W, I or 1 do nothing to the scene", () => {
+  const { fire, calls } = harness();
+  const standIn = focused("[data-keys-own]");
+  fire("keydown", { code: "KeyW", target: standIn });
+  fire("keydown", { code: "KeyI", target: standIn });
+  fire("keydown", { code: "Digit1", target: standIn });
+  fire("keyup", { code: "KeyW", target: standIn });
+  expect(calls).toEqual(["release:KeyW"]);
 });
 
 test("losing focus or being hidden releases every key", () => {

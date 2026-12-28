@@ -1,9 +1,12 @@
 /** The renderer's requests through the viewer's one fetch. */
 import { TILE_FETCH_BUDGET_MS } from "@/lib/city/fetch-retry";
+import { CONTENT_RANK, contentRank } from "@/lib/city/stream-order";
 import { abortError } from "@/lib/city/task-gate";
 import type { AheadRequest } from "./boot-ahead";
+import { bootLine } from "./boot-line";
 import { eitherSignal, fetchBytes } from "./fetch-optional";
 import type { FetchedBytes } from "./fetch-optional";
+import { pageView } from "./page-view";
 
 /** Rejects with the abort once `signal` fires, after `then`; `stop` ends
  *  the watch. */
@@ -48,6 +51,8 @@ function whenAborted(
  * What the boot asked for ahead (boot-ahead.ts: the tileset, the boot
  * tile's first contents) is taken from there, once each, instead of asked
  * again; one the network failed there is asked here, with its retries.
+ * While those first contents and their ground's rasters are on the line,
+ * every other tile content waits for it (boot-line.ts).
  */
 export class ContentFetchPlugin {
   name = "BRIDGE_CONTENT_FETCH";
@@ -96,7 +101,13 @@ export class ContentFetchPlugin {
   ): Promise<Response | ArrayBuffer> {
     const { signal, ...init } = options;
     const either = eitherSignal(signal, this.aborter.signal);
+    // until the boot tile's first bytes are in the line is theirs: every
+    // other tile content waits (boot-line.ts)
+    const boots = bootLine.claim(url);
     try {
+      if (!boots && contentRank(url) !== CONTENT_RANK.other) {
+        await bootLine.wait(either.signal);
+      }
       const got =
         (await this.early(url, either.signal)) ??
         (await fetchBytes(url, {
@@ -108,10 +119,11 @@ export class ContentFetchPlugin {
       if (!got.ok) {
         return new Response(null, { status: got.status });
       }
-      return new URL(url, window.location.href).pathname.endsWith(".json")
+      return new URL(url, pageView.href).pathname.endsWith(".json")
         ? new Response(got.bytes, { status: got.status })
         : got.bytes.buffer;
     } finally {
+      boots?.();
       either.release();
     }
   }

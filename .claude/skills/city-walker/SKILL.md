@@ -32,9 +32,13 @@ fallback, one restart), its script posting `{ ready: true }` last.
 `app/_components/create-app.ts` is the spine: it builds the renderer, scene, a
 `PerspectiveCamera`, a `world` group (Z-up data frame, rotated −90° about X to
 Y-up), reads the tileset's extras (CRS, recenter offset, tile bounds), starts
-streaming the site and the animation loop, and returns a `CityWalkHandle`
-(the imperative API the React HUD calls) once the spawn tile's buildings and
-any of its terrain levels are on screen — the first frame. The fixed
+streaming the site and the animation loop, and returns a `SceneApp` once
+the spawn tile's buildings and any of its terrain levels are on screen —
+the first frame. It runs in a worker on an `OffscreenCanvas` where it can
+and touches no DOM (ADR 0061): `scene-server.ts` serves it over messages,
+and the HUD drives it through `scene-client.ts`'s `CityWalkHandle`, whose
+getters read a mirror and whose value calls (`getRenderInfo`,
+`getFocusDebug`, `inquireAt`, `design.*`, …) return promises. The fixed
 lamp-light pool and the fog floor are created before the first frame and
 retargeted/lowered as tiles land. The data layers are not wired into
 `bootApp` by hand: they start on their first switch-on (`startOnce`,
@@ -50,10 +54,9 @@ wired by hand. The data layers' code stays in the scene chunk: the first `import
 load ≈ 33 KB gz (three leaves the scene's hoisted scope), more than the
 data layers moved (ADR 0040) — measure before splitting one off.
 
-**The renderer** is three r187's `WebGPURenderer` — its WebGPU backend, or
-its WebGL2 backend where the browser has no WebGPU (`?gpu=webgl2` forces it:
-`scene-profile.ts` `forceWebGL`; the preflight is `gpu-support.ts`). One
-path: every material is a **TSL node material**, there is no GLSL, no
+**The renderer** is three r187's `WebGPURenderer` on WebGPU only — a
+browser without an adapter gets the no-WebGPU message (the preflight is
+`gpu-support.ts`, the worker's hello checks the adapter). One path: every material is a **TSL node material**, there is no GLSL, no
 `onBeforeCompile`, no WebGLRenderer
 ([ADR 0027](../../../docs/adr/0027-webgpu-renderer-and-tsl.md)).
 The viewer imports classes and node materials from `three/webgpu`, TSL from
@@ -121,12 +124,15 @@ disposes with the tile. Every tile change re-renders the shadow map. The layers:
   alpha (water coverage), animated normal wobble.
 - `vegetation-layer.ts` — instanced trees (`Instances`; rows + DOM1 canopy + the
   laser-scan extra trees + the cadastre's trunks and broadleaf crowns, passed
-  in as precomputed `TreeInstance`s), chunked for culling.
+  in as precomputed `TreeInstance`s), chunked for culling. The build
+  places every tree (`scripts/bake-trees.ts`, the register's veto and the
+  ground under each included) and ships a record of what was measured
+  (`lib/city/tree-table.ts`, one file a level); the viewer reads no
+  ground, raster or GeoJSON for a tree.
   Lives in the **Y-up frame** (a tile's content root), never inside the
   rotated `world` group itself. `tree-inventory-layer.ts` draws only the
-  cadastre's reshaped silhouettes (flame / cone / dome) and vetoes canopy
-  trees inside its crowns (not in forest/copse); `tile-stream.ts`
-  (`buildTileVegetation`) joins both into the tile's one vegetation
+  cadastre's reshaped silhouettes (flame / cone / dome); `tile-stream.ts`
+  (`tileVegetationSteps`) joins both into the tile's one vegetation
   control. `low-vegetation-layer.ts` draws every hedge (OSM's and the
   DLM's), its lumps pushed out by a world-space noise so pieces agree.
   The trunk's foot bulges into roots and turns to earth
@@ -221,7 +227,8 @@ disposes with the tile. Every tile change re-renders the shadow map. The layers:
   replaced by what `pipeline/bake/roofs.py` measures: flat levels, and
   faces where it slopes — the flanks of a pitched roof section by
   section, planes, an extruded profile, or on a landmark the scan's
-  surface (`roof_planes.py`) — each an error-bounded TIN cut
+  surface (`roof_planes.py`) — planes as their own polygons, creases
+  straight (`roof_facets.py`), any other face an error-bounded TIN cut
   to its outline, the outlines turned onto the footprint's walls
   (`regular_cover`); ADR 0036).
 - Beyond LoD2 (plan 050, ADR 0036): geometry is added only where DOM1
@@ -276,8 +283,9 @@ disposes with the tile. Every tile change re-renders the shadow map. The layers:
   `figure`; the ground's `paperGroundOn` = 1, 2, 3).
   Each terrain level carries its trees, in every mode: the fine one
   all of them, the coarse one a fixed third (`drawnCoarse`, a hash of
-  where each stands), √3 wider, baked by the build from the fine level's
-  placement (`crowns_<t>.crw.gz`, `coarse-crowns-layer.ts`) — the coarse
+  where each stands), √3 wider, from the build's own placement of every
+  tree (`scripts/bake-trees.ts`: that third is the coarse level's tree
+  file, `coarse-crowns-layer.ts`) — the coarse
   level shows past 2.5 m/px and wherever the memory governor or a load
   leaves the fine one out, at any scale, so never tie a layer's trees to
   Modell's scale; anything else on the fine level vanishes there at
@@ -363,15 +371,19 @@ and therefore what keeps builds out of frames:
   drawable against the scene target (shown and unculled for the call);
   tiles await it in `processTileModel`, dressings compile one
   representative per material + draw kind + attribute layout
-  (`compileRepresentatives` in `tile-stream.ts`), both capped at
-  `COMPILE_WAIT_MS`. The crowns a date change may switch to are warmed by
+  (`compileRepresentatives` in `tile-stream.ts`), both waited on for at
+  most `COMPILE_WAIT_MS`; a late part (a dressing) hangs only once its
+  compile has ended, whatever waited (late-parts.ts). The crowns a date change may switch to are warmed by
   stand-ins (`crownWarmup`). **One compile at a time**: every
   `compileAsync` goes through `compileInTurn` (compile-lanes.ts) — r187
   keeps a compile's state (target, call depth, render context) on the
   renderer around every await inside it, and two in flight resume into
   each other's state and throw (an upstream bug, worked around until a
   release fixes it: `docs/rendering.md`, "Workarounds for upstream
-  bugs"). Within one call three compiles the GPU
+  bugs"). A compile is started through `compileInto`, which leaves its
+  target set (the first build reads it after the call returns), and the
+  post stack's screen targets resize only `betweenCompiles` (a compile
+  in flight makes its pipelines from their formats). Within one call three compiles the GPU
   pipelines side by side, so a whole set of stand-ins goes in one call
   (`PipelineAnchors.anchorAll`: the Ausschnitt's holds, Modell's warm-up)
   — never real tile objects, which a tile may free mid-call. A queued
@@ -384,8 +396,7 @@ and therefore what keeps builds out of frames:
   the dolly zoom in runs and for every tile landing while Modell shows;
   `holdCut` holds for Modell's camera. `compileAsync` primes the **main pass only**:
   the shadow pass's pipelines for new casters still build in the frame that
-  first draws them, and the WebGL2 backend compiles synchronously — the
-  price of public API. Measure with a flight before adding machinery.
+  first draws them — the price of public API. Measure with a flight before adding machinery.
 - **Different graphs are different builds.** An optional raster that did
   not load leaves its term out of the terrain's colour node, so that tile
   builds apart; that is fine, but do not branch a graph on per-tile
@@ -398,20 +409,29 @@ and therefore what keeps builds out of frames:
   `castShadowPositionNode ?? positionNode` and discards by `maskNode`: a
   swaying crown casts rigidly through `castShadowPositionNode =
   instancePosition()`; the bare crown thins its shadow through its mask.
-- **Vertex formats.** WebGPU has no 1-component 8/16-bit vertex formats
-  (and the WebGL2 backend rejects them against TSL's float attribute): the
+- **Vertex formats.** WebGPU has no 1-component 8/16-bit vertex formats: the
   feature id is baked as FLOAT (`scripts/tile-glb.ts`); the roof flag
   rides in the windows' snorm16 `_FACADE` (−1 in its third,
   `lib/city/windows.ts` `FACADE_ROOF`).
   3-component snorm8/16 positions and normals are fine (three pads them).
+  A plain attribute of 8- or 16-bit integers that is **not normalized**
+  is widened to 32 bits on upload (r187, `WebGPUAttributeUtils`): two or
+  four times its bytes. An interleaved buffer is uploaded as it is, has
+  ONE typed array, and every view of it takes its format from that
+  array (plan 090's *Findings*).
 - **Eight vertex buffers a draw on WebGPU** (the device's default limit;
   three requests no more). Each non-interleaved attribute is one buffer,
   `position` and `normal` included (an interleaved instance matrix is
   one). A ninth invalidates the pipeline and the mesh silently draws
-  nothing on a real GPU, while the WebGL2 backend (sixteen) — the
-  headless e2e's — draws it fine: the traffic flows vanished that way
-  with ten single-float attributes. Pack scalars into vec4s and test the
-  count.
+  nothing, on a real GPU and in the headless e2e alike (WebGPU on
+  SwiftShader's Vulkan): the traffic flows vanished that way with ten
+  single-float attributes. Pack scalars into vec4s. The e2e "limits"
+  test counts the buffers of every build the lite scene draws with
+  (`handle.getPipelineBudget()`, pipeline-budget.ts: the attributes
+  three's vertex stage names, by the geometry's distinct buffers); a
+  layer the lite scene does not draw — traffic, the very one that
+  vanished, the data layers, the designs — tests its own count
+  (`traffic-layer.test.ts`).
 - **Points are 1 px on WebGPU**, whatever their size. The lamp halos are
   billboard quads: an `Instances` set under a `PointsNodeMaterial`.
 - **No tone mapping.** The output node is `renderOutput(…, NoToneMapping,
@@ -440,8 +460,22 @@ More traps, each found the hard way:
   inter-stage variables, `front_facing` takes one (and the Ausschnitt's
   clip distances one on the vertex side), and the clay passes thirteen
   of the other fifteen. A new value per building or per vertex rides in
-  a varying it already passes; past fifteen the buildings vanish on
-  WebGPU while WebGL2 still draws them (ADR 0010).
+  a varying it already passes; past fifteen the buildings vanish, in the
+  headless e2e too (ADR 0010). Counted, not remembered: the e2e
+  "limits" test reads three's own WGSL for every build
+  (`renderer.debug.getShaderAsync`, counted by
+  `lib/city/wgsl-budget.ts` after the WebGPU specification's rules) and
+  holds the clay to its spare variables as a number in the spec
+  (`CLAY_SPARE_VARIABLES`: 2, and 3 under Modell's parallel camera,
+  whose direction to the eye needs no varying). A change that takes one
+  edits that number and says so in its PR; run the test at every bump
+  of three, whose lighting and fog pass variables too. It reads the
+  main pass's build of each drawable's own material, under the walk/fly
+  camera and in Modell (the Schnitt's `clay|double` too). Not read:
+  under a held Ausschnitt (so the clip distances' one is not counted),
+  a picture style's override (Papier, Strich, Schwarzplan), the shadow
+  pass, and what is drawn outside the scene (the nameplate, the
+  outline's mask) — `docs/rendering.md`, "Verifying a change".
 - **A TSL `select` is an if/else in the shader.** three builds each arm in
   its own scope: what an arm builds first is built again where it is used
   outside, and a derivative or texture read first built in an arm runs in
@@ -465,7 +499,7 @@ and their node graphs construct without a GPU under `bun test`.
 Data is ETRS89/UTM, Z-up — EPSG:25833 (zone 33) for Saxony and Berlin,
 EPSG:25832 (zone 32) for Hamburg, Bavaria and NRW; the provider sets it
 (`sites/providers.ts`, `Provider.epsg`) and every path takes it from the
-site. `world` is rotated −90° about X so data-Z (elevation) → scene-Y. Conversions (`lib/city/ground-clamp.ts`):
+site. `world` is rotated −90° about X so data-Z (elevation) → scene-Y. Conversions (`lib/city/frames.ts`: `epsgToWorld`, `worldToEpsg`, `epsgToData`; `ground-clamp.ts` re-exports the first two). They return values branded with their frame (`EpsgX`/`EpsgY`, `DataX`/`DataY`, `SceneX`/`SceneZ`), which pass as `number` anywhere else; a new conversion is a function there, not `offset.cx` arithmetic at the call:
 
 ```
 world.x = epsgX − cx       world.z = −(epsgY − cy)       world.y = elevation
@@ -521,8 +555,7 @@ Traps of the rings:
   rings; a tile's change goes through `invalidateShownTiles` (only the rings it
   can fall on, only if what shows changed), a change near the eye through
   `sunRig.invalidateShadow(undefined, finest)`.
-- **`renderer.clear()` on a depth array throws on the WebGL2 backend**; the
-  render's own clear is what draws a layer clean.
+- The render's own clear is what draws a shadow-array layer clean.
 - The stream's square (`lib/city/shadow-fit.ts`, `sunRig.shadowCamera`) only
   loads tiles: `fitShadowRadius` and `shadowFocusAhead` have no say over what
   is shadowed.
@@ -960,10 +993,10 @@ the boot reads it through `parseSnapshot` (a waiting GPU recovery wins,
 `lib/city/gpu-recovery.ts` `arrivalOf`). Another link is another page
 load.
 
-Headless e2e uses SwiftShader through the renderer's WebGL2 backend (headless
-Chromium has no WebGPU adapter) — shadows/AA look nothing like a real GPU, so
-use `--headed` for any lighting work. To check the fallback on a GPU, add
-`?gpu=webgl2` (`SHOTS_QUERY=gpu=webgl2`); to see a lighter page of the
+Headless e2e draws WebGPU over SwiftShader's Vulkan (flags in
+`e2e/city-walk.spec.ts`: without `--use-vulkan=swiftshader` the canvas
+cannot present and the GPU process dies) — shadows/AA look nothing like a
+real GPU, so use `--headed` for any lighting work. To see a lighter page of the
 safety ladder, `?safety=1`–`3` (ADR 0047: pixel ratio, shadow map, tile
 cache and governor a step down; nothing stored). Verify from **oblique** angles (a tree through
 a bridge is invisible looking straight down). Snapshot JSON shape:
@@ -1050,7 +1083,7 @@ bun run bake dresden 33412_5656_2_sn   # one tile, all steps
 bun run bake dresden --step canopy     # one step; the order is STEPS in pipeline/bake/__main__.py,
                                        # each entry's comment says what it must follow;
                                        # `transit` runs once for the site (SITE_STEPS)
-bun run test:pipeline                  # pytest + ruff
+bun run test:pipeline                  # pytest + ruff + types (typecheck.py)
 ```
 
 Missing DOM1 or DOP skips the canopy, NDVI and roof-colour steps (the
@@ -1090,7 +1123,8 @@ from the Geofabrik extract — no Overpass.
 `prepare-sites.ts` → `prepare-data.ts <site>` for every ready site, then the
 index `public/data/sites.json` the start page and `app/[site]` read): per
 site the tileset (`tileset.json`, `tileset-spawn.json`), per tile
-`city_<tile>.glb.gz`, `terrain_<tile>_l0|l1.glb.gz`, `footprints_<tile>.json`
+`city_<tile>_q<n>[_far].glb.gz` (a quarter's buildings, ADR 0068) with the
+tile's `objects_<tile>.glb.gz`, `terrain_<tile>_l0|l1.glb.gz`, `footprints_<tile>.json`
 and the side files, all content-hashed under `public/data/<site>/` with its
 `manifest.json` (and the shared `sites.json`) as the no-cache entries. `scripts/tile-glb.ts` owns the
 glTF writing (meshopt, quantisation, the feature table); the `.tif` and the

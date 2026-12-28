@@ -286,13 +286,16 @@ def valid_mask(res: np.ndarray, lat: np.ndarray, klass: np.ndarray) -> np.ndarra
     return ~bad
 
 
+SMOOTH_GRAD = 0.012  # the luminance gradient a smooth plaster pixel stays under
+
+
 def _holes(img: np.ndarray, valid: np.ndarray, z_top: float, z_bot: float):
     """The openings between rows z_top and z_bot (metres below the eave),
     and the local plaster colour; None when too little plaster is smooth."""
     a, b = int(z_top * PX), int(z_bot * PX)
     lum = ndi.gaussian_filter(img.mean(-1), 1.0)
     grad = np.hypot(ndi.sobel(lum, 0), ndi.sobel(lum, 1)) / 8
-    smooth = (grad < 0.012) & valid
+    smooth = (grad < SMOOTH_GRAD) & valid
     sig = 1.5 * PX
     wsum = ndi.gaussian_filter(smooth.astype(float), sig) + 1e-6
     local = np.stack([ndi.gaussian_filter(img[..., c] * smooth, sig) / wsum for c in range(3)], -1)

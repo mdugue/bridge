@@ -1,12 +1,6 @@
 /** Whether the viewer's mobile media query matches, kept live for React. */
-import { useSyncExternalStore } from "react";
-import { MOBILE_MEDIA_QUERY as QUERY } from "./scene-profile";
-
-function subscribe(onStoreChange: () => void) {
-  const mql = window.matchMedia(QUERY);
-  mql.addEventListener("change", onStoreChange);
-  return () => mql.removeEventListener("change", onStoreChange);
-}
+import { useMediaQuery } from "@/components/ui/use-media-query";
+import { MOBILE_MEDIA_QUERY } from "./scene-profile";
 
 /**
  * True on touch-first devices (phones/tablets): the primary pointer is
@@ -14,9 +8,5 @@ function subscribe(onStoreChange: () => void) {
  * bar) independently of viewport width.
  */
 export function useCoarsePointer() {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(QUERY).matches,
-    () => false
-  );
+  return useMediaQuery(MOBILE_MEDIA_QUERY);
 }

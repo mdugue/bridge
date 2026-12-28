@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { compileInLanes, compileInTurn } from "./compile-lanes";
+import {
+  betweenCompiles,
+  compileInLanes,
+  compileInto,
+  compileInTurn,
+  compilesQueued,
+} from "./compile-lanes";
 import type { Compiling } from "./compile-lanes";
 
 interface Item {
@@ -148,4 +154,57 @@ test("the compiles on one renderer run in turn, each once the one before has set
   await settle();
   expect(third).toEqual({ settled: true, error: undefined });
   expect(other.settled).toBe(true);
+});
+
+test("a change between compiles waits for the one in flight, and goes ahead of those still waiting", async () => {
+  const renderer = {};
+  const { started, step, end } = heldSteps();
+  const changes: string[] = [];
+  // none in flight: at once
+  betweenCompiles(renderer, () => {
+    changes.push("idle");
+  });
+  expect(changes).toEqual(["idle"]);
+  const first = watch(
+    compileInTurn(renderer, async () => await step(item("a")))
+  );
+  const second = watch(
+    compileInTurn(renderer, async () => await step(item("b")))
+  );
+  await settle();
+  expect(started).toEqual(["a"]);
+  betweenCompiles(renderer, () => {
+    changes.push(`resize ${started.join("")}`);
+  });
+  expect(changes).toEqual(["idle"]);
+  end("a");
+  await settle();
+  // after a, before b starts
+  expect(first.settled).toBe(true);
+  expect(changes).toEqual(["idle", "resize a"]);
+  expect(started).toEqual(["a", "b"]);
+  expect(compilesQueued(renderer)).toBe(1);
+  end("b");
+  await settle();
+  expect(second.settled).toBe(true);
+  expect(compilesQueued(renderer)).toBe(0);
+});
+
+test("a compile is started into its target and leaves it set", async () => {
+  const set: (string | null)[] = [];
+  const renderer = {
+    setRenderTarget: (t: string | null) => {
+      set.push(t);
+    },
+  };
+  let calledWith: string | null | undefined;
+  const result = await compileInto(renderer, "mask", async () => {
+    calledWith = set.at(-1);
+    await settle();
+    return 7;
+  });
+  expect(calledWith).toBe("mask");
+  expect(result).toBe(7);
+  // nothing put back after the call
+  expect(set).toEqual(["mask"]);
 });

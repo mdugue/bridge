@@ -17,6 +17,18 @@ import type { SunState } from "./sun-rig";
 /** 14:00, the time the page opens at. */
 export const INITIAL_MINUTES = 14 * 60;
 
+/** 18 July: the day the page opens at, a summer day in full leaf. At
+ *  14:00 the sun stands near 58° over Dresden, high enough for a bright
+ *  day yet low enough that the shadows still read, and it sets after
+ *  21:00, so the time slider's warm band is wide. */
+const SUMMER_MONTH = 6;
+const SUMMER_DATE = 18;
+
+/** The summer day the page opens at, in `now`'s year (local midnight). */
+export function summerDay(now: Date): Date {
+  return new Date(now.getFullYear(), SUMMER_MONTH, SUMMER_DATE);
+}
+
 /** Local-time instant from a calendar day + minutes-of-day slider. */
 export function composeDate(day: Date, minutes: number): Date {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes);

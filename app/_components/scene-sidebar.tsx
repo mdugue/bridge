@@ -73,7 +73,7 @@ import type { PlayerPose } from "@/lib/city/pose";
 import { sunTimesOn } from "@/lib/city/sun";
 import type { TerrainBounds } from "@/lib/city/terrain-geometry";
 import { cn } from "cn";
-import type { CityWalkHandle } from "./create-app";
+import type { CityWalkHandle } from "./scene-client";
 import { DataLayersPanel } from "./data-layers-panel";
 import type { MapPicture } from "@/lib/city/minimap";
 import { Minimap } from "./minimap";
@@ -109,7 +109,7 @@ import { useSite } from "./site-context";
  *    fixed (its strengths are constants of the terms they tune).
  *  - **Erweitert** — the tools, the snapshot codec and the counters.
  *
- * It is the shadcn Sidebar in its `floating` variant: the scene stays
+ * It is the floating Sidebar (components/ui/sidebar.tsx): the scene stays
  * full-bleed underneath and the panel sits over it as a rounded card, which is
  * what the design asks for. (`inset` is the variant that insets the *main*
  * content instead — this viewer has no SidebarInset to inset.)
@@ -119,9 +119,8 @@ const SECTION_LABEL =
   "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
 
 /**
- * The date picker (react-day-picker and the date-fns under it) is the HUD's
- * only use of either, and only inside its popover, which mounts on open: it
- * loads then — or a little earlier, when a pointer or the focus reaches the
+ * The date picker (UI SDK's calendar) is used only inside its popover,
+ * which mounts on open: it loads then — or a little earlier, when a pointer or the focus reaches the
  * date (`preloadCalendar`) — in a chunk of its own. Until it lands the
  * popover holds about its size. (The import stays written out inside
  * dynamic(): Next matches the call to its chunk by it.)
@@ -138,6 +137,14 @@ const preloadCalendar = () => {
 
 /** The day on the date button, "5. März 2026" (what date-fns' `d. MMMM
  *  yyyy` in `de` wrote; the browser's own German needs no locale data). */
+/** What ends a gesture on the time slider, committed or not. */
+const GESTURE_ENDS = [
+  "pointerup",
+  "pointercancel",
+  "touchcancel",
+  "keyup",
+] as const;
+
 const DAY_LABEL = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
   month: "long",
@@ -192,9 +199,9 @@ const PctSlider = ({
       id={id}
       max={100}
       min={0}
-      onValueChange={(v) => onChange(Number(Array.isArray(v) ? v[0] : v))}
+      onValueChange={onChange}
       step={1}
-      value={[value]}
+      value={value}
     />
     {description ? (
       <FieldDescription className="text-[11px] leading-snug">
@@ -538,6 +545,10 @@ const ShadowStudy = ({
   );
 };
 
+/** The two links beside Sonne & Zeit's label. */
+const TIME_LINK =
+  "text-[11px] text-primary hover:underline disabled:pointer-events-none disabled:opacity-50";
+
 /** A date's minute of the day as a share of the day, else `fallback`. */
 const dayShare = (date: Date | null | undefined, fallback: number) =>
   isRealDate(date) ? minutesOfDay(date) / (24 * 60) : fallback;
@@ -548,6 +559,7 @@ const SunControls = ({
   latLng,
   minutes,
   onDefaultTime,
+  onNow,
   onStudy,
   ownLight,
   previewSun,
@@ -562,6 +574,8 @@ const SunControls = ({
    *  `OwnLight`): why the time does not apply, and the controls rest */
   ownLight: string | null;
   onDefaultTime: () => void;
+  /** today, at the clock's minute */
+  onNow: () => void;
   onStudy: () => void;
   previewSun: (day: Date, minutes: number) => void;
   ready: boolean;
@@ -573,24 +587,29 @@ const SunControls = ({
   // a transition) follow behind; letting go hands it over as the minute.
   const [moving, setMoving] = useState<number | null>(null);
   const shown = moving ?? minutes;
-  // A touch the system cancels ends the drag without a commit (the slider
-  // listens for the release only): hand over the minute it had reached.
+  // The slider commits only a gesture that ends on another value than it
+  // began on, and not one the system cancels: whatever ends the gesture
+  // hands over the minute it had reached, so the thumb is never left
+  // holding a minute of its own.
   const dragging = moving !== null;
   const reached = useRef<number | null>(null);
   useEffect(() => {
-    const cancel = () => {
+    const settle = () => {
       const last = reached.current;
+      reached.current = null;
       setMoving(null);
       if (last !== null) {
         updateSun(day, last);
       }
     };
     const listen = () => {
-      window.addEventListener("pointercancel", cancel);
-      window.addEventListener("touchcancel", cancel);
+      for (const type of GESTURE_ENDS) {
+        window.addEventListener(type, settle);
+      }
       return () => {
-        window.removeEventListener("pointercancel", cancel);
-        window.removeEventListener("touchcancel", cancel);
+        for (const type of GESTURE_ENDS) {
+          window.removeEventListener(type, settle);
+        }
       };
     };
     return dragging ? listen() : undefined;
@@ -613,15 +632,28 @@ const SunControls = ({
       <div className="flex items-center justify-between">
         <span className={SECTION_LABEL}>Sonne &amp; Zeit</span>
         {/* Same affordance as Darstellung's reset, one section down. */}
-        <button
-          className="text-[11px] text-primary hover:underline disabled:pointer-events-none disabled:opacity-50"
-          disabled={resting}
-          onClick={onDefaultTime}
-          title="Zurück auf 14:00 — die Tageszeit, mit der die Szene startet und auf die ihr Licht abgestimmt ist"
-          type="button"
-        >
-          Standardzeit
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            className={TIME_LINK}
+            disabled={resting}
+            id="sun-now"
+            onClick={onNow}
+            title="Heutiges Datum und aktuelle Uhrzeit"
+            type="button"
+          >
+            Jetzt
+          </button>
+          <button
+            className={TIME_LINK}
+            disabled={resting}
+            id="sun-default"
+            onClick={onDefaultTime}
+            title="Zurück auf den 18. Juli, 14:00 — der Sommertag, mit dem die Szene startet und auf den ihr Licht abgestimmt ist"
+            type="button"
+          >
+            Standardzeit
+          </button>
+        </div>
       </div>
       <div className="grid grid-cols-[1fr_auto] items-center gap-2">
         <Popover>
@@ -643,11 +675,7 @@ const SunControls = ({
             {DAY_LABEL.format(day)}
           </PopoverTrigger>
           <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              mode="single"
-              onSelect={(d) => d && updateSun(d, minutes)}
-              selected={day}
-            />
+            <Calendar onSelect={(d) => updateSun(d, minutes)} selected={day} />
           </PopoverContent>
         </Popover>
         <span className="flex h-7.5 items-center rounded-lg border px-2.5 font-medium font-mono text-xs tabular-nums">
@@ -656,29 +684,26 @@ const SunControls = ({
       </div>
       <Slider
         aria-label="Tageszeit"
-        className="[&_[data-slot=slider-range]]:bg-transparent [&_[data-slot=slider-track]]:bg-[image:var(--sun-gradient)]"
+        className="[&_[data-slot=slider-indicator]]:bg-transparent [&_[data-slot=slider-track]]:bg-[image:var(--sun-gradient)]"
         disabled={resting}
         id="sun-time"
         max={24 * 60 - 1}
         min={0}
-        onValueChange={(value, details) => {
-          const next = Number(Array.isArray(value) ? value[0] : value);
+        onValueChange={(next) => {
           reached.current = next;
           setMoving(next);
-          // a key or the input commits in the same call: the scene takes
-          // the step from there, once
-          if (details.reason === "drag" || details.reason === "track-press") {
-            previewSun(day, next);
-          }
+          // the scene follows a drag and a held key alike; the commit
+          // comes at the release
+          previewSun(day, next);
         }}
-        onValueCommitted={(value) => {
+        onValueCommit={(value) => {
           reached.current = null;
           setMoving(null);
-          updateSun(day, Number(Array.isArray(value) ? value[0] : value));
+          updateSun(day, value);
         }}
         step={1}
         style={{ "--sun-gradient": gradient } as CSSProperties}
-        value={[shown]}
+        value={shown}
       />
       <div className="flex justify-between font-mono text-[10px] text-muted-foreground leading-none">
         <span>0:00</span>
@@ -838,6 +863,8 @@ export interface SceneSidebarProps {
   look: LookValues;
   minutes: number;
   onDefaultTime: () => void;
+  /** Jetzt: today's date at the current time */
+  onNow: () => void;
   /** Bild speichern: the picture with its legend (image-export.ts) */
   onExport: () => void;
   /** the Verschattungsstudie sheet (image-export.ts) */
@@ -901,12 +928,10 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
   );
   return (
     <Sidebar
-      className="p-3 [&>[data-slot=sidebar-inner]]:rounded-xl [&>[data-slot=sidebar-inner]]:shadow-xl"
-      collapsible="offcanvas"
       // the nameplate keeps clear of it (nameplate-ask.ts)
       data-scene-cover=""
-      side="right"
-      variant="floating"
+      description="Orte, Licht, Darstellung und Werkzeuge der Szene."
+      title="Szeneneinstellungen"
     >
       <SidebarHeader className="flex-row items-center justify-between gap-2 py-3 pr-2 pl-4">
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -950,10 +975,10 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
               canTravel={props.canTravel}
               onForget={() => props.setRememberedView(null)}
               onRemember={() => {
-                const here = handleRef.current?.captureViewpoint();
-                if (here) {
-                  props.setRememberedView(here);
-                }
+                void handleRef.current
+                  ?.captureViewpoint()
+                  .then((here) => props.setRememberedView(here))
+                  .catch(() => null);
               }}
               onRestore={() => {
                 if (props.rememberedView) {
@@ -985,6 +1010,7 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
             <SunControls
               day={props.day}
               onDefaultTime={props.onDefaultTime}
+              onNow={props.onNow}
               onStudy={props.onStudy}
               latLng={info?.latLng ?? null}
               minutes={props.minutes}
@@ -1052,7 +1078,10 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
               ready={props.ready}
             />
 
-            <div className="flex flex-col gap-2 border-t px-4 pt-3 pb-3.5">
+            <div
+              className="flex flex-col gap-2 border-t px-4 pt-3 pb-3.5"
+              data-agent-confirm="Kopiert oder setzt einen Snapshot mit dem Ort der Kamera"
+            >
               <div className="flex items-center justify-between">
                 <span className={SECTION_LABEL}>Snapshot</span>
                 <span className="text-[11px] text-muted-foreground">
@@ -1172,7 +1201,6 @@ const SourcesFooter = () => {
             nothing loads from there until it is clicked. */}
         <Button
           className="ml-auto"
-          nativeButton={false}
           render={
             <a
               aria-label="Unterstützen – auf Ko-fi, öffnet in neuem Tab"

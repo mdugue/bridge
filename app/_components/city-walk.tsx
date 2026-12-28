@@ -1,6 +1,5 @@
 "use client";
 
-import { createFramePace } from "@/lib/city/frame-pace";
 import { ARRIVAL_PARAM, arrivalOf, placementOf } from "@/lib/city/geolocation";
 import { EYE_HEIGHT } from "@/lib/city/pose";
 import type { Site, ViewpointGeometry } from "@/lib/city/site";
@@ -8,25 +7,28 @@ import {
   BoxIcon,
   LocateFixedIcon,
   MessageCircleQuestionIcon,
+  SearchIcon,
   NavigationIcon,
   PlaneIcon,
   SlidersHorizontalIcon,
 } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import type { CSSProperties, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCoarsePointer } from "./use-coarse-pointer";
 import { loadPercent, loadStageStates } from "@/lib/city/load-stages";
-import { dataLayersOf } from "@/lib/city/data-layers";
+import { dataLayersOf, siteDataLayers } from "@/lib/city/data-layers";
 import { LOOK_DEFAULTS } from "@/lib/city/look-controls";
 import { createLookState } from "@/lib/city/look-state";
 import type { CameraState } from "@/lib/city/pose";
@@ -45,8 +47,8 @@ import type { Snapshot } from "@/lib/city/snapshot";
 import { arrivalOf as recoveryArrival } from "@/lib/city/gpu-recovery";
 import { restoresLook } from "@/lib/city/gpu-safety";
 import { AltitudeStick } from "./altitude-stick";
-import { bootAhead } from "./boot-ahead";
 import { BootError } from "./boot-error";
+import { flyIntoLine } from "./prompt-flight";
 import { ControlHintBar } from "./control-hints";
 import { CrashReport } from "./crash-report";
 import { startCrashReports } from "./crash-reports";
@@ -56,18 +58,19 @@ import { GpuFailureCard } from "./gpu-failure-card";
 import { pageRecovery } from "./gpu-recovery";
 import { raiseSafety, resetSafety } from "./gpu-safety";
 import { VEIL_HOLD_MS } from "./handover";
-import { streamTimings } from "./stream-timing";
-import type { CityWalkHandle } from "./create-app";
+import { createScenePace, settle, startScene } from "./scene-client";
+import type { CityWalkHandle } from "./scene-client";
 import { LoadScreen } from "./load-screen";
 import { HudToolbar } from "./hud-toolbar";
 import type { HudTool } from "./hud-toolbar";
 import type { ExportContext } from "./image-export";
 import { InquiryCard } from "./inquiry-card";
+import { PickTools } from "./pick-tools";
 import { InquiryStrip, InquiryTapRing } from "./inquiry-strip";
+import { PickSwipe } from "./pick-swipe-area";
 import { useLiveMode } from "./live-mode";
 import { LocateMessage, useHudMessage, useLocateMe } from "./locate-button";
 import type { Say } from "./locate-button";
-import { LocateOffsiteDialog } from "./locate-offsite-dialog";
 import { ModelInstruments } from "./model-instruments";
 import type { ViewMode } from "./model-rig";
 import { updatePocDebug } from "./poc-debug";
@@ -81,24 +84,50 @@ import {
 import { SceneSidebar } from "./scene-sidebar";
 import { WalkCard } from "./walk-player";
 import { useAskScene } from "./ask-scene";
+import type { AskPlace, AskScene } from "./ask-scene-tools";
+import { stepped } from "@/lib/city/pick-swipe";
 import { SidebarPace } from "./sidebar-pace";
+import { setShownPlaces } from "./shown-places";
+import { StandIns } from "./stand-ins";
+import type { PromptedPlace } from "./stand-ins";
+import { whenVisible } from "./page-visible";
 import {
   afterTask,
   createSceneStatus,
+  detailShows,
   NO_PROGRESS,
   SceneStatusContext,
   sceneReports,
   useSceneStatus,
   useSlice,
 } from "./scene-status";
+import type { AskedInquiry, AskOver } from "./scene-status";
 import type { SceneTabId } from "./scene-tabs";
 import { StreamPill } from "./stream-pill";
 import { readStoredStyle, rememberStyle } from "./style-memory";
-import { INITIAL_MINUTES, useSceneTime } from "./scene-time";
+import { INITIAL_MINUTES, summerDay, useSceneTime } from "./scene-time";
 import { useSite } from "./site-context";
 import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
-import { useOnce } from "./use-once";
+import { useLatch, useOnce } from "./use-once";
+import { TEARDOWN_WAIT_MS } from "./scene-protocol";
+import { CardAsk } from "./card-ask";
+import type { CardAnswer, CardNarration, CardQuestion } from "./card-ask";
+import { askSelection, sameSelection } from "@/lib/city/ask-selection";
+import type { AskSelection } from "@/lib/city/ask-selection";
+
+/**
+ * The off-site dialog: a chunk of its own (it brings the dialog), loaded
+ * when a fix first lands off the tiles.
+ */
+const LocateOffsiteDialog = dynamic(
+  async () => {
+    const { LocateOffsiteDialog: dialog } =
+      await import("./locate-offsite-dialog");
+    return dialog;
+  },
+  { ssr: false }
+);
 
 /**
  * *Frag die Stadt* (ADR 0056): the chat client, its tool schemas and the
@@ -107,6 +136,68 @@ import { useOnce } from "./use-once";
  * by it.)
  */
 const AskCity = dynamic(async () => await import("./ask-city"), { ssr: false });
+// the Stadtansicht (city-view-host.tsx): its chunk comes with the bridge,
+// once the chat opens or the browser offers WebMCP
+const CityViewHost = dynamic(
+  async () => {
+    const { CityViewHost: host } = await import("./city-view-host");
+    return host;
+  },
+  { ssr: false }
+);
+const CityPalette = dynamic(async () => await import("./city-palette"), {
+  ssr: false,
+});
+
+/** Flies to one place as an answer's are framed: the card's chunk. */
+async function showOne(
+  scene: AskScene,
+  place: AskPlace,
+  quiet = false,
+  pick = true
+): Promise<void> {
+  const { showPlaces } = await import("./ask-scene-tools");
+  await showPlaces(scene, { ziele: [place] }, undefined, quiet, pick);
+}
+
+/** Whether the bridge and the Stadtansicht are there: from the chat's
+ *  first opening, or at once where the browser offers WebMCP; they stay. */
+function useBridged(asking: boolean, site: string): boolean {
+  const [bridged, setBridged] = useState(false);
+  if (asking && !bridged) {
+    setBridged(true);
+  }
+  useEffect(() => {
+    const offer = async () => {
+      if (await offerWebMcp(site)) {
+        setBridged(true);
+      }
+    };
+    void offer();
+  }, [site]);
+  return bridged;
+}
+
+/** A browser that offers WebMCP gets the page's tools from the start
+ *  (agent-bridge.ts); elsewhere the bridge comes with the chat. */
+async function offerWebMcp(site: string): Promise<boolean> {
+  if (!("modelContext" in document)) {
+    return false;
+  }
+  const { pageBridge } = await import("./agent-bridge");
+  pageBridge(site);
+  return true;
+}
+
+/**
+ * The selection's stack of cards: a chunk of its own, loaded with the
+ * first pick (it brings `motion`); the Detailansicht stands alone until
+ * it is there.
+ */
+const PickStack = lazy(async () => {
+  const { PickStack: stack } = await import("./pick-stack");
+  return { default: stack };
+});
 
 /** A walk's glides take this much longer than a jump to a place: the
  *  stop's story starts on the way. */
@@ -141,9 +232,6 @@ interface StartPick {
   view?: ViewpointGeometry;
 }
 
-/** The three.js half of the viewer, loaded beside the HUD (create-app.ts). */
-const loadScene = async () => await import("./create-app");
-
 /**
  * Two phases, one handover. `loading` is the full-bleed Laden screen; `running`
  * is the live scene with the streaming pill. Nothing animates between them —
@@ -177,8 +265,9 @@ function bootFailureOf(
     : null;
 }
 
-// Evaluated once in the browser (the component is loaded with ssr: false).
-const INITIAL_DATE = new Date();
+// Evaluated once in the browser (the component is loaded with ssr: false):
+// a summer day of this year, not today; *Jetzt* sets today.
+const INITIAL_DATE = summerDay(new Date());
 
 /** A little air after the veil is gone before the heavy work resumes. */
 const STREAM_SETTLE_MS = 250;
@@ -198,9 +287,8 @@ function usePointerLocked(): boolean {
 
 /** Floating button that opens the sidebar; hidden while it is open. */
 const SettingsToggle = () => {
-  const { toggleSidebar, state, isMobile, openMobile } = useSidebar();
-  const open = isMobile ? openMobile : state === "expanded";
-  if (open) {
+  const { toggleSidebar, open, isMobile, openMobile } = useSidebar();
+  if (isMobile ? openMobile : open) {
     return null;
   }
   return (
@@ -229,6 +317,7 @@ function sceneTools({
   locate,
   mode,
   onAsk,
+  onSearch,
   onToggleMode,
   onToggleModel,
 }: {
@@ -238,6 +327,7 @@ function sceneTools({
   locate: ReturnType<typeof useLocateMe>;
   mode: ViewMode;
   onAsk: () => void;
+  onSearch: () => void;
   onToggleMode: () => void;
   onToggleModel: () => void;
 }): HudTool[] {
@@ -291,6 +381,13 @@ function sceneTools({
       onClick: onAsk,
       title:
         "Frag die Stadt: Fragen zur Stadt, mit deinem eigenen KI-Schlüssel",
+    },
+    {
+      id: "search",
+      label: "Suchen",
+      icon: SearchIcon,
+      onClick: onSearch,
+      title: "Orte, Ansichten und Bildstile suchen, oder die Stadt fragen (⌘K)",
     }
   );
   return tools;
@@ -300,13 +397,14 @@ function sceneTools({
  * The overlays that belong to the scene, not to the panel: the key hints, the
  * joystick and, opposite it, the toolbar (sceneTools) with — in fly mode —
  * the altitude stick above it. All of it
- * steps aside while the inquiry sheet covers the bottom (touch) and while
+ * steps aside while a sheet covers the bottom (touch) and while
  * the sidebar is open — on a phone the sidebar is a sheet,
  * so a joystick left mounted underneath would be a dead control the player
  * can still see.
  */
 const SceneOverlays = ({
-  asking,
+  askOver,
+  askRaised,
   coarse,
   live,
   locate,
@@ -315,11 +413,15 @@ const SceneOverlays = ({
   onMovementMode,
   onMove,
   onNorth,
+  onSearch,
   onToggleModel,
   onTurn,
 }: {
-  asking: boolean;
+  /** a phone's question sheet stands above its bar (ask-sheet.tsx) */
+  askRaised: boolean;
+  askOver: AskOver;
   coarse: boolean;
+  onSearch: () => void;
   live: ReturnType<typeof useLiveMode>;
   locate: ReturnType<typeof useLocateMe>;
   /** opens or closes Frag die Stadt */
@@ -332,18 +434,24 @@ const SceneOverlays = ({
   onToggleModel: () => void;
   onTurn: (deg: number) => void;
 }) => {
-  const { state, isMobile, openMobile } = useSidebar();
+  const { open, isMobile, openMobile } = useSidebar();
+  const asking = askOver.open;
   const mode = useSceneStatus("mode");
   const inquiry = useSceneStatus("inquiry");
   const model = mode === "model";
-  // (the inquiry sheet covers the bottom of the screen on touch)
-  if ((coarse && inquiry !== null) || (isMobile && openMobile)) {
+  // (a sheet covers the bottom of the screen on touch: the inquiry's,
+  // or the question's once it stands above its bar)
+  const sheetUp =
+    coarse && (detailShows(inquiry, askOver) || (asking && askRaised));
+  if (sheetUp || (isMobile && openMobile)) {
     return null;
   }
+  // over the question's bar on a phone
+  const lift = coarse && asking;
   // On a desktop the open panel floats at the right: Modell's instruments
   // (bottom left) are its legend and stay; the walker's controls step
   // aside as before.
-  if (!isMobile && state === "expanded") {
+  if (!isMobile && open) {
     return model ? (
       <LiveModelInstruments
         className="absolute bottom-6 left-5"
@@ -356,11 +464,19 @@ const SceneOverlays = ({
   return (
     <>
       {/* keyed: Modell's bar is its own, dismissed on its own */}
-      <ControlHintBar coarse={coarse} key={mode} model={model} />
+      {/* the bar's place is the question's while Frag die Stadt is open */}
+      {!asking && (
+        <ControlHintBar
+          coarse={coarse}
+          key={mode}
+          lifted={!coarse}
+          model={model}
+        />
+      )}
       {/* Clear of the hint bar even when it wraps to two rows on a phone.
           In Modell the joystick's place holds the instruments: the scale
           bar and the north arrow between the two quarter turns. */}
-      <div className="absolute bottom-24 left-5">
+      <div className={cn("absolute left-5", lift ? "bottom-32" : "bottom-24")}>
         {model ? (
           <LiveModelInstruments onNorth={onNorth} onTurn={onTurn} />
         ) : (
@@ -369,7 +485,12 @@ const SceneOverlays = ({
       </div>
       {/* Bottom-anchored with the toolbar last, so it stays put when fly
           mode brings the altitude stick in above it. */}
-      <div className="absolute right-5 bottom-24 flex flex-col items-center gap-3">
+      <div
+        className={cn(
+          "absolute right-5 flex flex-col items-center gap-3",
+          lift ? "bottom-32" : "bottom-24"
+        )}
+      >
         {flying && <AltitudeStick onChange={onClimb} />}
         <HudToolbar
           tools={sceneTools({
@@ -379,6 +500,7 @@ const SceneOverlays = ({
             locate,
             mode,
             onAsk,
+            onSearch,
             onToggleMode: () => onMovementMode(flying ? "walk" : "fly"),
             onToggleModel,
           })}
@@ -422,6 +544,27 @@ const nothingToClean = (): void => {
   // the boot has not begun: no scene, no listeners, no timers
 };
 
+/** How long a reload waits at most for the scene to let its GPU go (ms). */
+const RELOAD_WAIT_MS = 1000;
+/** How long a reload waits at most for the whole scene to go (ms): just
+ *  past the scene's own bound, so its answer comes first. */
+const TEARDOWN_RELOAD_WAIT_MS = TEARDOWN_WAIT_MS + 500;
+
+/** Reloads the page once the scene let its GPU go (`letGo`), failed to,
+ *  or kept silent for `waitMs`: the reload comes either way. */
+async function reloadWithin(
+  letGo: Promise<void> | undefined,
+  waitMs = RELOAD_WAIT_MS
+): Promise<void> {
+  await Promise.race([
+    letGo?.catch(() => null),
+    new Promise((resolve) => {
+      setTimeout(resolve, waitMs);
+    }),
+  ]);
+  location.reload();
+}
+
 /** (image-export.ts is the scene's: loaded with it, not with the HUD) */
 const saveImageLazily = async (
   h: CityWalkHandle,
@@ -456,6 +599,10 @@ const OffsiteDialog = ({
 }) => {
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const handleDismiss = locate.dismissOffsite;
+  // mounted from the first off-site fix on, so it can fade out when closed
+  if (!useLatch(locate.offsite !== null)) {
+    return null;
+  }
   return (
     <LocateOffsiteDialog
       offsite={locate.offsite}
@@ -524,12 +671,12 @@ const ShellLoadScreen = (props: {
   destination?: string;
   handedOver: boolean;
 }) => {
-  const { isMobile, state } = useSidebar();
+  const { isMobile, open } = useSidebar();
   const { fractions, skipped } = useSceneStatus("progress");
   return (
     <LoadScreen
       {...props}
-      besidePanel={!isMobile && state === "expanded"}
+      besidePanel={!isMobile && open}
       percent={loadPercent(fractions, skipped)}
       stages={loadStageStates(fractions, skipped)}
     />
@@ -588,13 +735,24 @@ const GpuFailure = ({
   );
 };
 
+/** The landmarks' questions stand on a desktop while no walk is under
+ *  way, asked or not: they follow the view (stand-ins.tsx). */
+function promptsStand(
+  walking: unknown,
+  coarse: boolean,
+  asking: boolean
+): boolean {
+  // the flags come and go with Frag die Stadt itself (its *Fragen*)
+  return asking && !(coarse || walking);
+}
+
 const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   const site = useSite();
   const mountRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<CityWalkHandle | null>(null);
   // the render loop's pace behind the phone's sidebar (sidebar-pace.tsx):
   // one for the page, every boot's loop asks it
-  const pace = useOnce(createFramePace);
+  const pace = useOnce(createScenePace);
   const applySceneTime = useCallback(
     (date: Date, preview?: boolean) => handleRef.current?.setSun(date, preview),
     []
@@ -702,8 +860,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
         recovery.current?.capture() ?? null
       );
     }
-    const released = handleRef.current?.releaseGpu() ?? Promise.resolve();
-    void released.then(() => location.reload());
+    void reloadWithin(handleRef.current?.releaseGpu());
   };
   /**
    * *Qualität*'s way back to full detail: level 0 from the next page on,
@@ -723,8 +880,10 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
         { kind: "reset" },
         recovery.current?.capture() ?? null
       );
-      const gone = handleRef.current?.disposeForReload() ?? Promise.resolve();
-      void gone.then(() => location.reload());
+      void reloadWithin(
+        handleRef.current?.disposeForReload(),
+        TEARDOWN_RELOAD_WAIT_MS
+      );
     }
     return true;
   };
@@ -739,7 +898,8 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   /**
    * Shows a walk's stop: a slow glide to its view (the card can be read,
    * or heard, on the way) — a jump only out of Modell, which no glide
-   * leaves —, today at the stop's hour, in its picture style.
+   * leaves —, today at the stop's hour, the light turning to it over the
+   * glide, in its picture style.
    */
   const showStop = (walk: Walk, index: number) => {
     const stop = walk.stops[index];
@@ -750,7 +910,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     if (walking === null) {
       beforeWalk.current = { at: time.current(), style: look.get().style };
     }
-    setAsking(false);
+    closeAsk();
     setWalking({ index, walk });
     // the sun travels with the camera: no jump from one hour to the next
     const hour = time.glideTo(stopDate(stop, today()));
@@ -780,12 +940,166 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   // Frag die Stadt (ask-city.tsx): its card in the walk card's place, so
   // one ends the other.
   const [asking, setAsking] = useState(false);
-  const askScene = useAskScene(handleRef, look, time, site, pace);
-  const toggleAsk = () => {
-    if (!asking && walking) {
+  // a phone's question sheet above its bar: the scene's controls yield
+  const [askSheet, setAskSheet] = useState({ raised: false, whole: false });
+  const handleAskRaised = useCallback(
+    (raised: boolean, whole: boolean) => setAskSheet({ raised, whole }),
+    []
+  );
+  // a phone's one sheet (scene-status.ts `detailShows`): the card whose
+  // question is being told stays, the selection a typed one was asked
+  // over yields to the answer
+  const [cardSpeaks, setCardSpeaks] = useState(false);
+  const [hushed, setHushed] = useState<AskedInquiry | null>(null);
+  const handleQuestion = (fromCard: boolean) => {
+    setCardSpeaks(fromCard);
+    setHushed(fromCard ? null : sceneStatus.get("inquiry"));
+  };
+  const askOver: AskOver = {
+    card: cardSpeaks,
+    hushed,
+    open: asking,
+    whole: askSheet.whole,
+  };
+  const selectedInquiry = useCallback(
+    () => sceneStatus.get("inquiry")?.inquiry ?? null,
+    [sceneStatus]
+  );
+  const askScene = useAskScene(
+    handleRef,
+    look,
+    time,
+    site,
+    pace,
+    selectedInquiry
+  );
+  // the places the last answer named: the Stadtansicht selects or shows
+  // them for an agent (city-view.tsx)
+  const [askPlaces, setAskPlaces] = useState<readonly AskPlace[]>([]);
+  const placeAsked = useCallback(
+    (name: string, fly: boolean) => {
+      const place = askPlaces.find((p) => p.name === name);
+      if (!place) {
+        return;
+      }
+      // over the open chat the selection is the answer's own
+      if (!fly) {
+        askScene.select([place], asking);
+        return;
+      }
+      void showOne(askScene, place, asking);
+    },
+    [askPlaces, askScene, asking]
+  );
+  const bridged = useBridged(asking, site.id);
+  // the palette (city-palette.tsx): loaded when first opened
+  const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearching((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  if (searching && !searched) {
+    setSearched(true);
+  }
+  // the selection's *Alle zeigen*: one view from the air that holds every
+  // pick, framed as an answer's places are (lib/city/ask-view.ts)
+  const showAllPicks = useCallback(async () => {
+    const targets = (await handleRef.current?.pickTargets()) ?? [];
+    const framed =
+      targets.length > 0
+        ? await askScene.frameView(targets, askScene.from())
+        : null;
+    if (framed) {
+      // the eye over the ground its height was framed on; the visitor's
+      // own glide, not an answer's (`askScene.show`): the chat's stop
+      // button leaves it
+      handleRef.current?.flyToViewpoint(
+        framed.view,
+        framed.ground === undefined ? {} : { ground: framed.ground }
+      );
+    }
+  }, [askScene]);
+  // a question the Detailansicht asks, until the chat takes it, and its
+  // answer told back there
+  const [cardQuestion, setCardQuestion] = useState<CardQuestion | null>(null);
+  const [narration, setNarration] = useState<CardNarration | null>(null);
+  const cardCount = useRef(0);
+  const askAbout = (text: string, about: AskSelection) => {
+    if (walking) {
       endWalk();
     }
-    setAsking((open) => !open);
+    setAsking(true);
+    setCardSpeaks(true);
+    cardCount.current += 1;
+    const n = cardCount.current;
+    setCardQuestion({ about, n, text });
+    setNarration({
+      about,
+      failed: false,
+      model: "",
+      n,
+      question: text,
+      text: "",
+    });
+  };
+  // a question typed in the palette: the chat opens and asks it
+  const askTyped = (text: string) => {
+    if (walking) {
+      endWalk();
+    }
+    setAsking(true);
+    cardCount.current += 1;
+    setCardQuestion({ n: cardCount.current, text });
+  };
+  // a landmark's flag: the camera flies to it while the question glides
+  // into the line and is asked, not after the answer came
+  const askPrompted = (
+    question: string,
+    place: PromptedPlace,
+    flag: HTMLElement
+  ) => {
+    void showOne(askScene, place, true, false);
+    void flyIntoLine(flag);
+    askTyped(question);
+  };
+  const handleCardAnswer = (answer: CardAnswer) => {
+    setNarration((told) =>
+      told?.n === answer.n ? { ...told, ...answer } : told
+    );
+  };
+  // the chat has the question: a chat opened again does not ask it twice
+  const handleCardTaken = (n: number) => {
+    setCardQuestion((asked) => (asked?.n === n ? null : asked));
+  };
+  // closed before it took the question (no key given): nothing is told
+  const closeAsk = () => {
+    setAsking(false);
+    setCardSpeaks(false);
+    setHushed(null);
+    setAskPlaces([]);
+    // the answer's places stand in no longer (stand-ins.tsx)
+    setShownPlaces([]);
+    if (cardQuestion) {
+      setCardQuestion(null);
+      setNarration((told) => (told?.n === cardQuestion.n ? null : told));
+    }
+  };
+  const toggleAsk = () => {
+    if (asking) {
+      closeAsk();
+      return;
+    }
+    if (walking) {
+      endWalk();
+    }
+    setAsking(true);
   };
   const endWalk = () => {
     // ended on the way: the camera stays where it is, not flying on alone
@@ -915,39 +1229,29 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     lastBoot.current = new Promise((resolve) => {
       settled = resolve;
     });
-    // The tileset and the first tile's contents, asked for beside the
-    // scene's chunk (boot-ahead.ts) — once the last boot's teardown is
-    // through: what they bring is not held beside the scene that goes (a
+    // The scene starts once the last boot's teardown is through: what it
+    // asks for (boot-ahead.ts: the tileset and the first tile's contents,
+    // beside the scene's chunk) is not held beside the scene that goes (a
     // phone's peak at a change of place). The first boot waits on nothing.
     const initialCamera = start ? start.camera : arrival.snapshot?.camera;
-    const ahead = previous.then(() =>
-      aborter.signal.aborted
-        ? undefined
-        : bootAhead(
-            new URL(tilesetUrl, window.location.href).href,
-            { initialCamera, initialView: start?.view },
-            aborter.signal
-          )
-    );
-    void ahead
-      .then(loadScene)
-      .then(async ({ createCityWalkApp }) => {
+    void previous
+      .then(async () => {
         if (aborter.signal.aborted) {
           throw new DOMException("CityWalk startup aborted", "AbortError");
         }
-        return await createCityWalkApp({
+        return await startScene({
           container,
           budget,
           look,
+          pace,
           site,
           tilesetUrl,
-          ahead: await ahead,
           initialCamera,
           initialView: start?.view,
           initialDate: timeNow(),
           signal: aborter.signal,
           trail,
-          pace,
+          reloadable: () => recoveries.recoverable(budget.safety),
           // Everything the scene only reports goes to the store, for the
           // widgets that show it (scene-status.ts) — while this boot is
           // the page's.
@@ -955,17 +1259,32 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             footprints: () => handleRef.current?.getFootprints(),
             live: () => !aborter.signal.aborted,
           }),
-          // A loss raises the level as this page's (`by`): after its own
-          // memory emergency the same incident, renewed rather than raised
-          // again (gpu-safety.ts).
-          onGpuLost: (how) =>
-            !aborter.signal.aborted &&
-            recoveries.onLoss(how, recovery.current?.capture() ?? null, {
-              level: budget.safety,
-              raise: (from) => raiseSafety(from, { by: trail.startedAt }),
-            })
-              ? () => location.reload()
-              : null,
+          // The render stopped and the scene freed its GPU: a loss raises
+          // the level as this page's (`by`) — after its own memory
+          // emergency the same incident, renewed rather than raised again
+          // (gpu-safety.ts) — and the page reloads where the player stood
+          // once in view; one it may not recover from says so.
+          onReload: (how) => {
+            if (aborter.signal.aborted) {
+              return;
+            }
+            const recovers = recoveries.onLoss(
+              how,
+              recovery.current?.capture() ?? null,
+              {
+                level: budget.safety,
+                raise: (from) => raiseSafety(from, { by: trail.startedAt }),
+              }
+            );
+            if (recovers) {
+              whenVisible(() => location.reload());
+            } else {
+              sceneStatus.set("gpuFailure", `GPU ${how}`);
+            }
+          },
+          onRaiseSafety: () => {
+            raiseSafety(budget.safety, { by: trail.startedAt });
+          },
           onFollowEnd: () => {
             if (!aborter.signal.aborted) {
               liveEnded.current();
@@ -973,10 +1292,10 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
           },
         });
       })
-      .then((h) => {
+      .then((h): Promise<void> | null => {
         if (aborter.signal.aborted) {
-          h.dispose();
-          return null;
+          // the next boot waits for this one's teardown (lastBoot)
+          return h.dispose();
         }
         handle = h;
         handleRef.current = h;
@@ -1018,13 +1337,9 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
         // Then the glass is removed, in one frame, with nothing in between.
         veilTimer = setTimeout(() => {
           setVeilUp(false);
-          // how late the veil's timer fired after the light stage: what a
-          // busy page shows as a load frozen at 52 % (stream-timing.ts)
-          streamTimings.markOnce("boot:veil-drop");
-          const light = streamTimings.markedAt("boot:light-done");
-          if (light !== undefined) {
-            streamTimings.since("boot:light-to-veil", light);
-          }
+          // the trace's veil marks are the scene's: its thread times the
+          // light stage and the load (stream-timing.ts)
+          h.veilDropped();
         }, VEIL_HOLD_MS);
         // The dressing (vegetation, lamps, rails, walls) and the terrain BVHs wait until
         // then: each is a long synchronous task, and the frames while the city
@@ -1067,7 +1382,16 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
       clearTimeout(veilTimer);
       clearTimeout(streamFallback);
       handleRef.current = null;
-      handle?.dispose();
+      if (handle) {
+        // the next boot waits for this teardown too: a worker ends up to
+        // seconds later, and two devices are not held at once
+        const gone = handle.dispose();
+        const booted = lastBoot.current;
+        lastBoot.current = (async () => {
+          await booted;
+          await gone;
+        })();
+      }
       // The hook must not keep a disposed scene callable (or alive): the
       // next boot republishes.
       updatePocDebug({
@@ -1241,6 +1565,18 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
 
           {booted && (
             <>
+              <StandIns
+                answered={askPlaces}
+                onPrompt={askPrompted}
+                prompting={promptsStand(walking, coarse, asking)}
+                handleRef={handleRef}
+                onStop={(i) => {
+                  if (walking) {
+                    showStop(walking.walk, i);
+                  }
+                }}
+                stops={walking?.walk.stops}
+              />
               <CentreMark shown={immersive || aimingCentre} />
 
               {/* The loading screen, at pill size. It retires itself once the
@@ -1256,10 +1592,47 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 onTab={setTab}
               />
 
+              {searched && (
+                <CityPalette
+                  layers={siteDataLayers(site.dataLayers).map((d) => ({
+                    key: d.key,
+                    label: d.label,
+                    on: lookValues[d.key],
+                  }))}
+                  onAsk={askTyped}
+                  onLayer={(key, on) => look.set({ [key]: on })}
+                  onMode={(m) => handleRef.current?.setViewMode(m)}
+                  onOpenChange={setSearching}
+                  onPlace={(p) => {
+                    void showOne(askScene, p);
+                  }}
+                  onStyle={(style) => look.set({ style })}
+                  open={searching}
+                  site={site.id}
+                />
+              )}
+              {bridged && (
+                <CityViewHost
+                  dataLayers={site.dataLayers}
+                  handleRef={handleRef}
+                  look={look}
+                  lookValues={lookValues}
+                  onPlace={placeAsked}
+                  places={askPlaces.map((p) => p.name)}
+                  time={time}
+                />
+              )}
               {asking && (
                 <AskCity
+                  cardQuestion={cardQuestion}
                   coarse={coarse}
-                  onClose={() => setAsking(false)}
+                  onCardAnswer={handleCardAnswer}
+                  onCardTaken={handleCardTaken}
+                  onClose={closeAsk}
+                  detail={askOver}
+                  onPlaces={setAskPlaces}
+                  onQuestion={handleQuestion}
+                  onRaised={handleAskRaised}
                   scene={askScene}
                   site={site.id}
                 />
@@ -1270,22 +1643,38 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   index={walking.index}
                   onClose={endWalk}
                   onIndex={(i) => showStop(walking.walk, i)}
+                  onPlace={(place) => handleRef.current?.pickPlaces([place])}
                   walk={walking.walk}
                 />
               )}
               <InquiryPanel
+                askOver={askOver}
                 coarse={coarse}
-                onClose={closeInquiry}
+                narration={narration}
+                onAsk={askAbout}
+                onActivate={(i) => handleRef.current?.selectPick(i)}
+                onAdding={(on) => handleRef.current?.setAddingPicks(on)}
+                onClose={() => {
+                  setCardSpeaks(false);
+                  closeInquiry();
+                }}
                 onPreview={(i) => handleRef.current?.previewCandidate(i)}
+                onRemove={(i) => {
+                  handleRef.current?.removePick(i);
+                }}
                 onSelect={(i) => {
-                  handleRef.current?.selectCandidate(i);
+                  settle(handleRef.current?.selectCandidate(i));
+                }}
+                onShowAll={() => {
+                  void showAllPicks();
                 }}
               />
               {/* a phone's walk sheet owns the bottom: the stick and the
                   toolbar would stand under it (a drag still looks about) */}
               {!(coarse && walking) && (
                 <SceneOverlays
-                  asking={asking}
+                  askOver={askOver}
+                  askRaised={askSheet.raised}
                   coarse={coarse}
                   onAsk={toggleAsk}
                   live={live}
@@ -1294,6 +1683,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                   onMovementMode={(m) => handleRef.current?.setMovementMode(m)}
                   onMove={(x, y) => handleRef.current?.setMoveInput(x, y)}
                   onNorth={() => handleRef.current?.turnModelTo(0)}
+                  onSearch={() => setSearching(true)}
                   onToggleModel={() => handleRef.current?.toggleModel()}
                   onTurn={(deg) => handleRef.current?.turnModel(deg)}
                 />
@@ -1354,8 +1744,9 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             }
             setAsking(true);
           }}
-          onDefaultTime={() => time.set(time.day, INITIAL_MINUTES)}
+          onDefaultTime={() => time.set(INITIAL_DATE, INITIAL_MINUTES)}
           onExport={exportImage}
+          onNow={() => time.setInstant(new Date())}
           onStudy={exportStudy}
           onTab={setTab}
           onTeleport={(x, y) => {
@@ -1407,41 +1798,69 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   );
 };
 
-/**
- * The viewer under the tooltips' provider (the panel's open at once: its
- * delay). Here, not in the root layout: no other page shows a tooltip,
- * and each would load the tooltips' code for it.
- */
-const CityWalkWithTooltips = (props: Props) => (
-  <TooltipProvider>
-    <CityWalk {...props} />
-  </TooltipProvider>
-);
-
-export default CityWalkWithTooltips;
+export default CityWalk;
 
 /**
- * The asked thing's card and what else the ray met: on a desktop one
- * column at the left, the card over the list; on a touch screen the sheet
- * with the chips above it. The tap's ring either way.
+ * The asked thing's card, what else the ray met and the selection: on a
+ * desktop one column at the left, the selection over the card over the
+ * list; on a touch screen one sheet, the selection's tools its first row
+ * and the ray's chips above it. The tap's ring either way.
  */
 const InquiryPanel = ({
+  askOver,
   coarse,
+  narration,
+  onAsk,
+  onActivate,
+  onAdding,
   onClose,
   onPreview,
+  onRemove,
   onSelect,
+  onShowAll,
 }: {
+  /** what Frag die Stadt asks of the card while it is open */
+  askOver: AskOver;
   coarse: boolean;
+  /** the answer to a question this card asked */
+  narration: CardNarration | null;
+  onAsk: (question: string, about: AskSelection) => void;
+  onActivate: (index: number) => void;
+  onAdding: (on: boolean) => void;
   onClose: () => void;
   onPreview: (index: number | null) => void;
+  onRemove: (index: number) => void;
   onSelect: (index: number) => void;
+  onShowAll: () => void;
 }) => {
   const asked = useSceneStatus("inquiry");
   const provenanceUrl = useSceneStatus("site")?.provenanceUrl ?? null;
-  if (!asked) {
+  // a phone shows one sheet: an answer's own selection stays in the
+  // city, under the answer, until one of its places is asked for
+  if (!asked || (coarse && !detailShows(asked, askOver))) {
     return null;
   }
-  const { along, inquiry } = asked;
+  const { along, inquiry, picked } = asked;
+  // the open card's × (and Esc, and the sheet swiped away) closes that
+  // card: among several picks it leaves the selection and the next comes
+  // forward; the last one closes the question
+  const closeCard =
+    picked.picks.length > 1 ? () => onRemove(picked.active) : onClose;
+  const stack = (card: ReactNode) => (
+    <Suspense fallback={card}>
+      <PickStack
+        active={picked.active}
+        adding={picked.adding}
+        onActivate={onActivate}
+        onAdding={onAdding}
+        onRemove={onRemove}
+        onShowAll={onShowAll}
+        picks={picked.picks}
+      >
+        {card}
+      </PickStack>
+    </Suspense>
+  );
   const strip = along && (
     <InquiryStrip
       along={along}
@@ -1450,12 +1869,39 @@ const InquiryPanel = ({
       sheet={coarse}
     />
   );
+  const shown = askSelection(inquiry);
   const card = (
     <InquiryCard
+      ask={
+        <CardAsk
+          inquiry={inquiry}
+          narration={
+            narration && shown && sameSelection(narration.about, shown)
+              ? narration
+              : null
+          }
+          onAsk={onAsk}
+        />
+      }
       inquiry={inquiry}
-      onClose={onClose}
+      onClose={closeCard}
       provenanceUrl={provenanceUrl}
       sheet={coarse}
+      tools={
+        coarse && (
+          <PickTools
+            active={picked.active}
+            adding={picked.adding}
+            count={picked.picks.length}
+            onAdding={onAdding}
+            onShowAll={onShowAll}
+            onStep={(by) =>
+              onActivate(stepped(picked.active, by, picked.picks.length))
+            }
+            sheet
+          />
+        )
+      }
     />
   );
   return (
@@ -1464,11 +1910,23 @@ const InquiryPanel = ({
       {coarse ? (
         <>
           {strip}
-          {card}
+          {/* a sideways swipe across the sheet leafs through the picks */}
+          <PickSwipe
+            enabled={picked.picks.length > 1}
+            onStep={(by) =>
+              onActivate(stepped(picked.active, by, picked.picks.length))
+            }
+          >
+            {card}
+          </PickSwipe>
         </>
       ) : (
-        <div className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-[min(22rem,calc(100%-2rem))] lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem] flex-col items-stretch gap-2">
-          {card}
+        <div
+          // Frag die Stadt's question stands beside this column (its
+          // ASK_DOCK takes these widths): neither moves for the other
+          className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-[min(22rem,calc(100%-2rem))] flex-col items-stretch gap-2 lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem]"
+        >
+          {stack(card)}
           {strip}
         </div>
       )}

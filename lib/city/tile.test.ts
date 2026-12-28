@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { DRESDEN } from "../../sites/dresden";
+import { facadeColourSource } from "./facade-colours-file";
 import {
   wallSourceFile,
   cityMeshSourceFiles,
@@ -43,6 +44,8 @@ test("the cadastre, hedges and scan crowns are optional side files", () => {
   expect(a.trees).toEqual({
     file: "trees_33412_5656_2_sn.geojson",
     required: false,
+    // a source of the tile's tree files, never served itself
+    source: true,
   });
   expect(a.lowveg.file).toBe("lowveg_33412_5656_2_sn.geojson");
   // Only tiles with a laser scan have them; prepare-data names the file in
@@ -184,6 +187,7 @@ test("every file a bake step writes or reads is one the build knows", () => {
     kerbSourceFile(DRESDEN, PRIMARY_TILE),
     stairSourceFile(DRESDEN, PRIMARY_TILE),
     terraceSourceFile(DRESDEN, PRIMARY_TILE),
+    facadeColourSource(DRESDEN, PRIMARY_TILE),
   ];
   for (const path of sources) {
     known.add(nodePath.basename(path));

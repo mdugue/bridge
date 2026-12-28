@@ -15,7 +15,8 @@
  *   2. until the first frame, what it waits for: the boot tile's coarse
  *      ground and far buildings (its fine ground parsing beside them,
  *      rasters and all, held the first frame up by a third, headless; its
- *      baked buildings twice the far ones' bytes),
+ *      baked buildings twice the far ones' bytes) — and while those are
+ *      on the line nothing else downloads at all (boot-line.ts),
  *   3. in view before out of view (the shadow camera's),
  *   4. nearer before farther, the coarse ground counted `COARSE_LEAD_M`
  *      nearer than it is: it is small (0.5 MB of glTF), and a tile with
@@ -45,9 +46,9 @@ export interface OrderedTile {
 
 /**
  * What a content is, by its published name (`buildTileset` and
- * scripts/prepare-data.ts: `terrain_<id>_l1`, `city_<id>_far`,
- * `city_<id>`, `terrain_<id>_l0`, each `.<hash>.glb.gz`). Lower comes
- * first on one tile.
+ * scripts/prepare-data.ts: `terrain_<id>_l1`, `city_<id>_q<n>_far`,
+ * `city_<id>_q<n>`, `terrain_<id>_l0`, each `.<hash>.glb.gz`; a quarter's
+ * buildings rank as the tile's). Lower comes first on one tile.
  */
 export const CONTENT_RANK = {
   coarse: 0,
@@ -73,13 +74,14 @@ export function contentRank(uri: string | undefined): number {
 }
 
 /** The site tile a content belongs to, from its published name
- *  (`city_<id>[_far].<hash>…`, `terrain_<id>_l<n>.<hash>…`); null for
- *  anything else. */
+ *  (`city_<id>[_q<n>][_far].<hash>…`, `terrain_<id>_l<n>.<hash>…`); null
+ *  for anything else. */
 export function siteTileOf(uri: string | undefined): string | null {
   const name = uri?.slice(uri.lastIndexOf("/") + 1) ?? "";
   return (
-    /^(?:city|terrain)_(?<id>.+?)(?:_far|_l\d)?\.[^.]+\.glb/u.exec(name)?.groups
-      ?.id ?? null
+    /^(?:city|terrain)_(?<id>.+?)(?:_q\d)?(?:_far|_l\d)?\.[^.]+\.glb/u.exec(
+      name
+    )?.groups?.id ?? null
   );
 }
 

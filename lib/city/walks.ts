@@ -10,8 +10,10 @@
  * by Claude wherever it shows; the facts carry their sources (ADR 0042,
  * ADR 0055). No THREE, no DOM.
  */
+import * as PMath from "./portable-math";
 import { isRenderStyle } from "./render-style";
 import type { RenderStyle } from "./render-style";
+import type { SpokenPart } from "./spoken";
 import type { MovementMode, ViewpointGeometry } from "./site";
 import type { CameraStateJson } from "./snapshot";
 
@@ -165,9 +167,9 @@ export function stopView(stop: WalkStop): ViewpointGeometry {
   const [ax, ay, az] = stop.at;
   const dx = ax - fx;
   const dy = ay - fy;
-  const run = Math.hypot(dx, dy);
-  const heading = (Math.atan2(dx, dy) * DEG + 360) % 360;
-  const pitch = Math.atan2(az - (stop.ground + above), Math.max(run, 1)) * DEG;
+  const run = PMath.hypot(dx, dy);
+  const heading = (PMath.atan2(dx, dy) * DEG + 360) % 360;
+  const pitch = PMath.atan2(az - (stop.ground + above), Math.max(run, 1)) * DEG;
   return {
     epsg: { x: fx, y: fy },
     aboveGround: above,
@@ -242,8 +244,28 @@ export function stopNotes(stop: WalkStop, today: Date): string[] {
   return season ? [...days, season] : days;
 }
 
-/** The closer look's label on the card. */
+/** The closer look's label, on the card and in the voice. */
 export const CLOSER_LABEL = "Genauer hingesehen";
+
+/** What the voice reads at a stop: its title (set off, a little
+ *  slower), its story, today's notes and the closer look after its label
+ *  — the sources stay on the card. */
+export function stopSpeech(
+  stop: WalkStop,
+  notes: readonly string[]
+): SpokenPart[] {
+  return [
+    { tone: "title", text: `${stop.title}.` },
+    { tone: "story", text: stop.text },
+    ...notes.map((text): SpokenPart => ({ tone: "aside", text })),
+    ...(stop.closer
+      ? [
+          { tone: "label", text: `${CLOSER_LABEL}.` } as const,
+          { tone: "aside", text: stop.closer } as const,
+        ]
+      : []),
+  ];
+}
 
 // --- checks ----------------------------------------------------------------------
 
@@ -418,8 +440,7 @@ export function walkProblems(walk: Walk): string[] {
     out.push(`${walk.id}: a walk has at least two stops`);
   }
   const ids = new Set<string>();
-  for (let i = 0; i < stops.length; i += 1) {
-    const stop = stops[i];
+  for (const [i, stop] of stops.entries()) {
     if (ids.has(stop.id)) {
       out.push(`${walk.id}: stop id ${stop.id} twice`);
     }

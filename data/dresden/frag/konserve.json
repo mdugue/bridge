@@ -1,0 +1,139 @@
+{
+  "site": "dresden",
+  "by": "Claude Opus 5.5",
+  "written": "2026-12-09",
+  "antworten": [
+    {
+      "id": "frauenkirche-erbauer",
+      "frage": "Wer baute die Frauenkirche?",
+      "text": [
+        "Die Frauenkirche entwarf George Bähr; als Baubeginn nennt Wikidata 1726.",
+        "Am 15. Februar 1945 stürzte sie ein, später folgte die bauliche Rekonstruktion. Gebaut ist sie aus Postaer Sandstein, und sie ist gut 91 Meter hoch."
+      ],
+      "orte": ["Q157229"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q157229" }],
+      "folgefragen": ["Was steht rund um die Frauenkirche?", "Wie sieht der Neumarkt am Abend aus?"]
+    },
+    {
+      "id": "semperoper-architekt",
+      "frage": "Wer hat die Semperoper entworfen?",
+      "text": [
+        "Die Semperoper ist nach ihrem Architekten Gottfried Semper benannt.",
+        "Das Haus im Stil der Neorenaissance wurde 1878 eröffnet und ist aus Sandstein gebaut. Wikidata verzeichnet in seiner Geschichte einen Brand und eine bauliche Rekonstruktion."
+      ],
+      "orte": ["Q127097"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q127097" }],
+      "folgefragen": ["Was steht am Theaterplatz noch?"]
+    },
+    {
+      "id": "zwinger",
+      "frage": "Was ist der Zwinger?",
+      "text": [
+        "Der Zwinger ist ein Palast der Barockarchitektur, entworfen von Matthäus Daniel Pöppelmann.",
+        "Auftraggeber war August der Starke; als Entstehung nennt Wikidata 1711."
+      ],
+      "orte": ["Q155107"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q155107" }],
+      "folgefragen": ["Was baute Pöppelmann noch in Dresden?"]
+    },
+    {
+      "id": "residenzschloss",
+      "frage": "Was ist im Residenzschloss?",
+      "text": [
+        "Im Residenzschloss Dresden sind unter anderem das Kupferstichkabinett Dresden und das Münzkabinett zu Hause.",
+        "Gebaut haben daran Baumeister von der Renaissance bis zur Neorenaissance, darunter Wolf Caspar von Klengel und Matthäus Daniel Pöppelmann."
+      ],
+      "orte": ["Q167314"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q167314" }],
+      "folgefragen": ["Was steht neben dem Schloss?"]
+    },
+    {
+      "id": "hofkirche",
+      "frage": "Wer baute die Katholische Hofkirche?",
+      "text": [
+        "Die Katholische Hofkirche entwarf Gaetano Chiaveri; Auftraggeber waren August III. und Maria Josepha von Österreich.",
+        "Sie ist der Dreifaltigkeit geweiht und heute Kathedrale. Sie ist 86 Meter hoch."
+      ],
+      "orte": ["Q666935"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q666935" }],
+      "folgefragen": ["Wie sieht die Hofkirche nachts aus?"]
+    },
+    {
+      "id": "kreuzkirche-hoehe",
+      "frage": "Wie hoch ist die Kreuzkirche?",
+      "text": [
+        "Die Kreuzkirche ist 94 Meter hoch.",
+        "Den Barockbau entwarf Johann George Schmidt. Als Entstehung nennt Wikidata das Jahr 1170."
+      ],
+      "orte": ["Q301607"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q301607" }],
+      "folgefragen": ["Was ist höher, die Kreuzkirche oder die Frauenkirche?"]
+    },
+    {
+      "id": "yenidze",
+      "frage": "Warum sieht die Yenidze so orientalisch aus?",
+      "text": [
+        "Die Yenidze war eine Zigarettenfabrik: die Orientalische Tabak- und Zigarettenfabrik Yenidze.",
+        "Martin Hammitzsch gab ihr eine orientalisierende Architektur, gebaut aus Stahlbeton. Entstanden ab 1907 und eröffnet 1909, ist sie 62 Meter hoch."
+      ],
+      "orte": ["Q512953"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q512953" }],
+      "folgefragen": ["Was ist die Yenidze heute?"]
+    },
+    {
+      "id": "blaues-wunder",
+      "frage": "Wann wurde das Blaue Wunder eröffnet?",
+      "text": [
+        "Die Brücke Blaues Wunder wurde am 15. Juli 1893 eröffnet.",
+        "Gebaut wurde sie aus Stahl ab 1891. Sie ist nach Loschwitz benannt; Blaues Wunder ist ihr Spitzname."
+      ],
+      "orte": ["Q567518"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q567518" }],
+      "folgefragen": ["Was steht in Loschwitz?"]
+    },
+    {
+      "id": "rathausturm",
+      "frage": "Wie hoch ist das Neue Rathaus?",
+      "text": [
+        "Das Neue Rathaus ist 100,3 Meter hoch.",
+        "Als Entstehung nennt Wikidata den 1. Oktober 1910."
+      ],
+      "orte": ["Q1980363"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q1980363" }],
+      "folgefragen": ["Was steht rund um das Rathaus?"]
+    },
+    {
+      "id": "kulturpalast",
+      "frage": "Was ist der Kulturpalast?",
+      "text": [
+        "Der Kulturpalast Dresden ist ein Kulturhaus.",
+        "Entworfen haben ihn Leopold Wiel und Wolfgang Hänsch; eröffnet wurde er am 2. Oktober 1969."
+      ],
+      "orte": ["Q1791798"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q1791798" }],
+      "folgefragen": ["Was steht am Altmarkt?"]
+    },
+    {
+      "id": "japanisches-palais",
+      "frage": "Wer baute das Japanische Palais?",
+      "text": [
+        "Am Japanischen Palais arbeiteten Matthäus Daniel Pöppelmann, Zacharias Longuelune, Jean de Bodt und Johann Christoph Knöffel.",
+        "Auftraggeber war August der Starke."
+      ],
+      "orte": ["Q468137"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q468137" }],
+      "folgefragen": ["Was steht am Palaisplatz?"]
+    },
+    {
+      "id": "albertinum",
+      "frage": "Nach wem ist das Albertinum benannt?",
+      "text": [
+        "Das Albertinum ist nach Albert von Sachsen benannt.",
+        "Heute ist es ein Kunstmuseum; als Entstehung nennt Wikidata 1887."
+      ],
+      "orte": ["Q699780"],
+      "quellen": [{ "label": "Wikidata", "url": "https://www.wikidata.org/wiki/Q699780" }],
+      "folgefragen": ["Was steht an der Brühlschen Terrasse?"]
+    }
+  ]
+}
