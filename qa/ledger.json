@@ -415,7 +415,7 @@
       "gzip": 1140512,
       "workerOnly": {
         "files": 8,
-        "gzip": 33573
+        "gzip": 33577
       }
     },
     "phoneLiteSpawnCache": {
