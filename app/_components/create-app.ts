@@ -172,7 +172,7 @@ import { fetchOptionalBinary, isAbortError } from "./fetch-optional";
 import { readFootprints } from "@/lib/city/footprint-pack";
 import type { FootprintPack } from "@/lib/city/footprint-pack";
 import type { MovementMode } from "./fps-movement";
-import { NO_GPU_MESSAGE } from "./gpu-support";
+import { NO_GPU_MESSAGE } from "@/lib/city/no-gpu";
 import { pageLeaving } from "./net-gate";
 import { createSceneFog, installSceneFog, VALLEY_HAZE } from "./height-fog";
 import type { KeyboardActions } from "./keyboard-controls";

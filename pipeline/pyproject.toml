@@ -15,12 +15,12 @@ dependencies = [
   "scikit-image==0.26.0",
   "scipy==1.18.1",
   "shapely==2.2.0",
-  "tokenizers==0.23.3",
+  "tokenizers==1.0.0",
   "zipfile-deflate64==0.2.0",
 ]
 
 [dependency-groups]
-dev = ["pyright[nodejs]==1.1.414", "pytest==9.2.0", "ruff==0.17.6"]
+dev = ["pyright[nodejs]==1.1.414", "pytest==9.2.0", "ruff==0.17.8"]
 
 [tool.uv]
 package = false
