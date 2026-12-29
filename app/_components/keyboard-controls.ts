@@ -88,7 +88,7 @@ export function isControlKey(
  * over the canvas (stand-ins.tsx), whose typing finds a place by its name
  * — W, A, S and D there spell, they do not walk.
  */
-export function ownsKeys(target: EventTarget | null): boolean {
+function ownsKeys(target: EventTarget | null): boolean {
   const el = target as { closest?: (selector: string) => unknown } | null;
   return el?.closest?.("[data-keys-own]") != null;
 }

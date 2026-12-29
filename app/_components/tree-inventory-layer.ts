@@ -1,4 +1,11 @@
-import { Color, Group, Matrix4, Quaternion, Vector3 } from "three/webgpu";
+import {
+  Color,
+  Group,
+  MathUtils,
+  Matrix4,
+  Quaternion,
+  Vector3,
+} from "three/webgpu";
 import type { BufferGeometry } from "three/webgpu";
 import { familyLook, TRUNK_BASE } from "@/lib/city/tree-family";
 import { ageLook } from "@/lib/city/tree-age";
@@ -74,16 +81,11 @@ import type {
  * LOD.
  */
 
-const smoothstep = (a: number, b: number, x: number): number => {
-  const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
-  return t * t * (3 - 2 * t);
-};
-
 /** Fastigiate flame: a sphere whose upper half tapers to a soft point. */
 const flame: SilhouetteMap = (dy) => {
   const y = (dy + 1) / 2;
   const r = Math.sqrt(Math.max(0, 1 - dy * dy));
-  return { r: r * (1.08 - 0.55 * smoothstep(0.3, 1, y)), y };
+  return { r: r * (1.08 - 0.55 * MathUtils.smoothstep(y, 0.3, 1)), y };
 };
 
 /** Weeping: a dome on top, a folded curtain hanging almost to the ground,

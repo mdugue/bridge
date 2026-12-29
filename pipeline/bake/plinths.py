@@ -207,10 +207,9 @@ class Taken:
 
 
 def run(tile: Tile) -> None:
-    city_path = tile.data / "cityjson" / f"lod2_{tile.id}.city.json"
-    if not city_path.exists() or not tile.dgm.exists():
+    if not tile.cityjson.exists() or not tile.dgm.exists():
         return
-    city = json.loads(city_path.read_text())
+    city = json.loads(tile.cityjson.read_text())
     ids, polys = footprints(city)
     heights = object_heights(city)
     tree = shapely.STRtree(polys)

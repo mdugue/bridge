@@ -233,9 +233,6 @@ function fits(claim: Claim, known: number): boolean {
   return Math.abs(n - known) <= Math.max(0.5, known * MEASURE_SLACK);
 }
 
-/** A string folded for a whole-word match: lower case, its words between
- *  single spaces, a space at either end. */
-
 /** The sources that hold a claim, none when nothing does. */
 function sourcesFor(claim: Claim, known: readonly Known[]): string[] {
   return known.flatMap((k) =>

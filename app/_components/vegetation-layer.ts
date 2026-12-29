@@ -1452,28 +1452,35 @@ function crownMesh(
   return mesh;
 }
 
-/** The precomputed trees' bark on their trunks (slots from `first`); the
- *  canopy's trunks keep the material's own colour. Nothing to paint, no
- *  tint buffer. */
-function paintBark(
-  trunks: Instances,
-  first: number,
-  extras: TreeInstance[]
-): void {
+/** The precomputed trees' bark on their trunks; a trunk without one keeps
+ *  the material's own colour. Nothing to paint, no tint buffer. */
+function paintBark(trunks: Instances, extras: TreeInstance[]): void {
   if (!extras.some((e) => e.bark)) {
     return;
   }
   const white = new Color(1, 1, 1);
-  for (let i = 0; i < first; i += 1) {
-    trunks.setColorAt(i, white);
-  }
   for (let i = 0; i < extras.length; i += 1) {
-    const e = extras[i];
-    trunks.setColorAt(first + i, e.bark ?? white);
+    trunks.setColorAt(i, extras[i].bark ?? white);
   }
   if (trunks.instanceTints) {
     trunks.instanceTints.needsUpdate = true;
   }
+}
+
+/** The register's own trunks, on their own matrices and in their bark. */
+function registerTrunks(
+  geo: BufferGeometry,
+  material: Material,
+  extras: TreeInstance[]
+): Instances {
+  const trunks = new Instances(geo, material, extras.length);
+  trunks.castShadow = true;
+  for (let i = 0; i < extras.length; i += 1) {
+    trunks.setMatrixAt(i, extras[i].trunk);
+  }
+  paintBark(trunks, extras);
+  finishInstances(trunks);
+  return trunks;
 }
 
 /**
@@ -1504,14 +1511,7 @@ function buildTreeCell(
   const crowned = extras.filter((e) => e.crown);
   const plain = geos.plain ?? geos.trunk;
   if (trees.length + crowned.length === 0) {
-    const trunks = new Instances(plain, trunkMat, extras.length);
-    trunks.castShadow = true;
-    for (let i = 0; i < extras.length; i += 1) {
-      const e = extras[i];
-      trunks.setMatrixAt(i, e.trunk);
-    }
-    paintBark(trunks, 0, extras);
-    finishInstances(trunks);
+    const trunks = registerTrunks(plain, trunkMat, extras);
     const feet = feetOf(trunks, geos, extras, footMat, false);
     return {
       chunk: null,
@@ -1542,14 +1542,7 @@ function buildTreeCell(
     rich.computeBoundingSphere();
   } else {
     rich = crownMesh(geos.rich, crownMat, trees, crowned, "rich");
-    own = new Instances(plain, trunkMat, extras.length);
-    for (let i = 0; i < extras.length; i += 1) {
-      const e = extras[i];
-      own?.setMatrixAt(i, e.trunk);
-    }
-    paintBark(own, 0, extras);
-    finishInstances(own);
-    own.castShadow = true;
+    own = registerTrunks(plain, trunkMat, extras);
     if (trees.length > 0) {
       trunks = new Instances(geos.trunk, trunkMat, trees.length);
       writePlacements(trunks, trees);
@@ -1868,12 +1861,6 @@ export function* vegetationSteps(
   };
 }
 
-/** Metres from `cameraPos` to the chunk's nearest crown (sphere centre
- *  minus radius): what the crown tiers are planned by. */
-function nearestTree(chunk: VegetationChunk, cameraPos: Vector3): number {
-  return nearestOf(chunk.mid, cameraPos);
-}
-
 /** Metres to the chunk's nearest trunk, the register's own included (their
  *  crowns are drawn by the cadastre's layer): what the feet are shown by. */
 function nearestTrunk(chunk: VegetationChunk, cameraPos: Vector3): number {
@@ -1920,14 +1907,13 @@ function showCellTier(cell: CrownCell, tier: CrownTier): boolean {
 const isCell = (item: VegetationChunk | CrownCell): item is CrownCell =>
   "kind" in item && item.kind === "cell";
 
-/** Metres from `cameraPos` to a planned set's nearest crown. */
+/** Metres from `cameraPos` to a planned set's nearest crown (sphere centre
+ *  minus radius): what the crown tiers are planned by. */
 function nearestCrown(
   item: VegetationChunk | CrownCell,
   cameraPos: Vector3
 ): number {
-  return isCell(item)
-    ? nearestOf(item.cheap, cameraPos)
-    : nearestTree(item, cameraPos);
+  return nearestOf(isCell(item) ? item.cheap : item.mid, cameraPos);
 }
 
 /** Shows a chunk's feet only where one of its trees is near enough

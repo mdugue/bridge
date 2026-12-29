@@ -319,17 +319,15 @@ export async function withRetry<T>(
  */
 export function createRetryTally(everyMs: number) {
   let count = 0;
-  let last = "";
   let notedAt = Number.NEGATIVE_INFINITY;
   return {
     /** counts a retry; the note's detail when one is due */
     add(note: RetryNote, nowMs: number): string | null {
       count += 1;
-      last = note.cause;
       if (nowMs - notedAt < everyMs) {
         return null;
       }
-      const detail = `${count}× ${last}`;
+      const detail = `${count}× ${note.cause}`;
       count = 0;
       notedAt = nowMs;
       return detail;

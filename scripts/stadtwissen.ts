@@ -163,20 +163,22 @@ switch (command) {
     break;
   }
   case "nah": {
-    const [x, y, r = "80"] = args.map(Number);
-    for (const line of nearby(index.landmarks, x, y, Number(r) * 3).flatMap(
-      landmark
-    )) {
+    const [x, y, r = 80] = args.map(Number);
+    // a point that is no number finds nothing: "nothing near" would mislead
+    if (args.length < 2 || ![x, y, r].every(Number.isFinite)) {
+      throw new Error("nah <x> <y> [Radius] in Metern");
+    }
+    for (const line of nearby(index.landmarks, x, y, r * 3).flatMap(landmark)) {
       out(line);
     }
-    for (const mon of nearby(monuments(), x, y, Number(r))) {
+    for (const mon of nearby(monuments(), x, y, r)) {
       out(monument(mon));
     }
     for (const bld of nearby(
       buildings().filter((b) => b.name !== undefined || b.wd !== undefined),
       x,
       y,
-      Number(r)
+      r
     )) {
       out(building(bld));
     }

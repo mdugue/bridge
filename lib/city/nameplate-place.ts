@@ -349,10 +349,10 @@ export function nameplateMode(
   // and from over the thing (standing under a tree, its foot is seen
   // steeply too)
   const ground = centre3(body, body.base);
+  const s = bodySize(body);
   // (lying already, it keeps the air down to the top itself)
   const overShare = previous === "air" ? 0 : ABOVE_TOP_SHARE;
-  const over =
-    camera.ortho || camera.position[1] > body.top + overShare * bodySize(body);
+  const over = camera.ortho || camera.position[1] > body.top + overShare * s;
   if (over && pitchTo(camera, ground) > GROUND_PITCH_DEG * keep("air", -1)) {
     return "air";
   }
@@ -360,7 +360,6 @@ export function nameplateMode(
     // a parallel view has no distance: upright, the whole plate
     return "street";
   }
-  const s = bodySize(body);
   const mid = centre3(body, (body.base + body.top) / 2);
   const distance = Math.max(len(sub(mid, camera.position)), 1e-3);
   const d = distance / s;
@@ -779,12 +778,7 @@ export function nameplateCost(
   }
   cost += COST.hidden * scene.hidden(grid);
   cost += SPOT_COST[layout.spot];
-  if (
-    previous &&
-    previous.mode === layout.mode &&
-    previous.spot === layout.spot &&
-    previous.side === layout.side
-  ) {
+  if (sameLayout(previous, layout)) {
     cost -= COST.kept;
   }
   return cost;

@@ -475,6 +475,20 @@ export function isProfiled(
   return baked.lz?.length === n;
 }
 
+/** Each sample's distance along the line from its first (m). */
+function alongOf(pts: readonly Point2[]): number[] {
+  const d: number[] = [];
+  for (let i = 0; i < pts.length; i += 1) {
+    d.push(
+      i === 0
+        ? 0
+        : d[i - 1] +
+            Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+    );
+  }
+  return d;
+}
+
 /**
  * The level of every sample of a line (lib/city/levels.ts). Where the
  * build step baked the line (scripts/line-levels.ts), its runs off the
@@ -501,17 +515,11 @@ export function lineLevelsAt(
     return profiledLevels(pts, baked.lv ?? [], decodeProfile(baked.lz ?? []));
   }
   const runs = baked?.lv;
-  const d: number[] = [];
+  const d = alongOf(pts);
   const ground: (number | null)[] = [];
   const under: number[][] = [];
   const ramps: number[][] = [];
-  for (let i = 0; i < pts.length; i += 1) {
-    const [ex, ey] = pts[i];
-    d.push(
-      i === 0
-        ? 0
-        : d[i - 1] + Math.hypot(ex - pts[i - 1][0], ey - pts[i - 1][1])
-    );
+  for (const [ex, ey] of pts) {
     ground.push(ctx.heightAt(ex, ey));
     const w = epsgToWorld(ex, ey, ctx.offset);
     under.push(decksAt(decks, w.x, w.z, RIDES[line], "decks", DECK_REACH_M));
@@ -554,15 +562,7 @@ function profiledLevels(
   runs: readonly LevelRun[],
   profile: readonly (number | null)[]
 ): (Level | null)[] {
-  const d: number[] = [];
-  for (let i = 0; i < pts.length; i += 1) {
-    const [ex, ey] = pts[i];
-    d.push(
-      i === 0
-        ? 0
-        : d[i - 1] + Math.hypot(ex - pts[i - 1][0], ey - pts[i - 1][1])
-    );
-  }
+  const d = alongOf(pts);
   return profile.map((y, i) =>
     y === null ? null : { mode: runLevelAt(runs, d, i)?.mode ?? "ground", y }
   );
@@ -677,17 +677,11 @@ function* drawnLines(
       (p.layer ?? 0) < 0,
       railSteep(f)
     );
-    const d: number[] = [];
     const world: XZ[] = [];
     const buried: XZ[] = [];
     const opened = openedCuts(levels, dense, ctx, decks);
     for (let i = 0; i < dense.length; i += 1) {
       const [ex, ey] = dense[i];
-      d.push(
-        i === 0
-          ? 0
-          : d[i - 1] + Math.hypot(ex - dense[i - 1][0], ey - dense[i - 1][1])
-      );
       const w = epsgToWorld(ex, ey, ctx.offset);
       world.push({ x: w.x, z: w.z });
       const level = levels[i];
@@ -703,7 +697,7 @@ function* drawnLines(
       }
     }
     out.push({
-      d,
+      d: alongOf(dense),
       dense,
       gauge: p.g ?? GAUGE,
       levels,
