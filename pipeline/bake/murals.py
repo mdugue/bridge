@@ -77,7 +77,7 @@ from PIL import Image
 from pyproj import Transformer
 
 from . import net
-from .common import OSM_ATTRIBUTION, Sampler, owns
+from .common import OSM_ATTRIBUTION, Sampler, owns, write_atomic
 from .mural_drawing import drawing
 from .osm import read_extract
 from .osm_buildings import footprints, root_of
@@ -328,7 +328,7 @@ def candidates(pbf: Path, extent, epsg: int) -> list[Candidate]:
                 g, lambda xy: np.column_stack(project.transform(xy[:, 0], xy[:, 1]))
             )
             centre = g.centroid if g.geom_type != "Point" else g
-            if not (xmin <= centre.x < xmax and ymin <= centre.y < ymax):
+            if not owns(extent, centre.x, centre.y):
                 continue
             name = fields["name"][i] or tags.get("name") or ""
             out.append(Candidate(f"{prefix}{fields['osm_id'][i]}", str(name), kind, g, tags))
@@ -387,10 +387,7 @@ def _read(path: Path) -> dict:
 
 
 def _write(path: Path, doc: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(path.name + ".part")
-    part.write_text(json.dumps(doc, ensure_ascii=False, indent=1, sort_keys=True))
-    part.replace(path)
+    write_atomic(path, json.dumps(doc, ensure_ascii=False, indent=1, sort_keys=True))
 
 
 def cache_dir(raw: Path) -> Path:

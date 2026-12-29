@@ -33,7 +33,7 @@ import shapely
 from pyproj import Transformer
 
 from .classes import WATER
-from .common import Tile
+from .common import Tile, wikidata_items, write_atomic
 from .osm import read_osm, tag
 
 STEP = 2.0  # rib stations along the axis (m)
@@ -852,18 +852,13 @@ def fetch_wikidata(raw: Path, tile_id: str, bounds, epsg: int, margin: float = 5
                 "spans": _count(r, "spans"),
             }
         )
-    dest.parent.mkdir(parents=True, exist_ok=True)
     doc = {
         "source": "Wikidata (CC0)",
         "query": SPARQL,
         "version": WIKIDATA_VERSION,
         "bridges": bridges,
     }
-    # through a `.part` file: a run killed mid-write leaves no truncated
-    # cache that every later fetch would keep
-    part = dest.with_name(dest.name + ".part")
-    part.write_text(json.dumps(doc, ensure_ascii=False, indent=1))
-    part.replace(dest)
+    write_atomic(dest, json.dumps(doc, ensure_ascii=False, indent=1))
     print(f"{tile_id}: {len(bridges)} Wikidata bridges → {dest}")
 
 
@@ -882,20 +877,7 @@ def _count(row: dict, key: str) -> int | None:
 
 def load_wikidata(tile: Tile) -> list[dict]:
     """The fetched Wikidata bridges, with their position in the tile's CRS."""
-    path = tile.raw / "wikidata" / f"bridges_{tile.id}.json"
-    if not path.exists():
-        return []
-    to_tile = Transformer.from_crs(4326, tile.epsg, always_xy=True)
-    out = []
-    try:
-        doc = json.loads(path.read_text())
-    except ValueError as err:
-        path.unlink()
-        raise OSError(f"{path}: not JSON — deleted; run bun run fetch again") from err
-    for b in doc["bridges"]:
-        x, y = to_tile.transform(b["lon"], b["lat"])
-        out.append({**b, "x": x, "y": y})
-    return out
+    return wikidata_items(tile, "bridges")
 
 
 def wikidata_for(ring, name, wikidata_ids: list[str], known: list[dict]) -> dict | None:

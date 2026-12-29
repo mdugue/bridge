@@ -15,6 +15,7 @@ import rasterio
 import shapely
 import shapely.ops
 from PIL import Image
+from pyproj import Transformer
 from rasterio.merge import merge
 from rasterio.transform import from_bounds, rowcol
 
@@ -426,6 +427,36 @@ def write_geojson(
     doc["crs"] = crs_member(epsg)
     doc["features"] = features
     path.write_text(json.dumps(doc))
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """`text` into `path` through a `.part` file beside it: a run killed
+    mid-write leaves no truncated file by that name, which every later run
+    would take for a whole one (the fetch's caches)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    part.write_text(text)
+    part.replace(path)
+
+
+def wikidata_items(tile: Tile, kind: str) -> list[dict]:
+    """The items a fetch cached for the tile in `<raw>/wikidata/<kind>_<tile>.json`
+    (listed under `kind`), each with its position in the tile's CRS as `x`,
+    `y`; none before a fetch. A cache that is not JSON is deleted and named."""
+    path = tile.raw / "wikidata" / f"{kind}_{tile.id}.json"
+    if not path.exists():
+        return []
+    try:
+        doc = json.loads(path.read_text())
+    except ValueError as err:
+        path.unlink()
+        raise OSError(f"{path}: not JSON — deleted; run bun run fetch again") from err
+    to_tile = Transformer.from_crs(4326, tile.epsg, always_xy=True)
+    out = []
+    for item in doc[kind]:
+        x, y = to_tile.transform(item["lon"], item["lat"])
+        out.append({**item, "x": x, "y": y})
+    return out
 
 
 def geometry_json(geom: shapely.Geometry, digits: int = 2) -> dict:

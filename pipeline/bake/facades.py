@@ -67,7 +67,7 @@ import numpy as np
 import shapely
 from pyproj import Proj, Transformer
 
-from .common import Tile
+from .common import Tile, write_atomic
 from .net import _request
 from .osm_buildings import footprints, root_of, surface_rings
 
@@ -636,12 +636,9 @@ def _cached_json(path: Path, make, fields: str | None = None) -> list[dict]:
         if fields is None or doc.get("fields") == fields:
             return doc["data"]
     data = make()
-    path.parent.mkdir(parents=True, exist_ok=True)
     retrieved = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
-    tmp = path.with_suffix(".part")
     doc = {"retrieved": retrieved, "licence": ATTRIBUTION, "data": data}
-    tmp.write_text(json.dumps(doc | ({"fields": fields} if fields else {})))
-    tmp.replace(path)
+    write_atomic(path, json.dumps(doc | ({"fields": fields} if fields else {})))
     return data
 
 
