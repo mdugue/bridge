@@ -73,9 +73,8 @@ NETWORK_MARGIN = 0.012
 # A way `covered` longer than this runs under a lid or a building (m): a
 # shorter one passes under a footbridge or a canopy.
 COVERED_MAX_M = 30.0
-# Overhead lines and third rails (OSM `electrified`; `yes` says no more, and
-# a German main line's is a contact line).
-OVERHEAD = {"contact_line", "yes"}
+# Third rails (OSM `electrified`); every other value but `no` is an overhead
+# line (`yes` says no more, and a German main line's is a contact line).
 THIRD_RAIL = {"rail", "4th_rail", "ground-level_power_supply"}
 STANDARD_GAUGE = 1.435
 # Paved track (no ballast bed): the class raster (landcover.ts ids) read

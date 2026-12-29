@@ -72,6 +72,7 @@ from .common import (
     Tile,
     column,
     feature,
+    geometry_json,
     label_line,
     overlaps,
     owns,
@@ -96,7 +97,6 @@ ARM_OVERSHOOT_M = 0.3
 NO_MAST_M = 45.0
 ROSETTE_EVERY_M = 30.0  # the grid the supports stand on where no mast serves
 FACADE_MAX_M = 15.0
-ROSETTE_DEDUP_M = 12.0
 # A support needs no second one this near along the street (a double
 # track's other line crosses the same grid line a few metres on).
 SUPPORT_DEDUP_M = ROSETTE_EVERY_M / 2
@@ -552,16 +552,6 @@ def street_supports(
     return street.out
 
 
-def rosette_spans(
-    lines: list[tuple[shapely.LineString, dict]],
-    mast_points: list[shapely.Point],
-    facades: Facades,
-) -> list[shapely.LineString]:
-    """Facade-to-facade spans along the tracks no mast serves (the street
-    supports without side poles)."""
-    return street_supports(lines, mast_points, facades).rosettes
-
-
 def _crossings(span: shapely.LineString, lines: list[shapely.LineString], tree) -> list[float]:
     """Where a span crosses the tracks, as fractions along it."""
     out = []
@@ -570,13 +560,6 @@ def _crossings(span: shapely.LineString, lines: list[shapely.LineString], tree) 
             if q.geom_type == "Point":
                 out.append(round(span.project(q, normalized=True), 3))
     return sorted(set(out))
-
-
-def _line_json(line: shapely.LineString) -> dict:
-    return {
-        "type": "LineString",
-        "coordinates": [[round(x, 2), round(y, 2)] for x, y, *_ in line.coords],
-    }
 
 
 def _stations(part: shapely.LineString, supports: list[shapely.LineString], tree) -> list[float]:
@@ -613,12 +596,8 @@ def track_features(
                 s = _stations(part, supports, tree)
                 if s:
                     p["s"] = s
-            out.append(feature(_line_json(part), p))
+            out.append(feature(geometry_json(part), p))
     return out
-
-
-def _point_json(p: shapely.Point) -> dict:
-    return {"type": "Point", "coordinates": [round(p.x, 2), round(p.y, 2)]}
 
 
 def supports(
@@ -644,23 +623,23 @@ def supports(
     out = []
     for m in mast_points:
         if owns(tile.bounds, m.x, m.y):
-            out.append(feature(_point_json(m), {"k": "mast"}))
+            out.append(feature(geometry_json(m), {"k": "mast"}))
     for pole in street.poles:
         if owns(tile.bounds, pole.x, pole.y):
             props: dict = {"k": "pole"}
             if ground is not None and any(pole.equals(q) for q in ground.lamps):
                 props["lamp"] = 1
-            out.append(feature(_point_json(pole), props))
+            out.append(feature(geometry_json(pole), props))
     for kind, group in (("span", spans + street.spans), ("rosette", street.rosettes)):
         for span in group:
             mid = span.interpolate(0.5, normalized=True)
             if owns(tile.bounds, mid.x, mid.y):
                 x = _crossings(span, track_lines, tree)
-                out.append(feature(_line_json(span), {"k": kind, "x": x}))
+                out.append(feature(geometry_json(span), {"k": kind, "x": x}))
     for arm in arms + street.arms:
         x0, y0 = arm.coords[0]
         if owns(tile.bounds, x0, y0):
-            out.append(feature(_line_json(arm), {"k": "arm"}))
+            out.append(feature(geometry_json(arm), {"k": "arm"}))
     return out, spans + arms + street.lines()
 
 

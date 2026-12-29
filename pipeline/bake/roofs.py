@@ -100,7 +100,7 @@ from scipy import ndimage as ndi
 
 from . import roof_facets, roof_planes
 from .common import Tile, feature, geometry_json, overlaps, write_geojson
-from .roof_planes import fill_nearest
+from .roof_planes import disk, fill_nearest
 from .skyview import burn_triangles
 
 RES = 1.0
@@ -504,12 +504,6 @@ def step_cells(h: np.ndarray) -> np.ndarray:
     return out
 
 
-def _disk(width_m: float) -> np.ndarray:
-    r = width_m / RES / 2
-    k = int(np.floor(r))
-    return np.hypot(*np.mgrid[-k : k + 1, -k : k + 1]) <= r
-
-
 def inclined_cells(h: np.ndarray, own: np.ndarray) -> np.ndarray:
     """The cells on a roof face: steeper than SLOPE over a patch FACE_M
     across or than STEEP over one STEEP_FACE_M across, and the ridge or
@@ -521,8 +515,8 @@ def inclined_cells(h: np.ndarray, own: np.ndarray) -> np.ndarray:
     rise = _rise(h)
     # a disk FACE_M across: a face must hold one, whichever way it points;
     # a steep one, a disk STEEP_FACE_M across
-    faces = ndi.binary_opening(own & ~step & (rise > SLOPE), structure=_disk(FACE_M))
-    faces |= ndi.binary_opening(own & ~step & (rise > STEEP), structure=_disk(STEEP_FACE_M))
+    faces = ndi.binary_opening(own & ~step & (rise > SLOPE), structure=disk(FACE_M, RES))
+    faces |= ndi.binary_opening(own & ~step & (rise > STEEP), structure=disk(STEEP_FACE_M, RES))
     # where a slope turns (a ridge, a valley, a dome's crown) it is flat for
     # a cell or two
     faces = ndi.binary_closing(faces, structure=np.ones((3, 3), bool))
@@ -1645,8 +1639,7 @@ def run(tile: Tile) -> None:
     if not tile.raw_raster("dom1").exists():
         print(f"{tile.id}: no DOM1 — skipping the measured roofs (the LoD2 roofs stay)")
         return
-    cityjson = tile.data / "cityjson" / f"lod2_{tile.id}.city.json"
-    objects = lod2_objects(cityjson)
+    objects = lod2_objects(tile.cityjson)
     area = Area(tile, objects)
     # buildings only: a bridge's slab (53001) is the rail layer's
     found = [

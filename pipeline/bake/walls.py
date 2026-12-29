@@ -39,9 +39,18 @@ from rasterio.merge import merge
 from rasterio.transform import from_origin
 from shapely.geometry.polygon import orient
 
-from .common import OSM_ATTRIBUTION, Tile, column, feature, geometry_json, owns, write_geojson
+from .common import (
+    OSM_ATTRIBUTION,
+    Tile,
+    column,
+    feature,
+    geometry_json,
+    overlaps,
+    owns,
+    write_geojson,
+)
 from .osm import below_ground, has_extract, osm_metres, read_osm, tag
-from .water import WATER, grid_classes
+from .water import WATER, grid_classes, read_dgm
 
 CLIFF = 'other_tags LIKE \'%"natural"=>"cliff"%\''
 WALL_BARRIERS = ("retaining_wall", "city_wall", "wall")
@@ -384,7 +393,7 @@ class SurfaceModel:
         near = [
             (tid, b)
             for tid, b in tile.neighbours() or [(tile.id, tile.bounds)]
-            if b[0] < reach[2] and b[2] > reach[0] and b[1] < reach[3] and b[3] > reach[1]
+            if overlaps(b, reach)
         ] or [(tile.id, tile.bounds)]
         dgms = [tile.data / "dgm" / f"dgm1_{tid}_tiff" / f"dgm1_{tid}.tif" for tid, _ in near]
         lsc = [tile.raw / "lsc" / tid / "dsm_050.tif" for tid, _ in near]
@@ -718,11 +727,7 @@ def water_outlines(tile: Tile) -> tuple[list[shapely.LineString], Grid] | None:
     png = tile.data / "dlm" / f"landcover_{tile.id}.png"
     if not png.exists() or not tile.dgm.exists():
         return None
-    with rasterio.open(tile.dgm) as ds:
-        z = ds.read(1).astype(np.float32)
-        if ds.nodata is not None:
-            z[z == ds.nodata] = np.nan
-        transform = ds.transform
+    z, transform = read_dgm(tile)
     n = z.shape[0]
     raster = np.asarray(Image.open(png))
     water = (grid_classes(raster, n) == WATER) & np.isfinite(z)

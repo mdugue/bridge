@@ -57,6 +57,7 @@ from dataclasses import replace
 import numpy as np
 import rasterio
 import shapely
+from affine import Affine
 from PIL import Image
 from rasterio.enums import Resampling
 from rasterio.features import rasterize
@@ -109,7 +110,7 @@ def grid_classes(raster: np.ndarray, n: int) -> np.ndarray:
     return raster[np.ix_(idx, idx)]
 
 
-def read_dgm(tile: Tile) -> tuple[np.ndarray, object]:
+def read_dgm(tile: Tile) -> tuple[np.ndarray, Affine]:
     """The tile's DGM (NaN = NoData) and its transform."""
     with rasterio.open(tile.dgm) as ds:
         z = ds.read(1).astype(np.float32)
