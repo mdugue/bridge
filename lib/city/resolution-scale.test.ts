@@ -189,6 +189,23 @@ describe("resolution scale, still", () => {
     expect(still(rs, down.end, 8, 10)).toEqual([1]);
   });
 
+  test("a step up while still is not judged as the step down's gain", () => {
+    const rs = createResolutionScale(DESKTOP);
+    // down at the second slow window, then still before it was judged
+    const down = run(rs, 0, 3, { cpuMs: 6, gpuMs: 24, timed: true });
+    expect(down.changes).toEqual([SCALE_STEPS[1]]);
+    expect(still(rs, down.end, 8, 10)).toEqual([1]);
+    // moving again, as slow as before the step down: a step down, never a
+    // step "back" past the finest
+    const moving = run(rs, down.end + 8 * WINDOW_MS, 4, {
+      cpuMs: 6,
+      gpuMs: 24,
+      timed: true,
+    });
+    expect(rs.scale()).toBe(SCALE_STEPS[1]);
+    expect(moving.changes).toEqual([SCALE_STEPS[1]]);
+  });
+
   test("holds its step without the GPU's time", () => {
     const rs = createResolutionScale(DESKTOP);
     const down = run(rs, 0, 4, { cpuMs: 6, gpuMs: 24 });
