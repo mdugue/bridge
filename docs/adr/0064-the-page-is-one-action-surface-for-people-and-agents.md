@@ -68,5 +68,5 @@ on the page.
   round trip through the browser and another model turn; `bediene` is
   answered on the server at once.
 - **Stand-ins for the scene's objects** (spatial keys, lasso, typeahead
-  over the canvas) are their own work, built on `projectPlace` and
-  `placesInView` in `city-view-model.ts`.
+  over the canvas) are their own work: ADR 0065, where the scene places
+  them (`lib/city/stand-ins.ts`).

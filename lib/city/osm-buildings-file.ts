@@ -74,7 +74,6 @@ const osmBuildingsFile = z.strictObject({
 
 /** What OSM knows about one CityObject, as the bake writes it. */
 export type OsmBuildingRow = z.infer<typeof osmBuildingRow>;
-export type OsmBuildingsFile = z.infer<typeof osmBuildingsFile>;
 
 export const OSM_BUILDINGS_FILE: BakeFile<typeof osmBuildingsFile> = {
   file: "lib/city/osm-buildings-file.ts",

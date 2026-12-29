@@ -122,7 +122,10 @@ class OsmCarWays:
             return out
         lines = self.geoms[way]
         at = shapely.line_locate_point(lines, points[piece])
-        a = shapely.get_coordinates(shapely.line_interpolate_point(lines, at - 1.0))
+        # a negative distance would count from the line's end
+        a = shapely.get_coordinates(
+            shapely.line_interpolate_point(lines, np.maximum(at - 1.0, 0.0))
+        )
         b = shapely.get_coordinates(shapely.line_interpolate_point(lines, at + 1.0))
         d = b - a
         norm = np.hypot(d[:, 0], d[:, 1])

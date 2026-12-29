@@ -357,7 +357,7 @@ export async function compare(
   tolerance: PlateTolerance,
   report: string | null
 ): Promise<ViewResult[]> {
-  const [bases, heads] = [await readSide(base), await readSide(head)];
+  const [bases, heads] = await Promise.all([readSide(base), readSide(head)]);
   const uneven = [...bases.keys(), ...heads.keys()].filter(
     (v) => !(bases.has(v) && heads.has(v))
   );

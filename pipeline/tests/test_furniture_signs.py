@@ -480,3 +480,33 @@ def test_an_empty_playground_stands_what_the_surface_model_shows(tmp_path, monke
     furniture.run(tile)
     kinds = _by_kind(tile)
     assert "climb" not in kinds and "swing" not in kinds and len(kinds["slide"]) == 1
+
+
+def test_a_repeater_past_the_start_of_its_way_stays_at_the_junction(tmp_path, monkeypatch):
+    """The four-lane road split at the service street (x = 80) and a signal
+    for the westbound traffic at x = 110 on its east way: the junction is
+    that way's first node, so the repeater's station past it was negative,
+    which shapely counts from the line's end — it stood at x ≈ 196."""
+    from bake import furniture
+    from tests.synthetic import local
+
+    cls = np.zeros((200, 200), np.uint8)
+    cls[90:110, :] = 7
+    cls[:, 78:82] = 7
+    nodes = {
+        1: (0, 100, ""),
+        2: (200, 100, ""),
+        3: (80, 0, ""),
+        4: (80, 200, ""),
+        5: (80, 100, ""),
+        10: (110, 100, tags(highway="traffic_signals", traffic_signals__direction="backward")),
+    }
+    ways = (
+        way(1, [1, 5], {"highway": "primary", "lanes": "4"})
+        + way(4, [5, 10, 2], {"highway": "primary", "lanes": "4"})
+        + way(2, [3, 5, 4], {"highway": "service"})
+    )
+    tile = osm_tile(tmp_path, monkeypatch, nodes, ways, cls)
+    furniture.run(tile)
+    xs = sorted(local(f["geometry"]["coordinates"])[0] for f in _by_kind(tile)["signal"])
+    assert xs[0] <= 80.0 and xs[-1] == 110.0

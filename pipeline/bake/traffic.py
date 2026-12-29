@@ -57,7 +57,6 @@ import shapely
 
 from .common import Tile, feature, geometry_json, write_geojson
 
-ATTRIBUTION = "Verkehrsmengen © Landeshauptstadt Dresden (dl-de/by-2-0)"
 METHODS = {"MAN": "man", "PZS": "loop", "TEU": "detector", "HW": "estimate"}
 BRIDGE = re.compile(r"brücke$", re.IGNORECASE)
 MIN_PIECE_M = 2.0  # a clipped sliver shorter than this is dropped

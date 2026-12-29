@@ -467,7 +467,7 @@ def look_outlines(tile: Tile, margin: float = 0.0005) -> list[tuple[shapely.Geom
     return out
 
 
-def apply_looks(objects: dict, city: dict, ids, polys, tree, outlines) -> int:
+def apply_looks(objects: dict, ids, polys, tree, outlines) -> int:
     """Writes the looks onto the objects they cover: buildings first, then
     parts, so a part's own tags win. Returns how many objects got one."""
     touched = set()
@@ -690,7 +690,7 @@ def run(tile: Tile) -> None:
     describe(objects, ids, polys, tree, tile, buildings)
     outlined = tree_outlines(objects, city, ids, polys, buildings)
     outlines = look_outlines(tile, VOTE_MARGIN)
-    looks = apply_looks(objects, city, ids, polys, tree, outlines)
+    looks = apply_looks(objects, ids, polys, tree, outlines)
     context, differ = apply_contexts(objects, ids, polys, outlines)
     storeys = apply_storeys(objects, city, ids, polys)
     counts = {
