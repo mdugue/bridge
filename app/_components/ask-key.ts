@@ -4,11 +4,7 @@
  * on this device (local storage). With it the provider, the model and the
  * token the key check gave. The site's server never stores it.
  */
-import {
-  ASK_PROVIDER_BY_ID,
-  isAskModel,
-  isAskProvider,
-} from "@/lib/city/ask-city";
+import { isAskProvider, offeredAskModel } from "@/lib/city/ask-city";
 import type { AskProviderId } from "@/lib/city/ask-city";
 import { SESSION_KEYS, STORAGE_KEYS } from "./storage-keys";
 
@@ -37,11 +33,7 @@ function parse(text: string | null, remember: boolean): AskKey | null {
     ) {
       return {
         provider: v.provider,
-        // a model the picker no longer offers: the provider's first
-        model:
-          typeof v.model === "string" && isAskModel(v.provider, v.model)
-            ? v.model
-            : ASK_PROVIDER_BY_ID[v.provider].models[0].id,
+        model: offeredAskModel(v.provider, v.model),
         key: v.key,
         token: v.token,
         expires: v.expires,
