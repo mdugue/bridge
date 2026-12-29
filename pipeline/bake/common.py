@@ -236,6 +236,12 @@ def owns(bounds: tuple[float, float, float, float], x: float, y: float) -> bool:
 SITE = (-math.inf, -math.inf, math.inf, math.inf)
 
 
+def site_extent(tiles) -> tuple[float, float, float, float]:
+    """The extent the tiles cover together."""
+    b = [t.bounds for t in tiles]
+    return (min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b))
+
+
 def overlaps(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
     """Whether two extents overlap (touching edges do not)."""
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]

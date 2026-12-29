@@ -77,7 +77,7 @@ from PIL import Image
 from pyproj import Transformer
 
 from . import net
-from .common import OSM_ATTRIBUTION, Sampler, owns, write_atomic
+from .common import OSM_ATTRIBUTION, Sampler, owns, site_extent, write_atomic
 from .mural_drawing import drawing
 from .osm import read_extract
 from .osm_buildings import footprints, root_of
@@ -302,11 +302,6 @@ def choose(
 
 
 # --- reading the extract --------------------------------------------------------------
-
-
-def site_extent(tiles) -> tuple[float, float, float, float]:
-    b = [t.bounds for t in tiles]
-    return (min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b))
 
 
 def candidates(pbf: Path, extent, epsg: int) -> list[Candidate]:
