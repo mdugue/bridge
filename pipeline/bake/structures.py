@@ -321,7 +321,9 @@ def column(s: Surfaces, geom: shapely.Geometry, kind: str, other_tags: str | Non
     if not np.isfinite(gap).any() or np.nanmax(gap) < MIN_GAP_M:
         return None
     above = s.above[win]
-    peak = np.unravel_index(np.nanargmax(np.where(np.isfinite(gap), above, -np.inf)), gap.shape)
+    # the highest cell LoD2 leaves out: a taller LoD2 roof within reach is
+    # not the column (its gap is about nil)
+    peak = np.unravel_index(np.nanargmax(np.where(gap >= MIN_GAP_M, above, -np.inf)), gap.shape)
     h_dom = float(above[peak])
     h_osm = height_tag(tag(other_tags, "height"))
     h = h_osm if h_osm and h_dom < 0.75 * h_osm else h_dom
@@ -693,8 +695,9 @@ def fill_voids(dom: np.ndarray, void: np.ndarray) -> np.ndarray:
     """The surface model with its voids filled from the nearest measured
     cell. A surface below the LoD2 roof is no surface: the laser saw
     through a sound opening, a glass roof or a dark slate (the cell then
-    holds the ground), and drawn as such it tears a shaft into a tower."""
-    if not void.any():
+    holds the ground), and drawn as such it tears a shaft into a tower.
+    Where every cell is a void there is nothing to fill from."""
+    if not void.any() or void.all():
         return dom
     _, (rows, cols) = ndi.distance_transform_edt(void, return_indices=True)
     return dom[rows, cols]
