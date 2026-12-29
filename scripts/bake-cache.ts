@@ -14,13 +14,12 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
-  renameSync,
   rmSync,
   statSync,
   utimesSync,
-  writeFileSync,
 } from "node:fs";
 import nodePath from "node:path";
+import { writeWhole } from "./publisher";
 
 /** How many entries a name keeps (`BAKE_CACHE_GENERATIONS` overrides). */
 export function generations(
@@ -95,9 +94,7 @@ export function writeEntry(
     rmSync(stale, { force: true });
   }
   const path = nodePath.join(dir, own);
-  const part = `${path}.${process.pid}.part`;
-  writeFileSync(part, bytes);
-  renameSync(part, path);
+  writeWhole(path, bytes);
   return path;
 }
 

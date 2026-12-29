@@ -14,9 +14,7 @@ import { Input } from "@/components/ui/input";
 import { filterPlaces, PLACES_FIRST } from "@/lib/city/places";
 import type { Place } from "@/lib/city/places";
 import { cn } from "cn";
-
-const SECTION_LABEL =
-  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
+import { SECTION_LABEL } from "@/components/ui/sidebar";
 
 const ROW =
   "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-xs hover:bg-accent disabled:pointer-events-none disabled:opacity-50";

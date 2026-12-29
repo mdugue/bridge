@@ -76,8 +76,8 @@ export function rankView(output: unknown): RankView | null {
 }
 
 /** A bar's length: the value, or for an age the years since. */
-function barOf(view: RankView, wert: number, now: number): number {
-  return view.measure === "alter" ? Math.max(now - wert, 0) : wert;
+function barOf(view: RankView, wert: number): number {
+  return view.measure === "alter" ? Math.max(THIS_YEAR - wert, 0) : wert;
 }
 
 export const RankBars = ({
@@ -87,11 +87,7 @@ export const RankBars = ({
   onPlace: ((place: AskPlace) => void) | null;
   view: RankView;
 }) => {
-  const now = THIS_YEAR;
-  const longest = Math.max(
-    ...view.rows.map((r) => barOf(view, r.wert, now)),
-    1
-  );
+  const longest = Math.max(...view.rows.map((r) => barOf(view, r.wert)), 1);
   return (
     <figure className="mt-1 flex flex-col gap-1" data-testid="ask-rank">
       <figcaption className="text-[10.5px] text-muted-foreground">
@@ -99,7 +95,7 @@ export const RankBars = ({
       </figcaption>
       <ol className="flex flex-col gap-0.5">
         {view.rows.map((r) => {
-          const share = barOf(view, r.wert, now) / longest;
+          const share = barOf(view, r.wert) / longest;
           const label =
             view.measure === "alter" ? `seit ${r.wert}` : metres(r.wert);
           const place: AskPlace = {

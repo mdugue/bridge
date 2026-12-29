@@ -16,7 +16,7 @@ export interface ControlHint {
   primary?: boolean;
 }
 
-export const CONTROL_HINTS: readonly ControlHint[] = [
+const CONTROL_HINTS: readonly ControlHint[] = [
   { key: "Ziehen", action: "umsehen", primary: true },
   { key: "W A S D", action: "gehen", primary: true },
   { key: "F", action: "fliegen", primary: true },
@@ -37,7 +37,7 @@ export const CONTROL_HINTS: readonly ControlHint[] = [
 ];
 
 /** Modell's (plan 055): the picture is a sheet you move, not a view you turn. */
-export const MODEL_HINTS: readonly ControlHint[] = [
+const MODEL_HINTS: readonly ControlHint[] = [
   { key: "Ziehen", action: "verschieben", primary: true },
   { key: "Scroll", action: "Maßstab", primary: true },
   { key: "Q / E", action: "drehen", primary: true },
@@ -54,7 +54,7 @@ export const MODEL_HINTS: readonly ControlHint[] = [
 ];
 
 /** Modell on a touch screen. */
-export const MODEL_TOUCH_HINTS: readonly ControlHint[] = [
+const MODEL_TOUCH_HINTS: readonly ControlHint[] = [
   { key: "Ziehen", action: "verschieben", primary: true },
   { key: "2 Finger", action: "Maßstab · drehen", primary: true },
   { key: "Lange drücken", action: "befragen", primary: true },
@@ -73,7 +73,7 @@ export function hintsFor(
 }
 
 /** The touch equivalents, for coarse pointers. */
-export const TOUCH_HINTS: readonly ControlHint[] = [
+const TOUCH_HINTS: readonly ControlHint[] = [
   { key: "Ziehen", action: "umsehen", primary: true },
   { key: "Joystick", action: "gehen", primary: true },
   { key: "2× Tippen", action: "hingehen", primary: true },

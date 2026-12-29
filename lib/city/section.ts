@@ -190,19 +190,9 @@ export function cutOutFromView(
   return { centre: c, turnDeg: 0, halfRight: half, halfAhead: half };
 }
 
-/** The cut-out's axes on the ground (unit, world x/z). */
-function cutAxes(cut: CutOut): { right: GroundPoint; ahead: GroundPoint } {
-  const h = (cut.turnDeg * Math.PI) / 180;
-  // as model-view.ts's: north = −z, east = +x
-  return {
-    right: { x: Math.cos(h), z: Math.sin(h) },
-    ahead: { x: Math.sin(h), z: -Math.cos(h) },
-  };
-}
-
 /** Its four corners, counter-clockwise seen from above. */
 export function cutOutCorners(cut: CutOut): GroundPoint[] {
-  const { right, ahead } = cutAxes(cut);
+  const { right, ahead } = groundAxes(cut);
   const at = (sr: number, sa: number): GroundPoint => ({
     x:
       cut.centre.x +
@@ -225,7 +215,7 @@ const neg = (p: GroundPoint): GroundPoint => ({ x: -p.x, z: -p.z });
 export function cutOutPlanes(
   cut: CutOut
 ): { normal: { x: number; y: number; z: number }; constant: number }[] {
-  const { right, ahead } = cutAxes(cut);
+  const { right, ahead } = groundAxes(cut);
   const plane = (n: GroundPoint, half: number) => ({
     normal: { x: n.x, y: 0, z: n.z },
     constant: half - (n.x * cut.centre.x + n.z * cut.centre.z),

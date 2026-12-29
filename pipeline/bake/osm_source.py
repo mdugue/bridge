@@ -119,11 +119,8 @@ def last_modified(url: str) -> str | None:
 
 
 def file_md5(path: Path) -> str:
-    h = hashlib.md5()
     with open(path, "rb") as f:
-        while chunk := f.read(1 << 20):
-            h.update(chunk)
-    return h.hexdigest()
+        return hashlib.file_digest(f, "md5").hexdigest()
 
 
 def text_md5(text: str) -> str:
@@ -254,14 +251,15 @@ def usable(spec: Spec, pbf: Path) -> str | None:
     poly = poly_path(pbf)
     if not poly.exists():
         return f"no boundary beside it ({poly.name}) to tell whether it covers {spec.site}"
+    text = poly.read_text()
     record = read_record(pbf) or {}
-    if record.get("polyMd5") != text_md5(poly.read_text()):
+    if record.get("polyMd5") != text_md5(text):
         # a boundary fetched apart from its extract (or after it) may
         # describe another cut than the file's
         return f"{poly.name} is not the boundary fetched with {pbf.name}"
     try:
-        short = shortfall(parse_poly(poly.read_text()), spec.tiles)
-    except (OSError, ValueError) as err:
+        short = shortfall(parse_poly(text), spec.tiles)
+    except ValueError as err:
         return f"its boundary {poly.name} is not readable ({err})"
     if short is not None:
         return (

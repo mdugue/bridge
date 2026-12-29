@@ -299,12 +299,6 @@ function addressLine(addresses: readonly string[]): string {
   return more > 0 ? `${shown} und ${whole.format(more)} weitere` : shown;
 }
 
-/**
- * The facts of a building tree, merged: the picked part's roof; height and
- * ground from the Building itself, which the bake gives its whole tree's
- * (the union of the footprints, base to top: lib/city/object-facts.ts
- * `treeFacts`), else the highest part and the parts' sum.
- */
 /** Buildings by their `gml:id`, each once (one without an id stays). */
 function once(buildings: readonly InquiryObject[]): InquiryObject[] {
   const seen = new Set<string>();
@@ -327,6 +321,12 @@ export function cardHeight(inquiry: BuildingInquiry): number {
   return mergedFacts(inquiry).height;
 }
 
+/**
+ * The facts of a building tree, merged: the picked part's roof; height and
+ * ground from the Building itself, which the bake gives its whole tree's
+ * (the union of the footprints, base to top: lib/city/object-facts.ts
+ * `treeFacts`), else the highest part and the parts' sum.
+ */
 function mergedFacts(inquiry: BuildingInquiry) {
   const all = inquiry.tree.length > 0 ? inquiry.tree : [inquiry.picked];
   const facts = all.map((o) => o.facts);

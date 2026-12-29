@@ -48,6 +48,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .common import write_atomic
 from .osm_buildings import root_of
 
 if TYPE_CHECKING:
@@ -246,7 +247,6 @@ def fetch_wikidata(raw: Path, data: Path, site: str, tiles: Iterable[str] = ()) 
     if not missing:
         print(f"{site}: Wikidata facts cached for all {len(ids)} landmarks")
         return
-    dest.parent.mkdir(parents=True, exist_ok=True)
     for k in range(0, len(missing), BATCH):
         if k > 0:
             # at most one query a minute: the endpoint answers a burst with 429
@@ -268,9 +268,7 @@ def _write_cache(dest: Path, asked: set[str], items: dict[str, list[dict]]) -> N
         "ids": sorted(asked),
         "items": items,
     }
-    part = dest.with_name(dest.name + ".part")
-    part.write_text(json.dumps(doc, ensure_ascii=False, indent=1))
-    part.replace(dest)
+    write_atomic(dest, json.dumps(doc, ensure_ascii=False, indent=1))
 
 
 YEAR_PRECISION = 9

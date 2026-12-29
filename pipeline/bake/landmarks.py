@@ -47,7 +47,7 @@ from pathlib import Path
 import shapely
 from pyproj import Transformer
 
-from .common import OSM_ATTRIBUTION, Tile, column, owns
+from .common import OSM_ATTRIBUTION, Tile, column, owns, wikidata_items, write_atomic
 from .osm import has_extract, read_osm, tag
 from .osm_buildings import MATERIALS, covered_by, footprints, root_of
 
@@ -222,13 +222,8 @@ def _with_status(items: list[dict]) -> list[dict]:
 
 
 def _write(dest: Path, ranked: list[dict]) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
     doc = {"source": "Wikidata (CC0)", "query": SPARQL, "landmarks": ranked}
-    # through a `.part` file: a run killed mid-write leaves no truncated
-    # cache that every later fetch would keep
-    part = dest.with_name(dest.name + ".part")
-    part.write_text(json.dumps(doc, ensure_ascii=False, indent=1))
-    part.replace(dest)
+    write_atomic(dest, json.dumps(doc, ensure_ascii=False, indent=1))
 
 
 def complete_status(dest: Path) -> bool:
@@ -291,20 +286,7 @@ def fetch_wikidata(raw: Path, tile_id: str, bounds, epsg: int) -> None:
 
 def load_wikidata(tile: Tile) -> list[dict]:
     """The fetched landmarks with their position in the tile's CRS."""
-    path = tile.raw / "wikidata" / f"landmarks_{tile.id}.json"
-    if not path.exists():
-        return []
-    to_tile = Transformer.from_crs(4326, tile.epsg, always_xy=True)
-    out = []
-    try:
-        doc = json.loads(path.read_text())
-    except ValueError as err:
-        path.unlink()
-        raise OSError(f"{path}: not JSON — deleted; run bun run fetch again") from err
-    for item in doc["landmarks"]:
-        x, y = to_tile.transform(item["lon"], item["lat"])
-        out.append({**item, "x": x, "y": y})
-    return out
+    return wikidata_items(tile, "landmarks")
 
 
 def gone(item: dict) -> bool | None:

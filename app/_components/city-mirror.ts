@@ -76,14 +76,14 @@ import { viewDirection } from "./view-direction";
 export const NEAR_M = 22;
 /** How far out of the wall (m) the skyline is read: past the footprint's
  *  edge, where the street's ground sees what the facade sees. */
-export const MIRROR_OFFSET_M = 4;
+const MIRROR_OFFSET_M = 4;
 /** A storey and an axis of the mirrored house's windows (m). */
-export const MIRROR_WINDOW = { storey: 3.3, axis: 2.8 } as const;
+const MIRROR_WINDOW = { storey: 3.3, axis: 2.8 } as const;
 /** The mirrored house's tone against the sky at the horizon: in the sun,
  *  in shade, its windows' share of that. */
-export const MIRROR_TONE = { lit: 0.85, shade: 0.42, window: 0.8 } as const;
+const MIRROR_TONE = { lit: 0.85, shade: 0.42, window: 0.8 } as const;
 /** How much of the far band's skyline hazes into the sky. */
-export const MIRROR_FAR_HAZE = 0.55;
+const MIRROR_FAR_HAZE = 0.55;
 
 const AZ_STEP = 360 / HORIZON_AZIMUTHS;
 
@@ -250,7 +250,7 @@ let noSkyline: DataArrayTexture | null = null;
  * LINEAR), so the swap keeps the graph's bindings. Never disposed: one
  * texel per layer, shared by every app.
  */
-export function noSkylineTexture(): DataArrayTexture {
+function noSkylineTexture(): DataArrayTexture {
   if (!noSkyline) {
     const tex = new DataArrayTexture(
       new Uint8Array(4 * HORIZON_TEXTURE_LAYERS),

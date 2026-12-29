@@ -111,7 +111,7 @@ committed PNGs and makes the twins: `scripts/downsample-raster.ts`
 `downsampleInterleaved` by copying texels) and `scripts/crop-raster.ts`
 (`colonyCrop`: only the texels that carry a colony, the crop named in
 the extras as `cultivatedCrop`). The bakes write the PNGs
-(`pipeline/bake/common.py`, `skyview.py` `save_png`).
+(`pipeline/bake/common.py` `save_grey_png`).
 
 **What a level binds** — `terrain-layer.ts` `splatNodes`: `class`,
 `color`, `ndvi`, `surface`, `edges`, `sportRaster`, `sportTable`,

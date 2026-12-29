@@ -100,7 +100,7 @@ from scipy import ndimage as ndi
 
 from . import roof_facets, roof_planes
 from .common import Tile, feature, geometry_json, overlaps, write_geojson
-from .roof_planes import fill_nearest
+from .roof_planes import disk, fill_nearest
 from .skyview import burn_triangles
 
 RES = 1.0
@@ -446,7 +446,7 @@ def merge_regions(
         # measured with, never along a chain
         touched: set[int] = set()
         # 1. the small ones
-        for r in np.argsort(size):
+        for r in np.argsort(size, kind="stable"):
             if size[r] >= small_cells:
                 break
             lr = r + 1
@@ -504,12 +504,6 @@ def step_cells(h: np.ndarray) -> np.ndarray:
     return out
 
 
-def _disk(width_m: float) -> np.ndarray:
-    r = width_m / RES / 2
-    k = int(np.floor(r))
-    return np.hypot(*np.mgrid[-k : k + 1, -k : k + 1]) <= r
-
-
 def inclined_cells(h: np.ndarray, own: np.ndarray) -> np.ndarray:
     """The cells on a roof face: steeper than SLOPE over a patch FACE_M
     across or than STEEP over one STEEP_FACE_M across, and the ridge or
@@ -521,8 +515,8 @@ def inclined_cells(h: np.ndarray, own: np.ndarray) -> np.ndarray:
     rise = _rise(h)
     # a disk FACE_M across: a face must hold one, whichever way it points;
     # a steep one, a disk STEEP_FACE_M across
-    faces = ndi.binary_opening(own & ~step & (rise > SLOPE), structure=_disk(FACE_M))
-    faces |= ndi.binary_opening(own & ~step & (rise > STEEP), structure=_disk(STEEP_FACE_M))
+    faces = ndi.binary_opening(own & ~step & (rise > SLOPE), structure=disk(FACE_M, RES))
+    faces |= ndi.binary_opening(own & ~step & (rise > STEEP), structure=disk(STEEP_FACE_M, RES))
     # where a slope turns (a ridge, a valley, a dome's crown) it is flat for
     # a cell or two
     faces = ndi.binary_closing(faces, structure=np.ones((3, 3), bool))
@@ -1016,7 +1010,7 @@ def building_walls(footprint) -> Walls:
                 length.append(float(n[k]))
     tol = np.deg2rad(WALL_GROUP_DEG)
     groups: list[list] = []  # [first direction, weighted sum of e^2iθ, members]
-    for i in np.argsort(length)[::-1]:
+    for i in np.argsort(length, kind="stable")[::-1]:
         for g in groups:
             if abs((theta[i] - g[0] + np.pi / 2) % np.pi - np.pi / 2) <= tol:
                 g[1] += length[i] * np.exp(2j * theta[i])
@@ -1642,11 +1636,15 @@ def rebuild(area: Area, obj: LodObject) -> Rebuilt | None:
 
 def run(tile: Tile) -> None:
     out = tile.out("dlm", f"roofs_{tile.id}.geojson")
+    credit = f"{tile.credit} (LoD2, DOM1)"
     if not tile.raw_raster("dom1").exists():
-        print(f"{tile.id}: no DOM1 — skipping the measured roofs (the LoD2 roofs stay)")
+        # a committed file stays; a tile without one still gets its empty
+        # one, for every tile carries the same files (the LoD2 roofs stay)
+        if not tile.raw_absent(out, "no DOM1 here"):
+            print(f"{tile.id}: no DOM1 — no measured roofs (the LoD2 roofs stay)")
+            write_geojson(out, [], tile.epsg, credit)
         return
-    cityjson = tile.data / "cityjson" / f"lod2_{tile.id}.city.json"
-    objects = lod2_objects(cityjson)
+    objects = lod2_objects(tile.cityjson)
     area = Area(tile, objects)
     # buildings only: a bridge's slab (53001) is the rail layer's
     found = [
@@ -1664,7 +1662,7 @@ def run(tile: Tile) -> None:
         for p in sorted(r.parts, key=lambda p: (-p.z, p.poly.bounds))
     ]
     # the provider's LoD2 and DOM1, under its credit line
-    write_geojson(out, feats, tile.epsg, f"{tile.credit} (LoD2, DOM1)")
+    write_geojson(out, feats, tile.epsg, credit)
     faces = [p.surface for r in found for p in r.parts if p.surface]
     print(
         f"{tile.id}: {len(found)} of {len(objects)} roofs rebuilt from DOM1 "

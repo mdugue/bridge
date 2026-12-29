@@ -1,5 +1,5 @@
 """A raw input that is merely not on this machine empties no committed file
-(`Tile.raw_absent`): dormers, structures, the Mapillary lamps, the facade
+(`Tile.raw_absent`): dormers, structures, the measured roofs, the Mapillary lamps, the facade
 readings, the windows, the landmarks, the murals and the hedges."""
 
 import json
@@ -7,13 +7,24 @@ from types import SimpleNamespace
 
 import pytest
 
-from bake import dormers, facades, landmarks, lowveg, mapillary, murals, structures, windows
+from bake import (
+    dormers,
+    facades,
+    landmarks,
+    lowveg,
+    mapillary,
+    murals,
+    roofs,
+    structures,
+    windows,
+)
 from bake.common import Products, Tile
 
 KEPT = '{"features": [1]}'
 STEPS = [
     (dormers.run, "dormers_t.geojson", "no DOM1"),
     (structures.run, "structures_t.geojson", "no DOM1"),
+    (roofs.run, "roofs_t.geojson", "no DOM1"),
     (mapillary.run, "mly_t.geojson", "no Mapillary cache"),
     (facades.run, "facades_t.json", "no facade measurements"),
     (windows.run, "windows_t.json", "no facade traits"),

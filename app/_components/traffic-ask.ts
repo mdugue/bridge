@@ -40,10 +40,7 @@ export function trafficAskSet(
   const origin = new Vector3();
   const direction = new Vector3();
   return {
-    box: {
-      min: { x: bounds.min.x, y: bounds.min.y, z: bounds.min.z },
-      max: { x: bounds.max.x, y: bounds.max.y, z: bounds.max.z },
-    },
+    box: bounds,
     // the flows are drawn as glass: the autofocus passes them by
     glass: true,
     nearest: (o, d, far) => {

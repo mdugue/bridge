@@ -104,16 +104,8 @@ for (const tile of tiles) {
   const file = parsed(WINDOWS_FILE, src.windows);
   const walls = Object.values(file?.buildings ?? {}).flat();
   // the OSM facts and the landmarks: the windows' gate reads them
-  const osmJson = read(src.osmBuild);
-  const facts =
-    osmJson === undefined
-      ? undefined
-      : parseBakeFile(OSM_BUILDINGS_FILE, osmJson, src.osmBuild).objects;
-  const landmarksJson = read(src.landmarks);
-  const landmarks =
-    landmarksJson === undefined
-      ? undefined
-      : parseBakeFile(LANDMARKS_FILE, landmarksJson, src.landmarks);
+  const facts = parsed(OSM_BUILDINGS_FILE, src.osmBuild)?.objects;
+  const landmarks = parsed(LANDMARKS_FILE, src.landmarks);
   // and the street photos' glass, as the tile bake folds it in
   const osm = withPhotoGlass(withLandmarks(facts, landmarks), file);
   const t0 = performance.now();
@@ -176,7 +168,9 @@ for (const tile of tiles) {
       o.eaveH,
       o.storeyH
     );
-    byType.set(type, [...(byType.get(type) ?? []), w.model]);
+    const models = byType.get(type) ?? [];
+    models.push(w.model);
+    byType.set(type, models);
   }
 }
 for (const [type, models] of [...byType].sort(([a], [b]) =>

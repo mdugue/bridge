@@ -27,7 +27,7 @@ import rasterio
 import shapely
 
 from .common import OSM_ATTRIBUTION, Sampler, Tile, column, feature, owns, write_geojson
-from .osm import has_extract, read_osm, tag
+from .osm import has_extract, osm_metres, read_osm, tag
 from .osm_buildings import footprints, on_ground_floor
 
 SNAP_M = 3.0
@@ -56,13 +56,10 @@ SKIP = {"no", "entry_only", "emergency_ward_entrance"}
 
 
 def measure(other_tags: str | None, key: str, low: float, high: float) -> float | None:
-    """A length tag (`1.4`, `1,4 m`) when it lies in [low, high], else None."""
-    value = (tag(other_tags, key) or "").replace(",", ".").removesuffix("m").strip()
-    try:
-        number = float(value)
-    except ValueError:
-        return None
-    return number if low <= number <= high else None
+    """A length tag in metres (`osm_metres`: `1.4`, `1,4 m`, `90 cm`) when it
+    lies in [low, high], else None."""
+    number = osm_metres(tag(other_tags, key))
+    return number if number is not None and low <= number <= high else None
 
 
 def size_of(other_tags: str | None) -> tuple[float, float]:

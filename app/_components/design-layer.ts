@@ -622,13 +622,17 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       const standIn = new Mesh(loaded.model.geometry, files);
       await deps.compile(standIn);
       releaseRenderState(standIn);
-      if (current !== loaded) {
+      // (a design gone meanwhile, or a second call that built them first)
+      if (current !== loaded || loaded.files) {
         for (const m of files) {
           m.dispose();
         }
+      } else {
+        loaded.files = files;
+      }
+      if (current !== loaded) {
         return;
       }
-      loaded.files = files;
     }
     loaded.fileColours = on;
     loaded.mesh.material = on && loaded.files ? loaded.files : whiteMaterial();
@@ -713,7 +717,9 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       if (current === loaded) {
         moved(true);
       }
-      if (model.prefersColours) {
+      // (setFileColours acts on what is current: a design loaded or
+      // removed meanwhile is not this plan)
+      if (model.prefersColours && current === loaded) {
         await setFileColours(true);
       }
       if (parsed && "error" in parsed) {
