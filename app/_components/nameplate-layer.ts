@@ -1252,15 +1252,13 @@ export function createNameplate(deps: NameplateDeps): Nameplate {
       }
     },
     // The output settings are set back as the call returns, so a frame
-    // drawn while it compiles keeps its own (the first build, which goes on
-    // after the call, reads the scene's then: held longer, they would
-    // reach the frames). three r187 keys a canvas
-    // pipeline by the output colour space when the compile's work runs,
-    // after its first await: the programs and shader modules warmed here
-    // are the plate's, but on WebGPU the first plate makes its pipeline
-    // object from them in its frame (an upstream workaround note:
-    // docs/rendering.md, "Workarounds for
-    // upstream bugs").
+    // drawn while it compiles keeps its own (held longer, they would reach
+    // the frames). three keys a canvas pipeline by the output colour space
+    // as a work item is built: since r188 the plate's two items are built
+    // inside the call and take the plate's settings, unless the call
+    // yielded first (its 8 ms budget) — then the first plate makes its
+    // pipeline object in its frame (an upstream workaround note:
+    // docs/rendering.md, "Workarounds for upstream bugs").
     compile: async (renderer, camera) =>
       await compileInTurn(renderer, async () => {
         if (disposed) {
@@ -1275,10 +1273,7 @@ export function createNameplate(deps: NameplateDeps): Nameplate {
         renderer.outputColorSpace = LinearSRGBColorSpace;
         let compiling: Promise<void>;
         try {
-          // onto the canvas, which stays the target (`compileInto`): put
-          // back to the target found set — the selection outline's
-          // two-channel blur, after its compile — the shadow's first build
-          // gave a two-component output the canvas refused
+          // onto the canvas, which stays the target (`compileInto`)
           compiling = compileInto(
             renderer,
             null,

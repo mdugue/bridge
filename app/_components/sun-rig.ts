@@ -2,6 +2,7 @@ import {
   Color,
   DirectionalLight,
   HemisphereLight,
+  Mesh,
   OrthographicCamera,
   Scene,
   Vector3,
@@ -10,7 +11,6 @@ import type {
   Box3,
   Camera,
   DepthTexture,
-  NodeBuilder,
   PerspectiveCamera,
   UniformNode,
   WebGPURenderer,
@@ -131,11 +131,24 @@ const PREVIEW_SHADOW_MS = 100;
 
 /** What the rig drives on the sky dome. */
 interface SkyDome {
+  mesh: SkyMesh;
   setHaze: (colour: string) => void;
   setSun: (direction: Vector3) => void;
+  /** the same dome in another scene: its geometry and material shared (one
+   *  build, one cloud noise texture), placed at that scene's camera */
+  mirrorInto: (other: Scene) => void;
 }
 
-function createSkyDome(scene: Scene): SkyDome & { mesh: SkyMesh } {
+/** Re-centres a dome on the camera drawing it (see `createSkyDome`). */
+function followCamera(dome: Mesh): void {
+  dome.frustumCulled = false;
+  dome.onBeforeRender = (_renderer, _scene, camera) => {
+    dome.position.setFromMatrixPosition(camera.matrixWorld);
+    dome.updateMatrixWorld();
+  };
+}
+
+function createSkyDome(scene: Scene): SkyDome {
   const sky = new SkyMesh();
   // Inside the camera far plane (6000) but beyond the fog end.
   sky.scale.setScalar(4500);
@@ -146,38 +159,20 @@ function createSkyDome(scene: Scene): SkyDome & { mesh: SkyMesh } {
   // direction from the camera, so re-centring changes nothing else. This
   // runs after culling (hence no culling) and before the model-view
   // matrix is taken from `matrixWorld`.
-  sky.frustumCulled = false;
-  sky.onBeforeRender = (_renderer, _scene, camera) => {
-    sky.position.setFromMatrixPosition(camera.matrixWorld);
-    sky.updateMatrixWorld();
-  };
-  // Upstream workaround: SkyMesh pins the dome to the far plane by
-  // `z = w`, depth 1, which a reversed depth buffer (create-app.ts) reads
-  // as the NEAR plane: the dome, drawn without depth write after the
-  // opaque clay, passed the depth test over everything and painted walls
-  // and kerbs sky-blue. Under a reversed buffer the far plane is z = 0
-  // (docs/rendering.md, "Workarounds for upstream bugs").
-  const placed = sky.material.vertexNode as V4 | null;
-  if (!placed) {
-    throw new Error("SkyMesh no longer sets its vertexNode: drop the z = 0");
-  }
-  sky.material.vertexNode = Fn((builder: NodeBuilder) =>
-    builder.renderer.reversedDepthBuffer
-      ? vec4(placed.x, placed.y, float(0), placed.w)
-      : placed
-  )();
+  followCamera(sky);
   // Moderate haze and a small Mie lobe: more of either blows the sky around
-  // the sun (and with it half the horizon) out to flat white.
-  sky.turbidity.value = 4.5;
+  // the sun (and with it half the horizon) out to flat white. The haze is
+  // the Mie coefficient alone since r188 (it was a turbidity of 4.5 on
+  // 0.0025: their product over three's turbidity of 2).
   sky.rayleigh.value = 1.6;
-  sky.mieCoefficient.value = 0.0025;
+  sky.mieCoefficient.value = (0.0025 * 4.5) / 2;
   // A tighter forward lobe: the glow stays around the sun instead of
   // whitening a quarter of the sky.
   sky.mieDirectionalG.value = 0.82;
-  // SkyMesh's procedural clouds (multi-octave fbm, sun-tinted) drift on TSL
-  // `time`. Softened toward pale watercolour washes (not cotton balls), and
-  // slow — a barely-moving Dresden sky. Effectively free: the fbm only runs
-  // on sky pixels (direction.y > 0).
+  // SkyMesh's procedural clouds (a cloud slab from a noise texture three
+  // bakes once, 512² of half floats with mips, ≈ 0.7 MB, sun-lit) drift
+  // on TSL `time`. Thin and slow — a barely-moving Dresden sky. Only sky
+  // pixels (direction.y > 0) read it.
   sky.cloudCoverage.value = 0.3;
   sky.cloudDensity.value = 0.3;
   sky.cloudSpeed.value = 0.0001;
@@ -229,6 +224,12 @@ function createSkyDome(scene: Scene): SkyDome & { mesh: SkyMesh } {
     setSun: (d) => {
       sky.sunPosition.value.copy(d);
     },
+    mirrorInto: (other) => {
+      const dome = new Mesh(sky.geometry, sky.material);
+      dome.scale.copy(sky.scale);
+      followCamera(dome);
+      other.add(dome);
+    },
   };
 }
 
@@ -277,7 +278,7 @@ export function createSunRig(
   // The same dome once more, alone in a scene of its own: what glass,
   // gilding and fountain water mirror (sky-reflection.ts).
   const mirroredSky = new Scene();
-  const mirrored = createSkyDome(mirroredSky);
+  sky.mirrorInto(mirroredSky);
   const reflection = renderer
     ? createSkyReflection(renderer, mirroredSky)
     : undefined;
@@ -503,11 +504,9 @@ export function createSunRig(
 
     // Sky dome follows the same sun; fog + fill colors follow the palette.
     sky.setSun(dir);
-    mirrored.setSun(dir);
     const palette = atmosphereAt(altitudeDeg);
     fogColor.value.set(palette.fog);
     sky.setHaze(palette.fog);
-    mirrored.setHaze(palette.fog);
     reflection?.refresh(dir, preview);
     paletteBackground = new Color(palette.fog).getHex();
     if (scene.background instanceof Color && !parallel) {
@@ -538,8 +537,10 @@ export function createSunRig(
     dispose: () => {
       cancelShadowWait();
       reflection?.dispose();
-      mirrored.mesh.geometry.dispose();
-      mirrored.mesh.material.dispose();
+      // The dome's geometry and material go with the scene's
+      // (`disposeObject3D`), the mirror's with them, as they are the same;
+      // the cloud noise is the sky node's, which no material frees.
+      sky.mesh.skyNode.dispose();
       sun.dispose();
       rings.dispose();
     },
