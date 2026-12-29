@@ -201,7 +201,7 @@ const column = (i: number): V4 => attribute(`iMat${i}`, "vec4");
 
 /** The drawn instance's matrix (column attributes; identity off a set). */
 export const instanceMatrix = Fn((builder) => {
-  if (!builder.geometry.hasAttribute("iMat0")) {
+  if (!builder.geometry?.hasAttribute("iMat0")) {
     return mat4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
   }
   return mat4(column(0), column(1), column(2), column(3));
@@ -215,11 +215,11 @@ export const instanceMatrix = Fn((builder) => {
  */
 export function instancePosition(local: V3 = positionLocal): V3 {
   return Fn((builder) => {
-    if (!builder.geometry.hasAttribute("iMat0")) {
+    if (!builder.geometry?.hasAttribute("iMat0")) {
       return local;
     }
     const m = instanceMatrix();
-    if (builder.geometry.hasAttribute("normal")) {
+    if (builder.geometry?.hasAttribute("normal")) {
       normalLocal.assign(transformNormal(normalLocal, m));
     }
     // an instance standing in a loaded design's site is folded into its
@@ -233,7 +233,7 @@ export function instancePosition(local: V3 = positionLocal): V3 {
 
 /** The drawn instance's colour (white off a set, or without colours). */
 export const instanceTint = Fn((builder) =>
-  builder.geometry.hasAttribute("iColor")
+  builder.geometry?.hasAttribute("iColor")
     ? attribute("iColor", "vec3")
     : vec3(1)
 ) as unknown as () => V3;
@@ -241,6 +241,6 @@ export const instanceTint = Fn((builder) =>
 /** A float read of an instance attribute by name, 0 where it is missing. */
 export function instanceFloat(name: string): F {
   return Fn((builder) =>
-    builder.geometry.hasAttribute(name) ? attribute(name, "float") : 0
+    builder.geometry?.hasAttribute(name) ? attribute(name, "float") : 0
   )() as F;
 }
