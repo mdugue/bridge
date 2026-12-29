@@ -299,8 +299,7 @@ export const VariantsView = ({ controls }: { controls: Controls }) => {
   );
 };
 
-/** The three together, as the panel shows them under a loaded design —
- *  the panel loads this module only once a design is there. */
+/** The three together, as the panel shows them under a loaded design. */
 export const DesignInsight = ({
   brief,
   controls,

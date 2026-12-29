@@ -7,7 +7,7 @@ import {
   SaveIcon,
   Trash2Icon,
 } from "lucide-react";
-import { Suspense, lazy, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -31,16 +31,10 @@ import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import type { DesignStatus } from "./design-layer";
 import { useSceneStatus } from "./scene-status";
+import { DesignInsight } from "./design-insight";
 import { clearVariants, setVariantsState } from "./design-variants-store";
 import type { DesignVariant } from "./design-variants-store";
 import { variantGroups } from "@/lib/city/design-variants";
-
-/** What the panel says of a loaded design (its brief, variants, sight
- *  lines): fetched once a design is there, not with the first load. */
-const DesignInsight = lazy(async () => {
-  const { DesignInsight: insight } = await import("./design-insight");
-  return { default: insight };
-});
 
 const SECTION_LABEL =
   "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
@@ -332,13 +326,11 @@ const DesignControlsView = ({
           </span>
         )}
       </div>
-      <Suspense fallback={null}>
-        <DesignInsight
-          brief={status.brief}
-          controls={controls}
-          hidden={status.hidden}
-        />
-      </Suspense>
+      <DesignInsight
+        brief={status.brief}
+        controls={controls}
+        hidden={status.hidden}
+      />
       <div className="grid grid-cols-2 gap-1.5">
         <Button
           onClick={() => settle(controls()?.placeHere())}
