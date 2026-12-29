@@ -122,7 +122,7 @@ async function prepareAll(
   );
   const failed: SiteId[] = [];
   const lane = async () => {
-    for (let id = queue.shift(); id; id = queue.shift()) {
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
       if (!(await prepare(id))) {
         failed.push(id);
       }

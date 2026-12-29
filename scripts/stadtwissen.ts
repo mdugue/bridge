@@ -164,6 +164,10 @@ switch (command) {
   }
   case "nah": {
     const [x, y, r = 80] = args.map(Number);
+    // a point that is no number finds nothing: "nothing near" would mislead
+    if (args.length < 2 || ![x, y, r].every(Number.isFinite)) {
+      throw new Error("nah <x> <y> [Radius] in Metern");
+    }
     for (const line of nearby(index.landmarks, x, y, r * 3).flatMap(landmark)) {
       out(line);
     }
