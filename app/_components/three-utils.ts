@@ -2,7 +2,6 @@ import { THIN_CASTER_RINGS } from "@/lib/city/shadow-rings";
 import type {
   BufferAttribute,
   BufferGeometry,
-  EventDispatcher,
   Group,
   InterleavedBuffer,
   InterleavedBufferAttribute,
@@ -146,8 +145,9 @@ export function disposeMaterial(
 /**
  * Runs `dispose` until it goes through, at most `attempts` times, and
  * returns what it threw on the way (empty when the first try went
- * through). three (r187) leaves an attribute whose GPU buffer failed to
- * allocate half made — its entry, no buffer — and a later dispose of its
+ * through). three (r187, r188) leaves an attribute whose GPU buffer failed
+ * to be made half made — its entry, no buffer; since r188 only where
+ * WebKit's createBuffer throws — and a later dispose of its
  * geometry throws on it midway, the rest of the geometry's attributes
  * still held and its listener still on. The throw has removed that entry,
  * so the next try goes on past it: one try per attribute at most. An
@@ -196,11 +196,10 @@ export function releaseRenderState(root: Object3D): unknown[] {
   const errors: unknown[] = [];
   root.traverse((obj) => {
     if ((obj as { geometry?: unknown }).geometry) {
-      // reason: `dispose` is not in Object3D's typed event map; it is the
-      // event three's renderer listens for on every drawable.
-      const drawable = obj as unknown as EventDispatcher<{ dispose: object }>;
+      // the event alone, not `dispose()`: a subclass's (SkyMesh's,
+      // BatchedMesh's) also frees what is shared or freed elsewhere
       errors.push(
-        ...untilThrough(() => drawable.dispatchEvent({ type: "dispose" }), 1)
+        ...untilThrough(() => obj.dispatchEvent({ type: "dispose" }), 1)
       );
     }
   });

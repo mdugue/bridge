@@ -400,22 +400,22 @@
   },
   "code": {
     "product": {
-      "total": 165959,
-      "app": 68500,
-      "lib": 46560,
+      "total": 166027,
+      "app": 68549,
+      "lib": 46579,
       "components": 1353,
       "scripts": 13943,
       "pipeline/bake": 35603
     }
   },
   "browser": {
-    "readWith": "chromium 159.0.8154.6, google / swiftshader",
+    "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
       "files": 50,
-      "gzip": 1140572,
+      "gzip": 1152121,
       "workerOnly": {
         "files": 8,
-        "gzip": 33559
+        "gzip": 33554
       }
     },
     "phoneLiteSpawnCache": {

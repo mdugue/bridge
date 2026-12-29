@@ -18,8 +18,9 @@ import { viewDirection } from "./view-direction";
  * would light every surface with its diffuse irradiance too and lift the
  * clay out of its matte look. So the reflection is a term of its own,
  * sampled only by the few materials that mirror: a cube map of the sky
- * dome alone (the sun rig keeps a second `SkyMesh` in a scene of its own,
- * fed the same sun and haze), 64 px a face, its mip chain the blur.
+ * dome alone (the sun rig hangs the dome a second time in a scene of its
+ * own, the same geometry and material), 64 px a face, its mip chain the
+ * blur.
  *
  * Not three's PMREMGenerator: since r187 it renders cube targets of at
  * least 256 px a face plus a source cube as large (≈ 10 MB), where the
