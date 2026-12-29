@@ -111,6 +111,62 @@ describe("the Rhino worker's prelude", () => {
     ]);
   });
 
+  test("puts the file's earth anchor back into its settings", async () => {
+    const sent: { data?: { settings?: Record<string, unknown> } }[] = [];
+    // rhino3dm 9: the anchor is the file's (a copy to free), its points
+    // { X, Y, Z }, its enums wrapped objects; the height counts from sea
+    // level (2)
+    let freed = 0;
+    const file = {
+      earthAnchorPoint: {
+        earthBasepointLatitude: 51.05,
+        earthBasepointLongitude: 13.74,
+        earthBasepointElevation: 112,
+        earthBasepointElevationCoordinateSystem: { value: 2 },
+        modelBasePoint: { X: 1, Y: 2, Z: 3 },
+        modelNorth: { X: 0, Y: 1, Z: 0 },
+        delete: () => {
+          freed += 1;
+        },
+      },
+    };
+    const scope = {
+      postMessage: (message: unknown) => {
+        sent.push(message as (typeof sent)[number]);
+      },
+      rhino3dm: async () =>
+        await Promise.resolve({
+          File3dm: { fromByteArray: (_bytes: Uint8Array): unknown => file },
+        }),
+    };
+    rhinoWorkerPrelude(scope, "left out");
+    const library = await scope.rhino3dm();
+    expect(library.File3dm.fromByteArray(new Uint8Array(4))).toBe(file);
+    const settings: Record<string, unknown> = { modelUnitSystem: 2 };
+    scope.postMessage({
+      type: "decode",
+      id: 3,
+      data: { objects: [], materials: [], settings },
+    });
+    expect(settings.earthAnchorPoint).toEqual({
+      earthBasepointLatitude: 51.05,
+      earthBasepointLongitude: 13.74,
+      earthBasepointElevation: 112,
+      earthBasepointElevationCoordinateSystem: 2,
+      modelBasePoint: { X: 1, Y: 2, Z: 3 },
+      modelNorth: { X: 0, Y: 1, Z: 0 },
+    });
+    expect(freed).toBe(1);
+    // the next file read without one sends none
+    const next: Record<string, unknown> = {};
+    scope.postMessage({
+      type: "decode",
+      id: 4,
+      data: { objects: [], materials: [], settings: next },
+    });
+    expect(next.earthAnchorPoint).toBeUndefined();
+  });
+
   test("passes anything else through as it is", () => {
     const sent: unknown[] = [];
     const scope = {

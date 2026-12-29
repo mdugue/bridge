@@ -44,17 +44,21 @@ export interface RhinoAnchor {
   latitude: number | null;
   longitude: number | null;
   elevation: number | null;
-  /** `BasepointZero`: 0 ground level, 1 mean sea level, 2 earth's
-   *  centre; null where unread (rhino3dm 8.32's binding returns none) */
-  elevationZero: number | null;
+  /** what the elevation counts from, rhino3dm 9's `EarthCoordinateSystem`:
+   *  0 unset, 1 ground level, 2 mean sea level, 3 the earth's centre,
+   *  5 WGS 84 (the ellipsoid), 6 EGM2008 (the geoid); null where unread.
+   *  (Its older `ElevationZero` reports an unset system as ground level.) */
+  elevationSystem: number | null;
   /** the model point the anchor names (model units, Z up) */
   base: readonly [number, number, number] | null;
   /** north in the model's plan */
   north: readonly [number, number] | null;
 }
 
-const GROUND_LEVEL = 0;
-const EARTH_CENTRE = 2;
+const UNSET = 0;
+/** The systems whose heights are NHN to well under a metre: mean sea
+ *  level and the geoid. Not the ellipsoid, 40–50 m above NHN here. */
+const NHN_SYSTEMS: ReadonlySet<number> = new Set([2, 6]);
 
 /** Row-major 4×4 product a·b. */
 function times(a: readonly number[], b: readonly number[]): number[] {
@@ -92,11 +96,11 @@ function isPlace(lat: number | null, lng: number | null): boolean {
  * The row-major matrix that puts a model in `unit` m at its earth anchor
  * in the site's `epsg` — its base point at the anchor's latitude and
  * longitude, turned to its north — or null where the anchor is unset.
- * `heightsKnown`: the elevation is taken as NHN — above mean sea level,
- * or unsaid but not Rhino's default 0, where the placement still trusts
- * it only as far as the ground agrees (design-placement.ts
- * `trustedBase`); one above the ground or the earth's centre is not, nor
- * an unsaid 0, and the design is set on the ground.
+ * `heightsKnown`: the elevation is taken as NHN — above mean sea level
+ * or the geoid, or unsaid but not Rhino's default 0, where the placement
+ * still trusts it only as far as the ground agrees (design-placement.ts
+ * `trustedBase`); one above the ground, the earth's centre or the
+ * ellipsoid is not, nor an unsaid 0, and the design is set on the ground.
  */
 export function rhinoPlacement(
   anchor: RhinoAnchor,
@@ -108,11 +112,9 @@ export function rhinoPlacement(
   }
   // unread, an elevation of 0 is Rhino's default and says nothing: a
   // design anchored at 0 m NHN would stand 100 m under Dresden
+  const system = anchor.elevationSystem ?? UNSET;
   const heightsKnown =
-    anchor.elevationZero === null
-      ? (anchor.elevation ?? 0) !== 0
-      : anchor.elevationZero !== GROUND_LEVEL &&
-        anchor.elevationZero !== EARTH_CENTRE;
+    system === UNSET ? (anchor.elevation ?? 0) !== 0 : NHN_SYSTEMS.has(system);
   const place = latLngPlacement(
     anchor.latitude ?? 0,
     anchor.longitude ?? 0,
