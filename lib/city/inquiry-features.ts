@@ -137,6 +137,7 @@ const KNOWN_TRUNK = 4;
 
 /** The street-tree register's name where the manifest has none. */
 const REGISTER_LABEL = "Stadtbaumkataster";
+const DOM_LABEL = "Digitales Oberflächenmodell DOM1";
 
 /** No facts yet: nothing measured, no species, no place. */
 const NO_TREE_FACTS: TreeFacts = {
@@ -209,10 +210,7 @@ function orchardCard(
               provenance,
               "dom",
               ["Standort, Höhe und Krone gemessen"],
-              {
-                label: "Digitales Oberflächenmodell DOM1",
-                credit: credits.provider,
-              },
+              { label: DOM_LABEL, credit: credits.provider },
               ""
             )
           )
@@ -357,24 +355,14 @@ function measuredSource(
   provenance: SiteProvenance | null,
   credits: CardCredits
 ): string {
-  return p.hs === "lsc"
-    ? sourceLine(
-        provenance,
-        "lsc",
-        ["Höhe gemessen"],
-        { label: "Laserscan", credit: credits.provider },
-        ""
-      )
-    : sourceLine(
-        provenance,
-        "dom",
-        ["Höhe gemessen"],
-        {
-          label: "Digitales Oberflächenmodell DOM1",
-          credit: credits.provider,
-        },
-        ""
-      );
+  const lsc = p.hs === "lsc";
+  return sourceLine(
+    provenance,
+    lsc ? "lsc" : "dom",
+    ["Höhe gemessen"],
+    { label: lsc ? "Laserscan" : DOM_LABEL, credit: credits.provider },
+    ""
+  );
 }
 
 /** A monument's heading: its name, under its form or kind. */
@@ -474,40 +462,24 @@ function bridgeAreaLines(
   provenance: SiteProvenance | null,
   credits: CardCredits
 ): Stated[] {
-  const deck = "Deck im DOM1 gemessen";
-  if (credits.dlm) {
-    return stated(
-      "taken",
-      sourceLine(provenance, "dlm", [area], {
-        label: "Basis-DLM",
-        credit: credits.provider,
-      })
-    ).concat(
-      // bridge.py: the deck line, the surface's lower third across it
-      stated(
-        "computed",
-        sourceLine(
-          provenance,
-          "dom",
-          [deck],
-          {
-            label: "Digitales Oberflächenmodell DOM1",
-            credit: credits.provider,
-          },
-          ""
-        )
-      )
-    );
-  }
   return [
-    ...stated("taken", osmSource(provenance, [area], "bridges")),
+    ...stated(
+      "taken",
+      credits.dlm
+        ? sourceLine(provenance, "dlm", [area], {
+            label: "Basis-DLM",
+            credit: credits.provider,
+          })
+        : osmSource(provenance, [area], "bridges")
+    ),
+    // bridge.py: the deck line, the surface's lower third across it
     ...stated(
       "computed",
       sourceLine(
         provenance,
         "dom",
-        [deck],
-        { label: "Digitales Oberflächenmodell DOM1", credit: credits.provider },
+        ["Deck im DOM1 gemessen"],
+        { label: DOM_LABEL, credit: credits.provider },
         ""
       )
     ),
@@ -646,8 +618,6 @@ export type MoreInquiry =
   | LampInquiry
   | LandingInquiry
   | StopInquiry;
-
-const DOM_LABEL = "Digitales Oberflächenmodell DOM1";
 
 /** A vegetation row's or a forest's source: the Basis-DLM's, or where the
  *  provider has none (Hamburg, Berlin: landcover_osm.py) OSM's hedges, tree
