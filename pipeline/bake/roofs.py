@@ -446,7 +446,7 @@ def merge_regions(
         # measured with, never along a chain
         touched: set[int] = set()
         # 1. the small ones
-        for r in np.argsort(size):
+        for r in np.argsort(size, kind="stable"):
             if size[r] >= small_cells:
                 break
             lr = r + 1
@@ -1010,7 +1010,7 @@ def building_walls(footprint) -> Walls:
                 length.append(float(n[k]))
     tol = np.deg2rad(WALL_GROUP_DEG)
     groups: list[list] = []  # [first direction, weighted sum of e^2iθ, members]
-    for i in np.argsort(length)[::-1]:
+    for i in np.argsort(length, kind="stable")[::-1]:
         for g in groups:
             if abs((theta[i] - g[0] + np.pi / 2) % np.pi - np.pi / 2) <= tol:
                 g[1] += length[i] * np.exp(2j * theta[i])
