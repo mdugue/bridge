@@ -102,6 +102,21 @@ def test_a_chimney_beside_a_hall_is_measured():
     assert structures.column(s, shapely.Point(X0 + 50, Y0 + 50), "chimney", None) is None
 
 
+def test_a_chimney_beside_a_taller_block_keeps_its_own_peak():
+    roof = np.full((N, N), np.nan)
+    roof[40:60, 40:60] = GROUND + 30  # a block LoD2 draws, taller than the shaft
+    dom = np.where(np.isfinite(roof), roof, GROUND)
+    dom[48:50, 62:64] = GROUND + 20
+    s = surfaces(dom, roof)
+    f = structures.column(s, shapely.Point(X0 + 63, Y0 + N - 49), "chimney", None)
+    assert f is not None
+    p = f["properties"]
+    assert p["h"] == 20  # the shaft's, not the block's roof within reach
+    assert p["r"] < 2  # its own blob, not the clamp
+    x, y = f["geometry"]["coordinates"]
+    assert X0 + 62 <= x <= X0 + 64 and Y0 + N - 50 <= y <= Y0 + N - 48
+
+
 def test_a_landmarks_measured_roof_becomes_a_height_field():
     roof = np.full((N, N), np.nan)
     roof[20:80, 20:80] = GROUND + 30  # LoD2: a flat block

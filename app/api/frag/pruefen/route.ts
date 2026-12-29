@@ -279,6 +279,13 @@ async function judged(
     key: string;
   }
 ): Promise<Response> {
+  // ended before the host's limit, as an answer is: Gemini's client
+  // bounds no call (adapters.ts), and the host's end says nothing
+  let late = false;
+  const deadline = setTimeout(() => {
+    late = true;
+    run.abortController.abort();
+  }, DEADLINE_MS);
   try {
     const verdict = await chat({
       adapter: run.adapter,
@@ -291,15 +298,17 @@ async function judged(
     });
     return Response.json({ urteil: verdict }, { headers: NO_STORE });
   } catch (error) {
+    let reason = "Die Bewertung schlug fehl.";
+    if (late) {
+      reason = "Die Bewertung brauchte zu lange.";
+    } else if (error instanceof Error) {
+      reason = error.message;
+    }
     return Response.json(
-      {
-        urteil: null,
-        urteil_fehler: scrubSecrets(
-          error instanceof Error ? error.message : "Die Bewertung schlug fehl.",
-          [run.key]
-        ),
-      },
+      { urteil: null, urteil_fehler: scrubSecrets(reason, [run.key]) },
       { headers: NO_STORE }
     );
+  } finally {
+    clearTimeout(deadline);
   }
 }

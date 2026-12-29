@@ -268,7 +268,8 @@ def object_part(
     portals, or None when the strip misses it."""
     strip = strip_of(axis, w)
     roof = []
-    for part in getattr(strip.intersection(poly), "geoms", [strip.intersection(poly)]):
+    inside = strip.intersection(poly)
+    for part in getattr(inside, "geoms", [inside]):
         if part.geom_type == "Polygon" and part.area >= MIN_ROOF_M2:
             roof.append(coords(shapely.orient_polygons(part).exterior))
     if not roof:
@@ -371,10 +372,9 @@ def passages_of(
 
 
 def run(tile: Tile) -> None:
-    city_path = tile.data / "cityjson" / f"lod2_{tile.id}.city.json"
-    if not city_path.exists() or not tile.dgm.exists() or not has_extract(tile, "the passages"):
+    if not tile.cityjson.exists() or not tile.dgm.exists() or not has_extract(tile, "the passages"):
         return
-    city = json.loads(city_path.read_text())
+    city = json.loads(tile.cityjson.read_text())
     ids, polys = footprints(city)
     tree = shapely.STRtree(polys)
     geoms, fields = read_osm(tile, "lines", WHERE, ["osm_id", "highway", "railway", "other_tags"])

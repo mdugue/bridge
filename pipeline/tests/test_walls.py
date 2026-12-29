@@ -18,6 +18,7 @@ from tests.synthetic import (
     X0,
     Y0,
     features,
+    neighbour,
     osm_nodes,
     osm_tile,
     read,
@@ -390,3 +391,19 @@ def test_a_wall_that_draws_the_step_or_a_flight_of_steps_takes_the_quay(tmp_path
     found = walls.quays(tile, [], [], [steps])
     assert len(found) == 2
     assert all(shapely.distance(line, steps) >= walls.QUAY_STAIR_M - 0.5 for line, _ in found)
+
+
+def test_the_surface_model_asks_this_tiles_scan_not_the_first_neighbours(tmp_path, monkeypatch):
+    # "a" sorts before "t", so the site's tile list reads it first; neither
+    # has DOM1. A neighbour's scan alone is no surface model for this tile
+    # (it fell to an empty DOM1 mosaic), and this tile's own scan is one
+    # even where a neighbour has none (its walls read NaN past the seam).
+    tile = osm_tile(tmp_path, monkeypatch, {})
+    other = neighbour(tile, "a", dx=-SIZE)
+    write_raster(other.raw / "lsc" / "a" / "dsm_050.tif", np.full((400, 400), 101.0), 0.5)
+    assert walls.SurfaceModel.of(tile) is None
+    write_raster(tile.raw / "lsc" / "t" / "dsm_050.tif", np.full((400, 400), 101.0), 0.5)
+    (other.raw / "lsc" / "a" / "dsm_050.tif").unlink()
+    model = walls.SurfaceModel.of(tile)
+    assert model is not None and model.source == "lsc"
+    assert model.top.at(np.array([X0 + 10.0]), np.array([Y0 + 10.0]))[0] == 101.0

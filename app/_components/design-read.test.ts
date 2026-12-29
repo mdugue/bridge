@@ -95,6 +95,58 @@ describe("reading a design", () => {
     expect(model.georef).toBeNull();
   });
 
+  test("a malformed index past its vertices reaches no other piece's", async () => {
+    const doc = new Document();
+    const buffer = doc.createBuffer();
+    const scene = doc.createScene();
+    for (const [name, x] of [
+      ["a", 0],
+      ["b", 10],
+    ] as const) {
+      const prim = doc
+        .createPrimitive()
+        .setAttribute(
+          "POSITION",
+          doc
+            .createAccessor()
+            .setType("VEC3")
+            .setArray(new Float32Array([x, 0, 0, x + 1, 0, 0, x, 1, 0]))
+            .setBuffer(buffer)
+        )
+        .setIndices(
+          doc
+            .createAccessor()
+            .setType("SCALAR")
+            // the second triangle names vertex 4 of a piece of three
+            .setArray(new Uint16Array([0, 1, 2, 0, 1, 4]))
+            .setBuffer(buffer)
+        )
+        .setMaterial(doc.createMaterial(name));
+      scene.addChild(
+        doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(prim))
+      );
+    }
+    const glb = await new WebIO().writeBinary(doc);
+    const model = await readDesign(
+      [new File([glb], "kaputt.glb")],
+      25_833,
+      "mobile"
+    );
+    const { index } = model.geometry;
+    const position = model.geometry.getAttribute("position");
+    const normal = model.geometry.getAttribute("normal");
+    expect(index?.count).toBe(12);
+    for (let t = 0; t < 4; t += 1) {
+      const corners = [0, 1, 2].map((k) => index?.getX(t * 3 + k) ?? -1);
+      // each triangle within its own piece's three vertices
+      const piece = Math.floor(corners[0] / 3);
+      expect(corners.every((v) => Math.floor(v / 3) === piece)).toBe(true);
+    }
+    for (let i = 0; i < position.count; i += 1) {
+      expect(Number.isFinite(normal.getX(i) + normal.getY(i))).toBe(true);
+    }
+  });
+
   test("no glTF among the files is refused in words", async () => {
     const refused = await readDesign(
       [new File(["{}"], "lage.json")],

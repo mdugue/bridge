@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from bake import allometry
+from bake import allometry, step_cache
 from bake import tree_archetypes as ta
 from bake.cadastre import REGISTERS
 from bake.trees import (
@@ -71,6 +71,19 @@ def test_a_height_reads_off_the_line_and_holds_past_the_ends():
     assert allometry.read_curve(points, 20.0) == pytest.approx(10.0)
     assert allometry.read_curve(points, 2.0) == 6.0
     assert allometry.read_curve(points, 90.0) == 14.0
+
+
+def test_every_step_that_takes_the_table_records_its_read():
+    # a step's cache must see the table in every tile's run, not the first
+    # one's alone, or a re-fitted table leaves the later tiles' trees stale
+    allometry._TABLE.clear()
+    root = [str(allometry.TABLE.parent)]
+    with step_cache.recording(root) as first:
+        allometry.table()
+    with step_cache.recording(root) as second:
+        allometry.table()
+    assert str(allometry.TABLE) in first.reads
+    assert str(allometry.TABLE) in second.reads
 
 
 def test_the_shipped_table_covers_the_common_genera_and_every_archetype():

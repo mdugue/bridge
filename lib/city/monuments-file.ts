@@ -118,7 +118,6 @@ const monumentsFile = z.strictObject({
 export type ReliefGrid = z.infer<typeof reliefGrid>;
 export type MonumentGeometry = z.infer<typeof monumentGeometry>;
 export type MonumentProps = z.infer<typeof monumentProps>;
-export type MonumentsFile = z.infer<typeof monumentsFile>;
 
 export const MONUMENTS_FILE: BakeFile<typeof monumentsFile> = {
   file: "lib/city/monuments-file.ts",

@@ -325,7 +325,7 @@ def layer_mask(tiles: list[Tile], grid: Grid) -> np.ndarray:
     bld = np.zeros((grid.n, grid.n), bool)
     geoms = []
     for t in tiles:
-        bld |= building_mask(grid, t.data / "cityjson" / f"lod2_{t.id}.city.json")
+        bld |= building_mask(grid, t.cityjson)
         geoms += [
             shape(f["geometry"]).buffer(WALL_BUF_M)
             for f in t.features("walls")

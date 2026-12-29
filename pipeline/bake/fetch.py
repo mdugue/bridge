@@ -68,7 +68,7 @@ from . import (
     transit,
 )
 from .citygml import write_cityjson
-from .common import Tile, dlm_complete
+from .common import Tile, dlm_complete, write_atomic
 from .dop_light import flight_file
 from .net import download, fetch_text
 from .osm_source import poly_url, read_record
@@ -152,10 +152,7 @@ def write_flight(dest: Path, days: list[str], provider: str) -> None:
     asks again."""
     if not days:
         raise ValueError("the provider's metadata names no flight day")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_name(dest.name + ".part")
-    part.write_text(json.dumps({"days": sorted(set(days)), "provider": provider}))
-    part.replace(dest)
+    write_atomic(dest, json.dumps({"days": sorted(set(days)), "provider": provider}))
 
 
 def adapter(provider: str) -> Adapter:

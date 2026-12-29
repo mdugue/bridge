@@ -9,7 +9,7 @@ from rasterio.transform import from_origin
 from bake import roof_colour
 from bake.common import Tile
 from bake.dop_light import SunFit, solar_position, sun_vector
-from bake.roof_colour import Light, SunReading, median_colour, ring_slope
+from bake.roof_colour import Face, Light, SunReading, median_colour, ring_slope
 
 
 def _metres(points):
@@ -140,6 +140,24 @@ def test_the_pieces_of_one_flat_roof_are_one_roof(tmp_path):
     out = _run(tmp_path, top_z=0.0, rgb=rgb, roof=_split_flat())
     apart = {tuple(f[:2]) for f in out["faces"]["b"]}
     assert apart == {(0, 2)}
+
+
+def test_two_pieces_of_one_pitched_plane_far_from_the_crs_origin_are_one():
+    # a 31° face split in two at UTM coordinates, one corner a millimetre
+    # off: measured from the CRS's origin the normals' last digits moved the
+    # planes' offsets 245 m apart
+    x, y = 411000.0, 5657000.0
+
+    def face(key, x0, x1, lift=0.0):
+        ring = [
+            (x + x0, y, 120.0),
+            (x + x1, y, 120.0),
+            (x + x1, y + 8, 124.8 + lift),
+            (x + x0, y + 8, 124.8),
+        ]
+        return Face(key, [ring], roof_colour.ring_normal(range(4), ring.__getitem__))
+
+    assert roof_colour._planes([face("a", 0, 7.3), face("b", 7.3, 15.1, 0.001)]) == [[0, 1]]
 
 
 def test_a_face_too_narrow_for_its_inset_reads_nothing(tmp_path):

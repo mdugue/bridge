@@ -52,6 +52,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  SECTION_LABEL,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -115,9 +116,6 @@ import { useSite } from "./site-context";
  * content instead — this viewer has no SidebarInset to inset.)
  */
 
-const SECTION_LABEL =
-  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
-
 /**
  * The date picker (UI SDK's calendar) is used only inside its popover,
  * which mounts on open: it loads then — or a little earlier, when a pointer or the focus reaches the
@@ -135,8 +133,6 @@ const preloadCalendar = () => {
   });
 };
 
-/** The day on the date button, "5. März 2026" (what date-fns' `d. MMMM
- *  yyyy` in `de` wrote; the browser's own German needs no locale data). */
 /** What ends a gesture on the time slider, committed or not. */
 const GESTURE_ENDS = [
   "pointerup",
@@ -145,6 +141,8 @@ const GESTURE_ENDS = [
   "keyup",
 ] as const;
 
+/** The day on the date button, "5. März 2026" (what date-fns' `d. MMMM
+ *  yyyy` in `de` wrote; the browser's own German needs no locale data). */
 const DAY_LABEL = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
   month: "long",
@@ -926,6 +924,7 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
     () => sitePlaces(site.viewpoints, landmarks ?? [], site.name),
     [site, landmarks]
   );
+  const layerRows = siteDataLayers(site.dataLayers);
   return (
     <Sidebar
       // the nameplate keeps clear of it (nameplate-ask.ts)
@@ -992,14 +991,14 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
             />
             <WalksList disabled={!props.ready} onStart={props.onStartWalk} />
             <AskEntry disabled={!props.ready} onAsk={props.onAsk} />
-            {siteDataLayers(site.dataLayers).length > 0 && (
+            {layerRows.length > 0 && (
               <div className="flex flex-col gap-2 border-t px-4 pt-3 pb-3.5">
                 <span className={SECTION_LABEL}>Verkehrsdaten</span>
                 <DataLayersPanel
                   detail={props.dataLayerDetail}
                   look={look}
                   onLook={onLook}
-                  rows={siteDataLayers(site.dataLayers)}
+                  rows={layerRows}
                 />
               </div>
             )}
