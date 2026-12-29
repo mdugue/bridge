@@ -42,7 +42,7 @@ function boxPolygon(bounds: Bounds, epsg: number): string | null {
     [x0, y1],
     [x0, y0],
   ].map(([x, y]) => utmToLatLng(epsg, x, y));
-  if (corners.some((c) => c === null)) {
+  if (corners.includes(null)) {
     return null;
   }
   const ring = corners
