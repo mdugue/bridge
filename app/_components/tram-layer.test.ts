@@ -144,6 +144,16 @@ test("a track the OSM way puts on a bridge rides the deck, along its ramp", () =
   expect(top(off)).toBeCloseTo(100 + RAIL_TOP_M.street, 5);
 });
 
+test("a bridge way off its deck lies flush, as the street rail it is drawn", () => {
+  // the bed under a bridge (the river: ballast) is not drawn on it, so
+  // where the way runs past the deck its rails stand on the ground as a
+  // street's do, not a ballast bed's height over it with no bed under them
+  const group = buildTram([track("ballast", { bridge: 1 })], [], ctx);
+  const tracks = named(group, "tram-track");
+  expect(tracks.length).toBe(1);
+  expect(top(group)).toBeCloseTo(100 + RAIL_TOP_M.street, 5);
+});
+
 test("a tram stop stands the furniture layer's stop sign", () => {
   const stop: TramFeature = {
     geometry: { type: "Point", coordinates: [10, 3] },

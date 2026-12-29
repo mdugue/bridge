@@ -629,7 +629,7 @@ function lookFrom(
   const above = under === null ? EYE : Math.max(eye.z - under, EYE);
   const view: ViewpointGeometry = {
     epsg: { x: round1(eye.x), y: round1(eye.y) },
-    aboveGround: Math.round(above * 10) / 10,
+    aboveGround: round1(above),
     headingDeg: round1(wrapDeg(Math.atan2(dx, dy) * DEG)),
     pitchDeg: round1(
       Math.max(-60, Math.min(35, Math.atan2(aim.z - eye.z, flat) * DEG))

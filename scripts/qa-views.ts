@@ -733,13 +733,13 @@ async function main(check: boolean): Promise<void> {
   let stale = 0;
   for (const [file, text] of files) {
     const path = nodePath.join(QA_VIEWS_DIR, file);
-    const same = existsSync(path) && readFileSync(path, "utf-8") === text;
+    if (existsSync(path) && readFileSync(path, "utf-8") === text) {
+      continue;
+    }
     if (check) {
-      if (!same) {
-        stale += 1;
-        process.stdout.write(`differs: qa/views/${file}\n`);
-      }
-    } else if (!same) {
+      stale += 1;
+      process.stdout.write(`differs: qa/views/${file}\n`);
+    } else {
       writeFileSync(path, text);
     }
   }

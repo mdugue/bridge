@@ -65,11 +65,15 @@ function out(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
-function readF32(path: string): Float32Array {
+/** A file's bytes as an ArrayBuffer of their own (a small file's Buffer
+ *  can be a view into a shared pool). */
+function readBytes(path: string): ArrayBuffer {
   const buf = readFileSync(path);
-  return new Float32Array(
-    buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
-  );
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+}
+
+function readF32(path: string): Float32Array {
+  return new Float32Array(readBytes(path));
 }
 
 function gridN(name: string): number {
@@ -95,9 +99,8 @@ function wallLines(): WallLine[] {
 
 async function grids(dir: string): Promise<void> {
   const src = dgmSourceFiles(DRESDEN, SPAWN_TILE);
-  const tif = readFileSync(src.tif);
   const { elevations: v0 } = await readDgm(
-    tif.buffer.slice(tif.byteOffset, tif.byteOffset + tif.byteLength),
+    readBytes(src.tif),
     readFileSync(src.tfw, "utf-8"),
     1024
   );
@@ -192,10 +195,10 @@ function client(dir: string, grid: string, cm: number): void {
   const n = gridN(grid);
   const data = readF32(nodePath.join(dir, `${grid}.f32`));
   const coords = new Uint32Array(
-    readFileSync(nodePath.join(dir, `${grid}_tin${cm}.coords.u32`)).buffer
+    readBytes(nodePath.join(dir, `${grid}_tin${cm}.coords.u32`))
   );
   const tris = new Uint32Array(
-    readFileSync(nodePath.join(dir, `${grid}_tin${cm}.tris.u32`)).buffer
+    readBytes(nodePath.join(dir, `${grid}_tin${cm}.tris.u32`))
   );
   const surface = tinSurface(tinOf(data, n, coords, tris));
   const t = performance.now();

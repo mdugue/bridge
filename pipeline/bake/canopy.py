@@ -192,7 +192,7 @@ def roof_mask(tile: Tile, ndom: np.ndarray) -> np.ndarray:
     geoms, fields = read_osm(tile, "multipolygons", "building IS NOT NULL", ["building"])
     inner = [
         g.buffer(-ROOF_INSET_M)
-        for g, b in zip(geoms, fields.get("building", [None] * len(geoms)), strict=True)
+        for g, b in zip(geoms, column(fields, "building", geoms), strict=True)
         if g is not None and b != "no"
     ]
     inner = [g for g in inner if not g.is_empty]

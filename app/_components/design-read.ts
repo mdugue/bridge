@@ -307,19 +307,27 @@ function groupGeometry(
   count: number
 ): BufferGeometry {
   const { index } = geometry;
+  const vertices = geometry.getAttribute("position").count;
   // the source vertex of each output vertex
   const sources: number[] = [];
   const remap = new Map<number, number>();
   const triangles: number[] = [];
-  for (let i = start; i < start + count; i += 1) {
-    const v = index ? index.getX(i) : i;
-    let to = remap.get(v);
-    if (to === undefined) {
-      to = sources.length;
-      remap.set(v, to);
-      sources.push(v);
+  for (let i = start; i + 2 < start + count; i += 3) {
+    const corners = [i, i + 1, i + 2].map((k) => (index ? index.getX(k) : k));
+    // a malformed file's triangle past the vertices it has is left out
+    // (its corners would read as NaN)
+    if (corners.some((v) => v >= vertices)) {
+      continue;
     }
-    triangles.push(to);
+    for (const v of corners) {
+      let to = remap.get(v);
+      if (to === undefined) {
+        to = sources.length;
+        remap.set(v, to);
+        sources.push(v);
+      }
+      triangles.push(to);
+    }
   }
   const out = new BufferGeometry();
   for (const name of ["position", "normal", "uv"]) {
@@ -415,6 +423,20 @@ function piecesOfPart(
 const triangleCount = (g: BufferGeometry) =>
   Math.floor((g.index?.count ?? g.getAttribute("position").count) / 3);
 
+/** The pieces' vertices and triangles, all told. */
+function sizeOf(pieces: readonly Piece[]): {
+  vertices: number;
+  triangles: number;
+} {
+  let vertices = 0;
+  let triangles = 0;
+  for (const { geometry } of pieces) {
+    vertices += geometry.getAttribute("position").count;
+    triangles += triangleCount(geometry);
+  }
+  return { vertices, triangles };
+}
+
 /** The pieces' box in the design's frame, vertex by vertex, in doubles. */
 function boxOf(pieces: readonly Piece[]): DesignBox {
   const box = new Box3();
@@ -504,10 +526,22 @@ function writePiece(
   const flip = matrix.determinant() < 0;
   const triangles = triangleCount(geometry);
   const { index } = geometry;
+  const corner = (k: number) => {
+    const at = index ? index.getX(k) : k;
+    // a malformed file's index past the piece's vertices would reach into
+    // another piece's (or past them all): its triangle collapses onto the
+    // piece's first vertex instead, drawing nothing
+    return at < position.count ? at : -1;
+  };
   for (let t = 0; t < triangles; t += 1) {
-    const a = index ? index.getX(t * 3) : t * 3;
-    const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
-    const c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+    let a = corner(t * 3);
+    let b = corner(t * 3 + 1);
+    let c = corner(t * 3 + 2);
+    if (a < 0 || b < 0 || c < 0) {
+      a = 0;
+      b = 0;
+      c = 0;
+    }
     const at = (triangle + t) * 3;
     out.index[at] = vertex + a;
     out.index[at + 1] = vertex + (flip ? c : b);
@@ -566,12 +600,7 @@ function mergePieces(
   materials: readonly Material[],
   anchor: readonly [number, number, number]
 ): { geometry: BufferGeometry; parts: DesignParts } {
-  let vertices = 0;
-  let triangles = 0;
-  for (const { geometry } of pieces) {
-    vertices += geometry.getAttribute("position").count;
-    triangles += triangleCount(geometry);
-  }
+  const { vertices, triangles } = sizeOf(pieces);
   const out = {
     position: new Float32Array(vertices * 3),
     normal: new Float32Array(vertices * 3),
@@ -692,12 +721,7 @@ export async function readDesign(
   }
   const materials = [...new Set(pieces.map((p) => p.material))];
   const looks = materials.map(lookOf);
-  let vertices = 0;
-  let triangles = 0;
-  for (const { geometry } of pieces) {
-    vertices += geometry.getAttribute("position").count;
-    triangles += triangleCount(geometry);
-  }
+  const { vertices, triangles } = sizeOf(pieces);
   const weight: DesignWeight = {
     triangles,
     geometryBytes: geometryBytes(vertices, triangles),

@@ -37,8 +37,9 @@ from pathlib import Path
 import pyogrio
 import shapely
 
-from .common import Tile
+from .common import Tile, write_atomic
 from .net import download, fetch_text
+from .traffic import BRIDGE, section_props  # Dresden's own record, traffic.py
 
 MARGIN = 50  # m: a section on the seam lands in both requests
 
@@ -67,9 +68,6 @@ def _percent(value) -> float | None:
     except (TypeError, ValueError):
         return None
     return round(min(max(v / 100, 0.0), 1.0), 3) if v >= 0 else None
-
-
-BRIDGE = re.compile(r"brücke$", re.IGNORECASE)
 
 
 def split_total(total: int, heavy: float | None, year: int | None, name: str = "") -> dict:
@@ -261,12 +259,6 @@ class Source:
     key: str | None = None
 
 
-def _dresden_props(q: dict) -> dict | None:
-    from .traffic import section_props  # the city's own record, traffic.py
-
-    return section_props(q)
-
-
 SOURCES: dict[str, Source] = {
     # Dresden's counted traffic (Verkehrsbelegung, Straßen- und Tiefbauamt;
     # dl-de/by-2-0): each direction of each section. The city's WFS, asked
@@ -278,7 +270,7 @@ SOURCES: dict[str, Source] = {
             (("NODEID", "0"),),
             srs_name=True,
         ),
-        _dresden_props,
+        section_props,
         "Verkehrsmengen © Landeshauptstadt Dresden (dl-de/by-2-0)",
         25833,
         key="sta_id",
@@ -360,8 +352,9 @@ def fetch(tile: Tile) -> None:
     except (OSError, ValueError) as err:
         print(f"{tile.id}: traffic counts not downloaded ({err})")
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
+    # the counts through a `.part` file: the `traffic` step reads them by
+    # their name alone, the sidecar is only the fetch's own mark
+    write_atomic(path, json.dumps({"type": "FeatureCollection", "features": features}))
     meta_path.write_text(
         json.dumps(
             {

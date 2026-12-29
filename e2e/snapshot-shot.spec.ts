@@ -236,13 +236,6 @@ const PLATE_RUN_MS = SHOTS_SMALL ? 600_000 : Number.POSITIVE_INFINITY;
 const PLATE_SETTLE = { settle: 8, shadowless: 12 };
 const PLATE_FRAME_MS = 50;
 
-/** What the adapter says of itself (`GPUAdapterInfo`). */
-interface GpuLike {
-  requestAdapter: () => Promise<{
-    info?: Record<"architecture" | "description" | "device" | "vendor", string>;
-  } | null>;
-}
-
 /** The views a plates run renders, in the order asked for. */
 function plateViews(): { path: string; name: string }[] {
   const all = jsonsIn(QA_VIEWS_DIR, "qa-");
@@ -414,9 +407,7 @@ if (PLATES_DIR) {
     );
     times.boot = Date.now() - started;
     const adapter = await page.evaluate(async () => {
-      // reason: lib.dom of this TypeScript has no `navigator.gpu`
-      const { gpu } = navigator as unknown as { gpu?: GpuLike };
-      const found = await gpu?.requestAdapter();
+      const found = await navigator.gpu?.requestAdapter();
       const info = found?.info;
       return info
         ? [info.vendor, info.architecture, info.device, info.description]

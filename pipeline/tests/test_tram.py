@@ -168,6 +168,9 @@ def test_bridge_and_layer_tags_are_read():
     assert bridge_of(None) == 0
     assert layer_of('"layer"=>"-1"') == -1
     assert layer_of('"layer"=>"x"') == 0
+    # a list reads its first, as the rail's layer and `below_ground` do
+    assert layer_of('"layer"=>"-1;0"') == -1
+    assert layer_of('"layer"=>"+1"') == 1
 
 
 def test_a_tram_stop_signs_its_platform_unless_a_shelter_stands_there(tmp_path, monkeypatch):

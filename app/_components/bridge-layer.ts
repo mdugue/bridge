@@ -1174,12 +1174,13 @@ function addPiers(
   }
   const a = ring.pts[ai];
   const b = ring.pts[bi];
-  const groundEnd = (p: { x: number; z: number }) => {
-    const e = worldToEpsg(p.x, p.z, ctx.offset);
+  const groundAt = (x: number, z: number) => {
+    const e = worldToEpsg(x, z, ctx.offset);
     return ctx.heightAt(e.x, e.y);
   };
-  const ga = groundEnd(a) ?? Math.min(...topY) - depth - 4;
-  const gb = groundEnd(b) ?? Math.min(...topY) - depth - 4;
+  const below = Math.min(...topY) - depth - 4;
+  const ga = groundAt(a.x, a.z) ?? below;
+  const gb = groundAt(b.x, b.z) ?? below;
   const span = Math.hypot(b.x - a.x, b.z - a.z);
   const n = Math.floor(span / PIER_SPACING);
   for (let k = 1; k < n; k += 1) {
@@ -1187,8 +1188,7 @@ function addPiers(
     const px = a.x + (b.x - a.x) * t;
     const pz = a.z + (b.z - a.z) * t;
     const deckUnder = topY[ai] + (topY[bi] - topY[ai]) * t - depth;
-    const e = worldToEpsg(px, pz, ctx.offset);
-    const ground = ctx.heightAt(e.x, e.y) ?? ga + (gb - ga) * t;
+    const ground = groundAt(px, pz) ?? ga + (gb - ga) * t;
     if (deckUnder - ground < PIER_MIN_GAP) {
       continue;
     }

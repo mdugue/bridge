@@ -688,7 +688,8 @@ function osmThingLineage(
   m: Extract<MoreInquiry, { kind: keyof typeof OSM_THINGS }>
 ): void {
   const [read, drawn] = OSM_THINGS[m.kind];
-  if (fromMapillary(m)) {
+  const photographed = fromMapillary(m);
+  if (photographed) {
     l.other({
       source: "Mapillary",
       used: [{ text: "Standort und Art, in Straßenfotos", method: "detected" }],
@@ -696,12 +697,10 @@ function osmThingLineage(
       credit: "Mapillary, CC BY-SA 4.0",
       url: MAPILLARY_URL,
     });
-    l.source("osm", lampFromOsm(m), "taken", { osm: productOf(m) });
-  } else {
-    l.source("osm", [read, ...lampFromOsm(m)], "taken", {
-      osm: productOf(m),
-    });
   }
+  l.source("osm", [!photographed && read, ...lampFromOsm(m)], "taken", {
+    osm: productOf(m),
+  });
   if (m.kind === "lamp" && m.heightFrom) {
     // lamp_heights.py: the street's (or its kind's) median post height
     l.source("dom", ["Höhe der Masten an der Straße"], "computed");

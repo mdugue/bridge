@@ -125,6 +125,9 @@ export function releaseBody(plan: ReleasePlan, repoConnected: boolean) {
 
 const say = (line: string) => process.stdout.write(`sentry-release: ${line}\n`);
 
+/** A request that hangs fails like one refused: the build does not wait on Sentry. */
+const CALL_TIMEOUT_MS = 30_000;
+
 async function call(
   plan: ReleasePlan,
   method: string,
@@ -138,6 +141,7 @@ async function call(
       "Content-Type": "application/json",
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   });
   if (!response.ok) {
     const raw = await response.text();
@@ -187,7 +191,7 @@ async function release(plan: ReleasePlan): Promise<void> {
   let commits = " · no commit";
   if (linked) {
     commits = ` · commits from ${plan.repository}`;
-  } else if (plan.commit) {
+  } else if (plan.commit && plan.repository) {
     commits = " · its commit (connect the repository in Sentry for the range)";
   }
   say(

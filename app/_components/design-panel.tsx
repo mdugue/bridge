@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
+import { SECTION_LABEL } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -30,14 +31,12 @@ import { cn } from "cn";
 import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import type { DesignStatus } from "./design-layer";
+import { saveFile } from "./save-file";
 import { useSceneStatus } from "./scene-status";
 import { DesignInsight } from "./design-insight";
 import { clearVariants, setVariantsState } from "./design-variants-store";
 import type { DesignVariant } from "./design-variants-store";
 import { variantGroups } from "@/lib/city/design-variants";
-
-const SECTION_LABEL =
-  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
 
 /** What the files a planner may pick end in: the glTF, a .gltf's
  *  resources, a placement file. */
@@ -68,6 +67,10 @@ const UNITS: readonly [DesignUnit, string][] = [
 
 function sizeLabel([w, d, h]: [number, number, number]): string {
   return `${decimal.format(w)} × ${metres(d)}, ${metres(h)} hoch`;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function weightLabel(status: DesignStatus): string {
@@ -132,14 +135,10 @@ const NumberField = ({
 
 /** Hands the placement file to the browser to save. */
 function savePlacement(text: string, design: string): void {
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "application/json" })
+  saveFile(
+    new Blob([text], { type: "application/json" }),
+    `${design.replace(/\.(?:glb|gltf)$/iu, "")}.lage.json`
   );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${design.replace(/\.(?:glb|gltf)$/iu, "")}.lage.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**
@@ -171,7 +170,12 @@ export const DesignPanel = ({
     setError(null);
     const onlyPlacement = files.every((f) => /\.json$/iu.test(f.name));
     if (onlyPlacement && status) {
-      setError(await c.applyPlacementFile(await files[0].text()));
+      // the file may not read, the scene may have ended: said, not thrown
+      try {
+        setError(await c.applyPlacementFile(await files[0].text()));
+      } catch (error_) {
+        setError(messageOf(error_));
+      }
       return;
     }
     setBusy(true);
@@ -196,7 +200,7 @@ export const DesignPanel = ({
         setVariantsState({ list: [...list], active: 0, compared: null });
       }
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : String(error_));
+      setError(messageOf(error_));
     }
     setBusy(false);
   };

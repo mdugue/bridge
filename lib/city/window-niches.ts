@@ -92,14 +92,13 @@ export function wallColumns(
   // in f32, as the shader counts them (`columns` in clay-windows.ts): on
   // the edge of the next count an f64 count would place every column half
   // an axis off
-  const f = Math.fround;
-  const length = f(f(units / 32_767) * FACADE_SCALE_M);
-  const room = f(f(length - f(2 * edge)) - f(w));
-  const counts: number[] = [];
+  const length = f32(f32(units / 32_767) * FACADE_SCALE_M);
+  const room = f32(f32(length - f32(2 * edge)) - f32(w));
+  let n = 0;
   if (measured) {
-    counts.push(nMeasured);
+    n = nMeasured;
   } else if (room >= 0) {
-    counts.push(Math.floor(f(f(room / f(axis)) + f(1e-4))) + 1);
+    n = Math.floor(f32(f32(room / f32(axis)) + f32(1e-4))) + 1;
   }
   const centres: number[] = [];
   const js: number[] = [];
@@ -111,13 +110,11 @@ export function wallColumns(
     axis * LOOSE_JITTER
   );
   const loose = bit(style, WINDOW_STYLE.loose) === 1 && !measured;
-  for (const n of counts.filter((c) => c >= 1)) {
-    const off = (n - 1) / 2;
-    for (let j = 0; j < n; j += 1) {
-      const jitter = loose ? (jitterHash(j, o.seed) * 2 - 1) * free : 0;
-      centres.push((j - off) * axis + jitter);
-      js.push(j);
-    }
+  const off = (n - 1) / 2;
+  for (let j = 0; j < n; j += 1) {
+    const jitter = loose ? (jitterHash(j, o.seed) * 2 - 1) * free : 0;
+    centres.push((j - off) * axis + jitter);
+    js.push(j);
   }
   return { centres, js, w };
 }

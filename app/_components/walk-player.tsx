@@ -43,7 +43,7 @@ import {
   CardFooter,
   CardHeader,
 } from "@/components/ui/card";
-import { useSidebar } from "@/components/ui/sidebar";
+import { SECTION_LABEL, useSidebar } from "@/components/ui/sidebar";
 import { cn } from "cn";
 import { useSpeech } from "./ask-voice";
 import { useSceneStatus } from "./scene-status";
@@ -91,9 +91,6 @@ const story = Newsreader({
   preload: false,
 });
 
-const SECTION_LABEL =
-  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
-
 /** One fetch per URL for the page's life (the file is content-hashed). */
 const bundles = new Map<string, Promise<Walk[]>>();
 
@@ -138,7 +135,7 @@ function dotWidth(i: number, index: number): string {
 }
 
 /** The site's walks, once the tileset has named them; [] until then. */
-export function useWalks(): Walk[] {
+function useWalks(): Walk[] {
   const url = useSceneStatus("site")?.walksUrl ?? null;
   const [walks, setWalks] = useState<{ url: string; walks: Walk[] } | null>(
     null

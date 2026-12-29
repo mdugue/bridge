@@ -51,8 +51,10 @@ def ground(x, y):
 
 
 def offset():
-    manifest = json.load(open(ROOT / "public" / "data" / "manifest.json"))["files"]
-    tileset = json.load(open(ROOT / "public" / "data" / manifest["tileset.json"]))
+    # what `bun dev` / `bun run build` wrote for the site (prepare/context.ts OUT_DIR)
+    out = ROOT / "public" / "data" / "dresden"
+    manifest = json.load(open(out / "manifest.json"))["files"]
+    tileset = json.load(open(out / manifest["tileset.json"]))
     off = tileset["extras"]["offset"]
     return off["cx"], off["cy"]
 
@@ -74,9 +76,10 @@ def snapshot(ex, ey, z, heading, pitch, mode, cx, cy):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--raw", default=str(ROOT / "data" / "_raw" / "baumkataster"))
+    # the cadastre as `bun run fetch` caches it (pipeline/bake/cadastre.py)
+    ap.add_argument("--raw", default=str(ROOT / "data" / "_raw" / "sn" / "trees"))
     args = ap.parse_args()
-    raw = json.load(open(Path(args.raw) / f"stadtbaum_{TILE}.geojson"))
+    raw = json.load(open(Path(args.raw) / f"{TILE}.geojson"))
     cx, cy = offset()
     out_dir = ROOT / "shots"
     out_dir.mkdir(exist_ok=True)
