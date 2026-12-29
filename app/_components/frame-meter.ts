@@ -1,4 +1,5 @@
 /** A drawn frame's times, and the render resolution they allow. */
+import { GPUTimer } from "three/webgpu";
 import type { WebGPURenderer } from "three/webgpu";
 import type { FramePace } from "@/lib/city/frame-pace";
 import { createFrameTiming } from "@/lib/city/frame-timing";
@@ -8,7 +9,7 @@ import {
   resolutionTargetsFor,
 } from "@/lib/city/resolution-scale";
 
-/** How often the GPU's frame time is read back (ms): a few per beat. */
+/** How often a frame's GPU time is taken (ms): a few per beat. */
 const GPU_TIME_READ_MS = 250;
 
 export interface FrameMeterContext {
@@ -17,7 +18,8 @@ export interface FrameMeterContext {
   /** the render resolution follows the frame rate (not in the lite
    *  profile: the tests' fixed half resolution) */
   scales: boolean;
-  /** the GPU's time is read from three's timestamp queries */
+  /** the GPU's time is taken with three's timer (`GPUTimer`, timestamp
+   *  queries where the adapter has them) */
   timesGpu: boolean;
   /** the pixel ratio the tier draws at, before any scaling */
   basePixelRatio: number;
@@ -46,12 +48,15 @@ export interface MeteredFrame {
 /**
  * The frame loop's meter, one of its owners (create-app.ts `frame`): where
  * each frame's time goes (lib/city/frame-timing.ts, for the heartbeat), the
- * GPU's time read back a few times a second, and the render's resolution
+ * GPU's time of a frame a few times a second, and the render's resolution
  * as the frame rate allows (lib/city/resolution-scale.ts): fewer pixels
  * while a GPU-bound page cannot hold its tier's rate, the browser scaling
  * the canvas up.
  */
 export interface FrameMeter {
+  /** right before a frame's render (at `now`, the clock `drawn`'s times
+   *  are on): a frame whose GPU time is due is timed */
+  rendering: (now: number) => void;
   /** after a frame's render */
   drawn: (frame: MeteredFrame) => void;
   /** the loop held a frame back (the e2e hold): the gap to the next one
@@ -68,27 +73,37 @@ export function createFrameMeter(ctx: FrameMeterContext): FrameMeter {
     ? createResolutionScale(resolutionTargetsFor(ctx.tier))
     : null;
   let gpuReadDue = 0;
+  // one frame timed at a time: a slow GPU's answer is waited for
   let gpuReading = false;
-  // three hands back its last value when nothing new resolved (the map
-  // busy, no pass since, a failed readback): the same number again is
-  // not a new frame's.
-  let lastGpuMs = Number.NaN;
+  let timer: GPUTimer | null = null;
+  let timing = false;
   let lastDrawnAt: number | undefined;
 
-  // One readback at a time: a slow GPU's answer is waited for.
-  const readGpuTime = (now: number) => {
+  // A frame due is timed from its first pass to its last (three r188's
+  // `GPUTimer`; frames in between write no timestamps at all).
+  const beginGpuTime = (now: number) => {
     if (!ctx.timesGpu || gpuReading || now < gpuReadDue) {
       return;
     }
+    timer ??= new GPUTimer(renderer);
+    timer.begin();
+    timing = true;
+  };
+
+  const endGpuTime = (now: number) => {
+    if (!(timing && timer)) {
+      return;
+    }
+    timing = false;
     gpuReading = true;
     gpuReadDue = now + GPU_TIME_READ_MS;
-    void renderer
-      .resolveTimestampsAsync("render")
-      .then((ms) => {
-        if (typeof ms === "number" && ms !== lastGpuMs) {
-          lastGpuMs = ms;
-          frameTiming.gpu(ms);
-          resolution?.gpu(ms);
+    void timer
+      .end()
+      .then((result) => {
+        // null where the backend cannot time; 0 for a frame with no pass
+        if (result && result.delta > 0) {
+          frameTiming.gpu(result.delta);
+          resolution?.gpu(result.delta);
         }
         return null;
       })
@@ -120,6 +135,7 @@ export function createFrameMeter(ctx: FrameMeterContext): FrameMeter {
   };
 
   return {
+    rendering: beginGpuTime,
     // The frame's callback from `cpuStart`, the render call, and the
     // interval since the frame before — none across frames the pace or the
     // e2e hold kept back.
@@ -137,7 +153,7 @@ export function createFrameMeter(ctx: FrameMeterContext): FrameMeter {
       }
       rescale(frame);
       lastDrawnAt = time;
-      readGpuTime(renderEnd);
+      endGpuTime(renderEnd);
     },
     held: () => {
       lastDrawnAt = undefined;

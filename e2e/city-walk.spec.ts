@@ -239,16 +239,17 @@ async function designBlock3dm(
   const { default: rhino3dm } = await import("rhino3dm");
   const rhino = await rhino3dm();
   const doc = new rhino.File3dm();
-  doc.settings().modelUnitSystem = rhino.UnitSystem.Millimeters;
-  const anchor = doc.settings().earthAnchorPoint;
+  doc.settings.modelUnitSystem = rhino.UnitSystem.Millimeters;
+  // (rhino3dm 9: the anchor is the file's, its points { X, Y, Z })
+  const anchor = doc.earthAnchorPoint;
   const ll = utmToLatLng(25_833, east, north);
   anchor.earthBasepointLatitude = ll?.lat ?? 0;
   anchor.earthBasepointLongitude = ll?.lng ?? 0;
   anchor.earthBasepointElevation = height;
-  anchor.modelBasePoint = [0, 0, 0];
-  anchor.modelNorth = [0, 1, 0];
-  anchor.modelEast = [1, 0, 0];
-  doc.settings().earthAnchorPoint = anchor;
+  anchor.modelBasePoint = { X: 0, Y: 0, Z: 0 };
+  anchor.modelNorth = { X: 0, Y: 1, Z: 0 };
+  anchor.modelEast = { X: 1, Y: 0, Z: 0 };
+  doc.earthAnchorPoint = anchor;
   const c = [
     [-20_000, -15_000, 0],
     [20_000, -15_000, 0],
@@ -267,19 +268,24 @@ async function designBlock3dm(
     [2, 3, 7, 6],
     [3, 0, 4, 7],
   ];
-  // (createFromThreejsJSON takes three's Y-up and turns it to Rhino's Z-up)
+  // (createFromThreejsBuffers, rotated, takes three's Y-up to Rhino's Z-up)
   const array = quads.flatMap((q) =>
     [q[0], q[1], q[2], q[0], q[2], q[3]].flatMap((i) => {
       const [x, y, z] = c[i];
       return [x, z, -y];
     })
   );
-  const mesh = rhino.Mesh.createFromThreejsJSON({
-    data: { attributes: { position: { itemSize: 3, array } } },
-  });
-  doc.objects().add(mesh, new rhino.ObjectAttributes());
+  const mesh = rhino.Mesh.createFromThreejsBuffers({ position: array }, true);
+  if (!mesh) {
+    throw new Error("rhino3dm made no mesh of the block");
+  }
+  doc.objects.add(mesh, new rhino.ObjectAttributes());
   if (dot) {
-    doc.objects().addTextDot("A", [0, 0, 0], new rhino.ObjectAttributes());
+    doc.objects.addTextDot(
+      "A",
+      { X: 0, Y: 0, Z: 0 },
+      new rhino.ObjectAttributes()
+    );
   }
   return [...doc.toByteArray()];
 }

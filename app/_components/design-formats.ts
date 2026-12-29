@@ -170,12 +170,13 @@ function settingNumber(v: unknown): number | null {
   return typeof inner === "number" ? inner : null;
 }
 
-/** A point of the loader's settings (an array, or its indices as keys). */
+/** A point of the loader's settings: an array, its indices as keys, or
+ *  rhino3dm 9's `{ X, Y, Z }`. */
 function settingPoint(v: unknown): [number, number, number] | null {
   const o = v as Record<string, unknown> | null;
-  const x = settingNumber(o?.[0]);
-  const y = settingNumber(o?.[1]);
-  const z = settingNumber(o?.[2]);
+  const x = settingNumber(o?.[0] ?? o?.X);
+  const y = settingNumber(o?.[1] ?? o?.Y);
+  const z = settingNumber(o?.[2] ?? o?.Z);
   return x === null || y === null ? null : [x, y, z ?? 0];
 }
 
@@ -220,18 +221,90 @@ function rhinoMatrix(
 /** The warning type the prelude reports what it left out with. */
 const RHINO_LEFT_OUT = "city-walk: left out";
 
+/** What the prelude needs of rhino3dm's module: a file read from bytes,
+ *  its earth anchor a property of the file since rhino3dm 9. */
+interface RhinoModule {
+  File3dm: { fromByteArray: (bytes: Uint8Array) => unknown };
+}
+
+/** The worker's scope as the prelude touches it. */
+interface RhinoWorkerScope {
+  postMessage: (message: unknown, transfer?: unknown) => void;
+  /** the library's factory (a global `var` of rhino3dm.js) */
+  rhino3dm?: (config: unknown) => Promise<RhinoModule>;
+}
+
 /**
- * Runs in three's Rhino worker ahead of its own code, as a prelude to
- * the library (it is stringified: it names nothing outside itself).
- * Takes the textures and text dots out of what the worker sends back:
- * three's loader would draw them through the DOM (an `<img>`, a
- * `<canvas>`), which the scene's worker has not, and fail the whole
- * file. Reports how many it took as a loader warning of `type`.
+ * Runs in three's Rhino worker after the library and ahead of three's own
+ * code (it is stringified: it names nothing outside itself).
+ *
+ * - Takes the textures and text dots out of what the worker sends back:
+ *   three's loader would draw them through the DOM (an `<img>`, a
+ *   `<canvas>`), which the scene's worker has not, and fail the whole
+ *   file. Reports how many it took as a loader warning of `type`.
+ * - Puts the file's earth anchor back into its settings: rhino3dm 9 holds
+ *   it on the file, not in its settings, and three's loader (r188) sends
+ *   only the settings, so a geo-referenced design lost its place. The
+ *   library's factory is wrapped so each file read leaves its anchor
+ *   behind, as plain values (`rhinoMatrix` reads them).
  */
 export function rhinoWorkerPrelude(
-  scope: { postMessage: (message: unknown, transfer?: unknown) => void },
+  scope: RhinoWorkerScope,
   type: string
 ): void {
+  let anchor: Record<string, unknown> | null = null;
+  const plain = (v: unknown): unknown => {
+    if (v === null || typeof v !== "object") {
+      return v;
+    }
+    if (ArrayBuffer.isView(v)) {
+      return Array.from(v as unknown as ArrayLike<number>);
+    }
+    if (Array.isArray(v)) {
+      return v.map(plain);
+    }
+    // an enum: its number; a point ({ X, Y, Z } since rhino3dm 9): its
+    // coordinates
+    const o = v as Record<string, unknown>;
+    if (typeof o.value === "number") {
+      return o.value;
+    }
+    return typeof o.X === "number" ? { X: o.X, Y: o.Y, Z: o.Z } : undefined;
+  };
+  const anchorOf = (file: unknown): Record<string, unknown> | null => {
+    const a = (file as { earthAnchorPoint?: Record<string, unknown> } | null)
+      ?.earthAnchorPoint;
+    if (!a) {
+      return null;
+    }
+    const out: Record<string, unknown> = {};
+    for (const key of [
+      "earthBasepointLatitude",
+      "earthBasepointLongitude",
+      "earthBasepointElevation",
+      "earthBasepointElevationZero",
+      "modelBasePoint",
+      "modelNorth",
+      "modelEast",
+    ]) {
+      out[key] = plain(a[key]);
+    }
+    return out;
+  };
+  const factory = scope.rhino3dm;
+  if (typeof factory === "function") {
+    scope.rhino3dm = async (config) => {
+      const library = await factory(config);
+      const { File3dm } = library;
+      const read = File3dm.fromByteArray.bind(File3dm);
+      File3dm.fromByteArray = (bytes) => {
+        const file = read(bytes);
+        anchor = anchorOf(file);
+        return file;
+      };
+      return library;
+    };
+  }
   const post = scope.postMessage.bind(scope);
   scope.postMessage = (message, transfer) => {
     const m = message as {
@@ -240,9 +313,14 @@ export function rhinoWorkerPrelude(
       data?: {
         objects?: { objectType?: string }[];
         materials?: ({ textures?: { image: string | null }[] } | null)[];
+        settings?: Record<string, unknown>;
       };
     } | null;
     if (m?.type === "decode" && m.data) {
+      if (anchor && m.data.settings && !m.data.settings.earthAnchorPoint) {
+        m.data.settings.earthAnchorPoint = anchor;
+      }
+      anchor = null;
       let textures = 0;
       for (const material of m.data.materials ?? []) {
         for (const texture of material?.textures ?? []) {
