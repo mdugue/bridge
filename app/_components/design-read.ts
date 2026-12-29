@@ -355,6 +355,20 @@ function piecesOfPart(
 const triangleCount = (g: BufferGeometry) =>
   Math.floor((g.index?.count ?? g.getAttribute("position").count) / 3);
 
+/** The pieces' vertices and triangles, all told. */
+function sizeOf(pieces: readonly Piece[]): {
+  vertices: number;
+  triangles: number;
+} {
+  let vertices = 0;
+  let triangles = 0;
+  for (const { geometry } of pieces) {
+    vertices += geometry.getAttribute("position").count;
+    triangles += triangleCount(geometry);
+  }
+  return { vertices, triangles };
+}
+
 /** The pieces' box in the design's frame, vertex by vertex, in doubles. */
 function boxOf(pieces: readonly Piece[]): DesignBox {
   const box = new Box3();
@@ -506,12 +520,7 @@ function mergePieces(
   materials: readonly Material[],
   anchor: readonly [number, number, number]
 ): { geometry: BufferGeometry; parts: DesignParts } {
-  let vertices = 0;
-  let triangles = 0;
-  for (const { geometry } of pieces) {
-    vertices += geometry.getAttribute("position").count;
-    triangles += triangleCount(geometry);
-  }
+  const { vertices, triangles } = sizeOf(pieces);
   const out = {
     position: new Float32Array(vertices * 3),
     normal: new Float32Array(vertices * 3),
@@ -632,12 +641,7 @@ export async function readDesign(
   }
   const materials = [...new Set(pieces.map((p) => p.material))];
   const looks = materials.map(lookOf);
-  let vertices = 0;
-  let triangles = 0;
-  for (const { geometry } of pieces) {
-    vertices += geometry.getAttribute("position").count;
-    triangles += triangleCount(geometry);
-  }
+  const { vertices, triangles } = sizeOf(pieces);
   const weight: DesignWeight = {
     triangles,
     geometryBytes: geometryBytes(vertices, triangles),
