@@ -386,7 +386,8 @@ class SurfaceModel:
 
     @classmethod
     def of(cls, tile: Tile) -> SurfaceModel | None:
-        """The tile's surface model, or None without DOM1 (or the DGM)."""
+        """The tile's surface model, or None without DOM1 or a scan of its own
+        (or the DGM)."""
         x0, y0, x1, y1 = tile.bounds
         r = MEASURE_REACH_M
         reach = (x0 - r, y0 - r, x1 + r, y1 + r)
@@ -398,11 +399,14 @@ class SurfaceModel:
         dgms = [tile.data / "dgm" / f"dgm1_{tid}_tiff" / f"dgm1_{tid}.tif" for tid, _ in near]
         lsc = [tile.raw / "lsc" / tid / "dsm_050.tif" for tid, _ in near]
         dom = [tile.raw / "dom1" / f"{tid}.tif" for tid, _ in near]
-        if not tile.raw_raster("dom1").exists() and not lsc[0].exists():
-            print(f"{tile.id}: no DOM1 — untagged walls keep their kind's height")
+        # this tile's own rasters (`near` is in name order: lsc[0] may be a neighbour's)
+        own_dom = tile.raw_raster("dom1").exists()
+        own_scan = (tile.raw / "lsc" / tile.id / "dsm_050.tif").exists()
+        if (not own_dom and not own_scan) or not any(p.exists() for p in dgms):
+            print(f"{tile.id}: no DOM1 or scan — untagged walls keep their kind's height")
             return None
-        if all(p.exists() for p in lsc):
-            source, top = "lsc", _mosaic(lsc, reach, 0.5)
+        if all(p.exists() for p in lsc) or not own_dom:  # no DOM1 to fall back on
+            source, top = "lsc", _mosaic([p for p in lsc if p.exists()], reach, 0.5)
         else:
             source, top = "dom1", _mosaic([p for p in dom if p.exists()], reach, 1.0)
         ground = _mosaic([p for p in dgms if p.exists()], reach, 1.0)
