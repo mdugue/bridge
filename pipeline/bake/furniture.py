@@ -1073,7 +1073,9 @@ def repeater(p: shapely.Point, travel: float, gate: Gate, ways, lines) -> shapel
     if ahead is None:
         return None
     s, half = ahead
-    q = line.interpolate(s + sign * (half + KERB_CLEAR_M + 1.0))
+    # a negative distance would count from the line's end (past its other
+    # end shapely clamps): a way that starts at the junction keeps it there
+    q = line.interpolate(max(s + sign * (half + KERB_CLEAR_M + 1.0), 0.0))
     if gate.deck(q) is not None or not gate.on_road(q):
         return None
     right = (travel + 90.0) % 360
