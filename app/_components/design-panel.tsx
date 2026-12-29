@@ -65,6 +65,10 @@ function sizeLabel([w, d, h]: [number, number, number]): string {
   return `${decimal.format(w)} × ${metres(d)}, ${metres(h)} hoch`;
 }
 
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function weightLabel(status: DesignStatus): string {
   const triangles = status.triangles.toLocaleString("de-DE");
   const mb = Math.max(1, Math.round(status.bytes / MB));
@@ -162,14 +166,19 @@ export const DesignPanel = ({
     setError(null);
     const onlyPlacement = files.every((f) => /\.json$/iu.test(f.name));
     if (onlyPlacement && status) {
-      setError(await c.applyPlacementFile(await files[0].text()));
+      // the file may not read, the scene may have ended: said, not thrown
+      try {
+        setError(await c.applyPlacementFile(await files[0].text()));
+      } catch (error_) {
+        setError(messageOf(error_));
+      }
       return;
     }
     setBusy(true);
     try {
       await c.load(files);
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : String(error_));
+      setError(messageOf(error_));
     }
     setBusy(false);
   };
