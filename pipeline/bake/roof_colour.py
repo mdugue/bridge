@@ -547,7 +547,11 @@ def _planes(faces) -> list[list[int]]:
     lod2 = [i for i, f in enumerate(faces) if not f.part]
     corners = [np.array([p for ring in faces[i].rings for p in ring], float) for i in lod2]
     normals = np.array([faces[i].normal for i in lod2], float).reshape(-1, 3)
-    offsets = np.array([np.dot(n, c[0]) for n, c in zip(normals, corners, strict=True)])
+    # each plane's offset from the building's first corner, not from the
+    # CRS's origin: there a normal's last digits (a millimetre off on one
+    # vertex) move the offset by hundreds of metres
+    origin = corners[0][0] if corners else np.zeros(3)
+    offsets = np.array([np.dot(n, c[0] - origin) for n, c in zip(normals, corners, strict=True)])
     coplanar = (np.abs(normals[:, None] - normals[None]).max(axis=2) < PLANE_NORMAL) & (
         np.abs(offsets[:, None] - offsets[None]) < PLANE_M
     )
