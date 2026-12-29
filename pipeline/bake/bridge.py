@@ -670,8 +670,8 @@ def _hump_at(
         return None
     left, right = edges
     inner = np.arange(right + 0.5, left - 0.5 + 1e-6, 1.0)
-    xs, ys = axis.points(np.full(len(inner), s), inner)
-    g = ground.sample(ground.dgm, xs, ys)
+    ix, iy = axis.points(np.full(len(inner), s), inner)
+    g = ground.sample(ground.dgm, ix, iy)
     if len(inner) == 0 or np.isnan(g).all():
         return None
     under = float(np.nanmedian(g))
@@ -689,8 +689,7 @@ def _hump_at(
             wet_low.append(low[-1])
     if len(low) == 2:
         return min(low), (left, right)
-    xs, ys = axis.points(np.full(len(inner), s), inner)
-    if wet_low and wet_at is not None and wet_at(xs, ys).any():
+    if wet_low and wet_at is not None and wet_at(ix, iy).any():
         return wet_low[0], (left, right)
     return None
 
