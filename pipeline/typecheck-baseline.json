@@ -125,7 +125,7 @@
     },
     "bake/passages.py": {
       "reportArgumentType": 4,
-      "reportAttributeAccessIssue": 4,
+      "reportAttributeAccessIssue": 3,
       "reportReturnType": 1
     },
     "bake/plinths.py": {

@@ -44,6 +44,16 @@ def test_a_hedge_without_a_scan_takes_dom1s_height_or_goes():
     assert feats[0]["properties"]["h"] == 1.7
 
 
+def test_a_hedge_across_a_gap_in_dom1_keeps_its_default_height():
+    ndom = np.full((40, 40), np.nan, np.float32)  # DOM1 NoData over the whole hedge
+    ndom[30:, :] = 0.0
+    line = shapely.LineString([(5, 29.5), (35, 29.5)])
+    assert hedges.dom_height(line, dom_over(ndom)) is None
+    feats, _ = lowveg.osm_hedge_features(None, [(None, line)], None, dom_over(ndom))
+    assert [f["properties"]["src"] for f in feats] == ["osm"]
+    assert feats[0]["properties"]["h"] == lowveg.OSM_DEFAULT_H
+
+
 def test_a_scan_hedge_ships_only_long_slim_clear_of_crowns_and_green():
     ndom = np.zeros((80, 80), np.float32)
     ndom[0:10, 0:10] = 12.0  # a crown in the north-west corner

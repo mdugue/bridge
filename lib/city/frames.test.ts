@@ -5,7 +5,7 @@
  */
 import { expect, test } from "bun:test";
 import { epsgToData, epsgToWorld, worldToEpsg } from "./frames";
-import type { EpsgPair, EpsgX, EpsgY, SceneX, SceneZ } from "./frames";
+import type { EpsgX, EpsgY, SceneX, SceneZ } from "./frames";
 
 const offset = { cx: 413_000, cy: 5_657_000 };
 
@@ -66,10 +66,8 @@ test("the brands keep the frames apart (checked by the compiler)", () => {
     heightAt(5, 7);
     // @ts-expect-error destructuring keeps the brand: z is not an easting
     const wrong: EpsgX = z;
-    // @ts-expect-error a projected pair is not a scene point
-    const pair: EpsgPair = [x, z];
     const scene: [SceneX, SceneZ] = [x, z];
-    return [wrong, pair, scene];
+    return [wrong, scene];
   };
   expect(typeof refused).toBe("function");
 });

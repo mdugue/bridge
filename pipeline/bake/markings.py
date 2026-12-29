@@ -253,10 +253,6 @@ def lane_count(other_tags: str | None) -> int:
         return 0
 
 
-def has_centre_line(highway: str | None, other_tags: str | None) -> bool:
-    return centre_bits(highway, other_tags) != 0
-
-
 # A `divider` that is a thing, not paint: no line between the directions.
 PHYSICAL_DIVIDERS = {"barrier", "kerb", "grass_verge", "planter", "median", "guard_rail", "rail"}
 SOLID_DIVIDERS = {"solid_line", "double_solid_line", "solid_line_dashed_line"}
@@ -418,7 +414,7 @@ def tangent_at(line: shapely.Geometry, p: shapely.Point) -> np.ndarray:
     return d / norm if norm > 1e-9 else np.array([1.0, 0.0])
 
 
-def nearest_way(tree: shapely.STRtree, ways, p: shapely.Point, within: float):
+def nearest_way(tree: shapely.STRtree, p: shapely.Point, within: float):
     """Index of the nearest way within `within` metres, or None."""
     hit = tree.query_nearest(p, max_distance=within, all_matches=False)
     return int(hit[0]) if len(hit) else None
@@ -446,7 +442,7 @@ def carriageway_near(
 
 
 def crossing_row(raster, ways, tree, p, kind):
-    i = nearest_way(tree, ways, p, 3.0)
+    i = nearest_way(tree, p, 3.0)
     if i is None:
         return None
     t = tangent_at(ways[i], p)
@@ -460,7 +456,7 @@ def crossing_row(raster, ways, tree, p, kind):
 
 
 def stop_row(raster, ways, tree, oneway, p, direction):
-    i = nearest_way(tree, ways, p, 1.0)
+    i = nearest_way(tree, p, 1.0)
     if i is None:
         return None
     travel = tangent_at(ways[i], p) * direction
@@ -729,7 +725,7 @@ def kerb_bits(tile: Tile, px: int, kerbs: list[shapely.Geometry]) -> np.ndarray:
     return out
 
 
-def road_mask(tile: Tile, px: int) -> ClassRaster | None:
+def road_mask(tile: Tile) -> ClassRaster | None:
     cls = tile.classes()
     return None if cls is None else ClassRaster(cls, tile.bounds)
 
@@ -949,7 +945,7 @@ def _near(tile: Tile, p: shapely.Point, margin: float) -> bool:
     return xmin - margin <= p.x < xmax + margin and ymin - margin <= p.y < ymax + margin
 
 
-def write_raster(tile: Tile, name: str, rows, index, bits, offset) -> None:
+def write_raster(tile: Tile, name: str, index, bits, offset) -> None:
     px = index.shape[0]
     grey = np.stack(
         [(index & 0xFF).astype(np.uint8), bits, offset, (index >> 8).astype(np.uint8)], axis=-1
@@ -960,7 +956,7 @@ def write_raster(tile: Tile, name: str, rows, index, bits, offset) -> None:
 def run(tile: Tile, px: int = 2048) -> None:
     if not has_extract(tile, "the road markings"):
         return
-    raster = road_mask(tile, px)
+    raster = road_mask(tile)
     if raster is None:
         print(f"{tile.id}: no class raster — skipping the road markings")
         return
@@ -982,7 +978,7 @@ def run(tile: Tile, px: int = 2048) -> None:
     report = []
     for size, name in ((px, f"markings_{tile.id}.png"), (low, f"markings_low_{tile.id}.png")):
         index = index_raster(rows, tile, size)
-        write_raster(tile, name, rows, index, *fields[size])
+        write_raster(tile, name, index, *fields[size])
         lost = paint_lost(rows, index, tile)
         report.append(
             f"{size}²: clipped by an overlapping row {sum(1 for c, _ in lost if c > 0)}, "

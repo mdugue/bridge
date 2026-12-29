@@ -20,6 +20,8 @@ def test_tags_read_as_the_dlm_attributes_would():
     assert rail_osm.electrified_of('"electrified"=>"no"') == 0
     assert rail_osm.electrified_of(None) is None  # untagged: unknown, not none
     assert rail_osm.layer_of('"layer"=>"-1"') == -1
+    assert rail_osm.layer_of('"layer"=>"+1"') == 1  # an explicit sign is still the layer
+    assert rail_osm.level_of('"layer"=>"+2"') == 2
     assert rail_osm.gauge_of('"gauge"=>"1000"') == 1.0
     assert rail_osm.gauge_of('"gauge"=>"1435;1000"') == 1.435  # dual gauge: the wider
     assert rail_osm.kind_of(None, "subway") == "rail"

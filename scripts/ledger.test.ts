@@ -393,3 +393,26 @@ test("the browser's figures: the scripts weighed, the phone's loaded contents", 
     },
   });
 });
+
+test("the phone's contents are in code-unit order, not a locale's", () => {
+  const { contents } = browserFigures(
+    {
+      browser: "chromium 1",
+      adapter: "google / swiftshader",
+      firstLoad: [],
+      phone: [
+        { uri: "/data/test/q0_far.glb.gz", bytes: 1, loaded: true },
+        { uri: "/data/test/q0.glb.gz", bytes: 1, loaded: true },
+        { uri: "/data/test/Q1.glb.gz", bytes: 1, loaded: true },
+      ],
+    },
+    (body) => body.length,
+    (served) => served
+  ).phoneLiteSpawnCache;
+  // a locale collation puts "_" before "." and folds case
+  expect(Object.keys(contents)).toEqual([
+    "Q1.glb.gz",
+    "q0.glb.gz",
+    "q0_far.glb.gz",
+  ]);
+});

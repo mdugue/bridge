@@ -29,6 +29,7 @@ import type { Site } from "@/lib/city/site";
 import type { CityWalkHandle } from "./scene-client";
 import type { ModelHud } from "./model-rig";
 import type { CapturedImage } from "./scene-capture";
+import { saveFile } from "./save-file";
 
 /** What the legend says besides the picture. */
 export interface ExportContext {
@@ -246,23 +247,26 @@ function withLegend(
   const mpp = info.model
     ? info.model.metresPerPixel / image.imagePxPerCssPx
     : null;
-  const out = document.createElement("canvas");
-  const probe = out.getContext("2d");
-  if (!probe) {
-    throw new Error("2D canvas unsupported");
+  try {
+    const out = document.createElement("canvas");
+    const probe = out.getContext("2d");
+    if (!probe) {
+      throw new Error("2D canvas unsupported");
+    }
+    const strip = legend(probe, canvas.width, unit, info, mpp, null, null);
+    out.width = canvas.width;
+    out.height = canvas.height + Math.ceil(strip);
+    const ctx = out.getContext("2d");
+    if (!ctx) {
+      throw new Error("2D canvas unsupported");
+    }
+    ctx.drawImage(canvas, 0, 0);
+    legend(ctx, canvas.width, unit, info, mpp, null, canvas.height);
+    return out;
+  } finally {
+    // the frame's pixels are on the sheet now (or no sheet takes them)
+    canvas.close();
   }
-  const strip = legend(probe, canvas.width, unit, info, mpp, null, null);
-  out.width = canvas.width;
-  out.height = canvas.height + Math.ceil(strip);
-  const ctx = out.getContext("2d");
-  if (!ctx) {
-    throw new Error("2D canvas unsupported");
-  }
-  ctx.drawImage(canvas, 0, 0);
-  legend(ctx, canvas.width, unit, info, mpp, null, canvas.height);
-  // the frame's pixels are on the sheet now
-  canvas.close();
-  return out;
 }
 
 /** Hands the canvas to the browser as a PNG download. */
@@ -276,13 +280,7 @@ async function download(
         reject(new Error("Das Bild ließ sich nicht kodieren"));
         return;
       }
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.click();
-      // after the click has handed the file over
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      saveFile(blob, name);
       resolve();
     }, "image/png");
   });
@@ -347,36 +345,39 @@ export async function saveShadowStudy(
       const panel = panels[i];
       h.setSun(panel.date);
       const image = await h.captureImage();
-      if (!sheet) {
-        first = {
-          width: image.image.width,
-          height: image.image.height,
-          imagePxPerCssPx: image.imagePxPerCssPx,
-        };
-        f = Math.min(1, SHEET_MAX_W / (cols * image.image.width));
-        unit = Math.max(1, image.imagePxPerCssPx * f * 1.5);
-        labelW = 96 * unit;
-        labelH = 24 * unit;
-        sheet = document.createElement("canvas");
-        sheet.width = Math.round(labelW + cols * image.image.width * f);
-        sheet.height = Math.round(labelH + rows * image.image.height * f);
-        ctx = sheet.getContext("2d");
-        if (!ctx) {
-          throw new Error("2D canvas unsupported");
+      try {
+        if (!sheet) {
+          first = {
+            width: image.image.width,
+            height: image.image.height,
+            imagePxPerCssPx: image.imagePxPerCssPx,
+          };
+          f = Math.min(1, SHEET_MAX_W / (cols * image.image.width));
+          unit = Math.max(1, image.imagePxPerCssPx * f * 1.5);
+          labelW = 96 * unit;
+          labelH = 24 * unit;
+          sheet = document.createElement("canvas");
+          sheet.width = Math.round(labelW + cols * image.image.width * f);
+          sheet.height = Math.round(labelH + rows * image.image.height * f);
+          ctx = sheet.getContext("2d");
+          if (!ctx) {
+            throw new Error("2D canvas unsupported");
+          }
+          ctx.fillStyle = PAPER;
+          ctx.fillRect(0, 0, sheet.width, sheet.height);
         }
-        ctx.fillStyle = PAPER;
-        ctx.fillRect(0, 0, sheet.width, sheet.height);
+        const w = image.image.width * f;
+        const hgt = image.image.height * f;
+        ctx?.drawImage(
+          image.image,
+          labelW + panel.col * w,
+          labelH + panel.row * hgt,
+          w,
+          hgt
+        );
+      } finally {
+        image.image.close();
       }
-      const w = image.image.width * f;
-      const hgt = image.image.height * f;
-      ctx?.drawImage(
-        image.image,
-        labelW + panel.col * w,
-        labelH + panel.row * hgt,
-        w,
-        hgt
-      );
-      image.image.close();
       onProgress?.(i + 1, panels.length);
     }
   } finally {

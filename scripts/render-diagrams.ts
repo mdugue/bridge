@@ -40,6 +40,7 @@ const ROOT = path.join(import.meta.dir, "..");
 const OUT = path.join(ROOT, DIAGRAM_DIR);
 const FONT = "Inter Variable";
 const force = process.argv.includes("--force");
+const say = (line: string) => process.stdout.write(`${line}\n`);
 
 const CHROME_ARGV = [
   "--disable-background-networking",
@@ -161,14 +162,14 @@ async function main() {
   for (const file of readdirSync(OUT)) {
     if (file.endsWith(".svg") && !wanted.has(file)) {
       rmSync(path.join(OUT, file));
-      console.log(`pruned  ${file}`);
+      say(`pruned  ${file}`);
     }
   }
   const todo = jobs.filter(
     (j) => force || !existsSync(path.join(OUT, `${j.key}.svg`))
   );
   if (todo.length === 0) {
-    console.log(`${jobs.length} diagrams, all current`);
+    say(`${jobs.length} diagrams, all current`);
     return;
   }
 
@@ -208,14 +209,14 @@ async function main() {
       const stray = strayPaint(painted, authoredColors(job.source));
       if (stray.length > 0) {
         failed += 1;
-        console.error(
-          `FAILED  ${job.from}: colours outside the theme: ${stray.join(" ")}`
+        process.stderr.write(
+          `FAILED  ${job.from}: colours outside the theme: ${stray.join(" ")}\n`
         );
         continue;
       }
       const svg = themeSvg(raw, `"${FONT}", sans-serif`);
       await Bun.write(path.join(OUT, `${job.key}.svg`), `${svg}\n`);
-      console.log(`wrote   ${job.key}.svg  (${job.from})`);
+      say(`wrote   ${job.key}.svg  (${job.from})`);
     }
   } finally {
     view.close();

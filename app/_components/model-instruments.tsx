@@ -16,7 +16,7 @@ const WINDS = [
   "Nordwesten",
 ] as const;
 
-export function windOf(turnDeg: number): string {
+function windOf(turnDeg: number): string {
   const i = Math.round((((turnDeg % 360) + 360) % 360) / 45) % 8;
   return WINDS[i];
 }
