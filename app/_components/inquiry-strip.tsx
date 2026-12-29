@@ -95,20 +95,19 @@ export const InquiryStrip = ({
   sheet?: boolean;
 }) => {
   const site = useSite();
-  const items = useMemo(
-    () =>
-      along.candidates.map((c) => {
-        const label = kindLabel(c.inquiry, cardCredits(site));
-        return {
-          icon: ICONS[label.icon],
-          key: c.key,
-          kicker: label.kicker,
-          label: label.title,
-          distance: distanceLabel(c.distance),
-        };
-      }),
-    [along, site]
-  );
+  const items = useMemo(() => {
+    const credits = cardCredits(site);
+    return along.candidates.map((c) => {
+      const label = kindLabel(c.inquiry, credits);
+      return {
+        icon: ICONS[label.icon],
+        key: c.key,
+        kicker: label.kicker,
+        label: label.title,
+        distance: distanceLabel(c.distance),
+      };
+    });
+  }, [along, site]);
   // the chips scroll sideways: the chosen one into view
   const chips = useRef<HTMLElement | null>(null);
   useEffect(() => {
