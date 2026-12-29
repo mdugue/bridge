@@ -957,11 +957,10 @@ def surface_models(tile: Tile) -> tuple[np.ndarray | None, np.ndarray | None]:
 def run(tile: Tile, site: Sequence[Tile] = (), erode: int = 5) -> None:
     """Writes `roofcolor_<tile>.json`, the photo balanced by the cast of
     `site` (the site's tiles; the tile alone when empty)."""
-    city_path = tile.cityjson
-    if not (tile.raw_raster("dop").exists() and city_path.exists()):
+    if not (tile.raw_raster("dop").exists() and tile.cityjson.exists()):
         print(f"{tile.id}: no DOP or CityJSON — skipping roof colours (palette fallback)")
         return
-    city = json.loads(city_path.read_text())
+    city = json.loads(tile.cityjson.read_text())
     scale = city.get("transform", {}).get("scale", [1, 1, 1])
     translate = city.get("transform", {}).get("translate", [0, 0, 0])
     verts = city["vertices"]
