@@ -8,6 +8,7 @@ import {
   isAskModel,
   lastQuestion,
   maskedKey,
+  offeredAskModel,
   parseAskProps,
   parseAskVisitor,
   plausibleKey,
@@ -34,6 +35,20 @@ describe("providers", () => {
     expect(isAskModel("openai", "claude-haiku-5-5")).toBe(false);
   });
 
+  test("a stored model no longer offered moves to the newer one of its line", () => {
+    expect(offeredAskModel("anthropic", "claude-sonnet-5-5")).toBe(
+      "claude-sonnet-5-6"
+    );
+    expect(offeredAskModel("gateway", "anthropic/claude-opus-5.5")).toBe(
+      "anthropic/claude-opus-5.6"
+    );
+    expect(offeredAskModel("anthropic", "claude-haiku-5-5")).toBe(
+      "claude-haiku-5-5"
+    );
+    expect(offeredAskModel("openai", "gpt-4o")).toBe("gpt-6-luna");
+    expect(offeredAskModel("google", undefined)).toBe("gemini-3.8-flash");
+  });
+
   test("a gateway offers every maker's models under its maker's name", () => {
     const direct = ASK_PROVIDERS.filter((p) => !/gateway|router/u.test(p.id));
     for (const p of ASK_PROVIDERS.filter((q) => !direct.includes(q))) {
@@ -44,7 +59,7 @@ describe("providers", () => {
         expect(m.id.startsWith(`${m.maker.toLowerCase()}/`)).toBe(true);
       }
     }
-    expect(isAskModel("gateway", "anthropic/claude-sonnet-5.5")).toBe(true);
+    expect(isAskModel("gateway", "anthropic/claude-sonnet-5.6")).toBe(true);
     expect(isAskModel("openrouter", "google/gemini-4-argon")).toBe(true);
   });
 
