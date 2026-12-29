@@ -170,10 +170,10 @@ def bridge_of(other: str | None) -> int:
 
 
 def layer_of(other: str | None) -> int:
-    try:
-        return int(tag(other, "layer") or 0)
-    except ValueError:
-        return 0
+    """OSM's `layer`, 0 when untagged or unreadable; a list's first (as the
+    rail's `rail_osm.layer_of` and `below_ground` read it)."""
+    m = re.match(r"[+-]?\d+", (tag(other, "layer") or "0").strip())
+    return int(m.group()) if m else 0
 
 
 def gauge_of(other: str | None) -> float | None:

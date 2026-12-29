@@ -150,7 +150,7 @@ def is_bridge(other: str | None) -> bool:
 
 
 def layer_of(other: str | None) -> int:
-    m = re.match(r"-?\d+", (tag(other, "layer") or "0").strip())
+    m = re.match(r"[+-]?\d+", (tag(other, "layer") or "0").strip())
     return int(m.group()) if m else 0
 
 
@@ -396,7 +396,7 @@ def kind_of(highway: str | None, railway: str | None) -> str | None:
 
 
 def level_of(other: str | None) -> int:
-    m = re.match(r"-?\d+", tag(other, "layer") or "1")
+    m = re.match(r"[+-]?\d+", (tag(other, "layer") or "1").strip())
     return int(m.group()) if m else 1
 
 
