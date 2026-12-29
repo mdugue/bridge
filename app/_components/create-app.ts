@@ -1447,7 +1447,8 @@ async function teardown(
  * its splat, NDVI, sky view: tens of MB on a phone) free in a promise's
  * turn (shared-rasters.ts `clear`), so the renderer goes a task later;
  * after its dispose only the device's own destroy would reach them. Never
- * rejects: a cleanup that throws still lets the renderer and its device go.
+ * rejects: a cleanup that throws still lets the renderer and its device go,
+ * and its error goes to the reports once they have (as `teardown`'s).
  */
 async function teardownWhole(
   cleanups: (() => void)[],
@@ -1460,6 +1461,7 @@ async function teardownWhole(
     total: number;
   }) => void
 ): Promise<void> {
+  let failed: { error: unknown } | null = null;
   try {
     try {
       runCleanups(cleanups);
@@ -1470,12 +1472,16 @@ async function teardownWhole(
       setTimeout(resolve, 0);
     });
     onSceneGone(renderer.info.memory);
-  } catch {
-    // The renderer and its device go regardless (below).
+  } catch (error) {
+    // The renderer and its device go regardless (below), then the error.
+    failed = { error };
   } finally {
     stopWorkers();
   }
   await releaseRenderer(renderer);
+  if (failed) {
+    reportTeardown(failed.error);
+  }
 }
 
 /** Before a reload, once the stream is gone: the ground, BVH and niche workers
@@ -2598,7 +2604,9 @@ async function bootApp(
   const stageInPicture = (s: LayerStage, free: FreeRect): boolean =>
     pointInPicture(s.x, s.y, null, free);
   /** Whether a point (site CRS; its height, else 3 m over the ground)
-   *  stands in the free part of the picture, in front and within reach. */
+   *  stands in the free part of the picture the frame draws, in front and
+   *  within reach — Modell's parallel camera stands kilometres back and
+   *  shows all it holds at its scale: there no reach. */
   const pointInPicture = (
     x: number,
     y: number,
@@ -2607,20 +2615,39 @@ async function bootApp(
   ): boolean => {
     const g = groundPoint(x, y);
     const v = new Vector3(g.x, z ?? g.y + 3, g.z);
-    if (v.distanceTo(camera.position) > AERIAL_REACH) {
+    const view = activeCamera();
+    if (!modelRig.parallel() && v.distanceTo(view.position) > AERIAL_REACH) {
       return false;
     }
-    const facing = camera.getWorldDirection(new Vector3());
-    if (v.clone().sub(camera.position).dot(facing) <= 0) {
+    const facing = view.getWorldDirection(new Vector3());
+    if (v.clone().sub(view.position).dot(facing) <= 0) {
       return false;
     }
-    v.project(camera);
+    v.project(view);
     return v.x >= free.x0 && v.x <= free.x1 && v.y >= free.y0 && v.y <= free.y1;
   };
-  /** The camera's eye in the site's CRS, its height above the sea. */
+  /** The walk/fly camera's eye in the site's CRS, its height above the sea. */
   const cameraEye = (): SitePoint => {
     const e = worldToEpsg(camera.position.x, camera.position.z, offset);
     return { x: e.x, y: e.y, z: camera.position.y };
+  };
+  /** Where a sight line to `point` (site CRS) starts: the eye of the
+   *  camera drawing the frame — Modell's stands kilometres back, so its
+   *  line starts within reach of the point, on the way to that eye (as
+   *  stand-in-watch.ts does). */
+  const eyeFor = (point: SitePoint): SitePoint => {
+    if (!modelRig.parallel()) {
+      return cameraEye();
+    }
+    const w = epsgToWorld(point.x, point.y, offset);
+    const at = new Vector3(w.x, point.z, w.z);
+    const from = activeCamera()
+      .position.clone()
+      .sub(at)
+      .setLength(AERIAL_REACH)
+      .add(at);
+    const e = worldToEpsg(from.x, from.z, offset);
+    return { x: e.x, y: e.y, z: from.y };
   };
   /** Where a vantage looks: its axis on the ground, else its own spot. */
   const vantageTarget = (view: ViewpointGeometry): Xyz => {
@@ -3913,6 +3940,14 @@ async function bootApp(
       heading: (hud.turnDeg * Math.PI) / 180,
     };
   };
+  /** The pose the view stands for: Modell's pivot and turn, else the
+   *  walker's (whose camera Modell leaves where its dolly zoom landed). */
+  const viewPose = (): PlayerPose => {
+    const hud = modelRig.hud();
+    return hud ? modelPose(hud) : pose.getPose();
+  };
+  /** A glide is under way: the pose's, or Modell's (its centring, a dolly). */
+  const viewMoving = () => pose.getGlideTarget() !== null || modelRig.moving();
   /** Modell's pose for the minimap (the pivot, the turn) and its HUD. */
   let modelHudShown = false;
   const tickModel = () => {
@@ -4274,9 +4309,7 @@ async function bootApp(
       }
       tickFocus(poseTick);
       if (poseTick) {
-        standIns.tick(
-          pose.getGlideTarget() !== null || modelRig.moving() || walkMovedNow
-        );
+        standIns.tick(viewMoving() || walkMovedNow);
       }
       // FPS at ~2 Hz on its own channel — must NOT churn the heavier stats
       // emit (a whole-scene walk; it also hands the HUD the footprints).
@@ -4785,13 +4818,12 @@ async function bootApp(
       }),
     inPicture: (places) => {
       const free = freeRect(covers);
-      const at = cameraEye();
       return (
         places.length > 0 &&
         places.every((p) => {
           const foot = p.z ?? siteHeightAt(p.x, p.y) ?? 0;
           const mid = { x: p.x, y: p.y, z: foot + (p.h ?? 12) * 0.6 };
-          const hit = sightHit(at, mid);
+          const hit = sightHit(eyeFor(mid), mid);
           const own = Math.max(p.r ?? 8, 2) * 1.2 + 3;
           return (
             pointInPicture(p.x, p.y, mid.z, free) &&
@@ -4802,15 +4834,13 @@ async function bootApp(
     },
     layerStage: (key) => {
       const stages = layerStages(key);
-      const here = pose.getPose();
+      const here = viewPose();
       const best = bestStage(stages, { x: here.epsgX, y: here.epsgY });
       if (!best) {
         return null;
       }
       const free = freeRect(covers);
-      const seen =
-        pose.getGlideTarget() !== null ||
-        stages.some((s) => stageInPicture(s, free));
+      const seen = viewMoving() || stages.some((s) => stageInPicture(s, free));
       return { name: best.name, seen, x: best.x, y: best.y };
     },
     streetViewOf: (place, from) =>
@@ -4825,14 +4855,11 @@ async function bootApp(
     glideToSpot: (x, y) => toSpot(x, y, () => pose.glideToSpot(x, y)),
     getGlideTarget: pose.getGlideTarget,
     focusNdc: modelRig.focusNdc,
-    viewMoving: () => pose.getGlideTarget() !== null || modelRig.moving(),
+    viewMoving,
     streamBusy: () => !sceneSettled,
     shadowBusy: sunRig.shadowBusy,
     stopGlide: pose.cancelGlide,
-    getPose: () => {
-      const hud = modelRig.hud();
-      return hud ? modelPose(hud) : pose.getPose();
-    },
+    getPose: viewPose,
     // In Modell: the perspective pose it would leave to (what a reader
     // without Modell shows), and the parallel view itself.
     getCameraState: () => {
