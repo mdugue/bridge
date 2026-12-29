@@ -37,7 +37,7 @@ from pathlib import Path
 import pyogrio
 import shapely
 
-from .common import Tile
+from .common import Tile, write_atomic
 from .net import download, fetch_text
 from .traffic import BRIDGE, section_props  # Dresden's own record, traffic.py
 
@@ -352,8 +352,9 @@ def fetch(tile: Tile) -> None:
     except (OSError, ValueError) as err:
         print(f"{tile.id}: traffic counts not downloaded ({err})")
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
+    # the counts through a `.part` file: the `traffic` step reads them by
+    # their name alone, the sidecar is only the fetch's own mark
+    write_atomic(path, json.dumps({"type": "FeatureCollection", "features": features}))
     meta_path.write_text(
         json.dumps(
             {
