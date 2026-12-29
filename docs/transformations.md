@@ -5263,7 +5263,7 @@ to the measured step instead (`lib/city/wall-snap.ts`, "Terrain TIN" above).
   buildings and coarse ground, tiles in use the memory governor cannot
   free): at a seam with the sun behind the player, the neighbour's
   buildings cast no shadow until the view loads that tile;
-  the map has no colour target (`RingShadowNode`, three r187's
+  the map has no colour target (`RingShadowNode`, three's
   depth-only render target). Full recipe and dead-ends in the
   [city-walker skill](../.claude/skills/city-walker/SKILL.md).
 - **Sky-view factor** `= computed` (*Himmelslicht*, plan 033) — the committed DGM1 with
@@ -5390,7 +5390,7 @@ to the measured step instead (`lib/city/wall-snap.ts`, "Terrain TIN" above).
   under a pale, drifting band that read as a smear on the screen). The
   strength is the *Flussnebel* slider's old default (60 % of 0.4) since the
   slider went (🗃️ below). `water-layer.ts` `createWaterMist`.
-- **Drifting clouds** `≈ assumed` — `SkyMesh`'s procedural clouds drift on TSL `time`
+- **Drifting clouds** `≈ assumed` — `SkyMesh`'s procedural clouds (a noise texture three bakes once, r188) drift on TSL `time`
   (slow `cloudSpeed`), lit by the sun instant. `sun-rig.ts`.
 - **Golden/blue-hour palette stops** `= computed` `≈ assumed` — sun altitude → sky/fog/hemisphere colours
   from a palette with stops at −2° (blue hour) and +6° (golden hour).
