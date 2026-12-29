@@ -70,7 +70,7 @@ function plain(value: unknown): string | null {
 /** A list of plain values as one line, null where any is not plain. */
 function listLine(values: readonly unknown[]): string | null {
   const parts = values.map(plain);
-  if (parts.length === 0 || parts.some((p) => p === null)) {
+  if (parts.length === 0 || parts.includes(null)) {
     return null;
   }
   return cut(parts.join(" · "), LINE_MAX);

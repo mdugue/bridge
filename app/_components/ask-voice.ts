@@ -218,18 +218,16 @@ export function speakable(text: string): string {
   for (const [pattern, words] of SPOKEN) {
     out = out.replaceAll(pattern, words);
   }
-  return (
-    out
-      .replaceAll(YEAR_SPAN, spanWords)
-      // a year alone: as German says it
-      .replaceAll(YEAR_ALONE, (y: string, _: string, at: number, all: string) =>
-        isCount(all, at) ? y : yearWords(Number(y))
-      )
-      .replaceAll(/\s[–—]\s/gu, ", ")
-      .replaceAll(/[„“”"»«]/gu, "")
-      .replaceAll(/\s+/gu, " ")
-      .trim()
-  );
+  return out
+    .replaceAll(YEAR_SPAN, spanWords)
+    // a year alone: as German says it
+    .replaceAll(YEAR_ALONE, (y: string, _: string, at: number, all: string) =>
+      isCount(all, at) ? y : yearWords(Number(y))
+    )
+    .replaceAll(/\s[–—]\s/gu, ", ")
+    .replaceAll(/[„“”"»«]/gu, "")
+    .replaceAll(/\s+/gu, " ")
+    .trim();
 }
 
 /** A voice the card can offer: its name, and whether the text leaves. */

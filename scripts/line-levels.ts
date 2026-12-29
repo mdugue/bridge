@@ -548,7 +548,7 @@ export function siteTrackAxes(site: Site, levels: SiteLevels): TrackAxis[] {
     const lz = levels[tile]?.[line]?.[index]?.lz;
     const z = lz ? decodeProfile(lz) : [];
     const pts = pieceSamples(piece);
-    if (z.length !== pts.length || z.some((v) => v === null)) {
+    if (z.length !== pts.length || z.includes(null)) {
       return [{ coords: piece.coords, clear }];
     }
     return [{ coords: pts, clear, z: z as number[] }];
