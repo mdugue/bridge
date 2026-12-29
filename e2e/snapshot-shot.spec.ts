@@ -1,4 +1,10 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import nodePath from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
@@ -58,6 +64,62 @@ const SHOTS_DIR = nodePath.join(process.cwd(), "shots");
  * `shots/<name>.x.png` so the untagged plate is not overwritten.
  */
 const SHOTS_QUERY = (process.env.SHOTS_QUERY ?? "").replace(/^\?/u, "");
+/**
+ * `SHOTS_DESIGN=a.glb,b.ifc,none`: each snapshot once per design (ADR
+ * 0054), loaded into the booted page as the *Entwurf* panel loads it —
+ * `none` without one — as `shots/<name>[.<tag>].<design>.png`. A
+ * placement file beside a design (`a.lage.json`) is loaded with it. The
+ * variants of a competition side by side, from one boot a snapshot.
+ */
+const SHOTS_DESIGN = (process.env.SHOTS_DESIGN ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+/** The design's files as the page is handed them: its own, and a
+ *  placement file of its name beside it. */
+function designFiles(design: string): { name: string; data: string }[] {
+  const placement = design.replace(/\.[^./]+$/u, ".lage.json");
+  return [design, placement]
+    .filter((path, i) => i === 0 || existsSync(path))
+    .map((path) => ({
+      name: nodePath.basename(path),
+      data: readFileSync(path).toString("base64"),
+    }));
+}
+
+/** `design` in the scene (or none): loaded on the booted page through
+ *  the handle, as a picked file. */
+async function showDesign(page: Page, design: string): Promise<void> {
+  if (design === "none") {
+    await page.evaluate(async () => {
+      await window.__poc?.handle?.design.remove();
+    });
+    return;
+  }
+  await page.evaluate(async (files) => {
+    const handle = window.__poc?.handle;
+    if (!handle) {
+      throw new Error("scene handle not published");
+    }
+    const picked = files.map(
+      ({ name, data }) =>
+        new File(
+          [Uint8Array.from(atob(data), (c) => c.codePointAt(0) ?? 0)],
+          name
+        )
+    );
+    await handle.design.load(picked);
+  }, designFiles(design));
+}
+
+/** A design's word in a plate's name: its file's stem, or `none`. */
+function designTag(design: string): string {
+  return design === "none"
+    ? "none"
+    : nodePath.basename(design).replace(/\.[^.]+$/u, "");
+}
+
 /** The city the shots are taken in (its route): `SHOTS_SITE=leipzig`. */
 const SHOTS_SITE = process.env.SHOTS_SITE ?? "dresden";
 const SHOTS_TAG = process.env.SHOTS_TAG ?? "";
@@ -413,32 +475,54 @@ if (PLATES_DIR) {
     );
   });
 } else {
+  // without SHOTS_DESIGN, one plate a snapshot and no design touched
+  const designs = SHOTS_DESIGN.length > 0 ? SHOTS_DESIGN : [null];
   for (const { path: file, name } of snapshotFiles()) {
     test(`snapshot: ${name}`, async ({ page }) => {
-      // the boot, the settle, and the screenshot of a large canvas
-      test.setTimeout(READY_MS + SHOT_SETTLE_MS + 60_000);
+      // the boot, and each design's load, settle and screenshot
+      test.setTimeout(READY_MS + designs.length * (SHOT_SETTLE_MS + 60_000));
       const snap = readSnapshot(file);
       await bootPage(page, shotUrl(snap));
-      // settle: frames for the stream to see the new view at all
-      const settled = await applyAndSettle(page, snap, {
-        settle: 10,
-        shadowless: 30,
-        budgetMs: SHOT_SETTLE_MS,
-      });
-      // A shot is for looking at: one that never went quiet is still
-      // written, and says so.
-      if (!settled) {
-        const description = `${name} was still busy after ${SHOT_SETTLE_MS / 1000} s`;
-        test.info().annotations.push({ type: "unsettled", description });
-        // (the line reporter shows no annotation)
-        process.stderr.write(`shots: unsettled: ${description}\n`);
-      }
       const canvas = page.locator("canvas[data-engine]");
-      await expect(canvas).toBeVisible();
       const tag = SHOTS_TAG ? `.${SHOTS_TAG}` : "";
-      await canvas.screenshot({
-        path: nodePath.join(SHOTS_DIR, `${name}${tag}.png`),
-      });
+      for (const design of designs) {
+        if (design) {
+          await showDesign(page, design);
+        }
+        const plate = design
+          ? `${name}${tag}.${designTag(design)}`
+          : `${name}${tag}`;
+        // settle: frames for the stream to see the new view at all
+        const settled = await applyAndSettle(page, snap, {
+          settle: 10,
+          shadowless: 30,
+          budgetMs: SHOT_SETTLE_MS,
+        });
+        // A shot is for looking at: one that never went quiet is still
+        // written, and says so.
+        if (!settled) {
+          const description = `${plate} was still busy after ${SHOT_SETTLE_MS / 1000} s`;
+          test.info().annotations.push({ type: "unsettled", description });
+          // (the line reporter shows no annotation)
+          process.stderr.write(`shots: unsettled: ${description}\n`);
+        }
+        await expect(canvas).toBeVisible();
+        // the loop held for the screenshot: a software-drawn frame takes
+        // longer than its wait for a canvas that holds still
+        await page.evaluate(() => {
+          if (window.__poc) {
+            window.__poc.hold = true;
+          }
+        });
+        await canvas.screenshot({
+          path: nodePath.join(SHOTS_DIR, `${plate}.png`),
+        });
+        await page.evaluate(() => {
+          if (window.__poc) {
+            window.__poc.hold = false;
+          }
+        });
+      }
     });
   }
 }

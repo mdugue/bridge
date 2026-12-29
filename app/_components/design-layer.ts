@@ -9,6 +9,7 @@ import {
 } from "three/webgpu";
 import type { AskHit, AskSet, Xyz } from "@/lib/city/ask-solids";
 import type { DesignTier } from "@/lib/city/design-budget";
+import type { DesignBrief } from "@/lib/city/design-brief";
 import {
   coveredObjects,
   designMasks,
@@ -82,6 +83,8 @@ export interface DesignStatus {
   texturesDropped: boolean;
   /** what the file said about its place (design-read.ts) */
   note: string | null;
+  /** what the file says of itself (lib/city/design-brief.ts) */
+  brief: DesignBrief | null;
   placement: DesignPlacement;
   source: PlacementSource;
   /** the LoD2 objects it stands in for */
@@ -305,17 +308,64 @@ function partRun(
   return [starts[lo] ?? 0, end, of[lo] === part];
 }
 
+/**
+ * Each part's extent in the design's own frame (m, as scaled): width
+ * (east), depth (north), height — six numbers a part, min then max, from
+ * the vertex runs the parts are recorded by.
+ */
+function partBoxes(loaded: Loaded): Float32Array {
+  const { parts } = loaded.model;
+  const position = loaded.mesh.geometry.getAttribute("position");
+  const boxes = new Float32Array(parts.info.length * 6);
+  for (let p = 0; p < parts.info.length; p += 1) {
+    boxes.set(
+      [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity],
+      p * 6
+    );
+  }
+  for (let r = 0; r < parts.starts.length; r += 1) {
+    const at = (parts.of[r] ?? 0) * 6;
+    const end = parts.starts[r + 1] ?? position.count;
+    for (let v = parts.starts[r] ?? 0; v < end; v += 1) {
+      for (let c = 0; c < 3; c += 1) {
+        const value = position.getComponent(v, c);
+        boxes[at + c] = Math.min(boxes[at + c], value);
+        boxes[at + 3 + c] = Math.max(boxes[at + 3 + c], value);
+      }
+    }
+  }
+  return boxes;
+}
+
+/** A part's size from its box: east, north, up (the frame's z is south). */
+function partSize(boxes: Float32Array, part: number): [number, number, number] {
+  const at = part * 6;
+  const size = (c: number) => Math.max(0, boxes[at + 3 + c] - boxes[at + c]);
+  return [size(0), size(2), size(1)];
+}
+
 /** What a question meets of the loaded design: one ask set over its
- *  mesh (its BVH), a hit by the part its triangle belongs to. */
-function askSet(loaded: Loaded, offset: RecenterOffset): AskSet<DesignInquiry> {
+ *  mesh (its BVH), a hit by the part its triangle belongs to, with the
+ *  asked point's height over the ground and the part's size. */
+function askSet(
+  loaded: Loaded,
+  offset: RecenterOffset,
+  heightAt: (x: number, y: number) => number | null
+): AskSet<DesignInquiry> {
   const { mesh, model } = loaded;
   mesh.updateWorldMatrix(true, false);
   const box = new Box3().setFromObject(mesh);
   const raycaster = new Raycaster();
+  const boxes = partBoxes(loaded);
 
   const hitOf = (hit: Intersection): AskHit<DesignInquiry> => {
     const vertex = mesh.geometry.index?.getX((hit.faceIndex ?? 0) * 3) ?? 0;
     const partIndex = partOfVertex(model.parts, vertex);
+    const position: [number, number] = [
+      hit.point.x + offset.cx,
+      offset.cy - hit.point.z,
+    ];
+    const ground = heightAt(position[0], position[1]);
     return {
       distance: hit.distance,
       solids: [],
@@ -332,7 +382,12 @@ function askSet(loaded: Loaded, offset: RecenterOffset): AskSet<DesignInquiry> {
         placement: { ...loaded.placement },
         source: loaded.source,
         triangles: model.weight.triangles,
-        position: [hit.point.x + offset.cx, offset.cy - hit.point.z],
+        position,
+        height: hit.point.y,
+        aboveGround: ground === null ? null : hit.point.y - ground,
+        partSize: partSize(boxes, partIndex),
+        design: model.brief?.title ?? null,
+        copyright: model.brief?.copyright ?? null,
       },
     };
   };
@@ -407,6 +462,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       bytes: current.model.bytes,
       texturesDropped: current.model.texturesDropped,
       note: current.placeNote ?? current.model.note,
+      brief: current.model.brief,
       placement: { ...current.placement },
       source: current.source,
       hidden,
@@ -806,7 +862,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       if (!current) {
         return [];
       }
-      current.ask ??= askSet(current, deps.offset);
+      current.ask ??= askSet(current, deps.offset, deps.heightAt);
       return [current.ask];
     },
     partShape: (file, part) =>

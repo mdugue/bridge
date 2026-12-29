@@ -83,10 +83,19 @@ interface ErrorLog {
  * A design as a planner's export: a 40 × 30 m block, 20 m high (x east,
  * y up, z south), under a node at `at` — the Land's coordinates, NHN.
  */
-async function designBlockGlb(at: [number, number, number]) {
+async function designBlockGlb(
+  at: [number, number, number],
+  said: {
+    height?: number;
+    node?: string;
+    scene?: string;
+    extras?: Record<string, unknown>;
+    copyright?: string;
+  } = {}
+) {
   const doc = new Document();
   const buffer = doc.createBuffer();
-  const [x0, x1, y0, y1, z0, z1] = [-20, 20, 0, 20, -15, 15];
+  const [x0, x1, y0, y1, z0, z1] = [-20, 20, 0, said.height ?? 20, -15, 15];
   const c = [
     [x0, y0, z0],
     [x1, y0, z0],
@@ -116,9 +125,18 @@ async function designBlockGlb(at: [number, number, number]) {
   const mesh = doc
     .createMesh("block")
     .addPrimitive(doc.createPrimitive().setAttribute("POSITION", accessor));
-  doc
-    .createScene()
-    .addChild(doc.createNode("block").setTranslation(at).setMesh(mesh));
+  const scene = doc.createScene(said.scene ?? "").addChild(
+    doc
+      .createNode(said.node ?? "block")
+      .setTranslation(at)
+      .setMesh(mesh)
+  );
+  if (said.extras) {
+    scene.setExtras(said.extras);
+  }
+  if (said.copyright) {
+    doc.getRoot().getAsset().copyright = said.copyright;
+  }
   return await new WebIO().writeBinary(doc);
 }
 
@@ -2285,6 +2303,99 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       await page.keyboard.press("Escape");
       await expect(card).toBeHidden();
     });
+    await page.evaluate(async () => {
+      await window.__poc?.handle?.design.remove();
+    });
+    expectNoErrors(errors);
+  });
+
+  test("a design says what it is, how big its parts are and what it hides from here", async () => {
+    // The block with a brief of its own: its scene's name and extras,
+    // a copyright, a part named with spaces and a dot (the loader's own
+    // names have neither).
+    const glb = await designBlockGlb([412_300, 112, -5_657_420], {
+      node: "Turm · Bauteil 2.1",
+      scene: "Wettbewerb 2027",
+      extras: { Team: "Büro A", "Höhe (m)": 20, Achsen: { A: 0, B: 40 } },
+      copyright: "© Büro A",
+    });
+    const status = await page.evaluate(
+      async (bytes) => {
+        const design = window.__poc?.handle?.design;
+        await design?.load([new File([new Uint8Array(bytes)], "turm.glb")]);
+        return (await design?.status()) ?? null;
+      },
+      [...glb]
+    );
+    expect(status?.brief?.title).toBe("Wettbewerb 2027");
+    expect(status?.brief?.facts).toEqual([
+      { label: "Team", value: "Büro A" },
+      { label: "Höhe (m)", value: "20" },
+      { label: "Achsen", value: "A 0 · B 40" },
+    ]);
+    expect(status?.brief?.copyright).toBe("© Büro A");
+    // asked: its part by the file's own name, its size, its height here
+    await page.evaluate(() => {
+      const api = window.__poc?.handle;
+      if (!api) {
+        throw new Error("scene handle not published");
+      }
+      api.teleportTo(412_300, 5_657_420 - 90);
+      const x = 412_300 - api.offset.cx;
+      const z = -(5_657_420 - api.offset.cy);
+      api.flyTo({ x, y: 140, z: z + 90 }, { x, y: 122, z });
+    });
+    await waitForFrames(page, 1);
+    const asked = await page.evaluate(
+      async () => await window.__poc?.handle?.inquireAt()
+    );
+    expect(asked?.kind).toBe("design");
+    if (asked?.kind === "design") {
+      expect(asked.part.name).toBe("Turm · Bauteil 2.1");
+      expect(asked.design).toBe("Wettbewerb 2027");
+      expect(asked.partSize[0]).toBeCloseTo(40, 3);
+      expect(asked.partSize[1]).toBeCloseTo(30, 3);
+      expect(asked.partSize[2]).toBeCloseTo(20, 3);
+      expect(asked.height).toBeGreaterThan(112);
+      expect(asked.aboveGround ?? -1).toBeGreaterThan(0);
+    }
+    await withFramesHeld(page, async () => {
+      const card = page.getByTestId("inquiry-card");
+      await expect(card).toBeVisible();
+      await expect(card).toContainText("Wettbewerb 2027");
+      await expect(card).toContainText("40 × 30 m, 20 m hoch");
+      await expect(card).toContainText("über Grund");
+      await page.keyboard.press("Escape");
+      await expect(card).toBeHidden();
+    });
+    // the sight lines from here, then a tower between here and the
+    // nearest landmark seen today: it hides that one
+    const lines = await page.evaluate(
+      async () => (await window.__poc?.handle?.design.sightLines()) ?? []
+    );
+    expect(lines.length).toBeGreaterThan(0);
+    const seen = lines.find((l) => l.today !== null && l.distance > 300);
+    expect(seen).toBeDefined();
+    const eye = await page.evaluate(() =>
+      window.__poc?.handle?.getCameraState()
+    );
+    if (!(seen && eye?.epsg)) {
+      throw new Error("no landmark seen from here");
+    }
+    const mid = [(eye.epsg.x + seen.x) / 2, (eye.epsg.y + seen.y) / 2];
+    const tower = await designBlockGlb([mid[0], 60, -mid[1]], { height: 400 });
+    const hidden = await page.evaluate(
+      async ([bytes, name]) => {
+        const design = window.__poc?.handle?.design;
+        await design?.load([
+          new File([new Uint8Array(bytes)], "turm-hoch.glb"),
+        ]);
+        const after = (await design?.sightLines()) ?? [];
+        return after.find((l) => l.name === name) ?? null;
+      },
+      [[...tower], seen.name] as const
+    );
+    expect(hidden?.withDesign).toBeNull();
     await page.evaluate(async () => {
       await window.__poc?.handle?.design.remove();
     });

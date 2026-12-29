@@ -987,6 +987,9 @@ bun run shots   # = SHOTS=1 playwright test e2e/snapshot-shot.spec.ts --headed
 # appends the query to the page URL and writes shots/<name>.x.png.
 # The shots are taken at /dresden; SHOTS_SITE=leipzig takes them in another
 # built city.
+# Variants of a design side by side: SHOTS_DESIGN=a.glb,b.glb,none loads each
+# (with a.lage.json beside it, if there) and writes shots/<name>.<a|b|none>.png
+# from one boot a snapshot (ADR 0054).
 # The committed QA views (qa/views/*.json, plan 019's reference views,
 # written by `bun scripts/qa-views.ts`) render too, as shots/qa-<name>.png;
 # one of them: bun run shots -- --grep qa-<name>.

@@ -713,7 +713,21 @@ styles and Modell keep their sharp lines.
   under its floor (a line on a bridge above it stays). A click on the
   design asks it like a building: the card names the part — an IFC
   element with its type and GlobalId, a plan's surface by its class, a
-  glTF's or OBJ's object by its name — and where the design stands.
+  glTF's or OBJ's object by its name —, its size, how high the asked
+  point stands over the ground or the water, and where the design
+  stands. A glTF that brings a brief of its own (*Steckbrief*: its
+  scene's name, its `extras` and its top node's, its copyright) shows it
+  under the file's name, and the card names the title. Several `.glb`,
+  `.ifc` or `.3dm` files picked at once become *Varianten* (variants):
+  one stands in the city, the panel switches to the others, each with
+  its placement (a `….lage.json` of the same name goes with its
+  variant). *Sichtachsen von hier* (sight lines from here) works out,
+  from the camera, for the landmarks in reach from what height over
+  their foot they are seen today — past the loaded buildings and the
+  ground, trees not counted — and from what height with the design;
+  *Sichtachsen vergleichen* loads each variant in turn and sets their
+  values from one standpoint side by side. That too happens in your
+  browser alone.
 - **Snapshot** — *Kopieren* copies your exact position, the date and time,
   the picture style, *Nebel* and the data layers as a
   small JSON text; paste such a text into the box and press *Anwenden* to

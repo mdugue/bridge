@@ -756,8 +756,21 @@ scharfen Linien.
   seinem Boden (eine Strecke auf einer Brücke darüber bleibt). Ein Klick
   auf den Entwurf befragt ihn wie ein Gebäude: Die Karte nennt das
   Bauteil — ein IFC-Element mit Typ und GlobalId, eine Fläche des Plans
-  nach ihrer Art, ein Objekt aus glTF oder OBJ mit seinem Namen — und wo
-  der Entwurf steht.
+  nach ihrer Art, ein Objekt aus glTF oder OBJ mit seinem Namen —, seine
+  Maße, wie hoch der gefragte Punkt über Gelände oder Wasser liegt, und
+  wo der Entwurf steht. Bringt ein glTF einen *Steckbrief* mit (der Name
+  seiner Szene, ihre `extras` und die seines obersten Knotens, sein
+  Copyright), zeigt ihn das Feld unter dem Dateinamen, und die Karte
+  nennt den Titel. Mehrere `.glb`-, `.ifc`- oder `.3dm`-Dateien auf
+  einmal gewählt werden *Varianten*: eine steht in der Stadt, die anderen
+  schaltest du im Feld um, jede mit ihrer Lage (eine `….lage.json` mit
+  demselben Namen gehört zu ihrer Variante). *Sichtachsen von hier*
+  rechnet von der Kamera aus für die Wahrzeichen in Reichweite, ab
+  welcher Höhe über ihrem Fuß sie heute zu sehen sind — an den geladenen
+  Gebäuden und dem Gelände vorbei, ohne Bäume — und ab welcher mit dem
+  Entwurf; *Sichtachsen vergleichen* lädt jede Variante nacheinander und
+  stellt ihre Werte vom selben Standpunkt nebeneinander. Auch das
+  geschieht nur in deinem Browser.
 - **Snapshot** — *Kopieren* kopiert deine genaue Position, Datum und
   Uhrzeit, den Bildstil, den *Nebel* und die
   Datenebenen als kleinen JSON-Text; einen solchen Text in das Feld

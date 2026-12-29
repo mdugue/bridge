@@ -23,6 +23,8 @@ import {
   textureBytesOf,
 } from "@/lib/city/design-budget";
 import type { DesignTier, DesignWeight } from "@/lib/city/design-budget";
+import { designBrief } from "@/lib/city/design-brief";
+import type { DesignBrief } from "@/lib/city/design-brief";
 import {
   designAnchor,
   detectGeoreference,
@@ -82,6 +84,9 @@ export interface DesignModel {
   /** what the file said about its place, for the panel (null: nothing
    *  beyond its coordinates) */
   note: string | null;
+  /** what the file says of itself: its title, facts, copyright (a glTF's
+   *  scene name and extras; null: nothing) */
+  brief: DesignBrief | null;
   /** a landscape plan's: 1 for each triangle that is ground — it clears
    *  and presses the site but takes no building away; null: none is */
   groundTriangles: Uint8Array | null;
@@ -131,10 +136,16 @@ async function parseDesign(
   epsg: number,
   tier: DesignTier,
   heightAt: (x: number, y: number) => number | null
-): Promise<{ root: Object3D; note: string | null; heightsKnown?: boolean }> {
+): Promise<{
+  root: Object3D;
+  note: string | null;
+  heightsKnown?: boolean;
+  brief?: DesignBrief | null;
+}> {
   const format = designFormat(main.name);
   if (format === "gltf") {
-    return { root: await parseGltf(main, files), note: null };
+    const { root, brief } = await parseGltf(main, files);
+    return { root, note: null, brief };
   }
   // the others are read whole before they can be weighed
   // every picked file: a plan's companions (.dbf) are read whole too
@@ -192,18 +203,67 @@ function loaderReason(error: unknown, missing: readonly string[]): string {
   return `Die Datei ließ sich nicht als glTF lesen (${message}).`;
 }
 
+/** The loader's view of a parsed glTF's JSON: what the brief and the
+ *  names read. */
+interface GltfJson {
+  asset?: { copyright?: unknown };
+  scenes?: { name?: unknown; nodes?: number[]; extras?: unknown }[];
+  scene?: number;
+  nodes?: { name?: unknown; extras?: unknown }[];
+  meshes?: { name?: unknown }[];
+}
+
+/** The file's own names put back on its objects: the loader makes them
+ *  fit for animation bindings (no spaces, dots, colons or slashes, a
+ *  repeated one numbered), and a part's name is the planner's word. */
+function restoreNames(
+  scene: Object3D,
+  json: GltfJson,
+  associations: Map<unknown, { nodes?: number; meshes?: number }>
+): void {
+  scene.traverse((o) => {
+    const at = associations.get(o);
+    const name =
+      (at?.nodes === undefined ? undefined : json.nodes?.[at.nodes]?.name) ??
+      (at?.meshes === undefined ? undefined : json.meshes?.[at.meshes]?.name);
+    if (typeof name === "string") {
+      o.name = name;
+    }
+  });
+}
+
+/** What the glTF says of itself (lib/city/design-brief.ts). */
+function gltfBrief(json: GltfJson): DesignBrief | null {
+  const scene = json.scenes?.[json.scene ?? 0];
+  const roots = scene?.nodes ?? [];
+  const root = roots.length === 1 ? json.nodes?.[roots[0]] : undefined;
+  return designBrief({
+    sceneName: typeof scene?.name === "string" ? scene.name : null,
+    sceneExtras: scene?.extras,
+    rootName: typeof root?.name === "string" ? root.name : null,
+    rootExtras: root?.extras,
+    copyright: json.asset?.copyright,
+  });
+}
+
 /** Parses the picked glTF with only the picked files as its resources. */
 async function parseGltf(
   main: File,
   files: readonly File[]
-): Promise<Object3D> {
+): Promise<{ root: Object3D; brief: DesignBrief | null }> {
   const picked = pickedFiles(main, files);
   const loader = new GLTFLoader(picked.manager);
   loader.setMeshoptDecoder(MeshoptDecoder);
   try {
     const data = await main.arrayBuffer();
     const gltf = await loader.parseAsync(data, "");
-    return gltf.scene;
+    // reason: the parser's JSON and associations are untyped in three's types
+    const parser = gltf.parser as unknown as {
+      json: GltfJson;
+      associations: Map<unknown, { nodes?: number; meshes?: number }>;
+    };
+    restoreNames(gltf.scene, parser.json, parser.associations);
+    return { root: gltf.scene, brief: gltfBrief(parser.json) };
   } catch (error) {
     throw new DesignError(loaderReason(error, picked.missing));
   } finally {
@@ -619,7 +679,7 @@ export async function readDesign(
       "Bitte eine .glb-, .gltf-, .ifc-, .obj- oder .3dm-Datei wählen (Export aus SketchUp, Rhino, Revit, Archicad, Vectorworks, Blender …), oder einen Landschaftsplan als .dxf, .shp, .gpkg oder LandXML."
     );
   }
-  const { root, note, heightsKnown } = await parseDesign(
+  const { root, note, heightsKnown, brief } = await parseDesign(
     main,
     files,
     epsg,
@@ -677,6 +737,7 @@ export async function readDesign(
     bytes: verdict.bytes,
     texturesDropped: !verdict.keepTextures && weight.textureBytes > 0,
     note,
+    brief: brief ?? null,
     groundTriangles: plan ? groundTriangles(geometry, materials) : null,
     prefersColours: plan,
     parts,

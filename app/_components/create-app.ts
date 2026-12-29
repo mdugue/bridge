@@ -156,6 +156,8 @@ import { createCityCollider } from "./collision";
 import { compilesQueued } from "./compile-lanes";
 import { createDemolitions } from "./demolitions";
 import { createDesignLayer } from "./design-layer";
+import { createDesignSight } from "./design-sight-rays";
+import type { SightLine } from "@/lib/city/design-sight";
 import type { DesignLayer, DesignStatus } from "./design-layer";
 import { cutsGround, foldedThing, groundKeptUnderDesign } from "./design-site";
 import { graphOf, setGraph } from "./material-slots";
@@ -646,7 +648,8 @@ function heldIndexes(cities: Iterable<CityLayer>): Promise<void>[] {
   return held;
 }
 
-/** What the HUD drives of the design layer. */
+/** What the HUD drives of the design layer, and the sight lines from the
+ *  camera to the landmarks with and without it (design-sight-rays.ts). */
 export type DesignControls = Pick<
   DesignLayer,
   | "applyPlacementFile"
@@ -661,7 +664,7 @@ export type DesignControls = Pick<
   | "setReplaceExisting"
   | "setScale"
   | "status"
->;
+> & { sightLines: () => SightLine[] };
 
 /** An HUD panel over the canvas, in NDC: [x0, y0, x1, y1]. */
 export type CoverBox = [number, number, number, number];
@@ -3554,6 +3557,16 @@ async function bootApp(
   // where no ground is loaded: the framing's slopes
   const siteHeightAt = (x: number, y: number): number | null =>
     siteGround.heightAt(x, y) ?? groundPlate?.heightAt(x, y) ?? null;
+  // the *Entwurf*'s sight lines to the landmarks, at the visitor's word
+  const designSight = createDesignSight({
+    offset,
+    camera: activeCamera,
+    landmarks: () => siteInfo.landmarks,
+    heightAt: siteHeightAt,
+    cities: () => stream.cities,
+    groundAlong: siteGround.along,
+    designMeshes: () => design?.meshes() ?? [],
+  });
   // the first loaded building a sight line meets between two points of
   // the site (EPSG, `z` m a.s.l.): of the tiles whose BVH is built only
   const sightHit = (from3: SitePoint, point: SitePoint): SitePoint | null => {
@@ -4720,6 +4733,7 @@ async function bootApp(
       setReplaceExisting: (on) => design?.setReplaceExisting(on),
       setScale: (scale) => design?.setScale(scale),
       status: () => design?.status() ?? null,
+      sightLines: () => designSight(),
     },
     // (an inquiry the HUD asks for marks the scene: draw it now)
     inquireAt: (ndc) => {

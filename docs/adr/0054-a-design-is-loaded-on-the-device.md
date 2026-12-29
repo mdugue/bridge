@@ -48,17 +48,38 @@ unannounced (ADR 0043).
    planned ground. Lines are not drawn: in a plan they are edges.
 7. **A design is drawn in a model-maker's white** or its own colours,
    casts and takes shadows, is walked against, and is asked like any
-   thing: the card says only what the file and its placement say.
+   thing: the card says what the file says (a part by the file's own
+   name, the design's title and copyright from its brief), where it was
+   placed, the part's size and the asked point's height over the ground.
+   A glTF's brief is its scene's name and the flat `extras` of its scene
+   and root node; nothing deeper is read.
 8. **Its bytes come out of the tile cache**, within a per-tier budget;
    past it the textures go first, then the design is refused with the
    numbers.
+9. **Several whole designs picked at once are variants**, one in the
+   city at a time: the others stay the browser's handles to the picked
+   files and are read again when the panel switches to them, each with
+   the placement it was moved to.
+10. **The panel measures sight lines at the visitor's word**: from the
+    camera to the site's landmarks in reach, the lowest height over each
+    one's foot seen past the loaded buildings and the ground, and seen
+    with the design in the way — for one design, or each variant in turn
+    from one standpoint. The rays run in the scene against what is
+    loaded; trees are not counted.
 
 ## Consequences
 
 - The privacy page says that a design stays on the device. Sharing one
   by link would need storage for the visitor's content and is not
   offered.
-- One design at a time; a phone's memory does not grow with it.
+- One design in the city at a time; a phone's memory does not grow with
+  it, nor with its variants.
+- What a design hides is told against the loaded tiles: a landmark
+  beyond them, or a building the design stands in for, is not counted
+  as hiding anything.
+- Frag die Stadt is not told of a design: its panel is hidden from the
+  agent bridge, and a question never carries a design's card
+  (`askSelection`).
 - A building hidden by a design and demolished meanwhile stays gone when
   the design leaves.
 
@@ -71,3 +92,5 @@ unannounced (ADR 0043).
   collider and the picks would still meet the hidden buildings.
 - **A convex hull as the design's plan**: an L-shaped design would take
   the house in its corner.
+- **All variants in the scene, hidden but one**: switching would be
+  instant, but a phone would hold every variant's geometry at once.

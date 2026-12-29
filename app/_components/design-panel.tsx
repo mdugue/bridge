@@ -31,6 +31,10 @@ import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import type { DesignStatus } from "./design-layer";
 import { useSceneStatus } from "./scene-status";
+import { BriefView, SightView, VariantsView } from "./design-insight";
+import { clearVariants, setVariantsState } from "./design-variants-store";
+import type { DesignVariant } from "./design-variants-store";
+import { variantGroups } from "@/lib/city/design-variants";
 
 const SECTION_LABEL =
   "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
@@ -172,7 +176,25 @@ export const DesignPanel = ({
     }
     setBusy(true);
     try {
-      await c.load(files);
+      // several whole designs: variants, the first in the city
+      const groups = variantGroups(files.map((f) => f.name));
+      const list: DesignVariant[] = (groups ?? []).map((g) => ({
+        file: files[g[0]]?.name ?? "",
+        files: g.map((i) => files[i]).filter((f) => f !== undefined),
+        placement: null,
+        title: null,
+      }));
+      if (list.length > 0) {
+        setVariantsState({ list, active: 0, compared: null });
+      } else {
+        clearVariants();
+      }
+      await c.load(list[0]?.files ?? files);
+      const loaded = list[0] ? await c.status() : null;
+      if (list[0] && loaded) {
+        list[0].title = loaded.brief?.title ?? null;
+        setVariantsState({ list: [...list], active: 0, compared: null });
+      }
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : String(error_));
     }
@@ -265,7 +287,19 @@ const DesignControlsView = ({
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-col gap-0.5">
-        <span className="truncate font-medium text-xs">{status.name}</span>
+        {status.brief?.title && (
+          <span className="font-medium text-xs leading-snug">
+            {status.brief.title}
+          </span>
+        )}
+        <span
+          className={cn(
+            "truncate text-xs",
+            status.brief?.title ? "text-muted-foreground" : "font-medium"
+          )}
+        >
+          {status.name}
+        </span>
         <span className="text-[11px] text-muted-foreground">
           {weightLabel(status)}
         </span>
@@ -292,6 +326,9 @@ const DesignControlsView = ({
           </span>
         )}
       </div>
+      {status.brief && <BriefView brief={status.brief} />}
+      <VariantsView controls={controls} />
+      <SightView controls={controls} hidden={status.hidden} />
       <div className="grid grid-cols-2 gap-1.5">
         <Button
           onClick={() => settle(controls()?.placeHere())}
@@ -410,7 +447,10 @@ const DesignControlsView = ({
           Lage sichern
         </Button>
         <Button
-          onClick={() => settle(controls()?.remove())}
+          onClick={() => {
+            clearVariants();
+            settle(controls()?.remove());
+          }}
           size="sm"
           type="button"
           variant="outline"
