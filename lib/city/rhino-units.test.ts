@@ -38,7 +38,7 @@ describe("rhinoPlacement", () => {
     latitude: ll.lat,
     longitude: ll.lng,
     elevation: 112,
-    elevationZero: 1,
+    elevationSystem: 2,
     base: [1000, 2000, 0],
     north: [0, 1],
   };
@@ -73,22 +73,34 @@ describe("rhinoPlacement", () => {
 
   test("an elevation above the ground is not taken as NHN", () => {
     const p = present(
-      rhinoPlacement({ ...anchor, elevationZero: 0 }, 1, 25_833)
+      rhinoPlacement({ ...anchor, elevationSystem: 1 }, 1, 25_833)
     );
     expect(p.heightsKnown).toBe(false);
     const at = present(latLngToUtm(25_833, ll.lat, ll.lng));
     expect(apply(p.matrix, [1000, 2000, 0])[0]).toBeCloseTo(at.x, 3);
   });
 
-  test("an unread zero with Rhino's default elevation 0 is not NHN", () => {
-    const unread = { ...anchor, elevationZero: null };
-    expect(
-      present(rhinoPlacement({ ...unread, elevation: 0 }, 1, 25_833))
-        .heightsKnown
-    ).toBe(false);
-    expect(
-      present(rhinoPlacement({ ...unread, elevation: 112 }, 1, 25_833))
-        .heightsKnown
-    ).toBe(true);
+  const known = (elevationSystem: number) =>
+    present(rhinoPlacement({ ...anchor, elevationSystem }, 1, 25_833))
+      .heightsKnown;
+
+  test("the geoid is NHN, the ellipsoid and the earth's centre are not", () => {
+    expect(known(6)).toBe(true);
+    expect(known(5)).toBe(false);
+    expect(known(3)).toBe(false);
+  });
+
+  test("an unread or unset system with Rhino's default elevation 0 is not NHN", () => {
+    for (const elevationSystem of [null, 0]) {
+      const unsaid = { ...anchor, elevationSystem };
+      expect(
+        present(rhinoPlacement({ ...unsaid, elevation: 0 }, 1, 25_833))
+          .heightsKnown
+      ).toBe(false);
+      expect(
+        present(rhinoPlacement({ ...unsaid, elevation: 112 }, 1, 25_833))
+          .heightsKnown
+      ).toBe(true);
+    }
   });
 });
