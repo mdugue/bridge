@@ -2093,10 +2093,28 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       [east, north]
     );
     await waitForFrames(page, 1);
-    const asked = await page.evaluate(
-      async () => await window.__poc?.handle?.inquireAt()
-    );
-    expect(asked?.kind).toBe("tree");
+    // Asked until the stream has settled, as aimAtBuilding does: a crown
+    // stands in for what is under it, and while a building tile there has
+    // its index in the BVH worker the pick answers nothing (ADR 0068: the
+    // flight brings other quarters near). A miss's selection is taken back;
+    // the tree's card stays for the steps below.
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(async () => {
+            const api = window.__poc?.handle;
+            if (!api || api.viewMoving() || api.streamBusy()) {
+              return null;
+            }
+            const found = await api.inquireAt();
+            if (found?.kind !== "tree") {
+              api.clearInquiry();
+            }
+            return found?.kind ?? null;
+          }),
+        { intervals: [500], timeout: slow(90_000) }
+      )
+      .toBe("tree");
     await withFramesHeld(page, async () => {
       const card = page.getByTestId("inquiry-card");
       await expect(card).toBeVisible();
