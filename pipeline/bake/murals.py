@@ -832,7 +832,7 @@ def write_drawing(source: Path, out_dir: Path, mural_id: str, width: float, heig
     beside murals.json; the fields murals.json gives the drawing."""
     with Image.open(source) as img:
         rgb = img.convert("RGB")
-        px_w = int(min(MAX_PX, round(width * PX_PER_M), rgb.width))
+        px_w = max(1, int(min(MAX_PX, round(width * PX_PER_M), rgb.width)))
         px_h = max(1, round(px_w * height / width))
         # a band photo already has the mural's shape; a whole one is
         # stretched by at most FIT
