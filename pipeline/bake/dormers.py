@@ -1022,7 +1022,7 @@ class Roofs:
     def chimney_axis(self, sl, m: np.ndarray, of: int) -> tuple[float, float, float]:
         """How a chimney stands: down the roof round it, or on a roof under
         LEVEL_DEG along its footprint's longer side."""
-        down = downslope(self.s, sl, m, self.gx, self.gy, self.slope)
+        down = downslope(sl, m, self.gx, self.gy, self.slope)
         if down is not None and down[2] >= LEVEL_DEG:
             return down
         # level, or a ring whose falls cancel (a stack astride a ridge): how
@@ -1699,7 +1699,7 @@ def ring_round(sl, m: np.ndarray, shape: tuple[int, int], *fields: np.ndarray):
     return pad, ring
 
 
-def downslope(s: Surfaces, sl, m: np.ndarray, gx, gy, slope) -> tuple[float, float, float] | None:
+def downslope(sl, m: np.ndarray, gx, gy, slope) -> tuple[float, float, float] | None:
     """Which way the roof around a blob falls (a unit vector, EPSG) and how
     steeply (degrees): the median of the ring two cells round it. None
     where too little roof is round it or it is level."""
@@ -1748,7 +1748,7 @@ def dormer(s: Surfaces, sl, m: np.ndarray, excess, gx, gy, slope) -> dict | None
     lift = float(np.percentile(ex, 80))
     if not MIN_TOP_M <= lift <= MAX_TOP_M:
         return None
-    down = downslope(s, sl, m, gx, gy, slope)
+    down = downslope(sl, m, gx, gy, slope)
     if down is None:
         return None
     ax, ay, sl_deg = down

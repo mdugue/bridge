@@ -709,14 +709,8 @@ class Gate:
         return None
 
     def open(self, p: shapely.Point) -> bool:
-        x, y = p.x, p.y
-        if not owns(self.bounds, x, y):
-            return False
-        xmin, ymin, xmax, ymax = self.bounds
-        ch, cw = self.cls.shape
-        c = min(int((x - xmin) / (xmax - xmin) * cw), cw - 1)
-        r = min(int((ymax - y) / (ymax - ymin) * ch), ch - 1)
-        if self.cls[r, c] in BLOCKED:
+        cls = self.cls_at(p.x, p.y)
+        if cls is None or cls in BLOCKED:
             return False
         return self.decks is None or len(self.decks.query(p, predicate="intersects")) == 0
 
