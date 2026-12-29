@@ -66,6 +66,11 @@ unannounced (ADR 0043).
     with the design in the way — for one design, or each variant in turn
     from one standpoint. The rays run in the scene against what is
     loaded; trees are not counted.
+11. **Frag die Stadt is told what a part's card shows, when asked from
+    it**: the design's title, the part's name, its size and the asked
+    point's height go with the question to the visitor's provider
+    (`askSelection`), marked as planned, not built; never the file, its
+    name, its geometry or its placement. The panel says so.
 
 ## Consequences
 
@@ -77,9 +82,10 @@ unannounced (ADR 0043).
 - What a design hides is told against the loaded tiles: a landmark
   beyond them, or a building the design stands in for, is not counted
   as hiding anything.
-- Frag die Stadt is not told of a design: its panel is hidden from the
-  agent bridge, and a question never carries a design's card
-  (`askSelection`).
+- A design's title and part names reach the visitor's AI provider when
+  the visitor asks from a part's card; a competition entry's title is
+  the visitor's to share. The panel stays hidden from the agent bridge,
+  so the model cannot load, move or switch a design.
 - A building hidden by a design and demolished meanwhile stays gone when
   the design leaves.
 
@@ -94,3 +100,5 @@ unannounced (ADR 0043).
   the house in its corner.
 - **All variants in the scene, hidden but one**: switching would be
   instant, but a phone would hold every variant's geometry at once.
+- **Nothing of a design to the model**: no title or size could leave the
+  device, but a question about a design would be answered blind.

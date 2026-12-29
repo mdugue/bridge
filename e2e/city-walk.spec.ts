@@ -2425,6 +2425,10 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       await expect(card).toContainText("Wettbewerb 2027");
       await expect(card).toContainText("40 × 30 m, 20 m hoch");
       await expect(card).toContainText("über Grund");
+      // Frag die Stadt is offered on the part's card (ADR 0054)
+      await expect(card.getByTestId("card-ask-chip").first()).toHaveText(
+        "Wie fügt sich das in die Umgebung ein?"
+      );
       await page.keyboard.press("Escape");
       await expect(card).toBeHidden();
     });

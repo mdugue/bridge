@@ -172,15 +172,23 @@ function entryOf(
   return near && facts ? { id: near.id, facts } : null;
 }
 
+/** What a design's part is to the model: drawn, not built (ADR 0054). */
+const DESIGN_NOTE =
+  "Ein Bauteil eines Entwurfs, den der Besucher in seinem Browser geladen hat: geplant, nicht gebaut, nicht im Stadtwissen. Bekannt sind nur Titel, Bauteil, Maße (Ost, Nord, Höhe in m) und die Höhe an der gefragten Stelle, wie die Karte sie zeigt; die Umgebung steht im Stadtwissen.";
+
 /**
  * What the briefing says of the selection: the Stadtwissen's facts of
  * it, with the landmark it belongs to; else what the card said of it,
- * marked as all there is.
+ * marked as all there is; a design's part as what the card said, marked
+ * as planned.
  */
 export function selectionFacts(
   k: Knowledge,
   s: AskSelection
 ): Record<string, unknown> {
+  if (s.art === "Entwurf") {
+    return { ...s, hinweis: DESIGN_NOTE };
+  }
   const entry = entryOf(k, s);
   if (!entry) {
     return {

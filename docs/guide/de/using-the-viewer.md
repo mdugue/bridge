@@ -771,7 +771,10 @@ scharfen Linien.
   Gebäuden und dem Gelände vorbei, ohne Bäume — und ab welcher mit dem
   Entwurf; *Sichtachsen vergleichen* lädt jede Variante nacheinander und
   stellt ihre Werte vom selben Standpunkt nebeneinander. Auch das
-  geschieht nur in deinem Browser.
+  geschieht nur in deinem Browser. Die Karte eines Bauteils bietet
+  *Frag die Stadt* an („Wie fügt sich das in die Umgebung ein?“): mit
+  der Frage gehen Titel, Bauteilname, Maße und Höhe an den KI-Anbieter,
+  als geplant markiert, nie die Datei oder ihre Geometrie.
 - **Snapshot** — *Kopieren* kopiert deine genaue Position, Datum und
   Uhrzeit, den Bildstil, den *Nebel* und die
   Datenebenen als kleinen JSON-Text; einen solchen Text in das Feld

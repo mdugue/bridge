@@ -729,7 +729,10 @@ styles and Modell keep their sharp lines.
   ground, trees not counted — and from what height with the design;
   *Sichtachsen vergleichen* loads each variant in turn and sets their
   values from one standpoint side by side. That too happens in your
-  browser alone.
+  browser alone. A part's card offers *Frag die Stadt* ("Wie fügt sich
+  das in die Umgebung ein?", how does it fit in): the title, the part's
+  name, its size and height go with the question to the AI provider,
+  marked as planned, never the file or its geometry.
 - **Snapshot** — *Kopieren* copies your exact position, the date and time,
   the picture style, *Nebel* and the data layers as a
   small JSON text; paste such a text into the box and press *Anwenden* to

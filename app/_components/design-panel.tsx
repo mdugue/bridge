@@ -335,6 +335,12 @@ const DesignControlsView = ({
         controls={controls}
         hidden={status.hidden}
       />
+      <p className="text-[11px] text-muted-foreground leading-snug">
+        Fragst du <em>Frag die Stadt</em> aus der Karte eines Bauteils, gehen
+        der Titel des Entwurfs, der Name des Bauteils, seine Maße und die Höhe
+        an der Stelle mit der Frage an den KI-Anbieter, nie die Datei oder ihre
+        Geometrie.
+      </p>
       <div className="grid grid-cols-2 gap-1.5">
         <Button
           onClick={() => settle(controls()?.placeHere())}

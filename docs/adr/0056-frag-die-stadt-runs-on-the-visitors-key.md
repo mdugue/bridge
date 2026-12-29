@@ -47,7 +47,8 @@ load into the browser.
    looks up what most questions start with — the pose, the landmark
    ahead and the ones the question names with their facts, the nearest
    entries, and what the open Detailansicht shows (`ask-selection.ts`:
-   a building by its `gml:id`, else by its place) — and sets it under
+   a building by its `gml:id`, else by its place; a design's part by
+   what its card shows, ADR 0054) — and sets it under
    the question as a briefing
    (`ask-briefing.ts`), so a model can answer in one turn. The stream
    hands it to the card (`frag:vorab`), which sends every question's
