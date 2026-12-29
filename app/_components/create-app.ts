@@ -990,9 +990,7 @@ export interface SceneApp {
 async function createRenderer(
   canvas: HTMLCanvasElement | OffscreenCanvas,
   size: CanvasSize,
-  budget: SceneBudget,
-  /** the heartbeat will take the GPU's frame times (a trail is kept) */
-  timed: boolean
+  budget: SceneBudget
 ): Promise<WebGPURenderer> {
   // No MSAA: the scene renders into the post stack's own target and SMAA
   // carries the AA (post-stack.ts); a multisampled canvas would only be
@@ -1003,10 +1001,6 @@ async function createRenderer(
     canvas,
     antialias: false,
     powerPreference: "high-performance",
-    // The GPU's time per frame for the heartbeat (lib/city/frame-timing.ts):
-    // three asks for `timestamp-query` only where the adapter has it
-    // (Chromium; not Safari) and writes two timestamps per pass.
-    trackTimestamp: timed,
     // Depth from 1 at the near plane to 0 at the far one, in floats: the
     // float's precision then grows with the distance the 1/z mapping loses,
     // so surfaces kilometres off stop fighting. three turns the depth test,
@@ -1362,8 +1356,7 @@ export async function createCityWalkApp(
   const renderer = await createRenderer(
     opts.canvas,
     opts.size,
-    opts.budget,
-    opts.trail !== undefined
+    opts.budget
   ).catch((error: unknown) => {
     ahead.release();
     throw error;
@@ -1510,8 +1503,9 @@ async function releaseRenderer(renderer: WebGPURenderer): Promise<void> {
 
 /**
  * three's dispose with its device destroyed at once — upstream workaround
- * (docs/rendering.md, "Workarounds for upstream bugs"): three r187 waits
- * for the GPU's last timestamps before it destroys the device, behind every
+ * (docs/rendering.md, "Workarounds for upstream bugs"): three (r187, r188)
+ * waits for the GPU's last timestamps before it destroys the device — once
+ * a `GPUTimer` has timed a frame (the frame meter's) — behind every
  * queued frame and compile (26 s on SwiftShader), while the device and its
  * memory stay and the page waits. The device goes first; three's frees run
  * a turn later, on a destroyed device, where freeing is allowed; the
@@ -4111,24 +4105,18 @@ async function bootApp(
     });
   // One frame: the scene steps, streams and renders.
   const timeBootFrame = bootFrames(streamTimings);
-  // The GPU's time comes from three's timestamp queries. Not under three's
-  // Inspector (`?inspect=1`): it turns the timestamps on and resolves them
-  // every frame itself, so a readback here would get its leftovers and
-  // steer the resolution by them.
-  const timedBackend = renderer.backend as {
-    isWebGPUBackend?: boolean;
-    trackTimestamp?: boolean;
-  };
+  // The GPU's time per frame for the heartbeat (lib/city/frame-timing.ts):
+  // three's `GPUTimer` times a sampled frame, its passes alone writing
+  // timestamps, where the adapter has `timestamp-query` (Chromium; on
+  // Safari it answers null). Only while a trail is kept, and not under
+  // three's Inspector (`?inspect=1`), which times every frame itself.
   // Where each frame's time goes (for the heartbeat, below) and the
   // render's resolution as the frame rate allows (frame-meter.ts).
   const meter = createFrameMeter({
     renderer,
     tier: budget.tier,
     scales: budget.profile !== "lite",
-    timesGpu:
-      timedBackend.isWebGPUBackend === true &&
-      timedBackend.trackTimestamp === true &&
-      !inspectRequested(pageView.search),
+    timesGpu: opts.trail !== undefined && !inspectRequested(pageView.search),
     basePixelRatio: capture.basePixelRatio,
     pace,
     resized: () => postStack.setSize(),
@@ -4328,6 +4316,7 @@ async function bootApp(
       // loop's own reset also ran on held frames, which read back as zero).
       renderer.info.reset();
       f.renderStart = streamTimings.now();
+      meter.rendering(f.renderStart);
       // the lens's fade and focus on the clock up to `LENS_STEP_MAX_MS`,
       // not the capped step: a paced frame (Hörmodus, 2 fps) grows it in
       // within a few frames, and a stall as the stream lands still does

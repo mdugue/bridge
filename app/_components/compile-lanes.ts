@@ -88,17 +88,15 @@ function ask(line: Line): void {
  * synchronous half (the target, a swap, a clipping group) and puts back
  * right after.
  *
- * Two compiles must never be in flight at once — an upstream workaround
- * (docs/rendering.md, "Workarounds for upstream bugs"): three's
- * `compileAsync` (r187) holds the compile in progress as renderer state —
- * the target, the call depth, the render context — and takes it out and
- * puts it back around every await inside a build, so a second compile
- * resumes inside the first one's state, finishes it for it, and the first
- * then throws (`_finishPreCompile` of a null state) or builds against the
- * wrong context. Within one call three still compiles the GPU pipelines
- * side by side. Once three fixes it, `start` runs at once (and the post
- * stack's `releaseWhenSettled` waits for the anchors' own compiles
- * instead).
+ * One compile in flight at a time. Up to three r187 that was a
+ * workaround (`compileAsync` was not re-entrant); r188 restores the
+ * renderer around every work item, and the line stays for the frames:
+ * each call works through its own 8 ms budget before it waits for a
+ * frame, so compiles side by side would spend that many times 8 ms of the
+ * scene's thread a frame while tiles stream in, and `betweenCompiles`
+ * needs a moment with none in flight (docs/rendering.md, "Workarounds for
+ * upstream bugs"). Within one call three still compiles up to 16 GPU
+ * pipelines side by side.
  */
 export async function compileInTurn(
   renderer: object,
@@ -122,8 +120,9 @@ export async function compileInTurn(
  * Runs `change` once no compile is in flight on `renderer`: now if none
  * is, else as soon as the one in flight settles, ahead of the compiles
  * still waiting for their turn. For what a compile in flight reads after
- * its first await: three r187's `compileAsync` takes the target's textures
- * when it is called and makes each pipeline from their GPU formats later,
+ * its first yield: three's `compileAsync` (r187, r188) takes the target's
+ * textures when it is called and makes each pipeline from their GPU
+ * formats as it builds the item,
  * so a target resized meanwhile — its textures destroyed, made again only
  * by the next frame that draws into it — builds pipelines without a depth
  * format (an upstream workaround, docs/rendering.md, "Workarounds for
@@ -145,17 +144,13 @@ interface Targeted<Target> {
 
 /**
  * Makes `into` the target (null: the canvas) and starts the compile
- * `call` makes, leaving `into` set: three r187's `compileAsync` sets each
- * work item's target as it begins it, but the first item's node build goes
- * on after the call has returned — after its vertex stage, in the same
- * task — and reads the target then for the fragment's output (its
- * components, the tone mapping): a target put back as the call returns
- * was built for instead. The name plate's shadow, compiled for the canvas
- * right after the selection outline's last compile had left its two-channel
- * blur target set, so got a two-component output its canvas pipeline
- * refused (an upstream workaround, docs/rendering.md, "Workarounds for
- * upstream bugs"). Nothing has to put the target back: each frame names
- * the targets it draws into and ends on the canvas.
+ * `call` makes, leaving `into` set: `compileAsync` builds for the target
+ * current at the call. Up to three r187 the first item's node build went
+ * on after the call had returned and read the target then, so a target
+ * put back as the call returned was built for instead (the name plate's
+ * shadow got the outline's two-channel output); r188 builds each item
+ * inside its own state. Nothing has to put the target back: each frame
+ * names the targets it draws into and ends on the canvas.
  */
 export async function compileInto<Target, T>(
   renderer: Targeted<Target>,

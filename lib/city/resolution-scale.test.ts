@@ -16,6 +16,9 @@ interface Load {
   gpuMs: number;
   /** whether the GPU's times are read back (not on Safari) */
   timed?: boolean;
+  /** the time read back instead of the GPU's own (ms), and that it is
+   *  paced by the main thread: a span that counts the GPU's waits */
+  pacedSpanMs?: number;
   /** a frame rate cap (ms per frame), as a 30 Hz Low Power Mode */
   capMs?: number;
 }
@@ -41,7 +44,7 @@ function run(
     now += interval;
     rs.frame(interval, load.cpuMs);
     if (load.timed) {
-      rs.gpu(gpu);
+      rs.gpu(load.pacedSpanMs ?? gpu, load.pacedSpanMs !== undefined);
     }
     const scale = rs.update(now);
     if (scale !== undefined) {
@@ -122,6 +125,22 @@ describe("resolution scale", () => {
     ).toEqual([]);
   });
 
+  test("a span paced by the main thread does not hold a step", () => {
+    const light = { cpuMs: 6, gpuMs: 8, timed: true, pacedSpanMs: 18 };
+    const rs = createResolutionScale(DESKTOP);
+    const down = run(rs, 0, 4, { cpuMs: 6, gpuMs: 24, timed: true });
+    expect(rs.scale()).toBe(SCALE_STEPS[1]);
+    // 18 ms read back would not fit, but it only bounds the GPU's 8 ms:
+    // as without GPU times, a tentative step up after a calm stretch
+    expect(run(rs, down.end, 14, light).changes).toEqual([1]);
+    // the same 18 ms as the GPU's own time holds the step
+    const held = createResolutionScale(DESKTOP);
+    const heldDown = run(held, 0, 4, { cpuMs: 6, gpuMs: 24, timed: true });
+    expect(
+      run(held, heldDown.end, 14, { cpuMs: 6, gpuMs: 18, timed: true }).changes
+    ).toEqual([]);
+  });
+
   test("never steps up while the frame rate misses its floor", () => {
     const rs = createResolutionScale(DESKTOP);
     const down = run(rs, 0, 4, { cpuMs: 6, gpuMs: 24 });
@@ -162,14 +181,15 @@ function still(
   rs: ResolutionScale,
   start: number,
   windows: number,
-  gpu?: number
+  gpu?: number,
+  paced = false
 ) {
   const changes: number[] = [];
   let now = start;
   while (now < start + windows * WINDOW_MS) {
     now += 33.3;
     if (gpu !== undefined) {
-      rs.gpu(gpu * rs.scale() ** 2);
+      rs.gpu(gpu * rs.scale() ** 2, paced);
     }
     const scale = rs.update(now, true);
     if (scale !== undefined) {
@@ -187,6 +207,14 @@ describe("resolution scale, still", () => {
     const down = run(rs, 0, 4, { cpuMs: 6, gpuMs: 24, timed: true });
     expect(rs.scale()).toBe(SCALE_STEPS[1]);
     expect(still(rs, down.end, 8, 10)).toEqual([1]);
+  });
+
+  test("a paced span that would not fit holds its step", () => {
+    const rs = createResolutionScale(DESKTOP);
+    const down = run(rs, 0, 4, { cpuMs: 6, gpuMs: 24, timed: true });
+    expect(still(rs, down.end, 60, 24, true)).toEqual([]);
+    // one that fits steps up, as the GPU's own time would
+    expect(still(rs, down.end + 60 * WINDOW_MS, 8, 10, true)).toEqual([1]);
   });
 
   test("holds its step without the GPU's time", () => {
