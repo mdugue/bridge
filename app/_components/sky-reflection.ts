@@ -68,11 +68,6 @@ const target = createTarget();
  *  reads: the full sky, fixed since its slider went (plan 073). */
 export const REFLECTIONS: F = float(1);
 
-/** GPU bytes the reflection holds: six faces of half-float RGBA with
- *  their mips (a third more) and a 32-bit depth buffer. */
-export const SKY_REFLECTION_BYTES =
-  6 * CUBE_SIZE * CUBE_SIZE * ((8 * 4) / 3 + 4);
-
 /**
  * The sky seen in a mirror with world normal `n`, blurred by `roughness`
  * (0 sharp, 1 a wash of the whole hemisphere) — linear radiance, not yet
