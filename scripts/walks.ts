@@ -170,9 +170,10 @@ async function refImages(ids: string[]): Promise<Map<string, string>> {
 const plain = (html: string | undefined) =>
   (html ?? "")
     .replaceAll(/<[^>]*>/gu, "")
-    .replaceAll("&amp;", "&")
     .replaceAll("&quot;", '"')
     .replaceAll(/&#0?39;/gu, "'")
+    // last: an escaped entity (`&amp;quot;`) stays the text it spells
+    .replaceAll("&amp;", "&")
     .replaceAll(/\s+/gu, " ")
     .trim();
 
