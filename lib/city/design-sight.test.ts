@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { sightChange, sightLines, sightToday } from "./design-sight";
+import {
+  sightChange,
+  sightLines,
+  sightTargets,
+  sightToday,
+} from "./design-sight";
 import type { SightBlockers, SightPoint } from "./design-sight";
 
 const eye: SightPoint = { x: 0, y: 0, z: 110 };
@@ -81,5 +86,25 @@ describe("sight lines", () => {
       samples: 10,
     });
     expect(lines.map((l) => l.name)).toEqual(["T1", "T2"]);
+  });
+});
+
+describe("sight targets", () => {
+  test("the loaded ground first, else the twin's, else left out", () => {
+    const targets = sightTargets(
+      [
+        { name: "Geladen", x: 1, y: 0, h: 50, z: 100 },
+        { name: "Bekannt", x: 2, y: 0, h: 40, z: 112, r: 41 },
+        { name: "Hof", x: 3, y: 0, h: 30, z: 110, r: 147 },
+        { name: "Unbekannt", x: 4, y: 0, h: 30 },
+        { name: "Flach", x: 1, y: 0, h: 0 },
+      ],
+      (x) => (x === 1 ? 108 : null)
+    );
+    expect(targets).toEqual([
+      { name: "Geladen", x: 1, y: 0, foot: 108, height: 50, margin: undefined },
+      { name: "Bekannt", x: 2, y: 0, foot: 112, height: 40, margin: 41 },
+      { name: "Hof", x: 3, y: 0, foot: 110, height: 30, margin: 60 },
+    ]);
   });
 });

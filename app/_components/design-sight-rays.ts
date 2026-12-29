@@ -7,11 +7,11 @@
  */
 import type { Camera, Mesh } from "three/webgpu";
 import { Raycaster, Vector3 } from "three/webgpu";
-import { sightLines } from "@/lib/city/design-sight";
+import { sightLines, sightTargets } from "@/lib/city/design-sight";
 import type {
   SightLine,
+  SightPlace,
   SightPoint,
-  SightTarget,
 } from "@/lib/city/design-sight";
 import { epsgToWorld, worldToEpsg } from "@/lib/city/frames";
 import type { RecenterOffset } from "@/lib/city/frames";
@@ -36,8 +36,12 @@ export interface DesignSightDeps {
   designMeshes: () => readonly Mesh[];
 }
 
-/** The scene's rays for `sightLines`, and the call that casts them. */
-export function createDesignSight(deps: DesignSightDeps): () => SightLine[] {
+/** The scene's rays for `sightLines`, and the call that casts them: to
+ *  `places` (the page's, each with the ground the twin knows under it),
+ *  else to the site's landmarks on the loaded ground. */
+export function createDesignSight(
+  deps: DesignSightDeps
+): (places?: readonly SightPlace[]) => SightLine[] {
   const raycaster = new Raycaster();
   raycaster.firstHitOnly = true;
   const from = new Vector3();
@@ -53,16 +57,11 @@ export function createDesignSight(deps: DesignSightDeps): () => SightLine[] {
     raycaster.far = length;
     return length;
   };
-  return () => {
+  return (places) => {
     const at = deps.camera().position;
     const e = worldToEpsg(at.x, at.z, deps.offset);
     const eye: SightPoint = { x: e.x, y: e.y, z: at.y };
-    const targets: SightTarget[] = deps.landmarks().flatMap((l) => {
-      const foot = deps.heightAt(l.x, l.y);
-      return foot === null
-        ? []
-        : [{ name: l.name, x: l.x, y: l.y, foot, height: l.h }];
-    });
+    const targets = sightTargets(places ?? deps.landmarks(), deps.heightAt);
     const cities = [...deps.cities()];
     const meshes = [...deps.designMeshes()];
     return sightLines(eye, targets, {

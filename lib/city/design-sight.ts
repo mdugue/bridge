@@ -23,7 +23,25 @@ export interface SightTarget {
   foot: number;
   /** its height over its foot (m) */
   height: number;
+  /** how short of its point a ray stops (m), the options' where unset */
+  margin?: number;
 }
+
+/** A landmark as the site and the twin's knowledge name it: its point,
+ *  its height, and where known its ground (`z`) and its footprint's
+ *  reach (`r`, lib/city/wissen-read.ts). */
+export interface SightPlace {
+  name: string;
+  x: number;
+  y: number;
+  h: number;
+  z?: number;
+  r?: number;
+}
+
+/** A ray stops at a footprint's reach, but no nearer than this nor
+ *  farther (m): a courtyard's reach is not its walls'. */
+const MARGIN_RANGE: readonly [number, number] = [15, 60];
 
 export interface SightLine {
   name: string;
@@ -68,6 +86,24 @@ export interface SightBlockers {
   design: (from: SightPoint, to: SightPoint) => boolean;
 }
 
+/** The places as targets: each on the loaded ground under it, else on
+ *  the ground the twin knows for it; one with neither is left out. */
+export function sightTargets(
+  places: readonly SightPlace[],
+  heightAt: (x: number, y: number) => number | null
+): SightTarget[] {
+  const [least, most] = MARGIN_RANGE;
+  return places.flatMap((p) => {
+    const foot = heightAt(p.x, p.y) ?? p.z ?? null;
+    if (foot === null || !(p.h > 0)) {
+      return [];
+    }
+    const margin =
+      p.r === undefined ? undefined : Math.min(most, Math.max(least, p.r));
+    return [{ name: p.name, x: p.x, y: p.y, foot, height: p.h, margin }];
+  });
+}
+
 /** The heights over its foot a landmark is sampled at, bottom first. */
 function sampleHeights(height: number, samples: number): number[] {
   const step = Math.max(1, height / samples);
@@ -102,6 +138,7 @@ function sightLine(
   options: SightOptions
 ): SightLine {
   const heights = sampleHeights(target.height, options.samples);
+  const margin = target.margin ?? options.margin;
   let today: number | null = null;
   let withDesign: number | null = null;
   let seenToday = 0;
@@ -110,7 +147,7 @@ function sightLine(
     const to = shortOf(
       eye,
       { x: target.x, y: target.y, z: target.foot + h },
-      options.margin
+      margin
     );
     if (blockers.today(eye, to)) {
       continue;
@@ -148,8 +185,9 @@ export function sightLines(
       distance: Math.hypot(target.x - eye.x, target.y - eye.y),
     }))
     .filter(
-      ({ distance }) =>
-        distance > options.margin * 2 && distance <= options.reach
+      ({ target, distance }) =>
+        distance > (target.margin ?? options.margin) * 2 &&
+        distance <= options.reach
     )
     .sort((a, b) => a.distance - b.distance)
     .slice(0, options.most)

@@ -2370,8 +2370,22 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     });
     // the sight lines from here, then a tower between here and the
     // nearest landmark seen today: it hides that one
+    // (the landmarks with the ground the twin knows: `lite` loads one tile)
+    const places = await page.evaluate(async () => {
+      const r = await fetch("/api/wissen?site=dresden&was=wahrzeichen");
+      return (await r.json()) as {
+        name: string;
+        x: number;
+        y: number;
+        h: number;
+        z?: number;
+        r?: number;
+      }[];
+    });
     const lines = await page.evaluate(
-      async () => (await window.__poc?.handle?.design.sightLines()) ?? []
+      async (known) =>
+        (await window.__poc?.handle?.design.sightLines(known)) ?? [],
+      places
     );
     expect(lines.length).toBeGreaterThan(0);
     const seen = lines.find((l) => l.today !== null && l.distance > 300);
@@ -2385,15 +2399,15 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     const mid = [(eye.epsg.x + seen.x) / 2, (eye.epsg.y + seen.y) / 2];
     const tower = await designBlockGlb([mid[0], 60, -mid[1]], { height: 400 });
     const hidden = await page.evaluate(
-      async ([bytes, name]) => {
+      async ([bytes, name, known]) => {
         const design = window.__poc?.handle?.design;
         await design?.load([
           new File([new Uint8Array(bytes)], "turm-hoch.glb"),
         ]);
-        const after = (await design?.sightLines()) ?? [];
+        const after = (await design?.sightLines(known)) ?? [];
         return after.find((l) => l.name === name) ?? null;
       },
-      [[...tower], seen.name] as const
+      [[...tower], seen.name, places] as const
     );
     expect(hidden?.withDesign).toBeNull();
     await page.evaluate(async () => {

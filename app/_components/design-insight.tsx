@@ -12,11 +12,14 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { sightChange, sightToday } from "@/lib/city/design-sight";
-import type { SightLine } from "@/lib/city/design-sight";
+import type { SightLine, SightPlace } from "@/lib/city/design-sight";
 import type { DesignBrief } from "@/lib/city/design-brief";
 import { variantMark } from "@/lib/city/design-variants";
 import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
+import { useSceneStatus } from "./scene-status";
+import { useSite } from "./site-context";
+import { wissenLandmarks } from "./wissen-landmarks";
 import {
   setVariantsState,
   useVariants,
@@ -48,6 +51,25 @@ export const BriefView = ({ brief }: { brief: DesignBrief }) => (
   </div>
 );
 
+/**
+ * The site's landmarks as the sight lines take them, each with the ground
+ * and the footprint's reach the twin knows for it (`/api/wissen`, the
+ * site's own route): a landmark on a tile not loaded yet still stands on
+ * its ground.
+ */
+function useSightPlaces(): () => Promise<SightPlace[]> {
+  const site = useSite();
+  const landmarks = useSceneStatus("site")?.landmarks;
+  return async () => {
+    const places = await wissenLandmarks(site.id);
+    const known = new Map(places.map((p) => [p.id, p]));
+    return (landmarks ?? []).map((l) => {
+      const k = known.get(l.id);
+      return { name: l.name, x: l.x, y: l.y, h: l.h, z: k?.z, r: k?.r };
+    });
+  };
+}
+
 /** One landmark's line: its name and distance, today, the change. */
 const SightRow = ({ line }: { line: SightLine }) => (
   <li className="leading-snug">
@@ -74,6 +96,7 @@ export const SightView = ({
 }) => {
   const [lines, setLines] = useState<SightLine[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const places = useSightPlaces();
   const ask = async () => {
     const c = controls();
     if (!c) {
@@ -81,7 +104,7 @@ export const SightView = ({
     }
     setBusy(true);
     try {
-      setLines(await c.sightLines());
+      setLines(await c.sightLines(await places()));
     } catch (error) {
       setBusy(false);
       throw error;
@@ -171,6 +194,7 @@ export const VariantsView = ({ controls }: { controls: Controls }) => {
   const { list, active, compared } = useVariants();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const places = useSightPlaces();
   if (list.length < 2) {
     return null;
   }
@@ -191,10 +215,11 @@ export const VariantsView = ({ controls }: { controls: Controls }) => {
       return;
     }
     const start = variantsState().active;
+    const known = await places();
     const results: SightLine[][] = [];
     for (let k = 0; k < list.length; k += 1) {
       await switchTo(controls, k);
-      results.push(await c.sightLines());
+      results.push(await c.sightLines(known));
     }
     await switchTo(controls, start);
     setVariantsState({ ...variantsState(), compared: results });

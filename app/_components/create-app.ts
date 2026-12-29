@@ -157,7 +157,7 @@ import { compilesQueued } from "./compile-lanes";
 import { createDemolitions } from "./demolitions";
 import { createDesignLayer } from "./design-layer";
 import { createDesignSight } from "./design-sight-rays";
-import type { SightLine } from "@/lib/city/design-sight";
+import type { SightLine, SightPlace } from "@/lib/city/design-sight";
 import type { DesignLayer, DesignStatus } from "./design-layer";
 import { cutsGround, foldedThing, groundKeptUnderDesign } from "./design-site";
 import { graphOf, setGraph } from "./material-slots";
@@ -664,7 +664,7 @@ export type DesignControls = Pick<
   | "setReplaceExisting"
   | "setScale"
   | "status"
-> & { sightLines: () => SightLine[] };
+> & { sightLines: (places?: readonly SightPlace[]) => SightLine[] };
 
 /** An HUD panel over the canvas, in NDC: [x0, y0, x1, y1]. */
 export type CoverBox = [number, number, number, number];
@@ -4733,7 +4733,7 @@ async function bootApp(
       setReplaceExisting: (on) => design?.setReplaceExisting(on),
       setScale: (scale) => design?.setScale(scale),
       status: () => design?.status() ?? null,
-      sightLines: () => designSight(),
+      sightLines: (places) => designSight(places),
     },
     // (an inquiry the HUD asks for marks the scene: draw it now)
     inquireAt: (ndc) => {
