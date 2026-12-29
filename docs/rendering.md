@@ -1981,11 +1981,12 @@ every frame and compile the GPU has not run yet, and destroys the device
 only then: 26 s on SwiftShader after a city's boot, with the device, its
 memory and the GPU process held while the page had already left (and the
 worker cut off after 3 s). Since r188 the pool exists only once a
-`GPUTimer` has timed a frame (the frame meter's, while a trail is kept),
-so a page without a trail no longer meets it. *Worked around* in `disposeAndDestroy`
+`GPUTimer` has timed a frame: the frame meter's, which samples one every
+250 ms while the page keeps its crash trail, as it does by default. *Worked around* in `disposeAndDestroy`
 (`create-app.ts`): the device is destroyed right after `dispose()` is
 called; three's frees then run on a destroyed device, the refused
-read-back is logged once (`THREE.Error resolving queries`), and three
+read-back is logged once (`THREE.WebGPUTimestampQueryPool: Error
+resolving queries`, r188), and three
 ignores a loss for `destroyed`. Teardown takes about 0.1 s. *Once fixed*
 (three destroys the device without waiting for the read-back): call
 `renderer.dispose()` alone again.

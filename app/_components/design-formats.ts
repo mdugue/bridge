@@ -282,13 +282,24 @@ export function rhinoWorkerPrelude(
       "earthBasepointLatitude",
       "earthBasepointLongitude",
       "earthBasepointElevation",
-      "earthBasepointElevationZero",
       "modelBasePoint",
       "modelNorth",
       "modelEast",
     ]) {
       out[key] = plain(a[key]);
     }
+    // What the elevation counts from. rhino3dm 9 reads it as the
+    // coordinate system (0 unset, 1 ground, 2 sea level, 3 the earth's
+    // centre, 5 WGS 84, 6 EGM2008); its older `ElevationZero` reports an
+    // unset one as ground level, which would set every design down on the
+    // terrain. Given as the older numbers (0 ground, 1 sea, 2 centre),
+    // left out when unset: the elevation then decides (rhino-units.ts).
+    const system = plain(a.earthBasepointElevationCoordinateSystem);
+    const zero: Record<number, number> = { 1: 0, 2: 1, 3: 2, 5: 1, 6: 1 };
+    out.earthBasepointElevationZero =
+      typeof system === "number"
+        ? zero[system]
+        : plain(a.earthBasepointElevationZero);
     return out;
   };
   const factory = scope.rhino3dm;
