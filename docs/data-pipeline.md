@@ -1442,11 +1442,11 @@ says it did not compare them.
   at level 9 by the pinned Bun. The BVH worker's own scripts are left
   out: it starts only if the spawn's buildings have no BVH yet.
   `workerOnly` is what the page did not fetch itself.
-- `phoneLiteSpawnCache`: the tile cache's own accounting
-  (`calculateBytesUsed`) on an emulated phone, the scene's tier asserted
+- `phoneLiteSpawnCache`: the tile cache's own accounting (the renderer's
+  `resourceTracker`, per tile) on an emulated phone, the scene's tier asserted
   mobile, once two reads 4 s apart agree with no compile queued. It is
   not the phone's memory: what a tile holds on the GPU that never reaches
-  `calculateBytesUsed` moves nothing here.
+  the tracker moves nothing here.
 
 What the series measured once and no longer gates — every site's
 rasters, the census of builds over a flight, the timings, the bakes'

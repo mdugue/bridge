@@ -136,7 +136,10 @@ export function nicheInput(
     o.updateMatrix();
     toData.premultiply(o.matrix);
   }
-  scene.updateMatrix();
+  // (the renderer keeps a content root's matrix exact, its auto-update off)
+  if (scene.matrixAutoUpdate) {
+    scene.updateMatrix();
+  }
   toData.premultiply(scene.matrix);
   // only the triangles that may carry windows (as lib/city/window-niches.ts
   // gathers them, by their first corner): a wall of an object with a
