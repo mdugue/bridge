@@ -768,7 +768,8 @@ def mapped_outlines(tile: Tile):
     ):
         if g is None or g.is_empty:
             continue
-        if tag(other, "location") == "underground" or (tag(other, "layer") or "0").startswith("-"):
+        sunk = (tag(other, "layer") or "").strip().startswith("-")
+        if sunk or tag(other, "location") == "underground":
             continue
         what = outline_kind(kind, amenity, other)
         if what is None:
