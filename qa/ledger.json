@@ -5,11 +5,11 @@
   "published": {
     "files": 772,
     "boot": {
-      "bytes": 45209,
+      "bytes": 45205,
       "files": 3
     },
     "tiles": {
-      "bytes": 104687398,
+      "bytes": 104687156,
       "files": 712
     },
     "site": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 10108,
+        "bytes": 10106,
         "files": 1
       },
       "minimap": {
@@ -78,7 +78,7 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13841,
+        "bytes": 13839,
         "files": 1
       },
       "tileset-spawn": {
@@ -121,7 +121,7 @@
         "files": 14
       },
       "site": {
-        "bytes": 35392834,
+        "bytes": 35392734,
         "files": 208
       }
     },
@@ -226,7 +226,7 @@
         "files": 4
       },
       "site": {
-        "bytes": 19355264,
+        "bytes": 19355122,
         "files": 58
       }
     },
@@ -268,7 +268,7 @@
         "files": 48
       },
       "site": {
-        "bytes": 104687398,
+        "bytes": 104687156,
         "files": 712
       }
     },
@@ -400,9 +400,9 @@
   },
   "code": {
     "product": {
-      "total": 168661,
-      "app": 68695,
-      "lib": 47709,
+      "total": 168667,
+      "app": 68685,
+      "lib": 47725,
       "components": 1353,
       "scripts": 15301,
       "pipeline/bake": 35603
@@ -412,10 +412,10 @@
     "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
       "files": 53,
-      "gzip": 1157084,
+      "gzip": 1155912,
       "workerOnly": {
         "files": 10,
-        "gzip": 34156
+        "gzip": 34154
       }
     },
     "phoneLiteSpawnCache": {

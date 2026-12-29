@@ -189,7 +189,7 @@ const measurePoint = z
       p.id !== undefined ||
       p.name !== undefined ||
       (p.x !== undefined && p.y !== undefined),
-    { message: "ein Ort braucht id, name oder x und y" }
+    { error: "ein Ort braucht id, name oder x und y" }
   )
   .describe("ein Ort: id, Name oder x und y");
 
