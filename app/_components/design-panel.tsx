@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
+import { SECTION_LABEL } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -31,9 +32,6 @@ import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import type { DesignStatus } from "./design-layer";
 import { useSceneStatus } from "./scene-status";
-
-const SECTION_LABEL =
-  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
 
 /** What the files a planner may pick end in: the glTF, a .gltf's
  *  resources, a placement file. */

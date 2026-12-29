@@ -46,7 +46,7 @@ const whole = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 const tenths = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 
 /** "12 m", "1,4 km": how far the ray went to meet it. */
-export function distanceLabel(m: number): string {
+function distanceLabel(m: number): string {
   return m < 1000 ? `${whole.format(m)} m` : `${tenths.format(m / 1000)} km`;
 }
 
