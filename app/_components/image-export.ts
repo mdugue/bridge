@@ -29,6 +29,7 @@ import type { Site } from "@/lib/city/site";
 import type { CityWalkHandle } from "./scene-client";
 import type { ModelHud } from "./model-rig";
 import type { CapturedImage } from "./scene-capture";
+import { saveFile } from "./save-file";
 
 /** What the legend says besides the picture. */
 export interface ExportContext {
@@ -276,13 +277,7 @@ async function download(
         reject(new Error("Das Bild ließ sich nicht kodieren"));
         return;
       }
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.click();
-      // after the click has handed the file over
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      saveFile(blob, name);
       resolve();
     }, "image/png");
   });

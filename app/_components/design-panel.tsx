@@ -31,6 +31,7 @@ import { cn } from "cn";
 import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import type { DesignStatus } from "./design-layer";
+import { saveFile } from "./save-file";
 import { useSceneStatus } from "./scene-status";
 
 /** What the files a planner may pick end in: the glTF, a .gltf's
@@ -126,14 +127,10 @@ const NumberField = ({
 
 /** Hands the placement file to the browser to save. */
 function savePlacement(text: string, design: string): void {
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "application/json" })
+  saveFile(
+    new Blob([text], { type: "application/json" }),
+    `${design.replace(/\.(?:glb|gltf)$/iu, "")}.lage.json`
   );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${design.replace(/\.(?:glb|gltf)$/iu, "")}.lage.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**

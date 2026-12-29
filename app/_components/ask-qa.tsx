@@ -22,6 +22,7 @@ import type { QaResult } from "@/lib/city/ask-qa-report";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import type { AskKey } from "./ask-key";
+import { saveFile } from "./save-file";
 
 /** How many cases run at once: a provider's rate limit is the visitor's. */
 const AT_ONCE = 2;
@@ -59,12 +60,7 @@ async function pool<T>(
 }
 
 function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveFile(new Blob([text], { type }), name);
 }
 
 const CALL_STYLE = {
