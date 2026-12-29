@@ -703,7 +703,7 @@ export function setFountainTime(elapsed: number): void {
 /** A jet's own phase (0..2π), hashed from its instance's position (the
  *  matrix's translation column, world x and z), 0 off an instanced set. */
 const jetPhase = Fn((builder) => {
-  if (!builder.geometry.hasAttribute("iMat3")) {
+  if (!builder.geometry?.hasAttribute("iMat3")) {
     return float(0);
   }
   const at = attribute("iMat3", "vec4");
@@ -803,10 +803,10 @@ function waterMaterial(): MeshStandardNodeMaterial {
  * for all three: the build is keyed by the attribute layout anyway.
  */
 const clayTint = Fn((builder) => {
-  if (builder.geometry.hasAttribute("iColor")) {
+  if (builder.geometry?.hasAttribute("iColor")) {
     return attribute("iColor", "vec3");
   }
-  if (builder.geometry.hasAttribute("aTint")) {
+  if (builder.geometry?.hasAttribute("aTint")) {
     return attribute("aTint", "vec3");
   }
   return vec3(materialColor);
