@@ -69,9 +69,10 @@ function remarkDiagrams() {
       let svg: string;
       try {
         svg = readFileSync(file, "utf-8").trim();
-      } catch {
+      } catch (error) {
         throw new Error(
-          `No rendered diagram docs/diagrams/${key}.svg – run \`bun run docs:diagrams\``
+          `No rendered diagram docs/diagrams/${key}.svg – run \`bun run docs:diagrams\``,
+          { cause: error }
         );
       }
       const box = /viewBox="[\d.-]+ [\d.-]+ (?<w>[\d.]+) (?<h>[\d.]+)"/u.exec(

@@ -5,11 +5,11 @@
   "published": {
     "files": 772,
     "boot": {
-      "bytes": 45174,
+      "bytes": 45169,
       "files": 3
     },
     "tiles": {
-      "bytes": 189475699,
+      "bytes": 189475761,
       "files": 712
     },
     "site": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 10093,
+        "bytes": 10092,
         "files": 1
       },
       "minimap": {
@@ -78,7 +78,7 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13821,
+        "bytes": 13817,
         "files": 1
       },
       "tileset-spawn": {
@@ -121,7 +121,7 @@
         "files": 14
       },
       "site": {
-        "bytes": 67654463,
+        "bytes": 67654522,
         "files": 208
       }
     },
@@ -226,7 +226,7 @@
         "files": 4
       },
       "site": {
-        "bytes": 34684321,
+        "bytes": 34684324,
         "files": 58
       }
     },
@@ -268,7 +268,7 @@
         "files": 48
       },
       "site": {
-        "bytes": 189475699,
+        "bytes": 189475761,
         "files": 712
       }
     },
@@ -400,9 +400,9 @@
   },
   "code": {
     "product": {
-      "total": 166031,
-      "app": 68553,
-      "lib": 46579,
+      "total": 166037,
+      "app": 68543,
+      "lib": 46595,
       "components": 1353,
       "scripts": 13943,
       "pipeline/bake": 35603
@@ -412,17 +412,17 @@
     "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
       "files": 50,
-      "gzip": 1152197,
+      "gzip": 1150937,
       "workerOnly": {
         "files": 8,
-        "gzip": 33556
+        "gzip": 33554
       }
     },
     "phoneLiteSpawnCache": {
       "bytes": 122543302,
       "contents": {
-        "city_33412_5656_2_sn_q0_far.glb.gz": 952415,
         "city_33412_5656_2_sn_q0.glb.gz": 2266232,
+        "city_33412_5656_2_sn_q0_far.glb.gz": 952415,
         "terrain_33412_5656_2_sn_l0.glb.gz": 94607144,
         "terrain_33412_5656_2_sn_l1.glb.gz": 24717511
       }
