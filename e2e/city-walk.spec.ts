@@ -627,28 +627,64 @@ async function aimAtBuilding(page: Page): Promise<void> {
   // scene graph the render loop maintains; demolishing in the same tick as
   // the fly has been seen to pick nothing on a loaded runner.
   await waitForFrames(page, 1);
-  // The fly glides and brings other quarters near (ADR 0068): once the
-  // glide has ended and the stream settled, a pick finds the building —
-  // none answers while a building layer on its ray has its index in the
-  // BVH worker (`nearestCityHit`), and the quarter under the aim is the
-  // next it builds. The probe's selection is taken back. (Polled from
-  // here: a page function's promise would pass waitForFunction at once.)
+  // The fly glides and brings other quarters near (ADR 0068). The renderer
+  // asks for them in a frame after the glide ends, and the stats count
+  // them a moment later (create-app.ts `scheduleStats`): a count read in
+  // between missed them, and a demolish then did not bring it below the
+  // count that came after. So the view has settled once the glide is over
+  // and nothing streamed for `SETTLED_FRAMES` frames and `SETTLED_MS`,
+  // each read after a `sync` (the mirror is a turn behind without, ADR
+  // 0061). Then a pick finds the building — none answers while a building
+  // layer on its ray has its index in the BVH worker (`nearestCityHit`),
+  // and the quarter under the aim is the next it builds. The probe's
+  // selection is taken back. (Polled from here: a page function's promise
+  // would pass waitForFunction at once.)
+  let quiet: { frame: number; at: number } | null = null;
   await expect
     .poll(
-      async () =>
-        await page.evaluate(async () => {
+      async () => {
+        const now = await page.evaluate(async () => {
           const api = window.__poc?.handle;
-          if (!api || api.viewMoving() || api.streamBusy()) {
+          if (!api) {
+            return null;
+          }
+          await api.sync();
+          return {
+            settled: !(api.viewMoving() || api.streamBusy()),
+            frame: window.__poc?.frames ?? 0,
+          };
+        });
+        if (!now?.settled) {
+          quiet = null;
+          return false;
+        }
+        quiet ??= { frame: now.frame, at: Date.now() };
+        if (
+          now.frame - quiet.frame < SETTLED_FRAMES ||
+          Date.now() - quiet.at < SETTLED_MS
+        ) {
+          return false;
+        }
+        return await page.evaluate(async () => {
+          const api = window.__poc?.handle;
+          if (!api) {
             return false;
           }
           const found = await api.inquireAt();
           api.clearInquiry();
           return found?.kind === "building";
-        }),
+        });
+      },
       { intervals: [500], timeout: slow(90_000) }
     )
     .toBe(true);
 }
+
+/** How long the stream must have stood still before the aim counts it as
+ *  settled: frames (a traversal asks for what the view needs in one) and
+ *  ms (the stats follow a change after 250 ms, create-app.ts). */
+const SETTLED_FRAMES = 2;
+const SETTLED_MS = 1000;
 
 /**
  * WebGPU's per-pipeline limits, counted (plan 094): past eight vertex
