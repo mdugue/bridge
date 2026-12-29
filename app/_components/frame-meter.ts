@@ -73,29 +73,26 @@ export function createFrameMeter(ctx: FrameMeterContext): FrameMeter {
     ? createResolutionScale(resolutionTargetsFor(ctx.tier))
     : null;
   let gpuReadDue = 0;
-  // one frame timed at a time: a slow GPU's answer is waited for
-  let gpuReading = false;
-  let timer: GPUTimer | null = null;
-  let timing = false;
+  // A frame due is timed from its first pass to its last (three r188's
+  // `GPUTimer`; frames in between write no timestamps at all), one at a
+  // time: a slow GPU's answer is waited for.
+  const timer = ctx.timesGpu ? new GPUTimer(renderer) : null;
+  let gpu: "idle" | "timing" | "reading" = "idle";
   let lastDrawnAt: number | undefined;
 
-  // A frame due is timed from its first pass to its last (three r188's
-  // `GPUTimer`; frames in between write no timestamps at all).
   const beginGpuTime = (now: number) => {
-    if (!ctx.timesGpu || gpuReading || now < gpuReadDue) {
+    if (!timer || gpu !== "idle" || now < gpuReadDue) {
       return;
     }
-    timer ??= new GPUTimer(renderer);
     timer.begin();
-    timing = true;
+    gpu = "timing";
   };
 
   const endGpuTime = (now: number) => {
-    if (!(timing && timer)) {
+    if (!timer || gpu !== "timing") {
       return;
     }
-    timing = false;
-    gpuReading = true;
+    gpu = "reading";
     gpuReadDue = now + GPU_TIME_READ_MS;
     void timer
       .end()
@@ -111,7 +108,7 @@ export function createFrameMeter(ctx: FrameMeterContext): FrameMeter {
         // a read that failed: the next one is due soon
       })
       .finally(() => {
-        gpuReading = false;
+        gpu = "idle";
       });
   };
 

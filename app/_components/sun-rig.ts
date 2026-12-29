@@ -136,7 +136,7 @@ interface SkyDome {
   setSun: (direction: Vector3) => void;
   /** the same dome in another scene: its geometry and material shared (one
    *  build, one cloud noise texture), placed at that scene's camera */
-  mirrorInto: (other: Scene) => Mesh;
+  mirrorInto: (other: Scene) => void;
 }
 
 /** Re-centres a dome on the camera drawing it (see `createSkyDome`). */
@@ -160,8 +160,6 @@ function createSkyDome(scene: Scene): SkyDome {
   // runs after culling (hence no culling) and before the model-view
   // matrix is taken from `matrixWorld`.
   followCamera(sky);
-  // (three r188 puts the dome on the far plane of a reversed depth buffer
-  // itself: z = 0, where up to r187 it drew at the near one)
   // Moderate haze and a small Mie lobe: more of either blows the sky around
   // the sun (and with it half the horizon) out to flat white. The haze is
   // the Mie coefficient alone since r188 (it was a turbidity of 4.5 on
@@ -171,10 +169,10 @@ function createSkyDome(scene: Scene): SkyDome {
   // A tighter forward lobe: the glow stays around the sun instead of
   // whitening a quarter of the sky.
   sky.mieDirectionalG.value = 0.82;
-  // SkyMesh's procedural clouds (an fbm of a noise texture three bakes once,
-  // 512² of half floats with mips, ≈ 0.7 MB, sun-tinted) drift on TSL `time`. Softened
-  // toward pale watercolour washes (not cotton balls), and slow — a
-  // barely-moving Dresden sky. Only sky pixels (direction.y > 0) read it.
+  // SkyMesh's procedural clouds (a cloud slab from a noise texture three
+  // bakes once, 512² of half floats with mips, ≈ 0.7 MB, sun-lit) drift
+  // on TSL `time`. Thin and slow — a barely-moving Dresden sky. Only sky
+  // pixels (direction.y > 0) read it.
   sky.cloudCoverage.value = 0.3;
   sky.cloudDensity.value = 0.3;
   sky.cloudSpeed.value = 0.0001;
@@ -231,7 +229,6 @@ function createSkyDome(scene: Scene): SkyDome {
       dome.scale.copy(sky.scale);
       followCamera(dome);
       other.add(dome);
-      return dome;
     },
   };
 }
@@ -540,10 +537,10 @@ export function createSunRig(
     dispose: () => {
       cancelShadowWait();
       reflection?.dispose();
-      // (the mirror's dome is the sky's own geometry and material: freed
-      // with the sky, its cloud noise too)
-      sky.mesh.removeFromParent();
-      sky.mesh.dispose();
+      // The dome's geometry and material go with the scene's
+      // (`disposeObject3D`), the mirror's with them, as they are the same;
+      // the cloud noise is the sky node's, which no material frees.
+      sky.mesh.skyNode.dispose();
       sun.dispose();
       rings.dispose();
     },

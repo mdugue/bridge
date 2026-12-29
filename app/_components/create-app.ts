@@ -4094,24 +4094,16 @@ async function bootApp(
   const timeBootFrame = bootFrames(streamTimings);
   // The GPU's time per frame for the heartbeat (lib/city/frame-timing.ts):
   // three's `GPUTimer` times a sampled frame, its passes alone writing
-  // timestamps, where the adapter has `timestamp-query` (Chromium; not
-  // Safari). Only while a trail is kept, and not under three's
-  // Inspector (`?inspect=1`), which times every frame itself.
-  const timedBackend = renderer.backend as {
-    isWebGPUBackend?: boolean;
-    hasTimestamp?: boolean;
-  };
+  // timestamps, where the adapter has `timestamp-query` (Chromium; on
+  // Safari it answers null). Only while a trail is kept, and not under
+  // three's Inspector (`?inspect=1`), which times every frame itself.
   // Where each frame's time goes (for the heartbeat, below) and the
   // render's resolution as the frame rate allows (frame-meter.ts).
   const meter = createFrameMeter({
     renderer,
     tier: budget.tier,
     scales: budget.profile !== "lite",
-    timesGpu:
-      opts.trail !== undefined &&
-      timedBackend.isWebGPUBackend === true &&
-      timedBackend.hasTimestamp === true &&
-      !inspectRequested(pageView.search),
+    timesGpu: opts.trail !== undefined && !inspectRequested(pageView.search),
     basePixelRatio: capture.basePixelRatio,
     pace,
     resized: () => postStack.setSize(),

@@ -5652,9 +5652,10 @@ GPU**.
   Rhino .3dm (its unit, Z up turned to Y up, its textures and text dots
   left out — three's loader draws them through the DOM, which the
   worker has not; the panel says so —, placed `◎ detected` by its
-  earth anchor where one is set — its elevation as NHN unless it says
-  ground level or the earth's centre, or is unread and Rhino's default
-  0, then set on the ground; hidden
+  earth anchor where one is set — its elevation as NHN where it counts
+  from mean sea level or the geoid (EGM2008), or says nothing and is not
+  Rhino's default 0; from the ground, the ellipsoid (WGS 84) or the
+  earth's centre it is set on the ground; hidden
   layers left out; breps by
   their saved render meshes) are read alike
   (`design-formats.ts`). A place more than 2 km beyond the site's tiles,

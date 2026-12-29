@@ -170,13 +170,12 @@ function settingNumber(v: unknown): number | null {
   return typeof inner === "number" ? inner : null;
 }
 
-/** A point of the loader's settings: an array, its indices as keys, or
- *  rhino3dm 9's `{ X, Y, Z }`. */
+/** A point of the anchor: rhino3dm 9's `{ X, Y, Z }`. */
 function settingPoint(v: unknown): [number, number, number] | null {
-  const o = v as Record<string, unknown> | null;
-  const x = settingNumber(o?.[0] ?? o?.X);
-  const y = settingNumber(o?.[1] ?? o?.Y);
-  const z = settingNumber(o?.[2] ?? o?.Z);
+  const o = v as { X?: unknown; Y?: unknown; Z?: unknown } | null;
+  const x = settingNumber(o?.X);
+  const y = settingNumber(o?.Y);
+  const z = settingNumber(o?.Z);
   return x === null || y === null ? null : [x, y, z ?? 0];
 }
 
@@ -199,7 +198,9 @@ function rhinoMatrix(
       latitude: settingNumber(anchor?.earthBasepointLatitude),
       longitude: settingNumber(anchor?.earthBasepointLongitude),
       elevation: settingNumber(anchor?.earthBasepointElevation),
-      elevationZero: settingNumber(anchor?.earthBasepointElevationZero),
+      elevationSystem: settingNumber(
+        anchor?.earthBasepointElevationCoordinateSystem
+      ),
       base: settingPoint(anchor?.modelBasePoint),
       north: north ? [north[0], north[1]] : null,
     },
@@ -246,62 +247,14 @@ interface RhinoWorkerScope {
  *   it on the file, not in its settings, and three's loader (r188) sends
  *   only the settings, so a geo-referenced design lost its place. The
  *   library's factory is wrapped so each file read leaves its anchor
- *   behind, as plain values (`rhinoMatrix` reads them).
+ *   behind, as plain values (`rhinoMatrix` reads them). An upstream gap
+ *   (docs/rendering.md, "Workarounds for upstream bugs").
  */
 export function rhinoWorkerPrelude(
   scope: RhinoWorkerScope,
   type: string
 ): void {
   let anchor: Record<string, unknown> | null = null;
-  const plain = (v: unknown): unknown => {
-    if (v === null || typeof v !== "object") {
-      return v;
-    }
-    if (ArrayBuffer.isView(v)) {
-      return Array.from(v as unknown as ArrayLike<number>);
-    }
-    if (Array.isArray(v)) {
-      return v.map(plain);
-    }
-    // an enum: its number; a point ({ X, Y, Z } since rhino3dm 9): its
-    // coordinates
-    const o = v as Record<string, unknown>;
-    if (typeof o.value === "number") {
-      return o.value;
-    }
-    return typeof o.X === "number" ? { X: o.X, Y: o.Y, Z: o.Z } : undefined;
-  };
-  const anchorOf = (file: unknown): Record<string, unknown> | null => {
-    const a = (file as { earthAnchorPoint?: Record<string, unknown> } | null)
-      ?.earthAnchorPoint;
-    if (!a) {
-      return null;
-    }
-    const out: Record<string, unknown> = {};
-    for (const key of [
-      "earthBasepointLatitude",
-      "earthBasepointLongitude",
-      "earthBasepointElevation",
-      "modelBasePoint",
-      "modelNorth",
-      "modelEast",
-    ]) {
-      out[key] = plain(a[key]);
-    }
-    // What the elevation counts from. rhino3dm 9 reads it as the
-    // coordinate system (0 unset, 1 ground, 2 sea level, 3 the earth's
-    // centre, 5 WGS 84, 6 EGM2008); its older `ElevationZero` reports an
-    // unset one as ground level, which would set every design down on the
-    // terrain. Given as the older numbers (0 ground, 1 sea, 2 centre),
-    // left out when unset: the elevation then decides (rhino-units.ts).
-    const system = plain(a.earthBasepointElevationCoordinateSystem);
-    const zero: Record<number, number> = { 1: 0, 2: 1, 3: 2, 5: 1, 6: 1 };
-    out.earthBasepointElevationZero =
-      typeof system === "number"
-        ? zero[system]
-        : plain(a.earthBasepointElevationZero);
-    return out;
-  };
   const factory = scope.rhino3dm;
   if (typeof factory === "function") {
     scope.rhino3dm = async (config) => {
@@ -310,7 +263,32 @@ export function rhinoWorkerPrelude(
       const read = File3dm.fromByteArray.bind(File3dm);
       File3dm.fromByteArray = (bytes) => {
         const file = read(bytes);
-        anchor = anchorOf(file);
+        // The anchor's numbers and its points (plain `{ X, Y, Z }`) as
+        // they are; the coordinate system its elevation counts from is an
+        // enum, whose number does not survive a post: its `value`
+        // (rhino-units.ts `elevationSystem`). The anchor is a copy on the
+        // library's heap: freed here.
+        const a = (
+          file as {
+            earthAnchorPoint?: Record<string, unknown> & {
+              delete?: () => void;
+            };
+          } | null
+        )?.earthAnchorPoint;
+        const system = a?.earthBasepointElevationCoordinateSystem as {
+          value?: unknown;
+        } | null;
+        anchor = a
+          ? {
+              earthBasepointLatitude: a.earthBasepointLatitude,
+              earthBasepointLongitude: a.earthBasepointLongitude,
+              earthBasepointElevation: a.earthBasepointElevation,
+              earthBasepointElevationCoordinateSystem: system?.value,
+              modelBasePoint: a.modelBasePoint,
+              modelNorth: a.modelNorth,
+            }
+          : null;
+        a?.delete?.();
         return file;
       };
       return library;
@@ -328,7 +306,7 @@ export function rhinoWorkerPrelude(
       };
     } | null;
     if (m?.type === "decode" && m.data) {
-      if (anchor && m.data.settings && !m.data.settings.earthAnchorPoint) {
+      if (anchor && m.data.settings) {
         m.data.settings.earthAnchorPoint = anchor;
       }
       anchor = null;

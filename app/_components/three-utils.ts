@@ -2,7 +2,6 @@ import { THIN_CASTER_RINGS } from "@/lib/city/shadow-rings";
 import type {
   BufferAttribute,
   BufferGeometry,
-  EventDispatcher,
   Group,
   InterleavedBuffer,
   InterleavedBufferAttribute,
@@ -197,11 +196,10 @@ export function releaseRenderState(root: Object3D): unknown[] {
   const errors: unknown[] = [];
   root.traverse((obj) => {
     if ((obj as { geometry?: unknown }).geometry) {
-      // reason: `dispose` is not in Object3D's typed event map; it is the
-      // event three's renderer listens for on every drawable.
-      const drawable = obj as unknown as EventDispatcher<{ dispose: object }>;
+      // the event alone, not `dispose()`: a subclass's (SkyMesh's,
+      // BatchedMesh's) also frees what is shared or freed elsewhere
       errors.push(
-        ...untilThrough(() => drawable.dispatchEvent({ type: "dispose" }), 1)
+        ...untilThrough(() => obj.dispatchEvent({ type: "dispose" }), 1)
       );
     }
   });

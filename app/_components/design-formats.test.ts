@@ -113,19 +113,21 @@ describe("the Rhino worker's prelude", () => {
 
   test("puts the file's earth anchor back into its settings", async () => {
     const sent: { data?: { settings?: Record<string, unknown> } }[] = [];
-    // rhino3dm 9: the anchor is the file's, its points { X, Y, Z }, its
-    // enums wrapped objects; the height counts from sea level (2), where
-    // the older zero says ground (0)
+    // rhino3dm 9: the anchor is the file's (a copy to free), its points
+    // { X, Y, Z }, its enums wrapped objects; the height counts from sea
+    // level (2)
+    let freed = 0;
     const file = {
       earthAnchorPoint: {
         earthBasepointLatitude: 51.05,
         earthBasepointLongitude: 13.74,
         earthBasepointElevation: 112,
         earthBasepointElevationCoordinateSystem: { value: 2 },
-        earthBasepointElevationZero: { value: 0 },
         modelBasePoint: { X: 1, Y: 2, Z: 3 },
         modelNorth: { X: 0, Y: 1, Z: 0 },
-        modelEast: { X: 1, Y: 0, Z: 0 },
+        delete: () => {
+          freed += 1;
+        },
       },
     };
     const scope = {
@@ -150,26 +152,11 @@ describe("the Rhino worker's prelude", () => {
       earthBasepointLatitude: 51.05,
       earthBasepointLongitude: 13.74,
       earthBasepointElevation: 112,
-      earthBasepointElevationZero: 1,
+      earthBasepointElevationCoordinateSystem: 2,
       modelBasePoint: { X: 1, Y: 2, Z: 3 },
       modelNorth: { X: 0, Y: 1, Z: 0 },
-      modelEast: { X: 1, Y: 0, Z: 0 },
     });
-    // an unset coordinate system is no ground level: the zero is left out
-    file.earthAnchorPoint.earthBasepointElevationCoordinateSystem = {
-      value: 0,
-    };
-    library.File3dm.fromByteArray(new Uint8Array(4));
-    const unset: Record<string, unknown> = {};
-    scope.postMessage({
-      type: "decode",
-      id: 5,
-      data: { objects: [], materials: [], settings: unset },
-    });
-    expect(
-      (unset.earthAnchorPoint as Record<string, unknown>)
-        .earthBasepointElevationZero
-    ).toBeUndefined();
+    expect(freed).toBe(1);
     // the next file read without one sends none
     const next: Record<string, unknown> = {};
     scope.postMessage({

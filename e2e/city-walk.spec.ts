@@ -2717,7 +2717,8 @@ test.describe("a view link", { tag: "@desktop-look" }, () => {
     expect(linkErrors.page).toEqual([]);
     expect(
       linkErrors.console.filter(
-        (line) => !line.includes("Error resolving queries")
+        (line) =>
+          !line.includes("WebGPUTimestampQueryPool: Error resolving queries")
       )
     ).toEqual([]);
     await linkPage.locator(`a[href="${SITE}"]`).first().click();

@@ -2109,6 +2109,17 @@ all. The lamps therefore keep their fixed pool (ADR 0009) rather than
 was right). *Once fixed:* revisit, with the pool's lights fading by rank.
 Not reported yet.
 
+**three r188: the 3DM loader sends no earth anchor.** Its worker sends
+`extractProperties(doc.settings)`, and rhino3dm 9 holds the anchor on
+the file (`doc.earthAnchorPoint`), so a geo-referenced .3dm lost its
+place. *Worked around* in `rhinoWorkerPrelude` (`design-formats.ts`):
+the prelude wraps the library's factory, keeps each file's anchor as
+plain values (its elevation's coordinate system unwrapped, the copy
+freed) and puts it into the settings the worker posts; `rhino-units.ts`
+reads what the height counts from. *Once fixed* (the loader sends
+`extractProperties(doc.earthAnchorPoint)`): drop the factory wrap.
+Not reported yet.
+
 **3d-tiles-renderer 0.5.3: `resetFailedTiles()` alone never asks for a
 cached tile again.** *Worked around* in `tile-retry.ts`: the heal removes
 the tile from the LRU cache first (*The network fails, and is tried
