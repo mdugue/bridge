@@ -38,7 +38,7 @@ const SIGHT_NOTE =
 export const BriefView = ({ brief }: { brief: DesignBrief }) => (
   <div className="flex flex-col gap-1">
     {brief.facts.length > 0 && (
-      <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[11px] leading-snug">
+      <dl className="grid grid-cols-[fit-content(40%)_1fr] gap-x-2 gap-y-0.5 text-[11px] leading-snug">
         {brief.facts.map((fact) => (
           <div className="contents" key={fact.label}>
             <dt className="text-muted-foreground">{fact.label}</dt>
@@ -298,3 +298,21 @@ export const VariantsView = ({ controls }: { controls: Controls }) => {
     </div>
   );
 };
+
+/** The three together, as the panel shows them under a loaded design —
+ *  the panel loads this module only once a design is there. */
+export const DesignInsight = ({
+  brief,
+  controls,
+  hidden,
+}: {
+  brief: DesignBrief | null;
+  controls: Controls;
+  hidden: number;
+}) => (
+  <>
+    {brief && <BriefView brief={brief} />}
+    <VariantsView controls={controls} />
+    <SightView controls={controls} hidden={hidden} />
+  </>
+);

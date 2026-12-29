@@ -761,7 +761,8 @@ scharfen Linien.
   wo der Entwurf steht. Bringt ein glTF einen *Steckbrief* mit (der Name
   seiner Szene, ihre `extras` und die seines obersten Knotens, sein
   Copyright), zeigt ihn das Feld unter dem Dateinamen, und die Karte
-  nennt den Titel. Mehrere `.glb`-, `.ifc`- oder `.3dm`-Dateien auf
+  nennt den Titel; was eine Reihenfolge hat, steht dort als Liste, nicht
+  als Paare (JSON hält die Reihenfolge von Schlüsseln nicht). Mehrere `.glb`-, `.ifc`- oder `.3dm`-Dateien auf
   einmal gewählt werden *Varianten*: eine steht in der Stadt, die anderen
   schaltest du im Feld um, jede mit ihrer Lage (eine `….lage.json` mit
   demselben Namen gehört zu ihrer Variante). *Sichtachsen von hier*

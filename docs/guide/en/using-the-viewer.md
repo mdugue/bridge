@@ -717,7 +717,9 @@ styles and Modell keep their sharp lines.
   point stands over the ground or the water, and where the design
   stands. A glTF that brings a brief of its own (*Steckbrief*: its
   scene's name, its `extras` and its top node's, its copyright) shows it
-  under the file's name, and the card names the title. Several `.glb`,
+  under the file's name, and the card names the title; what has an
+  order goes there as a list, not as pairs (JSON keeps no order of
+  keys). Several `.glb`,
   `.ifc` or `.3dm` files picked at once become *Varianten* (variants):
   one stands in the city, the panel switches to the others, each with
   its placement (a `….lage.json` of the same name goes with its
