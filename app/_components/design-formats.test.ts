@@ -77,6 +77,18 @@ describe("an OBJ with a textured MTL", () => {
     expect(decoded).toHaveLength(0);
     expect(mapOf(root)?.image ?? null).toBeNull();
   });
+
+  test("a name with a bare % (not URI-encoded) is still found", async () => {
+    const obj = OBJ.replace("haus.mtl", "100%.mtl");
+    const mtl = ["newmtl ziegel", "Kd 1 1 1", "map_Kd 50%.png"].join("\n");
+    const { root, note } = await readObj(new File([obj], "haus.obj"), [
+      new File([mtl], "100%.mtl"),
+      new File([new Uint8Array([1, 2, 3])], "50%.png"),
+    ]);
+    expect(note).toBeNull();
+    expect(decoded).toHaveLength(1);
+    expect(mapOf(root)?.image).toEqual(expect.objectContaining({ width: 4 }));
+  });
 });
 
 describe("the Rhino worker's prelude", () => {
