@@ -1636,8 +1636,13 @@ def rebuild(area: Area, obj: LodObject) -> Rebuilt | None:
 
 def run(tile: Tile) -> None:
     out = tile.out("dlm", f"roofs_{tile.id}.geojson")
+    credit = f"{tile.credit} (LoD2, DOM1)"
     if not tile.raw_raster("dom1").exists():
-        print(f"{tile.id}: no DOM1 — skipping the measured roofs (the LoD2 roofs stay)")
+        # a committed file stays; a tile without one still gets its empty
+        # one, for every tile carries the same files (the LoD2 roofs stay)
+        if not tile.raw_absent(out, "no DOM1 here"):
+            print(f"{tile.id}: no DOM1 — no measured roofs (the LoD2 roofs stay)")
+            write_geojson(out, [], tile.epsg, credit)
         return
     objects = lod2_objects(tile.cityjson)
     area = Area(tile, objects)
@@ -1657,7 +1662,7 @@ def run(tile: Tile) -> None:
         for p in sorted(r.parts, key=lambda p: (-p.z, p.poly.bounds))
     ]
     # the provider's LoD2 and DOM1, under its credit line
-    write_geojson(out, feats, tile.epsg, f"{tile.credit} (LoD2, DOM1)")
+    write_geojson(out, feats, tile.epsg, credit)
     faces = [p.surface for r in found for p in r.parts if p.surface]
     print(
         f"{tile.id}: {len(found)} of {len(objects)} roofs rebuilt from DOM1 "
