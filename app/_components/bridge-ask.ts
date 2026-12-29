@@ -31,10 +31,7 @@ class BridgeAsk implements AskSet<FeatureInquiry> {
   ) {
     this.meshes = meshes;
     this.decks = decks;
-    this.box = {
-      min: { x: bounds.min.x, y: bounds.min.y, z: bounds.min.z },
-      max: { x: bounds.max.x, y: bounds.max.y, z: bounds.max.z },
-    };
+    this.box = bounds;
   }
 
   /** Whether a mesh still lacks its BVH: the autofocus, which never builds

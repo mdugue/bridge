@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-from .common import owns
+from .common import owns, write_atomic
 
 NS = {
     "gml": "http://www.opengis.net/gml",
@@ -216,8 +216,5 @@ def write_cityjson(
     count = sum(1 for o in doc["CityObjects"].values() if o["type"] == "Building")
     if count == 0:
         raise ValueError(f"no building of the CityGML lies on the tile ({dest.name})")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(dest.name + ".part")
-    tmp.write_text(json.dumps(doc, separators=(",", ":")))
-    tmp.rename(dest)
+    write_atomic(dest, json.dumps(doc, separators=(",", ":")))
     return count

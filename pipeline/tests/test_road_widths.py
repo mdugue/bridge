@@ -31,3 +31,13 @@ def test_a_dlm_axis_takes_the_width_of_the_way_along_it():
     wide, narrow = parts
     assert abs(wide.bounds[3] - 4.5) < 1e-6 and abs(narrow.bounds[3] - 2.5) < 1e-6
     assert road_widths.buffered(axis, None, None, 2.5)[0].bounds[3] == 2.5
+
+
+def test_a_way_matches_from_its_first_metre():
+    # the piece's midpoint lies at the way's start; the way then turns away,
+    # so its direction there is its first metre's, not a chord from its end
+    axis = shapely.LineString([(0, 0), (20, 0)])
+    bent = shapely.LineString([(10, 0.5), (30, 0.5), (30, 40)])
+    osm = road_widths.OsmCarWays([bent], ['"width"=>"9"'])
+    _, mids, dirs = road_widths.pieces(axis)
+    assert list(osm.match(mids, dirs)) == [0]

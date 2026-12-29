@@ -547,7 +547,11 @@ def _planes(faces) -> list[list[int]]:
     lod2 = [i for i, f in enumerate(faces) if not f.part]
     corners = [np.array([p for ring in faces[i].rings for p in ring], float) for i in lod2]
     normals = np.array([faces[i].normal for i in lod2], float).reshape(-1, 3)
-    offsets = np.array([np.dot(n, c[0]) for n, c in zip(normals, corners, strict=True)])
+    # each plane's offset from the building's first corner, not from the
+    # CRS's origin: there a normal's last digits (a millimetre off on one
+    # vertex) move the offset by hundreds of metres
+    origin = corners[0][0] if corners else np.zeros(3)
+    offsets = np.array([np.dot(n, c[0] - origin) for n, c in zip(normals, corners, strict=True)])
     coplanar = (np.abs(normals[:, None] - normals[None]).max(axis=2) < PLANE_NORMAL) & (
         np.abs(offsets[:, None] - offsets[None]) < PLANE_M
     )
@@ -957,11 +961,10 @@ def surface_models(tile: Tile) -> tuple[np.ndarray | None, np.ndarray | None]:
 def run(tile: Tile, site: Sequence[Tile] = (), erode: int = 5) -> None:
     """Writes `roofcolor_<tile>.json`, the photo balanced by the cast of
     `site` (the site's tiles; the tile alone when empty)."""
-    city_path = tile.cityjson
-    if not (tile.raw_raster("dop").exists() and city_path.exists()):
+    if not (tile.raw_raster("dop").exists() and tile.cityjson.exists()):
         print(f"{tile.id}: no DOP or CityJSON — skipping roof colours (palette fallback)")
         return
-    city = json.loads(city_path.read_text())
+    city = json.loads(tile.cityjson.read_text())
     scale = city.get("transform", {}).get("scale", [1, 1, 1])
     translate = city.get("transform", {}).get("translate", [0, 0, 0])
     verts = city["vertices"]

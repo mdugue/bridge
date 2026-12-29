@@ -368,6 +368,8 @@ export function newestIn<T extends PanoramaxItem & { x: number; y: number }>(
       inside &&
       usable(item) &&
       !seen.has(item.id.toLowerCase()) &&
+      // (as text: Panoramax writes `datetime` in UTC, "…+00:00", and the
+      // local time apart, as `datetimetz`)
       (!best || item.properties.datetime > best.properties.datetime) &&
       fits(item)
     ) {

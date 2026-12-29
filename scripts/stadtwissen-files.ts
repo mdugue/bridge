@@ -23,8 +23,13 @@ export function loadStadtwissen(siteId: string): {
     throw new Error(`no ${STADTWISSEN_FILE} for ${siteId}: run bun dev first`);
   }
   const index = read(indexFile) as StadtwissenIndex;
+  // read on the first ask, and once: a command may ask several times
+  let tiles: WissenTile[] | undefined;
   return {
     index,
-    tiles: () => index.tiles.map((t) => read(t.file) as WissenTile),
+    tiles: () => {
+      tiles ??= index.tiles.map((t) => read(t.file) as WissenTile);
+      return tiles;
+    },
   };
 }

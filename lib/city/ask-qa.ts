@@ -18,6 +18,7 @@ import type { Knowledge } from "./ask-knowledge";
 import { belegeOf, starterPool, withArticle } from "./ask-starters";
 import { SITE_ZONE, zonedTime } from "./bike-counts";
 import type { StarterKind } from "./ask-starters";
+import { cityClock } from "./city-clock";
 
 /** Where a case is asked: a pose before a landmark, or one far from any. */
 export interface QaPlace {
@@ -124,17 +125,10 @@ function groundNear(k: Knowledge, x: number, y: number): number | null {
   return best?.z ?? null;
 }
 
-const CITY_DAY = new Intl.DateTimeFormat("en-CA", {
-  timeZone: SITE_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
 /** The instant `hour`:00 on `day`'s date on the city's clock — winter or
  *  summer: the hour the model and the judge read. */
 export function berlinAt(day: Date, hour: number): Date {
-  const [y, m, d] = CITY_DAY.format(day).split("-").map(Number);
+  const [y, m, d] = cityClock(day).datum.split("-").map(Number);
   return zonedTime([y, m, d, hour, 0, 0], SITE_ZONE);
 }
 

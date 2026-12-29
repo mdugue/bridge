@@ -150,7 +150,7 @@ async function put(file: string, body: Uint8Array<ArrayBuffer>): Promise<void> {
 async function each<T>(items: T[], work: (item: T) => Promise<void>) {
   const queue = [...items];
   const lane = async () => {
-    for (let item = queue.shift(); item; item = queue.shift()) {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
       await work(item);
     }
   };

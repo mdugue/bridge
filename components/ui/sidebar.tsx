@@ -28,6 +28,10 @@ const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 
+/** A section's label in the panel: small, spaced capitals, quiet. */
+const SECTION_LABEL =
+  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
+
 interface SidebarContextProps {
   isMobile: boolean;
   open: boolean;
@@ -180,6 +184,7 @@ function SidebarContent({ className, ...props }: ComponentProps<"div">) {
 }
 
 export {
+  SECTION_LABEL,
   Sidebar,
   SidebarContent,
   SidebarFooter,

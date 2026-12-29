@@ -33,7 +33,7 @@ import shapely
 from pyproj import Transformer
 
 from .classes import WATER
-from .common import Tile
+from .common import Tile, wikidata_items, write_atomic
 from .osm import read_osm, tag
 
 STEP = 2.0  # rib stations along the axis (m)
@@ -670,8 +670,8 @@ def _hump_at(
         return None
     left, right = edges
     inner = np.arange(right + 0.5, left - 0.5 + 1e-6, 1.0)
-    xs, ys = axis.points(np.full(len(inner), s), inner)
-    g = ground.sample(ground.dgm, xs, ys)
+    ix, iy = axis.points(np.full(len(inner), s), inner)
+    g = ground.sample(ground.dgm, ix, iy)
     if len(inner) == 0 or np.isnan(g).all():
         return None
     under = float(np.nanmedian(g))
@@ -689,8 +689,7 @@ def _hump_at(
             wet_low.append(low[-1])
     if len(low) == 2:
         return min(low), (left, right)
-    xs, ys = axis.points(np.full(len(inner), s), inner)
-    if wet_low and wet_at is not None and wet_at(xs, ys).any():
+    if wet_low and wet_at is not None and wet_at(ix, iy).any():
         return wet_low[0], (left, right)
     return None
 
@@ -852,18 +851,13 @@ def fetch_wikidata(raw: Path, tile_id: str, bounds, epsg: int, margin: float = 5
                 "spans": _count(r, "spans"),
             }
         )
-    dest.parent.mkdir(parents=True, exist_ok=True)
     doc = {
         "source": "Wikidata (CC0)",
         "query": SPARQL,
         "version": WIKIDATA_VERSION,
         "bridges": bridges,
     }
-    # through a `.part` file: a run killed mid-write leaves no truncated
-    # cache that every later fetch would keep
-    part = dest.with_name(dest.name + ".part")
-    part.write_text(json.dumps(doc, ensure_ascii=False, indent=1))
-    part.replace(dest)
+    write_atomic(dest, json.dumps(doc, ensure_ascii=False, indent=1))
     print(f"{tile_id}: {len(bridges)} Wikidata bridges → {dest}")
 
 
@@ -882,20 +876,7 @@ def _count(row: dict, key: str) -> int | None:
 
 def load_wikidata(tile: Tile) -> list[dict]:
     """The fetched Wikidata bridges, with their position in the tile's CRS."""
-    path = tile.raw / "wikidata" / f"bridges_{tile.id}.json"
-    if not path.exists():
-        return []
-    to_tile = Transformer.from_crs(4326, tile.epsg, always_xy=True)
-    out = []
-    try:
-        doc = json.loads(path.read_text())
-    except ValueError as err:
-        path.unlink()
-        raise OSError(f"{path}: not JSON — deleted; run bun run fetch again") from err
-    for b in doc["bridges"]:
-        x, y = to_tile.transform(b["lon"], b["lat"])
-        out.append({**b, "x": x, "y": y})
-    return out
+    return wikidata_items(tile, "bridges")
 
 
 def wikidata_for(ring, name, wikidata_ids: list[str], known: list[dict]) -> dict | None:

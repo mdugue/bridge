@@ -567,6 +567,16 @@ export function createCameraPose(
     };
   };
 
+  /** Turns the camera to look along a heading and a pitch (radians). */
+  const lookAlong = (heading: number, pitch: number) => {
+    const d = directionOf(heading, pitch);
+    camera.lookAt(
+      camera.position.x + d.x,
+      camera.position.y + d.y,
+      camera.position.z + d.z
+    );
+  };
+
   /** Eases the view towards the phone's aim by one step of `dt` seconds. */
   const followStep = (aim: FollowAim, dt: number) => {
     camera.getWorldDirection(dir);
@@ -576,12 +586,7 @@ export function createCameraPose(
     const pitch = clampPitch(
       (now.pitch * RAD2DEG + (aim.pitchDeg - now.pitch * RAD2DEG) * t) * DEG2RAD
     );
-    const d = directionOf(heading * DEG2RAD, pitch);
-    camera.lookAt(
-      camera.position.x + d.x,
-      camera.position.y + d.y,
-      camera.position.z + d.z
-    );
+    lookAlong(heading * DEG2RAD, pitch);
   };
 
   /** Eases the camera towards the live position by one step. */
@@ -790,15 +795,7 @@ export function createCameraPose(
       // height before the frame even renders.
       settle(s.mode);
       camera.position.set(s.pos.x, s.pos.y, s.pos.z);
-      const d = directionOf(
-        s.headingDeg * DEG2RAD,
-        clampPitch(s.pitchDeg * DEG2RAD)
-      );
-      camera.lookAt(
-        camera.position.x + d.x,
-        camera.position.y + d.y,
-        camera.position.z + d.z
-      );
+      lookAlong(s.headingDeg * DEG2RAD, clampPitch(s.pitchDeg * DEG2RAD));
       if (s.fov > 0) {
         camera.fov = s.fov;
         camera.updateProjectionMatrix();
@@ -863,15 +860,7 @@ export function createCameraPose(
       cancelGlide();
       const target = targetOf(viewpoint);
       camera.position.set(target.pos.x, target.pos.y, target.pos.z);
-      const d = directionOf(
-        target.headingDeg * DEG2RAD,
-        target.pitchDeg * DEG2RAD
-      );
-      camera.lookAt(
-        camera.position.x + d.x,
-        camera.position.y + d.y,
-        camera.position.z + d.z
-      );
+      lookAlong(target.headingDeg * DEG2RAD, target.pitchDeg * DEG2RAD);
       camera.fov = target.fov;
       camera.updateProjectionMatrix();
       settle(viewpoint.mode);

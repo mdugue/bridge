@@ -573,6 +573,32 @@ test("the site's own path forwards to the DSN's envelope endpoint", () => {
   expect(tunnelRewrites(null)).toEqual([]);
 });
 
+test("a milestone that was a summary's last entry is not reported again", () => {
+  const trail = createTrail(SETUP);
+  trail.report = {
+    sid: ID,
+    release: "bridge@abc",
+    environment: "production",
+    problems: 0,
+    ended: false,
+  };
+  pushEvent(trail, { t: 0, kind: "start" });
+  pushEvent(trail, { t: 3, kind: "first frame" });
+  pushBeat(trail, beat(4, 30));
+  pushEvent(trail, { t: 5, kind: "loaded" });
+  expect(summaryReport(trail, ID, ctx).measurements).toMatchObject({
+    loaded: { value: 5, unit: "second" },
+  });
+  trail.report.sent = summaryMark(trail);
+  pushBeat(trail, beat(6, 30));
+  const next = summaryReport(trail, ID, ctx).measurements as Record<
+    string,
+    unknown
+  >;
+  expect(next.loaded).toBeUndefined();
+  expect(next.first_frame).toBeUndefined();
+});
+
 test("a page that comes back into view is summarised again, for the stretch since", () => {
   const trail = page();
   trail.report = {

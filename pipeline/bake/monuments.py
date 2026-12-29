@@ -123,6 +123,8 @@ from .common import (
     geometry_json,
     owns,
     read_layer,
+    wikidata_items,
+    write_atomic,
     write_geojson,
 )
 from .furniture import bearing, facing
@@ -644,34 +646,21 @@ def fetch_wikidata(raw: Path, tile_id: str, bounds, epsg: int) -> None:
                 "materials": materials,
             },
         )
-    dest.parent.mkdir(parents=True, exist_ok=True)
     doc = {"source": "Wikidata (CC0)", "monuments": sorted(items.values(), key=lambda i: i["id"])}
-    part = dest.with_name(dest.name + ".part")
-    part.write_text(json.dumps(doc, ensure_ascii=False, indent=1))
-    part.replace(dest)
+    write_atomic(dest, json.dumps(doc, ensure_ascii=False, indent=1))
     print(f"{tile_id}: {len(items)} Wikidata monuments with a material → {dest}")
 
 
 def load_wikidata(tile: Tile) -> list[dict]:
     """The fetched items as `{geom, id, name, material}` in the tile's CRS."""
-    path = tile.raw / "wikidata" / f"monuments_{tile.id}.json"
-    if not path.exists():
-        return []
-    try:
-        doc = json.loads(path.read_text())
-    except ValueError as err:
-        path.unlink()
-        raise OSError(f"{path}: not JSON — deleted; run bun run fetch again") from err
-    to_tile = Transformer.from_crs(4326, tile.epsg, always_xy=True)
     out = []
-    for item in doc["monuments"]:
+    for item in wikidata_items(tile, "monuments"):
         material = wikidata_material(item["materials"])
         # a Stolperschwelle is a Stolperstein's longer sibling, set in the pavement
         if material and not item["label"].startswith("Stolper"):
-            x, y = to_tile.transform(item["lon"], item["lat"])
             out.append(
                 {
-                    "geom": shapely.Point(x, y),
+                    "geom": shapely.Point(item["x"], item["y"]),
                     "id": item["id"],
                     "name": item["label"],
                     "material": material,
@@ -962,7 +951,7 @@ class Surface:
             ).astype(bool)
         return cls(ndom, origin, built, measured, winter_flight(tile))
 
-    def measure(self, geom: shapely.Geometry, kind: str, slim: int = 0) -> Measured:
+    def measure(self, geom: shapely.Geometry, slim: int = 0) -> Measured:
         """The monument's relief (`measure_relief`) — a slim shaft's above
         the cap where it may be a column (`slim`: the most cells its shaft
         may cover, NAMED_SLIM_CELLS where OSM or the DLM says column or
@@ -996,7 +985,7 @@ class Surface:
     def top(self, geom: shapely.Geometry) -> tuple[float | None, bool]:
         """The measured top (m) of what stands at `geom`, and whether it is a
         slim column."""
-        m = self.measure(geom, "statue", slim=SLIM_CELLS)
+        m = self.measure(geom, slim=SLIM_CELLS)
         if m.relief is not None:
             return max(m.relief["dm"]) / 10, m.slim
         return m.hm, False
@@ -1082,7 +1071,7 @@ def measure_relief(
     column's point is a slim shaft (`slim_column`), any point else the
     patch grown from the tallest cell within SEED_M (`_seeded_patch`)."""
     slim = NAMED_SLIM_CELLS if kind == "column" else 0
-    return Surface(ndom, origin).measure(geom, kind, slim).relief
+    return Surface(ndom, origin).measure(geom, slim).relief
 
 
 def _scan_heights(tile: Tile, ground: np.ndarray) -> np.ndarray | None:
@@ -1192,7 +1181,7 @@ def measured_props(surface: Surface, item: dict) -> dict:
     (`hm`, raised to its form's least; none above its form's most, nor a
     fountain's), and `hs: "lsc"` where the laser scan measured it."""
     named = item["kind"] == "column" or item.get("form") in ("column", "obelisk")
-    m = surface.measure(item["geom"], item["kind"], NAMED_SLIM_CELLS if named else 0)
+    m = surface.measure(item["geom"], NAMED_SLIM_CELLS if named else 0)
     props: dict = {}
     if m.relief is not None:
         props["relief"] = m.relief

@@ -636,10 +636,13 @@ function* buildTracks(
       continue;
     }
     const coords = f.geometry.coordinates;
-    const bed = f.properties?.bed ?? "street";
-    const onBridge = f.properties?.bridge === 1;
+    // a way on a bridge is drawn as a street's rails (the bed sampled
+    // under it, the river's ballast, is not on the deck): where it runs
+    // off the deck its rail top is a street's too, not a bed's over nothing
+    const bed =
+      f.properties?.bridge === 1 ? "street" : (f.properties?.bed ?? "street");
     const runs = trackRuns(f, coords, bed, decks, ctx, spans);
-    laid.push({ bed: onBridge ? "street" : bed, coords, f, runs });
+    laid.push({ bed, coords, f, runs });
     yield;
   }
   // the lawn tracks' strips, a double track's two sharing the lawn

@@ -249,8 +249,11 @@ def orchard_dom(tile: Tile, orchard: shapely.Geometry, built: np.ndarray) -> lis
         return []
     window = Window(c0, r0, c1 - c0, r1 - r0)
     with rasterio.open(tile.raw_raster("dom1")) as dom, rasterio.open(tile.dgm) as dgm:
-        ndom = dom.read(1, window=window).astype(np.float64)
-        ndom -= dgm.read(1, window=window).astype(np.float64)
+        # nodata reads NaN, which `crown_peaks` cuts like the orchard's
+        # outside: a −9999 left in would drag every crown near it under
+        # ORCHARD_PEAK_H once smoothed
+        ndom = dom.read(1, window=window, masked=True).astype(np.float64).filled(np.nan)
+        ndom -= dgm.read(1, window=window, masked=True).astype(np.float64).filled(np.nan)
         transform = dom.window_transform(window)
     mask = rasterize([(orchard, 1)], out_shape=ndom.shape, transform=transform, dtype=np.uint8)
     inside = mask.astype(bool) & ~built[r0:r1, c0:c1]
