@@ -1233,16 +1233,9 @@ function probeGpu(renderer: WebGPURenderer): string | null {
  * upload failed, which threw. Settles within RELEASE_WAIT_MS either way.
  */
 async function releaseGpu(renderer: WebGPURenderer): Promise<void> {
-  let released: Promise<void>;
-  try {
-    released = disposeAndDestroy(renderer).catch(() => {
-      // a dispose that fails still lets the reload go on
-    });
-  } catch {
-    released = Promise.resolve();
-  }
+  // (a dispose that fails still lets the reload go on)
   await Promise.race([
-    released,
+    releaseRenderer(renderer),
     new Promise<void>((resolve) => {
       setTimeout(resolve, RELEASE_WAIT_MS);
     }),
@@ -1570,6 +1563,17 @@ const signalTime = () => ({
 const bodyOf = (shape: OutlineSelection | null): NameplateBody | null =>
   shape && "positions" in shape ? nameplateBody(shape.positions) : null;
 
+/** Triangle soups end to end, in one array. */
+function joinedPositions(parts: readonly Float32Array[]): Float32Array {
+  const joined = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    joined.set(p, at);
+    at += p.length;
+  }
+  return joined;
+}
+
 /** Every pick's shape in one mask (a counted flow is drawn alone: its
  *  program is the layer's, not the triangles'). */
 const outlineShapes = (
@@ -1581,19 +1585,12 @@ const outlineShapes = (
     return flow ?? shapes[0] ?? null;
   }
   const solid = shapes as { positions: Float32Array; reach: number }[];
-  let length = 0;
-  for (const o of solid) {
-    length += o.positions.length;
-  }
-  const positions = new Float32Array(length);
-  let at = 0;
-  for (const o of solid) {
-    positions.set(o.positions, at);
-    at += o.positions.length;
-  }
-  // the most lenient stand-in's depth: a building's own triangles
-  // still meet the scene's surface where they show
-  return { positions, reach: Math.max(...solid.map((o) => o.reach)) };
+  return {
+    positions: joinedPositions(solid.map((o) => o.positions)),
+    // the most lenient stand-in's depth: a building's own triangles
+    // still meet the scene's surface where they show
+    reach: Math.max(...solid.map((o) => o.reach)),
+  };
 };
 
 async function bootApp(
@@ -2350,7 +2347,7 @@ async function bootApp(
   const dataLayers = startOnce(() =>
     startDataLayers(hooks, {
       bikeFeed: opts.site.dataLayers?.bikes?.feed,
-      bounds: unionBounds(extras),
+      bounds: siteBounds,
       bridgeUrls: extras.tiles.flatMap((t) =>
         t.bridges ? [new URL(t.bridges, tilesetUrl).href] : []
       ),
@@ -2739,17 +2736,9 @@ async function bootApp(
     }
     if ("building" in subject) {
       // an ensemble a tile edge cuts in two: both tiles' triangles
-      const shapes = subject.building.map((p) =>
-        buildingShape(p.layer, p.objects)
+      const positions = joinedPositions(
+        subject.building.map((p) => buildingShape(p.layer, p.objects))
       );
-      const positions = new Float32Array(
-        shapes.reduce((n, s) => n + s.length, 0)
-      );
-      let at = 0;
-      for (const s of shapes) {
-        positions.set(s, at);
-        at += s.length;
-      }
       return { positions, reach: 0 };
     }
     const { target, solids } = subject.thing;
@@ -3554,19 +3543,25 @@ async function bootApp(
   // where no ground is loaded: the framing's slopes
   const siteHeightAt = (x: number, y: number): number | null =>
     siteGround.heightAt(x, y) ?? groundPlate?.heightAt(x, y) ?? null;
-  // the first loaded building a sight line meets between two points of
-  // the site (EPSG, `z` m a.s.l.): of the tiles whose BVH is built only
+  // the first loaded building a sight line meets between two world points
+  // (Y-up): of the tiles whose BVH is built only — a sight line never
+  // builds one
+  const sightBlocked = (from: Vector3, to: Vector3): Vector3 | null => {
+    sightRaycaster.set(from, to.clone().sub(from).normalize());
+    sightRaycaster.far = from.distanceTo(to);
+    return (
+      nearestCityHit(sightRaycaster, stream.visibleCities(), false)?.hit
+        .point ?? null
+    );
+  };
+  // the same between two points of the site (EPSG, `z` m a.s.l.)
   const sightHit = (from3: SitePoint, point: SitePoint): SitePoint | null => {
     const a = epsgToWorld(from3.x, from3.y, offset);
     const b = epsgToWorld(point.x, point.y, offset);
-    const from = new Vector3(a.x, from3.z, a.z);
-    const to = new Vector3(b.x, point.z, b.z);
-    const length = from.distanceTo(to);
-    sightRaycaster.set(from, to.sub(from).normalize());
-    sightRaycaster.far = length;
-    // the tiles whose BVH is built: a sight line never builds one
-    const hit = nearestCityHit(sightRaycaster, stream.visibleCities(), false)
-      ?.hit.point;
+    const hit = sightBlocked(
+      new Vector3(a.x, from3.z, a.z),
+      new Vector3(b.x, point.z, b.z)
+    );
     if (!hit) {
       return null;
     }
@@ -3579,15 +3574,7 @@ async function bootApp(
     camera: activeCamera,
     offset,
     heightAt: siteHeightAt,
-    blocked: (from, to) => {
-      const length = from.distanceTo(to);
-      sightRaycaster.set(from, to.clone().sub(from).normalize());
-      sightRaycaster.far = length;
-      return (
-        nearestCityHit(sightRaycaster, stream.visibleCities(), false)?.hit
-          .point ?? null
-      );
-    },
+    blocked: sightBlocked,
     covers: () => covers,
     report: (view) => opts.onStandIns?.(view),
   });
@@ -3917,6 +3904,15 @@ async function bootApp(
       }
     );
   };
+  /** Modell's pose: its pivot and its turn. */
+  const modelPose = (hud: ModelHud): PlayerPose => {
+    const epsg = worldToEpsg(hud.pivot.x, hud.pivot.z, offset);
+    return {
+      epsgX: epsg.x,
+      epsgY: epsg.y,
+      heading: (hud.turnDeg * Math.PI) / 180,
+    };
+  };
   /** Modell's pose for the minimap (the pivot, the turn) and its HUD. */
   let modelHudShown = false;
   const tickModel = () => {
@@ -3926,11 +3922,8 @@ async function bootApp(
     }
     modelHudShown = true;
     opts.onModelView?.(hud);
-    const epsg = worldToEpsg(hud.pivot.x, hud.pivot.z, offset);
     opts.onPose?.({
-      epsgX: epsg.x,
-      epsgY: epsg.y,
-      heading: (hud.turnDeg * Math.PI) / 180,
+      ...modelPose(hud),
       footprint: hud.footprint.map((p) => {
         const e = worldToEpsg(p.x, p.z, offset);
         return [e.x, e.y] as const;
@@ -4838,15 +4831,7 @@ async function bootApp(
     stopGlide: pose.cancelGlide,
     getPose: () => {
       const hud = modelRig.hud();
-      if (!hud) {
-        return pose.getPose();
-      }
-      const epsg = worldToEpsg(hud.pivot.x, hud.pivot.z, offset);
-      return {
-        epsgX: epsg.x,
-        epsgY: epsg.y,
-        heading: (hud.turnDeg * Math.PI) / 180,
-      };
+      return hud ? modelPose(hud) : pose.getPose();
     },
     // In Modell: the perspective pose it would leave to (what a reader
     // without Modell shows), and the parallel view itself.
@@ -4947,7 +4932,7 @@ async function bootApp(
     getViewMode: () => viewMode,
     setCutOut,
     captureImage: capture.request,
-    toggleModel: () => (modelRig.owns() ? modelRig.leave() : modelRig.enter()),
+    toggleModel: keys.toggleModel,
     setModelPreset: (preset) =>
       modelRig.owns() ? modelRig.setPreset(preset) : modelRig.enter(preset),
     setModelScale: modelRig.setScale,
