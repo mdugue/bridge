@@ -409,13 +409,13 @@
     }
   },
   "browser": {
-    "readWith": "chromium 159.0.8154.6, google / swiftshader",
+    "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
       "files": 50,
-      "gzip": 1140882,
+      "gzip": 1152482,
       "workerOnly": {
         "files": 8,
-        "gzip": 33576
+        "gzip": 33573
       }
     },
     "phoneLiteSpawnCache": {
