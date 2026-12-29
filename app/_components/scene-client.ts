@@ -436,7 +436,7 @@ function forwardErrors(worker: Worker): void {
  * How the page hears a rejection nobody caught in the worker. One that is
  * the GPU refusing (lib/city/gpu-allocation.ts) is noted as the failed
  * allocation it is — a warning, once a page, a reclaim's aftermath after
- * a return — and not as an error: three r187 leaves the `popErrorScope`
+ * a return — and not as an error: three r188 leaves the `popErrorScope`
  * of a pipeline it makes uncaught, and a browser rejects it
  * (OperationError) once the device is gone, so a lost GPU was reported
  * twice, this rejection a few milliseconds ahead of the frame that failed

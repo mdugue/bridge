@@ -1518,12 +1518,13 @@ which the page names) a warning, a failed allocation the page survived (`alloc-f
 warning, the rest errors; `gpu reclaimed`, `memory emergency`,
 `net-retry`, `net-wait`, `safety` and `gpu-time unread` are breadcrumbs
 only. That last one is three's caught read-back of the frame meter's GPU
-time (`THREE.Error resolving queries`, `three-console.ts`): Safari
+time (`THREE.WebGPUTimestampQueryPool: Error resolving queries`,
+`three-console.ts`): Safari
 refuses the mapping on a return from the background, three answers with
 its last value and the meter drops it — nothing the page has to cope
 with. A rejection nobody caught in the scene worker reaches the page as
 an error, unless it is the GPU refusing (`gpu-allocation.ts`): three
-r187 leaves the `popErrorScope` of a pipeline it makes uncaught, a
+r188 leaves the `popErrorScope` of a pipeline it makes uncaught, a
 browser rejects it with an `OperationError` once the device is gone, and
 that is noted as `alloc-failed worker rejection …`, not as a second
 error beside the lost device's own report (`workerRejection`,

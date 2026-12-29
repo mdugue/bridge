@@ -128,13 +128,21 @@ test("a GPU-time read-back three caught is a breadcrumb, not an error", () => {
         asides.push([kind, text]);
       }
     );
-    // as WebGPUTimestampQueryPool's catch calls it
+    // as WebGPUTimestampQueryPool's catch calls it: r188, then r187
+    error(
+      "WebGPUTimestampQueryPool: Error resolving queries:",
+      new Error("the mapping was refused")
+    );
     error("Error resolving queries:", new Error("the mapping was refused"));
     error("WebGPURenderer: Render pipeline creation failed (x_1): a reason");
   } finally {
     console.error = original;
   }
   expect(asides).toEqual([
+    [
+      READBACK_KIND,
+      "THREE.WebGPUTimestampQueryPool: Error resolving queries: the mapping was refused",
+    ],
     [READBACK_KIND, "THREE.Error resolving queries: the mapping was refused"],
   ]);
   expect(errors).toEqual([

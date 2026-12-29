@@ -44,10 +44,13 @@ export function threeErrorText(message: string, params: unknown[]): string {
 export const READBACK_KIND = "gpu-time unread";
 
 /** Whether one of three's errors is its timestamp pool's caught
- *  read-back (WebGPUTimestampQueryPool: "Error resolving queries:"). */
+ *  read-back (WebGPUTimestampQueryPool: "Error resolving queries:", which
+ *  r188 prefixes with the pool's name). */
 export function isRefusedReadback(text: string): boolean {
-  return text.startsWith("THREE.Error resolving queries:");
+  return REFUSED_READBACK.test(text);
 }
+const REFUSED_READBACK =
+  /^THREE\.(?:WebGPUTimestampQueryPool: )?Error resolving queries:/u;
 
 /** What three itself prints without a console function (utils.js). */
 function print(
