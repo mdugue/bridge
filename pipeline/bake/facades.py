@@ -576,7 +576,8 @@ def _get(url: str, *, auth: bool = True, tries: int = 5) -> bytes:
             err = e
         except (OSError, TimeoutError, http.client.HTTPException) as e:
             err = e  # dropped, timed out, or cut mid-body (IncompleteRead)
-        time.sleep(min(60, 2 ** (attempt + 1)))
+        if attempt + 1 < tries:
+            time.sleep(min(60, 2 ** (attempt + 1)))
     raise Transient(f"{type(err).__name__}: {err}")
 
 
