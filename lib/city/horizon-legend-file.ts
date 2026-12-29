@@ -45,8 +45,6 @@ const horizonLegend = z.strictObject({
     .optional(),
 });
 
-export type HorizonLegend = z.infer<typeof horizonLegend>;
-
 export const HORIZON_LEGEND_FILE: BakeFile<typeof horizonLegend> = {
   file: "lib/city/horizon-legend-file.ts",
   schema: horizonLegend,

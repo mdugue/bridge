@@ -240,6 +240,22 @@ def test_saxony_links_come_from_the_batch_pages_current_shares(tmp_path, monkeyp
     assert fetched == [f"{sn.CLOUD}/NewLsc123/lsc_33414_5656_2_sn_laz.zip"]
 
 
+def test_hamburg_flight_names_the_missing_editions_csv(tmp_path, monkeypatch):
+    # A metadata ZIP without the edition year's CSV fails with its name,
+    # not a bare StopIteration out of the generator.
+    import zipfile
+
+    from bake.providers import hh
+
+    archive = tmp_path / "meta.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("DOP2022_belaubt_Metadaten.csv", "dop20rgbi_32_565_5935_1_hh;01.06.2022\n")
+    monkeypatch.setattr(hh, "download", lambda url, dest: archive)
+    tile = Tile("32565_5935", (565000.0, 5935000.0, 566000.0, 5936000.0), 25832, tmp_path, tmp_path)
+    with pytest.raises(RuntimeError, match="meta.zip holds no metadata CSV"):
+        hh.flight(Ctx(tmp_path, tmp_path, 25832), tile)
+
+
 def _http(code):
     import urllib.error
 

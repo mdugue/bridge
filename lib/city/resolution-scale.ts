@@ -134,6 +134,9 @@ export function createResolutionScale(
     fits = 0;
     calmSince = undefined;
     settling = true;
+    // a step down's gain is judged against the step it left: any change
+    // since (a still scene's step up) leaves nothing to judge
+    downFrom = undefined;
     return SCALE_STEPS[step];
   };
 
@@ -166,8 +169,9 @@ export function createResolutionScale(
     }
     probedAt = undefined;
     downAt = now;
+    const scale = change(step + 1);
     downFrom = interval;
-    return change(step + 1);
+    return scale;
   };
 
   /** The window's GPU time, and whether it is only an upper bound. */

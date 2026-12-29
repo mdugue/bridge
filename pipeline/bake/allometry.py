@@ -44,8 +44,9 @@ import re
 import statistics
 import sys
 from collections.abc import Iterable
-from functools import cache
 from pathlib import Path
+
+from . import step_cache
 
 TABLE = Path(__file__).with_name("tree_allometry.json")
 # Trunk diameter classes (cm): 5 cm where most street trees are, wider past.
@@ -138,10 +139,16 @@ def fit(trees: Iterable[dict]) -> dict:
     }
 
 
-@cache
+# a `step_cache.memo` store: the table, read once per process
+_TABLE: dict = {}
+
+
 def table() -> dict:
-    """The shipped table (`tree_allometry.json`)."""
-    return json.loads(TABLE.read_text())
+    """The shipped table (`tree_allometry.json`). Kept for the process, its
+    read replayed into every step that takes it (`step_cache.memo`): a
+    `functools.cache` would record it in the first step alone, and the
+    trees of every later tile would keep a re-fitted table's old heights."""
+    return step_cache.memo(_TABLE, TABLE, lambda: json.loads(TABLE.read_text()))
 
 
 def height(genus: str, archetype: int, dbh: float, tab: dict | None = None) -> float:

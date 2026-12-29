@@ -615,7 +615,7 @@ export function browserFigures(
     phoneLiteSpawnCache: {
       bytes: Object.values(contents).reduce((sum, b) => sum + b, 0),
       contents: Object.fromEntries(
-        Object.entries(contents).toSorted(([a], [b]) => a.localeCompare(b))
+        Object.entries(contents).toSorted(([a], [b]) => codeOrder(a, b))
       ),
     },
   };

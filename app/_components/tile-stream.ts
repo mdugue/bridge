@@ -1325,6 +1325,14 @@ async function buildDressing(
       offset: ctx.offset,
       heightAt: ctx.pinnedGround?.() ?? ctx.heightAt,
     };
+    // what stands on this tile's own ground
+    const onTile = { offset: ctx.offset, heightAt: terrain.heightAt };
+    // A lamp, a deck or a tree on or past a seam is its owner's, or two
+    // tiles would stand it twice.
+    const extent = ctx.tileBounds(tile);
+    const owns = extent
+      ? (x: number, y: number) => ownsPoint(extent, x, y)
+      : undefined;
     const vegetation = await inSlices(
       tileVegetationSteps(packs, ctx.offset, {
         sunDirection: ctx.sunDirection,
@@ -1338,28 +1346,18 @@ async function buildDressing(
     // the OSM hedges and the DLM's hedge rows, drawn as one kind of hedge
     const lowVegetation =
       hedges.length > 0 || rows.some((f) => f.properties?.kind === "hedge")
-        ? buildLowVegetation(
-            hedges,
-            { offset: ctx.offset, heightAt: terrain.heightAt },
-            rows
-          )
+        ? buildLowVegetation(hedges, onTile, rows)
         : undefined;
     made.lowVegetation = lowVegetation;
-    // The bake reads lamps with a margin around the tile; a lamp on or past a
-    // seam is its owner's, or two tiles would stand it twice.
-    const extent = ctx.tileBounds(tile);
-    const ownLamps = extent
+    // The bake reads lamps with a margin around the tile (`owns`).
+    const ownLamps = owns
       ? lamps.filter((f) =>
-          ownsPoint(
-            extent,
-            f.geometry.coordinates[0],
-            f.geometry.coordinates[1]
-          )
+          owns(f.geometry.coordinates[0], f.geometry.coordinates[1])
         )
       : lamps;
     const lampControl = buildLamps(
       ownLamps,
-      { ...ground, heightAt: terrain.heightAt },
+      onTile,
       lampsBy(rails, trams, ownLamps.length)
     );
     made.lamps = lampControl;
@@ -1370,7 +1368,7 @@ async function buildDressing(
         {
           ...pinned,
           // a deck across a seam is in both tiles' files; its owner draws it
-          owns: extent ? (x, y) => ownsPoint(extent, x, y) : undefined,
+          owns,
         }
       ),
       { signal }
@@ -1382,23 +1380,14 @@ async function buildDressing(
     const monumentLayer = buildMonuments(monuments, pinned);
     made.monuments = monumentLayer;
     // Owned by the bake (west/south edges in): stood on this tile's ground.
-    const furnitureGroup = await inSlices(
-      furnitureSteps(furniture, {
-        ...ground,
-        heightAt: terrain.heightAt,
-      }),
-      { signal }
-    );
+    const furnitureGroup = await inSlices(furnitureSteps(furniture, onTile), {
+      signal,
+    });
     made.furniture = furnitureGroup;
     await nextTask(signal);
     const vines = vineRows(cultivated);
     const vineyards =
-      vines.length > 0
-        ? buildVineyards(vines, {
-            offset: ctx.offset,
-            heightAt: terrain.heightAt,
-          })
-        : undefined;
+      vines.length > 0 ? buildVineyards(vines, onTile) : undefined;
     made.vineyards = vineyards;
     // Tracks are cut at the tile edge by the bake; they and the span wires
     // sample the ground over every loaded terrain, like the rails.
@@ -1422,9 +1411,7 @@ async function buildDressing(
       ...ground,
       tile,
       treeHeightAt: terrain.heightAt,
-      owns: extent
-        ? (x: number, y: number) => ownsPoint(extent, x, y)
-        : undefined,
+      owns,
     };
     const asks: AskSet<FeatureInquiry>[] = [];
     // (lazy: nothing runs before its first step)
@@ -1471,7 +1458,7 @@ async function buildDressing(
             bridges,
             ground,
             detail: "fine",
-            bounds: ctx.tileBounds(tile) ?? terrain.bounds,
+            bounds: extent ?? terrain.bounds,
             tile,
             asks,
           })
@@ -1661,7 +1648,7 @@ const NICHE_MAP_ENTRY_BYTES = 96;
  * the site's set (window-niche-layer.ts) — nothing of the tile's to
  * compile — and taken off it when the tile goes.
  */
-export function nichesPart(site: {
+function nichesPart(site: {
   tile: string;
   build: (signal: AbortSignal) => Promise<NicheResult>;
   hang: (built: NicheResult) => () => void;
@@ -1691,6 +1678,15 @@ export function nichesPart(site: {
 
 /** A promise's resolver until its executor has run. */
 const unresolved = (): void => undefined;
+
+/** The fine level's baked parts, by their glTF node's name, and what
+ *  dresses each (`dressTerrain`). */
+const BAKED_PARTS = [
+  ["stairs", dressStairs],
+  ["walls", dressWalls],
+  ["kerbs", dressKerbs],
+  ["fences", dressFences],
+] as const;
 
 /**
  * The 3DTilesRendererJS plugin that dresses content as it loads. Runs inside
@@ -2422,25 +2418,12 @@ export class DressingPlugin {
     try {
       // The fine level's baked stairs, walls, kerbs and fences: only their
       // materials here, lit by the tile's baked light as the ground is.
-      const stairs = meshNamed(scene, "stairs");
-      if (stairs) {
-        dressStairs(stairs, terrain.light);
-        terrain.stairs = stairs;
-      }
-      const walls = meshNamed(scene, "walls");
-      if (walls) {
-        dressWalls(walls, terrain.light);
-        terrain.walls = walls;
-      }
-      const kerbs = meshNamed(scene, "kerbs");
-      if (kerbs) {
-        dressKerbs(kerbs, terrain.light);
-        terrain.kerbs = kerbs;
-      }
-      const fences = meshNamed(scene, "fences");
-      if (fences) {
-        dressFences(fences, terrain.light);
-        terrain.fences = fences;
+      for (const [name, dress] of BAKED_PARTS) {
+        const part = meshNamed(scene, name);
+        if (part) {
+          dress(part, terrain.light);
+          terrain[name] = part;
+        }
       }
       this.stream.terrains.add(terrain);
     } catch (error) {

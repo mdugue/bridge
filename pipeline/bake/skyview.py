@@ -784,10 +784,6 @@ def terrain_horizon(
     return ring_horizon(obs, terrain, ring, res, TERRAIN_CELLS)
 
 
-def save_png(path: Path, grey: np.ndarray) -> None:
-    save_grey_png(path, grey)
-
-
 def run(tile: Tile) -> None:
     t0 = time.perf_counter()
     if not tile.dgm.exists():
@@ -803,7 +799,7 @@ def run(tile: Tile) -> None:
     under = footprint(ground, surface, margin)
     svf = fill_footprints(sky_view(ground, surface, margin, res, crowns=crowns), under)
     svf_png = tile.out("dlm", f"svf_{tile.id}.png")
-    save_png(svf_png, np.round(svf * 255.0).clip(0, 255).astype(np.uint8))
+    save_grey_png(svf_png, np.round(svf * 255.0).clip(0, 255).astype(np.uint8))
     t1 = time.perf_counter()
 
     res = (xmax - xmin) / HORIZON_PX
@@ -823,7 +819,7 @@ def run(tile: Tile) -> None:
     far = fill_footprints(far, covered)
     near = fill_footprints(near_horizon(ground, surface, margin, res), covered)
     png = tile.out("dlm", f"horizon_{tile.id}.png")
-    save_png(png, pack_bands(far, near))
+    save_grey_png(png, pack_bands(far, near))
     offset = None if far_terrain is None else (far_terrain.offset or 0.0)
     tile.out("dlm", f"horizon_{tile.id}.json").write_text(
         json.dumps(legend(tile.credit, offset=offset, rim=rim), indent=2) + "\n"

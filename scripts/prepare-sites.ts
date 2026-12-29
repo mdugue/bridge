@@ -122,7 +122,7 @@ async function prepareAll(
   );
   const failed: SiteId[] = [];
   const lane = async () => {
-    for (let id = queue.shift(); id; id = queue.shift()) {
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
       if (!(await prepare(id))) {
         failed.push(id);
       }
@@ -168,11 +168,16 @@ const failed = pulling
 if (failed.length > 0) {
   fail(`${failed.join(", ")} failed`);
 }
+const manifests = new Map(
+  served.map((id) => [
+    id,
+    JSON.parse(
+      readFileSync(path.join(OUT_DIR, id, MANIFEST_FILE), "utf-8")
+    ) as DataManifest,
+  ])
+);
 const index: SiteIndex = { version: 1, sites: [] };
-for (const id of served) {
-  const manifest = JSON.parse(
-    readFileSync(path.join(OUT_DIR, id, MANIFEST_FILE), "utf-8")
-  ) as DataManifest;
+for (const [id, manifest] of manifests) {
   const map = manifest.files[SITE_MAP_FILE];
   const tileset = manifest.files[TILESET_FILE];
   const statsPath = path.join(OUT_DIR, id, SITE_STATS_FILE);
@@ -191,7 +196,7 @@ writeFileSync(
   path.join(OUT_DIR, SITE_INDEX_FILE),
   `${JSON.stringify(index, null, 2)}\n`
 );
-publishServerWissen(served);
+publishServerWissen(manifests);
 // Anything else at the top of public/data is a site no longer built, or the
 // single-site layout that came before (its files sat there directly).
 let pruned = 0;
@@ -211,14 +216,11 @@ log(
  * and no other): the index and each tile's directory under its published
  * name. Rewritten whole, so a site no longer built leaves nothing.
  */
-function publishServerWissen(siteIds: readonly SiteId[]): void {
+function publishServerWissen(sites: ReadonlyMap<SiteId, DataManifest>) {
   const root = path.join(process.cwd(), SERVER_WISSEN_DIR);
   rmSync(root, { recursive: true, force: true });
-  for (const id of siteIds) {
+  for (const [id, manifest] of sites) {
     const from = path.join(OUT_DIR, id);
-    const manifest = JSON.parse(
-      readFileSync(path.join(from, MANIFEST_FILE), "utf-8")
-    ) as DataManifest;
     const indexFile = manifest.files[STADTWISSEN_FILE];
     if (!indexFile) {
       continue;

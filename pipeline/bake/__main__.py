@@ -63,6 +63,7 @@ from . import (
     walls,
     windows,
 )
+from .common import site_extent
 from .spec import parse
 
 STEPS = {
@@ -170,22 +171,12 @@ STEPS = {
 SITE_STEPS = ("transit", "landmark-facts", "murals")
 
 
-def site_extent(spec) -> tuple[float, float, float, float]:
-    b = [t.bounds for t in spec.tiles]
-    return (
-        min(x[0] for x in b),
-        min(x[1] for x in b),
-        max(x[2] for x in b),
-        max(x[3] for x in b),
-    )
-
-
 def run_site_step(spec, step: str) -> None:
     if step == "transit":
         if not spec.trams:
             print(f"{spec.site}: the site runs no timetable trams — skipping transit")
             return
-        transit.run_site(spec.raw, spec.data, site_extent(spec), spec.epsg)
+        transit.run_site(spec.raw, spec.data, site_extent(spec.tiles), spec.epsg)
     elif step == "landmark-facts":
         # the nameplates' facts for the landmarks the tiles' step matched
         landmark_facts.run_site(spec.raw, spec.data, spec.site)

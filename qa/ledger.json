@@ -400,29 +400,29 @@
   },
   "code": {
     "product": {
-      "total": 169007,
-      "app": 68735,
-      "lib": 47868,
-      "components": 1418,
-      "scripts": 15309,
-      "pipeline/bake": 35677
+      "total": 168661,
+      "app": 68695,
+      "lib": 47709,
+      "components": 1353,
+      "scripts": 15301,
+      "pipeline/bake": 35603
     }
   },
   "browser": {
     "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
       "files": 53,
-      "gzip": 1157424,
+      "gzip": 1157084,
       "workerOnly": {
         "files": 10,
-        "gzip": 34172
+        "gzip": 34156
       }
     },
     "phoneLiteSpawnCache": {
       "bytes": 122543302,
       "contents": {
-        "city_33412_5656_2_sn_q0_far.glbp.gz": 952415,
         "city_33412_5656_2_sn_q0.glbp.gz": 2266232,
+        "city_33412_5656_2_sn_q0_far.glbp.gz": 952415,
         "terrain_33412_5656_2_sn_l0.glbp.gz": 94607144,
         "terrain_33412_5656_2_sn_l1.glbp.gz": 24717511
       }

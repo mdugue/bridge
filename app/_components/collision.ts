@@ -244,11 +244,6 @@ export function createCityCollider(
   const localRay = new Ray();
   const point = new Vector3();
   const normal = new Vector3();
-  /**
-   * The nearest hit of a vertical ray through (x, z), either face side (a
-   * roof seen from inside a building is a back face): its world height and
-   * whether its face looks up.
-   */
   /** The mesh's frame when a vertical ray through (x, y, z) can meet it,
    *  its BVH ready. */
   const reachable = (
@@ -273,6 +268,11 @@ export function createCityCollider(
     return withBvh(target as Mesh) ? frame : null;
   };
 
+  /**
+   * The nearest hit of a vertical ray through (x, z), either face side (a
+   * roof seen from inside a building is a back face): its world height and
+   * whether its face looks up.
+   */
   const vertical = (
     x: number,
     y: number,

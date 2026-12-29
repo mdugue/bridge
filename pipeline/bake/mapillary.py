@@ -64,7 +64,7 @@ import shapely
 from pyproj import Transformer
 
 from . import lamps
-from .common import Tile, column, feature, write_geojson
+from .common import Tile, column, feature, write_atomic, write_geojson
 from .dop_light import solar_position
 from .furniture import Gate
 from .net import _request
@@ -177,12 +177,9 @@ def fetch(tile: Tile) -> None:
         for f in data:
             if f.get("object_value") in KINDS:
                 features[f["id"]] = compact(f)
-    path.parent.mkdir(parents=True, exist_ok=True)
     retrieved = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
     doc = {"retrieved": retrieved, "licence": ATTRIBUTION, "features": list(features.values())}
-    part = path.with_suffix(".part")
-    part.write_text(json.dumps(doc))
-    part.replace(path)
+    write_atomic(path, json.dumps(doc))
 
 
 def merged(points: np.ndarray, radius: float) -> np.ndarray:

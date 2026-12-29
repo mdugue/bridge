@@ -350,8 +350,12 @@ export function panned(view: ModelView, dxPx: number, dyPx: number): Xyz {
   return sub(view.pivot, onGround);
 }
 
-/** The screen's right and its up, flattened onto the ground (unit, world). */
-export function groundAxes(view: ModelView): { right: Xyz; ahead: Xyz } {
+/** The screen's right and its up, flattened onto the ground (unit, world):
+ *  a view's, or a Schnitt's cut-out's (section.ts). */
+export function groundAxes(view: Pick<ModelView, "turnDeg">): {
+  right: Xyz;
+  ahead: Xyz;
+} {
   const h = view.turnDeg * DEG2RAD;
   return {
     right: { x: Math.cos(h), y: 0, z: Math.sin(h) },
