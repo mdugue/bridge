@@ -11,6 +11,13 @@ import {
 
 /** How often a frame's GPU time is taken (ms): a few per beat. */
 const GPU_TIME_READ_MS = 250;
+/**
+ * three r188's timer spans a frame's first pass to its last, the GPU's
+ * waits for the next `render()`'s commands included. Within this much of
+ * the render call's own time, the GPU kept pace with the thread feeding
+ * it, and the span is only an upper bound of its own time.
+ */
+const PACED_SPAN = 1.25;
 
 export interface FrameMeterContext {
   renderer: WebGPURenderer;
@@ -78,6 +85,7 @@ export function createFrameMeter(ctx: FrameMeterContext): FrameMeter {
   // time: a slow GPU's answer is waited for.
   const timer = ctx.timesGpu ? new GPUTimer(renderer) : null;
   let gpu: "idle" | "timing" | "reading" = "idle";
+  let timedFrom = 0;
   let lastDrawnAt: number | undefined;
 
   const beginGpuTime = (now: number) => {
@@ -86,6 +94,7 @@ export function createFrameMeter(ctx: FrameMeterContext): FrameMeter {
     }
     timer.begin();
     gpu = "timing";
+    timedFrom = now;
   };
 
   const endGpuTime = (now: number) => {
@@ -94,13 +103,14 @@ export function createFrameMeter(ctx: FrameMeterContext): FrameMeter {
     }
     gpu = "reading";
     gpuReadDue = now + GPU_TIME_READ_MS;
+    const renderMs = now - timedFrom;
     void timer
       .end()
       .then((result) => {
         // null where the backend cannot time; 0 for a frame with no pass
         if (result && result.delta > 0) {
           frameTiming.gpu(result.delta);
-          resolution?.gpu(result.delta);
+          resolution?.gpu(result.delta, result.delta <= renderMs * PACED_SPAN);
         }
         return null;
       })

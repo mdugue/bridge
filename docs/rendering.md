@@ -987,7 +987,12 @@ minutes): that rate is capped by the browser — an iPhone's Low Power Mode
 within 4 s of a step down, where the GPU's sampled frame times say for two
 windows that the finer step fits under 75 % of the floor; Safari has none,
 so there it tries a step up after 8 s of calm and waits twice as long each
-time it had to come back (up to two minutes). The window after a change is
+time it had to come back (up to two minutes). Since three r188 a sampled
+time spans the frame's first pass to its last, the GPU's waits for the
+next `render()`'s commands included: where it ends within a quarter of
+the render call's own time, the GPU kept pace with the thread and the
+span only bounds its time from above, so it can say a step fits but not
+that it does not (then as on Safari; `frame-meter.ts`, `PACED_SPAN`). The window after a change is
 not judged. Each step resizes the post stack's targets — between two
 compiles, a frame or two later if one is in flight (`betweenCompiles`,
 see "Workarounds for upstream bugs") — hence the windows;
@@ -1375,7 +1380,7 @@ cabled Web Inspector) print it as one line:
   the frame callback on the main thread (mean / slowest), the render call
   inside it (three encoding and submitting the passes), the GPU's time of a
   frame sampled four times a second (three's `GPUTimer`, from its first
-  pass to its last; only where the adapter offers `timestamp-query` —
+  pass to its last, its waits for the render call included; only where the adapter offers `timestamp-query` —
   Chromium's WebGPU, not Safari — and the frames in between write no
   timestamps),
   the fastest rate the loop ran (the 10th percentile of its frame
