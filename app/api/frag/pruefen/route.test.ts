@@ -89,7 +89,7 @@ test("plans the cases, asks one with the scripted model and judges it", async ()
     art: "urteil",
     site: "dresden",
     provider: "anthropic",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     token: "",
     fall: c,
     antwort,

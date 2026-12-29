@@ -50,13 +50,13 @@ export interface AskProviderDef {
   prefix: string;
 }
 
-// The curated models (October 2026): each maker's fast one first, then
+// The curated models (December 2026): each maker's fast one first, then
 // its most thorough, every one with tool calls. A gateway names them
 // `maker/model`, with dots for Anthropic's dashes.
 const CLAUDE = [
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", hint: "schnell" },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", hint: "ausgewogen" },
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5", hint: "gründlich" },
+  { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", hint: "ausgewogen" },
+  { id: "claude-opus-5-6", label: "Claude Opus 5.6", hint: "gründlich" },
 ].map((m) => ({ ...m, maker: "Anthropic" as const }));
 const GPT = [
   { id: "gpt-6-luna", label: "GPT-6 Luna", hint: "schnell" },
@@ -138,6 +138,29 @@ export function isAskProvider(value: unknown): value is AskProviderId {
 /** Whether `model` is one the picker offers for `provider`. */
 export function isAskModel(provider: AskProviderId, model: unknown): boolean {
   return ASK_PROVIDER_BY_ID[provider].models.some((m) => m.id === model);
+}
+
+/** A model's line: its id without the version at its end. */
+const modelLine = (id: string) => id.replace(/[-.\d]+$/u, "");
+
+/**
+ * The model the picker offers for a stored choice: the same one, else the
+ * newer one of its line (Sonnet 5.5 → 5.6), else the provider's first.
+ */
+export function offeredAskModel(
+  provider: AskProviderId,
+  model: unknown
+): string {
+  const { models } = ASK_PROVIDER_BY_ID[provider];
+  if (typeof model !== "string") {
+    return models[0].id;
+  }
+  const line = modelLine(model);
+  return (
+    models.find((m) => m.id === model) ??
+    models.find((m) => modelLine(m.id) === line) ??
+    models[0]
+  ).id;
 }
 
 /**
