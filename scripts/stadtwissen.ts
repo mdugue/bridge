@@ -163,20 +163,18 @@ switch (command) {
     break;
   }
   case "nah": {
-    const [x, y, r = "80"] = args.map(Number);
-    for (const line of nearby(index.landmarks, x, y, Number(r) * 3).flatMap(
-      landmark
-    )) {
+    const [x, y, r = 80] = args.map(Number);
+    for (const line of nearby(index.landmarks, x, y, r * 3).flatMap(landmark)) {
       out(line);
     }
-    for (const mon of nearby(monuments(), x, y, Number(r))) {
+    for (const mon of nearby(monuments(), x, y, r)) {
       out(monument(mon));
     }
     for (const bld of nearby(
       buildings().filter((b) => b.name !== undefined || b.wd !== undefined),
       x,
       y,
-      Number(r)
+      r
     )) {
       out(building(bld));
     }

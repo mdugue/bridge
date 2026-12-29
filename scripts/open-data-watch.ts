@@ -482,10 +482,7 @@ async function main() {
   const parts = await Promise.all([
     serviceFindings(providers),
     providers.has("sn") ? basisDlmFinding().then((f) => [f]) : [],
-    ...sites.map(async (site) => [
-      ...(await editionFindings(site)),
-      ...(await osmFindings(site, now)),
-    ]),
+    ...sites.flatMap((site) => [editionFindings(site), osmFindings(site, now)]),
   ]);
   const findings = parts.flat();
   process.stdout.write(
