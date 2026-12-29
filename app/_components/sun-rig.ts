@@ -172,7 +172,7 @@ function createSkyDome(scene: Scene): SkyDome {
   // whitening a quarter of the sky.
   sky.mieDirectionalG.value = 0.82;
   // SkyMesh's procedural clouds (an fbm of a noise texture three bakes once,
-  // 512² of one byte with mips, sun-tinted) drift on TSL `time`. Softened
+  // 512² of half floats with mips, ≈ 0.7 MB, sun-tinted) drift on TSL `time`. Softened
   // toward pale watercolour washes (not cotton balls), and slow — a
   // barely-moving Dresden sky. Only sky pixels (direction.y > 0) read it.
   sky.cloudCoverage.value = 0.3;
