@@ -137,7 +137,7 @@ export const ashlar = Fn(
 
 /** The deck's frame at the fragment, or zeros where the mesh has none. */
 const deckFrame = Fn((builder) =>
-  builder.geometry.hasAttribute("aDeck")
+  builder.geometry?.hasAttribute("aDeck")
     ? attribute("aDeck", "vec4")
     : vec4(0, 0, 0, 0)
 ) as unknown as () => V4;
