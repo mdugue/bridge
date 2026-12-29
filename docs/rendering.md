@@ -984,10 +984,15 @@ canvas up, the HUD staying sharp. A step that did not make the frames a
 tenth faster goes back and none is tried for 30 s (doubling to five
 minutes): that rate is capped by the browser — an iPhone's Low Power Mode
 — not drawn by the GPU. It steps back up only while the rate holds, never
-within 4 s of a step down, where the GPU's timestamp queries say for two
+within 4 s of a step down, where the GPU's sampled frame times say for two
 windows that the finer step fits under 75 % of the floor; Safari has none,
 so there it tries a step up after 8 s of calm and waits twice as long each
-time it had to come back (up to two minutes). The window after a change is
+time it had to come back (up to two minutes). Since three r188 a sampled
+time spans the frame's first pass to its last, the GPU's waits for the
+next `render()`'s commands included: where it ends within a quarter of
+the render call's own time, the GPU kept pace with the thread and the
+span only bounds its time from above, so it can say a step fits but not
+that it does not (then as on Safari; `frame-meter.ts`, `PACED_SPAN`). The window after a change is
 not judged. Each step resizes the post stack's targets — between two
 compiles, a frame or two later if one is in flight (`betweenCompiles`,
 see "Workarounds for upstream bugs") — hence the windows;
@@ -1348,11 +1353,12 @@ stays their measure; the tile cache counts true bytes.
   release is only noted). Disposal steps past such an attribute
   (`disposeGeometry`), and a leaving tile whose dressing still compiles
   has its content freed by the plugin, so the tile renderer's own
-  dispose never meets one. A compile that throws
-  inside three's `compileAsync` leaves three's private pre-compile state
-  set (`_precompilationState` since r187) until the next compile that
-  succeeds (only `ShadowNode.updateBefore` reads it): the shadow map can
-  pause until the next tile compiles.
+  dispose never meets one. (Up to r187 a compile that threw inside
+  `compileAsync` left three's pre-compile state set, pausing the shadow
+  map until the next compile; r188 restores it in a `finally`.) Since
+  r188 the commonest failure, a vertex buffer the GPU had no room for,
+  throws nothing in the compile: the buffer is invalid and the uncaptured
+  `GPUOutOfMemoryError` that follows calls the memory emergency.
 
 **Reading the heartbeat.** The crash trail takes a beat every 2 s; the
 crash card, every report's breadcrumbs and `crashTrail.current()` (in a
@@ -1375,9 +1381,11 @@ cabled Web Inspector) print it as one line:
 - the last frame's draw calls and triangles;
 - where the beat's frames spent their time (`lib/city/frame-timing.ts`):
   the frame callback on the main thread (mean / slowest), the render call
-  inside it (three encoding and submitting the passes), the GPU's time per
-  frame from timestamp queries (`trackTimestamp`; only where the adapter
-  offers `timestamp-query` — Chromium's WebGPU, not Safari),
+  inside it (three encoding and submitting the passes), the GPU's time of a
+  frame sampled four times a second (three's `GPUTimer`, from its first
+  pass to its last, its waits for the render call included; only where the adapter offers `timestamp-query` —
+  Chromium's WebGPU, not Safari — and the frames in between write no
+  timestamps),
   the fastest rate the loop ran (the 10th percentile of its frame
   intervals: 120 on a ProMotion display that it keeps up with) and the
   pixels drawn per frame (millions). A slow page with a short `cpu` and a
@@ -1977,42 +1985,48 @@ what to undo once a release fixes it. The comments at those sites say
 bump of the dependency, check each entry against its release notes, and
 drop the entry with its workaround.
 
-**three r187: `dispose()` waits for the GPU before it destroys the
+**three r187–r188: `dispose()` waits for the GPU before it destroys the
 device.** `Renderer.dispose` ends in the backend's, which first awaits
 the timestamp-query pool's pending read-back (`mapAsync`), queued behind
 every frame and compile the GPU has not run yet, and destroys the device
 only then: 26 s on SwiftShader after a city's boot, with the device, its
 memory and the GPU process held while the page had already left (and the
-worker cut off after 3 s). *Worked around* in `disposeAndDestroy`
+worker cut off after 3 s). Since r188 the pool exists only once a
+`GPUTimer` has timed a frame: the frame meter's, which samples one every
+250 ms while the page keeps its crash trail, as it does by default. *Worked around* in `disposeAndDestroy`
 (`create-app.ts`): the device is destroyed right after `dispose()` is
 called; three's frees then run on a destroyed device, the refused
-read-back is logged once (`THREE.Error resolving queries`), and three
+read-back is logged once (`THREE.WebGPUTimestampQueryPool: Error
+resolving queries`, r188), and three
 ignores a loss for `destroyed`. Teardown takes about 0.1 s. *Once fixed*
 (three destroys the device without waiting for the read-back): call
 `renderer.dispose()` alone again.
 
-**three r187: `compileAsync` is not re-entrant.** Since
-[#34506](https://github.com/mrdoob/three.js/pull/34506) the compile in
-progress lives on the renderer (`_precompilationState`, the call depth,
-the render context) across every await inside a build: a second compile
-in flight resumes inside the first one's state, finishes it for it, and
-the first then throws in `_finishPreCompile` (a null state) or builds
-against the wrong context. *Worked around* by queueing every compile
-behind those in flight (`compileInTurn`, compile-lanes.ts). *Once fixed:*
-`compileInTurn` starts its compile at once; the post stack's
-`releaseWhenSettled`, which lets a dropped view's and a lifted
-Ausschnitt's stand-ins go behind that queue (`dropView`, `releaseCut`),
-then waits for their own compiles instead; re-measure the boot and
-Modell's warm-up. Upstream
-plans to rework this code
-([#35086](https://github.com/mrdoob/three.js/issues/35086), the review of
-[#35092](https://github.com/mrdoob/three.js/pull/35092)); not reported
-yet.
+**three r187: `compileAsync` was not re-entrant — fixed in r188.** In
+r187 the compile in progress lived on the renderer
+(`_precompilationState`, the call depth, the render context) across the
+awaits inside a node build, so a second compile in flight resumed inside
+the first one's state. r188's rewrite
+([#35359](https://github.com/mrdoob/three.js/pull/35359)) builds each
+work item synchronously and restores the renderer around it
+(`_beginPreCompile`/`_finishPreCompile`, in a `finally`): compiles may
+now overlap. *Kept* all the same: every compile still waits for those in
+flight (`compileInTurn`, compile-lanes.ts), for two reasons that are no
+bug. Each call works through its own 8 ms budget before it waits for a
+frame, so N compiles side by side spend up to N × 8 ms of the scene's
+thread a frame while tiles stream in; and `betweenCompiles` (below) needs
+a moment with no compile in flight. Since a node build no longer yields
+inside itself (r187 split it with `buildAsync`), one large build — the
+clay's — now runs in one piece: watch the trail's slowest frame while a
+tile lands on a phone.
 
-**three r187: a canvas pipeline is keyed by the output colour space when
-`compileAsync` builds it.** The work items run after its first await, and
-`getCurrentColorSpace` reads `renderer.outputColorSpace` then, not when the
-compile was called. The nameplate draws onto the canvas with its own
+**three r187–r188: a canvas pipeline is keyed by the output colour space
+when `compileAsync` builds it.** `getCurrentColorSpace` reads
+`renderer.outputColorSpace` as a work item is built, not when the compile
+was called. Since r188 the items up to the call's first yield (8 ms, or
+16 pipelines in flight) are built inside the call, so a small compile —
+the plate's two drawables — usually takes the settings it was called
+with; an item after that yield still reads the frame's. The nameplate draws onto the canvas with its own
 output settings (linear, no tone mapping) and sets them back as its
 compile call returns — held across the await, every frame drawn meanwhile
 would take them (wrong colours, the final pass rebuilt). So its warm-up
@@ -2023,23 +2037,18 @@ names the place). *Once fixed* (the compile takes the output settings
 with its render context): nothing to undo; the first plate builds
 nothing.
 
-**three r187: a compile sets a stale render target.** Since
-[#35191](https://github.com/mrdoob/three.js/pull/35191) each work item of
-`compileAsync` ends by setting the target that was current when the call
-was made — also when it resumes frames later — so a target set for the
-call leaks into the frames drawn meanwhile. *Worked around* in
-`PostStack.render`: the frame sets the scene target itself and ends on
-the canvas, not on the target it found. *Once fixed:* nothing has to go
-(naming the targets stays right); only the comment's reason. Not
-reported yet.
+**three r187: a compile set a stale render target — fixed in r188.** Each
+work item ended by setting the target that was current when the call was
+made, also when it resumed frames later. r188 puts back the target that
+was current as the item began. `PostStack.render` still sets the scene
+target itself and ends on the canvas: naming the targets a frame draws
+into stays right.
 
-**three r187: a `compileAsync` that throws leaves its state set** (no
-`finally` around a work item): see *A failed allocation costs a
-dressing* under [the frame budget](#the-frame-budget). Nothing works
-around it; report it with the first entry.
+**three r187: a `compileAsync` that threw left its state set — fixed in
+r188** (a `finally` around every work item).
 
-**three r187: a compile makes its pipelines from formats it read when
-it was called.** `compileAsync` takes the target's textures into its
+**three r187–r188: a compile makes its pipelines from formats it read
+when it was called.** `compileAsync` takes the target's textures into its
 render context synchronously and makes each pipeline from their GPU
 formats after its awaits. A target resized meanwhile has its textures
 destroyed (`RenderTarget.setSize` disposes it) until the next frame
@@ -2057,10 +2066,12 @@ stack resizes its screen targets only between two compiles
 frames meanwhile drawing them at the old size (a compile always
 settles: on a lost device its pipelines resolve invalid), and a picture
 waits for the size (`sizing`). *Once fixed* (a compile reads the formats when it
-is called, or holds its targets): `setSize` resizes at once. Not
-reported yet.
+is called, or holds its targets): `setSize` resizes at once. Still so in
+r188: the render context and its textures are taken at the call, the
+pipelines made as each item is built. Not reported yet.
 
-**three r187: a compile's first build goes on after the call returns.**
+**three r187: a compile's first build went on after the call returned —
+fixed in r188**, whose builds are synchronous inside their work item.
 Each work item sets its own target as it begins, but the first one
 begins inside the call and its node build goes on in the same task
 after the vertex stage — reading the target then for the fragment's
@@ -2073,22 +2084,25 @@ canvas pipeline was refused (`The fragment stage has fewer output
 components (2) …`, then `setPipeline: invalid RenderPipeline` in its
 frames). *Worked around* by `compileInto` (compile-lanes.ts): every
 compile is started into its target and leaves it set — the frames name
-their own. *Once fixed* (the build takes the target from its work item
-throughout): nothing to undo. Not reported yet.
+their own. Kept in r188: a compile builds for the target current at the
+call, so naming it is how a compile says where it draws.
 
-**three r187: an attribute whose GPU buffer failed to allocate stays
+**three r187–r188: an attribute whose GPU buffer failed to allocate stays
 half made** — its entry without a buffer — and the dispose of its
 geometry throws on it midway (`destroyAttribute`). *Worked around* in
 `three-utils.ts` (`untilThrough`): the dispose is tried again past it.
-*Once fixed:* one dispose. Not looked for upstream yet.
+Since r188 `createAttribute` fills a buffer with `queue.writeBuffer`
+instead of a `mappedAtCreation` mapping, so a GPU out of memory no longer
+throws there: the buffer comes back invalid, and the GPU's word arrives
+as an uncaptured `GPUOutOfMemoryError` (the memory emergency). Only
+WebKit's "Unable to create buffer" (the GPU process gone) still throws
+and leaves the half-made entry. *Once fixed:* one dispose. Not looked
+for upstream yet.
 
-**three r187: SkyMesh ignores a reversed depth buffer.** Its vertex
-node pins the dome to the far plane by `z = w`, which is depth 1, the
-near plane of a reversed buffer. The dome draws after the opaque clay
-without depth write, so it passed the depth test everywhere and painted
-walls, kerbs and river walls sky-blue. *Worked around* in `sun-rig.ts`
-(`createSkyDome`): under `reversedDepthBuffer` the dome's z is 0. *Once
-fixed:* the vertex node stays SkyMesh's own. Not reported yet.
+**three r187: SkyMesh ignored a reversed depth buffer — fixed in r188.**
+Its vertex node pinned the dome to depth 1, the near plane of a reversed
+buffer, so the dome painted walls and kerbs sky-blue; r188 puts it at
+z = 0 there itself, and `sun-rig.ts` keeps SkyMesh's own vertex node.
 
 Changes in three r187 we adapted to and that are meant, not bugs: builds
 are keyed by the kind of camera
@@ -2096,7 +2110,7 @@ are keyed by the kind of camera
 warm-up, `PostStack.warmView`), and PMREMs are cube targets of at least
 256 px a face (the sky reflection's own 64 px cube, `sky-reflection.ts`).
 
-**three r187: `ClusteredLighting` assumes a centred perspective camera.**
+**three r187–r188: `ClusteredLighting` assumes a centred perspective camera.**
 `ClusteredLightsNode` bounds each cluster in view space by
 `ndc · (−z) / projection[0][0]` and ignores the projection's off-centre
 terms, so Modell's parallel camera and the image export's frustum slide
@@ -2104,6 +2118,17 @@ terms, so Modell's parallel camera and the image export's frustum slide
 all. The lamps therefore keep their fixed pool (ADR 0009) rather than
 48 clustered lights on a desktop (tried 2026-10-31: the perspective view
 was right). *Once fixed:* revisit, with the pool's lights fading by rank.
+Not reported yet.
+
+**three r188: the 3DM loader sends no earth anchor.** Its worker sends
+`extractProperties(doc.settings)`, and rhino3dm 9 holds the anchor on
+the file (`doc.earthAnchorPoint`), so a geo-referenced .3dm lost its
+place. *Worked around* in `rhinoWorkerPrelude` (`design-formats.ts`):
+the prelude wraps the library's factory, keeps each file's anchor as
+plain values (its elevation's coordinate system unwrapped, the copy
+freed) and puts it into the settings the worker posts; `rhino-units.ts`
+reads what the height counts from. *Once fixed* (the loader sends
+`extractProperties(doc.earthAnchorPoint)`): drop the factory wrap.
 Not reported yet.
 
 **3d-tiles-renderer 0.5.3: `resetFailedTiles()` alone never asks for a

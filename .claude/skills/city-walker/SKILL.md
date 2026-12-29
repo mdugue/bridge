@@ -54,7 +54,7 @@ wired by hand. The data layers' code stays in the scene chunk: the first `import
 load ≈ 33 KB gz (three leaves the scene's hoisted scope), more than the
 data layers moved (ADR 0040) — measure before splitting one off.
 
-**The renderer** is three r187's `WebGPURenderer` on WebGPU only — a
+**The renderer** is three r188's `WebGPURenderer` on WebGPU only — a
 browser without an adapter gets the no-WebGPU message (the preflight is
 `gpu-support.ts`, the worker's hello checks the adapter). One path: every material is a **TSL node material**, there is no GLSL, no
 `onBeforeCompile`, no WebGLRenderer
@@ -329,7 +329,7 @@ and therefore what keeps builds out of frames:
   in the render object's cache key (its instancing node binds that mesh's
   matrix buffer), so a tile's hundreds of vegetation cells, furniture
   models and lamp parts were hundreds of identical builds, in the scene
-  and in the shadow pass. (r187 shares InstancedMesh builds; every layer's
+  and in the shadow pass. (r187 on shares InstancedMesh builds; every layer's
   nodes, shared buffers and anchors are written for `Instances`, and
   moving back buys nothing measured.) `Instances` (`instancing.ts`) is a plain `Mesh` over an
   `InstancedBufferGeometry` view; the matrices travel as named
@@ -362,13 +362,13 @@ and therefore what keeps builds out of frames:
 - **The scene renders top-level into its own target** (`post-stack.ts`),
   and the `RenderPipeline` reads that target's colour and depth; the
   styles' swap and dressing wrap exactly that render. A build is keyed by
-  the target's attachments and the **kind of camera** (r187; up to r186
+  the target's attachments and the **kind of camera** (r187 on; up to r186
   also by the call depth, so a scene `pass()` nested in the pipeline never
   found what `compileAsync` prepared). The frame names every target it
-  draws into and ends on the canvas, never on the one it found set: a
-  compile in flight sets the target it was called with again after each
-  build it resumes (a three r187 bug: `docs/rendering.md`, "Workarounds
-  for upstream bugs").
+  draws into and ends on the canvas, never on the one it found set (r187
+  set a compile's own target again after each build it resumed; r188
+  fixed that, the rule stays because it costs nothing: `docs/rendering.md`,
+  "Workarounds for upstream bugs").
 - **Compile ahead.** `PostStack.compile(object)` builds and compiles each
   drawable against the scene target (shown and unculled for the call);
   tiles await it in `processTileModel`, dressings compile one
@@ -377,15 +377,17 @@ and therefore what keeps builds out of frames:
   most `COMPILE_WAIT_MS`; a late part (a dressing) hangs only once its
   compile has ended, whatever waited (late-parts.ts). The crowns a date change may switch to are warmed by
   stand-ins (`crownWarmup`). **One compile at a time**: every
-  `compileAsync` goes through `compileInTurn` (compile-lanes.ts) — r187
-  keeps a compile's state (target, call depth, render context) on the
-  renderer around every await inside it, and two in flight resume into
-  each other's state and throw (an upstream bug, worked around until a
-  release fixes it: `docs/rendering.md`, "Workarounds for upstream
-  bugs"). A compile is started through `compileInto`, which leaves its
-  target set (the first build reads it after the call returns), and the
-  post stack's screen targets resize only `betweenCompiles` (a compile
-  in flight makes its pipelines from their formats). Within one call three compiles the GPU
+  `compileAsync` goes through `compileInTurn` (compile-lanes.ts). r187
+  kept a compile's state on the renderer around every await inside it,
+  so two in flight resumed into each other's; r188 builds each item
+  synchronously inside the call and paces the pipelines (8 ms a slice,
+  16 in flight), so the queue now paces compiles and gives
+  `betweenCompiles` its gaps. A compile is started through
+  `compileInto`, which leaves its target set (cheap insurance since r188
+  builds inside the call), and the post stack's screen targets resize
+  only `betweenCompiles` (a compile in flight still makes its pipelines
+  from formats read at the call, r188 too: `docs/rendering.md`,
+  "Workarounds for upstream bugs"). Within one call three compiles the GPU
   pipelines side by side, so a whole set of stand-ins goes in one call
   (`PipelineAnchors.anchorAll`: the Ausschnitt's holds, Modell's warm-up)
   — never real tile objects, which a tile may free mid-call. A queued
@@ -393,7 +395,7 @@ and therefore what keeps builds out of frames:
   waited compiles nothing (`left`, post-stack.ts), and a tile's own
   material anchored as itself leaves its set when the tile frees it
   (`onOwnedGone`, pipeline-anchors.ts). **Modell's
-  parallel camera has builds of its own** (r187: a parallel view's light
+  parallel camera has builds of its own** (r187 on: a parallel view's light
   comes from one fixed direction): `PostStack.warmView` builds them while
   the dolly zoom in runs and for every tile landing while Modell shows;
   `holdCut` holds for Modell's camera. `compileAsync` primes the **main pass only**:
@@ -417,7 +419,7 @@ and therefore what keeps builds out of frames:
   `lib/city/windows.ts` `FACADE_ROOF`).
   3-component snorm8/16 positions and normals are fine (three pads them).
   A plain attribute of 8- or 16-bit integers that is **not normalized**
-  is widened to 32 bits on upload (r187, `WebGPUAttributeUtils`): two or
+  is widened to 32 bits on upload (r187–r188, `WebGPUAttributeUtils`): two or
   four times its bytes. An interleaved buffer is uploaded as it is, has
   ONE typed array, and every view of it takes its format from that
   array (plan 090's *Findings*).
@@ -446,7 +448,7 @@ and therefore what keeps builds out of frames:
 - Things a node material cannot reach, found in the port: the sun's shadow
   map from inside another material (three's public `shadow(light)` builds a
   second shadow node with its own map); `SkyMesh`'s own cloud horizon fade (inside its
-  colour node) — the haze band covers it.
+  `SkyNode`) — the haze band covers it.
 - 3DTilesRendererJS loads fine under `WebGPURenderer`; its fade and overlay
   plugins patch GLSL and stay unused.
 
@@ -546,7 +548,7 @@ The map is **four concentric rings** (`sun-rings.ts`,
 | casters' depth | the material itself | no custom depth materials: the shadow pass draws `castShadowPositionNode ?? positionNode` and honours `maskNode` |
 | bias | 1.1 of a ring's texels, per ring, 2.5 m at most | residual cleanup |
 | terrain `castShadow` | **false** | a casting terrain self-shadows into triangle/staircase acne at grazing sun; ground only receives |
-| the map's colour target | none (`RingShadowNode`, set as `sun.shadow.shadowNode`: a depth array in a `count: 0` target, r187) | three's shadow map carries a colour texture of the shadow's `mapType` beside the depth, as large again, though only coloured shadows read it; keep `renderer.shadowMap.transmitted` off |
+| the map's colour target | none (`RingShadowNode`, set as `sun.shadow.shadowNode`: a depth array in a `count: 0` target; three's own map has none either since r188 unless `transmitted`) | three's shadow map carries a colour texture of the shadow's `mapType` beside the depth, as large again, though only coloured shadows read it; keep `renderer.shadowMap.transmitted` off |
 | `shadow.autoUpdate` | false | a ring redraws when it has drifted a fifth of its half-size, the sun moves or a caster changes (`invalidateShadows()`), one a frame, the longest waiting first, the wide two at a distance in time |
 
 Traps of the rings:

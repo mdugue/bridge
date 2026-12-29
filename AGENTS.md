@@ -133,7 +133,7 @@ itself). See ADR 0005.
 - Every `compileAsync` runs in its turn (`compileInTurn`), started into
   its target and leaving it set (`compileInto`); a screen target resizes
   only `betweenCompiles`; a frame names the targets it draws into —
-  workarounds for three r187 bugs
+  workarounds for three r187–r188 bugs
   (`docs/rendering.md`, "Workarounds for upstream bugs"). Builds are per
   kind of camera: Modell's parallel camera has its own
   (`PostStack.warmView`).
