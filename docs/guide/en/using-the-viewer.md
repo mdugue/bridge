@@ -548,7 +548,10 @@ The button in the corner opens a panel with three tabs.
   Google Gemini, OpenRouter or the Vercel AI Gateway; the picker offers
   a fast and a thorough model per maker) and at your cost, mostly under a
   cent per question; the key stays in your browser
-  ([privacy](/datenschutz#frag-die-stadt)). Also from *Fragen* in the
+  ([privacy](/datenschutz#frag-die-stadt)). How well the models answer
+  is measured on a test bench:
+  [How well Frag die Stadt answers](./answer-quality.md). Also from
+  *Fragen* in the
   toolbar. As a **voice guide**: *Sprechen* takes a question by
   microphone (where the browser recognises speech), *Vorlesen* reads the
   answers aloud (switched on, the last one at once), and the *Hörmodus*

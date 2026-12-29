@@ -581,7 +581,9 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   die Auswahl nennt je Hersteller ein schnelles und ein gründliches
   Modell) und auf deine
   Kosten, meist unter einem Cent je Frage; der Schlüssel bleibt in
-  deinem Browser ([Datenschutz](/datenschutz#frag-die-stadt)). Auch über
+  deinem Browser ([Datenschutz](/datenschutz#frag-die-stadt)). Wie gut
+  die Modelle antworten, misst ein Prüfstand:
+  [Wie gut Frag die Stadt antwortet](./answer-quality.md). Auch über
   *Fragen* in der Werkzeugleiste. Als **Sprachführer**: *Sprechen* nimmt
   eine Frage per Mikrofon an (wo der Browser Sprache erkennt),
   *Vorlesen* liest die Antworten vor (eingeschaltet gleich die letzte),
