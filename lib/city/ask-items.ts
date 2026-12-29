@@ -49,6 +49,7 @@ import {
 } from "./furniture";
 import { epsgToWorld } from "./ground-clamp";
 import type { RecenterOffset } from "./ground-clamp";
+import { reliefHeight } from "./inquiry-features";
 import type { CanopyInquiry, FeatureInquiry } from "./inquiry-features";
 import { armOffset, postHeight } from "./lamps";
 import { monumentMarker, pointBasinRadius, ringCentre } from "./monuments";
@@ -334,10 +335,6 @@ export function packedCylinderSets(
   });
 }
 
-/** The measured form's height (m), when the bake measured one. */
-const reliefTop = (p: NonNullable<MonumentFeature["properties"]>) =>
-  p.relief && p.relief.dm.length > 0 ? Math.max(...p.relief.dm) / 10 : 0;
-
 /** The monument's solid: a basin's prism, else a cylinder over its point. */
 function monumentSolid(
   f: MonumentFeature,
@@ -356,16 +353,14 @@ function monumentSolid(
   if (y === null) {
     return null;
   }
-  const top = reliefTop(p);
+  // the measured form's height (m), when the bake measured one
+  const top = reliefHeight(p) ?? 0;
   if (ring) {
     return {
       position: [ex, ey],
       solid: {
         prism: {
-          ring: ring.map(([x, yy]) => {
-            const w = epsgToWorld(x, yy, ctx.offset);
-            return [w.x, w.z] as const;
-          }),
+          ring: ringXz(ring, ctx.offset),
           y0: y - 0.2,
           y1: y + Math.max(BASIN_RIM, top),
         },
@@ -468,10 +463,7 @@ export function bridgeItems(
       solids: [
         {
           slab: {
-            ring: ring.map(([x, y]) => {
-              const w = epsgToWorld(x, y, ctx.offset);
-              return [w.x, w.z] as const;
-            }),
+            ring: ringXz(ring, ctx.offset),
             y0: Math.min(...heights) - below,
             y1: Math.max(...heights) + DECK_ABOVE,
             topAt,
@@ -675,7 +667,7 @@ function lampSolids(f: LampFeature, ctx: OwnGroundContext): AskSolid[] {
     return [onWall(at, postHeight(f), ctx)].filter((s) => s !== null);
   }
   const post = standing(at, LAMP.r, postHeight(f) + LAMP.over, ctx, p?.deck);
-  if (!post || !("cylinder" in post)) {
+  if (!post) {
     return [];
   }
   return [post, ...armHead(f, post.cylinder.y0 + 0.2, ctx)];

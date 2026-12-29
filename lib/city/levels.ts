@@ -297,20 +297,10 @@ function trappedRuns(
 ): [number, number][] {
   const left = coneExcess(y, d, grade, reach, 1, sign);
   const right = coneExcess(y, d, grade, reach, -1, sign);
-  const trapped = y.map((_, i) => Math.min(left[i], right[i]) >= LEVEL_JUMP_M);
-  const runs: [number, number][] = [];
-  let first = -1;
-  for (let i = 0; i <= y.length; i += 1) {
-    if (i < y.length && trapped[i]) {
-      if (first < 0) {
-        first = i;
-      }
-    } else if (first >= 0) {
-      runs.push([first, i - 1]);
-      first = -1;
-    }
-  }
-  return runs;
+  return runsWhere(
+    y.length,
+    (i) => Math.min(left[i], right[i]) >= LEVEL_JUMP_M
+  );
 }
 
 /**
@@ -330,7 +320,8 @@ export function bridgeJumps(
   opts: LevelOptions
 ): (Level | null)[] {
   const out = levels.map((l) => (l ? { ...l } : null));
-  for (const [from, to] of knownRuns(out)) {
+  // the runs of known levels
+  for (const [from, to] of runsWhere(out.length, (i) => out[i] !== null)) {
     const idx = Array.from({ length: to - from + 1 }, (_, k) => from + k);
     const d = idx.map((i) => samples[i].d);
     for (const [mode, sign, reach] of [
@@ -384,12 +375,13 @@ function coverCuts(
   }
 }
 
-/** The runs of consecutive known levels: [first, last] index pairs. */
-function knownRuns(levels: readonly (Level | null)[]): [number, number][] {
+/** The runs of consecutive indices under `n` where `on` holds: [first,
+ *  last] index pairs. */
+function runsWhere(n: number, on: (i: number) => boolean): [number, number][] {
   const runs: [number, number][] = [];
   let first = -1;
-  for (let i = 0; i <= levels.length; i += 1) {
-    if (i < levels.length && levels[i]) {
+  for (let i = 0; i <= n; i += 1) {
+    if (i < n && on(i)) {
       if (first < 0) {
         first = i;
       }
@@ -480,18 +472,7 @@ export function modeRuns(
   levels: readonly (Level | null)[],
   mode: LevelMode
 ): [number, number][] {
-  const runs: [number, number][] = [];
-  let first = -1;
-  for (let i = 0; i <= levels.length; i += 1) {
-    const on = i < levels.length && levels[i]?.mode === mode;
-    if (on && first < 0) {
-      first = i;
-    } else if (!on && first >= 0) {
-      runs.push([first, i - 1]);
-      first = -1;
-    }
-  }
-  return runs;
+  return runsWhere(levels.length, (i) => levels[i]?.mode === mode);
 }
 
 /**

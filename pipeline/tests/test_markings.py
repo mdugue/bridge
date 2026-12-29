@@ -27,7 +27,6 @@ from bake.markings import (
     crossing_kind,
     cycle_lane_bits,
     cycle_sides,
-    has_centre_line,
     index_raster,
     is_red_track,
     junctions,
@@ -59,11 +58,11 @@ def test_signal_direction_and_lane_tags():
     assert cycle_sides('"cycleway:right"=>"lane"') == (True, False)
     assert cycle_sides('"cycleway:both"=>"lane"') == (True, True)
     assert cycle_sides('"cycleway"=>"lane","oneway"=>"yes"') == (True, False)
-    assert has_centre_line("secondary", '"lanes"=>"2"')
-    assert not has_centre_line("secondary", '"lanes"=>"2","oneway"=>"yes"')
-    assert not has_centre_line("residential", '"lanes"=>"2"')
-    assert not has_centre_line("tertiary", '"lanes"=>"1"')
-    assert not has_centre_line("primary", '"lanes"=>"2","lane_markings"=>"no"')
+    assert centre_bits("secondary", '"lanes"=>"2"')
+    assert not centre_bits("secondary", '"lanes"=>"2","oneway"=>"yes"')
+    assert not centre_bits("residential", '"lanes"=>"2"')
+    assert not centre_bits("tertiary", '"lanes"=>"1"')
+    assert not centre_bits("primary", '"lanes"=>"2","lane_markings"=>"no"')
 
 
 def test_a_way_split_in_two_is_no_junction_a_side_street_is():

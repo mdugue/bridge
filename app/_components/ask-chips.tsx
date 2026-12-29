@@ -31,22 +31,16 @@ export interface AnswerChips {
   steps: OperateStep[];
 }
 
-interface ToolCallPart {
-  input?: unknown;
-  name: string;
-  output?: unknown;
-  type: "tool-call";
-}
-
 /** The centre a neighbourhood search took: the one it was given, or —
  *  round the visitor — the one its result names. */
-function nearCentre(call: ToolCallPart): { x: number; y: number } | null {
-  const input = (call.input ?? {}) as Record<string, unknown>;
+function nearCentre(
+  input: Record<string, unknown>,
+  output: unknown
+): { x: number; y: number } | null {
   if (typeof input.x === "number" && typeof input.y === "number") {
     return { x: input.x, y: input.y };
   }
-  const mitte = (call.output as { mitte?: { x?: unknown; y?: unknown } })
-    ?.mitte;
+  const mitte = (output as { mitte?: { x?: unknown; y?: unknown } })?.mitte;
   return typeof mitte?.x === "number" && typeof mitte.y === "number"
     ? { x: mitte.x, y: mitte.y }
     : null;
@@ -86,18 +80,22 @@ export function answerChips(answer: readonly UIMessage[]): AnswerChips {
     near: null,
     steps: [],
   };
-  const calls: ToolCallPart[] = answer.flatMap((m) =>
-    m.parts.flatMap((p) => (p.type === "tool-call" ? [p] : []))
+  // each call's input read as an object, once
+  const calls = answer.flatMap((m) =>
+    m.parts.flatMap((p) =>
+      p.type === "tool-call"
+        ? [{ ...p, input: (p.input ?? {}) as Record<string, unknown> }]
+        : []
+    )
   );
-  for (const call of calls) {
-    const input = (call.input ?? {}) as Record<string, unknown>;
-    if (call.name === "zeige" && Array.isArray(input.ziele)) {
+  for (const { input, name, output } of calls) {
+    if (name === "zeige" && Array.isArray(input.ziele)) {
       out.places = input.ziele
         .map(placeOf)
         .filter((p): p is AskPlace => p !== null);
       out.onFoot = input.aus_der_luft === false;
-    } else if (call.name === "in_der_naehe") {
-      const at = nearCentre(call);
+    } else if (name === "in_der_naehe") {
+      const at = nearCentre(input, output);
       if (!at) {
         continue;
       }
@@ -108,20 +106,14 @@ export function answerChips(answer: readonly UIMessage[]): AnswerChips {
         x: Math.round(at.x),
         y: Math.round(at.y),
       };
-    } else if (call.name === "vorschlaege" && Array.isArray(input.fragen)) {
+    } else if (name === "vorschlaege" && Array.isArray(input.fragen)) {
       out.questions = input.fragen
         .filter((q): q is string => typeof q === "string" && q.trim() !== "")
         .filter((q, i, all) => all.indexOf(q) === i)
         .slice(0, 3);
     }
   }
-  out.steps = viewSteps(
-    calls.map((c) => ({
-      name: c.name,
-      input: (c.input ?? {}) as Record<string, unknown>,
-      output: c.output,
-    }))
-  );
+  out.steps = viewSteps(calls);
   return out;
 }
 

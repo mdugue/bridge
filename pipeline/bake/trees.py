@@ -586,14 +586,6 @@ def _disc(ndom: np.ndarray, r: int, c: int, reach: int) -> np.ndarray:
     return ndom[r0:r1, c0:c1][yy**2 + xx**2 <= reach * reach]
 
 
-def _disc_max(ndom: np.ndarray, r: int, c: int, reach: int) -> float:
-    """The highest nDOM texel within `reach` texels of (r, c), the masked
-    (NaN: a roof, a bridge) left out; 0 where none is left."""
-    vals = _disc(ndom, r, c, reach)
-    vals = vals[np.isfinite(vals)]
-    return float(vals.max()) if vals.size else 0.0
-
-
 def plausible_measure(h: float, d: float | None) -> bool:
     """Whether a height read from the surface model can be the tree's: in
     the bake's range and, with a crown on record, neither far flatter nor

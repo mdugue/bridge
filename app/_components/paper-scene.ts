@@ -372,17 +372,17 @@ function hiddenInPaper(object: Object3D): boolean {
     isMesh?: boolean;
     isPoints?: boolean;
     isSprite?: boolean;
-    material?: Material | Material[];
   };
   if (o.isSprite || o.isPoints || o.isLine) {
     return true;
   }
-  if (!(o.isMesh && o.material)) {
-    return false;
-  }
-  const materials = Array.isArray(o.material) ? o.material : [o.material];
+  const materials = materialsOf(object);
   // (a see-through material that draws itself, a data mark, stays)
-  return materials.every((m) => m.transparent && m.userData.paperOwn !== true);
+  return (
+    o.isMesh === true &&
+    materials.length > 0 &&
+    materials.every((m) => m.transparent && m.userData.paperOwn !== true)
+  );
 }
 
 /**
@@ -390,10 +390,7 @@ function hiddenInPaper(object: Object3D): boolean {
  * override (its first material's, for a multi-material mesh).
  */
 function positionNodeOf(object: Object3D): Node | null {
-  const { material } = object as Object3D & {
-    material?: Material | Material[];
-  };
-  const first = Array.isArray(material) ? material[0] : material;
+  const [first] = materialsOf(object);
   const node = (first as { positionNode?: Node | null } | undefined)
     ?.positionNode;
   return node?.isNode === true ? node : null;
@@ -401,14 +398,7 @@ function positionNodeOf(object: Object3D): Node | null {
 
 /** A mesh's materials that draw themselves as paper (`userData.paperOwn`). */
 function paperOwnMaterials(object: Object3D): Material[] {
-  const { material } = object as Object3D & {
-    material?: Material | Material[];
-  };
-  if (!material) {
-    return [];
-  }
-  const materials = Array.isArray(material) ? material : [material];
-  return materials.filter((m) => m.userData.paperOwn === true);
+  return materialsOf(object).filter((m) => m.userData.paperOwn === true);
 }
 
 /** Whether the override would lose `m`'s back. (The clay and a design stay

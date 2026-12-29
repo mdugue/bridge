@@ -416,7 +416,7 @@ def runs_of(trip: dict, feed: dict, tracks: Tracks, cache: dict) -> list[list]:
     """A trip's runs: the stretches of consecutive stops whose legs all
     found their way, as [(stop id, arrival, departure, node path to the
     next stop)…]; a stop off the site or a leg without a way ends a run."""
-    rows = [r for r in trip["times"]]
+    rows = list(trip["times"])
     runs: list[list] = []
     run: list = []
     for (_, sid, arr, dep), nxt in zip(rows, [*rows[1:], None], strict=True):

@@ -167,13 +167,8 @@ if (import.meta.main) {
       ...(step === -1 ? [] : ["--step", args[step + 1] ?? ""]),
       ...(jobs === -1 ? [] : ["--jobs", args[jobs + 1] ?? ""]),
       ...(tiles.length > 0 ? ["--tile", ...tiles] : []),
-      ...args.filter(
-        (a) =>
-          a === "--lsc" ||
-          a === "--research" ||
-          a === "--force" ||
-          a === "--without-osm"
-      ),
+      // the flags as given: an option the command does not take was refused
+      ...args.filter((a) => a.startsWith("--") && !VALUED.has(a)),
     ],
     { stdio: "inherit", env: { ...process.env, PYTHONPATH: "pipeline" } }
   );

@@ -82,7 +82,6 @@ const windowFile = z.strictObject({
 });
 
 export type FacadeModel = z.infer<typeof facadeModel>;
-export type WallGlass = z.infer<typeof wallGlass>;
 export type WindowWall = z.infer<typeof windowWall>;
 export type WindowFile = z.infer<typeof windowFile>;
 

@@ -25,10 +25,17 @@ export class FormatError extends Error {
   override name = "FormatError";
 }
 
-/** A URL's last path part, as the picked files are named. */
+/** A URL's last path part, as the picked files are named: decoded where
+ *  it is URI-encoded, as written where it is not (an MTL or OBJ names its
+ *  files bare, and a `%` there is no escape). */
 export function baseName(url: string): string {
   const path = url.split(/[?#]/u)[0];
-  return decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
 }
 
 /**

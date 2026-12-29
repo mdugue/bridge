@@ -709,14 +709,8 @@ class Gate:
         return None
 
     def open(self, p: shapely.Point) -> bool:
-        x, y = p.x, p.y
-        if not owns(self.bounds, x, y):
-            return False
-        xmin, ymin, xmax, ymax = self.bounds
-        ch, cw = self.cls.shape
-        c = min(int((x - xmin) / (xmax - xmin) * cw), cw - 1)
-        r = min(int((ymax - y) / (ymax - ymin) * ch), ch - 1)
-        if self.cls[r, c] in BLOCKED:
+        cls = self.cls_at(p.x, p.y)
+        if cls is None or cls in BLOCKED:
             return False
         return self.decks is None or len(self.decks.query(p, predicate="intersects")) == 0
 
@@ -1079,7 +1073,9 @@ def repeater(p: shapely.Point, travel: float, gate: Gate, ways, lines) -> shapel
     if ahead is None:
         return None
     s, half = ahead
-    q = line.interpolate(s + sign * (half + KERB_CLEAR_M + 1.0))
+    # a negative distance would count from the line's end (past its other
+    # end shapely clamps): a way that starts at the junction keeps it there
+    q = line.interpolate(max(s + sign * (half + KERB_CLEAR_M + 1.0), 0.0))
     if gate.deck(q) is not None or not gate.on_road(q):
         return None
     right = (travel + 90.0) % 360
