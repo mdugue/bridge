@@ -120,7 +120,7 @@ export function bakedStand(
     return undefined;
   }
   const days = runs.map((r) => leadingDate(r.dataAsOf));
-  if (days.some((d) => d === undefined)) {
+  if (days.includes(undefined)) {
     return null;
   }
   return days.toSorted((a = "", b = "") => a.localeCompare(b))[0];
