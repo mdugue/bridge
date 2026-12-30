@@ -465,7 +465,7 @@ GLSL and stay unused.
 boot's light stage is through, the pastel frame is the scene, the grading
 and the veil (`finished.bare`). From `startEffects` on the passes build one
 at a time (`post-warmup.ts`), the first a second later, when the load screen
-has gone, then four frames or 0.4 s apart, held back for up to 10 s while the camera
+has gone, then four frames or 0.4 s apart, held back for up to 30 s while the camera
 moves: the contact shadows and
 the antialiasing under the bare picture, which then gives way, then the lens
 blur, which grows in, then the motion blur. All in two frames, their

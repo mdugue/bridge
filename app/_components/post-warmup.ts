@@ -37,7 +37,7 @@ export const WARM_GAP_MS = 400;
 /** How long a moving camera holds the steps back (ms): a step can take a
  *  third of a second on a first visit, which a walk shows and a still
  *  picture does not. */
-export const WARM_HOLD_MS = 10_000;
+export const WARM_HOLD_MS = 30_000;
 
 export interface WarmUp {
   push: (...steps: WarmStep[]) => void;
