@@ -400,11 +400,11 @@
   },
   "code": {
     "product": {
-      "total": 166281,
+      "total": 166406,
       "app": 68582,
       "lib": 46707,
       "components": 1353,
-      "scripts": 14036,
+      "scripts": 14161,
       "pipeline/bake": 35603
     }
   },
