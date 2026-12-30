@@ -463,10 +463,12 @@ GLSL and stay unused.
 
 **The first pictures** draw without all this (since 2026-12-30): until the
 boot's light stage is through, the pastel frame is the scene, the grading
-and the veil (`finished.bare`). Then `startEffects` has a frame build the
-contact shadows and the antialiasing under the bare one, and the frames
-after it the lens blur and the motion blur, one each; the lens grows in once
-its program is there. three makes these programs inside the frame that first
+and the veil (`finished.bare`). From `startEffects` on the passes build one
+at a time (`post-warmup.ts`), the first a second later, when the load screen
+has gone, then four frames or 0.4 s apart: the contact shadows and
+the antialiasing under the bare picture, which then gives way, then the lens
+blur, which grows in, then the motion blur. All in two frames, their
+thirteen programs held an M1 Max up for 2.4 s on a first visit. three makes these programs inside the frame that first
 draws them, and on a visit with an empty shader cache they stood in the GPU
 process's queue before the first building's. A start in a graphic style or
 in Modell draws in full from its first frame.

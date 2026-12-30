@@ -89,6 +89,8 @@ export interface LensBlurInputs {
 export interface LensBlur {
   /** the frame with its depth of field, at the pixel */
   focused: V4;
+  /** its passes in the order they draw, to build one at a time */
+  passes: readonly V4[];
   /** the target the composite is drawn into, each frame it runs */
   composite: Texture;
   /** the frame copy it blurs, idle while it does not run */
@@ -343,8 +345,10 @@ export function createLensBlur(
   if (!(inputTarget && compositeTarget)) {
     throw new Error("lens blur: a pass has no render target");
   }
+  const passes = [input, prefilter, tiles, reach, gather, composite];
   return {
     focused: composite,
+    passes,
     composite: compositeTarget.texture,
     input: inputTarget,
     setSize: (width, height) => {
@@ -364,7 +368,7 @@ export function createLensBlur(
       reach.setSize(tileW, tileH);
     },
     dispose: () => {
-      for (const node of [input, prefilter, tiles, reach, gather, composite]) {
+      for (const node of passes) {
         node.dispose();
       }
     },
