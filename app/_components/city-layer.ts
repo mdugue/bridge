@@ -101,7 +101,7 @@ export interface CityLayer {
    *  page's process (bytes): the mark writes into the texture's data */
   tableBytes: number;
   /** what the tile holds beyond its glTF as the tile cache estimates that
-   *  (tile-stream.ts `calculateBytesUsed`): the table and its texture's
+   *  (tile-stream.ts `bytesBeyondGltf`): the table and its texture's
    *  data on the page, the texture on the GPU, and the two bytes a vertex
    *  the quantised positions are padded with there (`paddedPositionBytes`) */
   heldBytes: number;
