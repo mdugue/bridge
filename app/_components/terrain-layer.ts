@@ -130,7 +130,7 @@ export interface TerrainLayer {
   /**
    * The rasters this level owns itself, each once: only the water sheet's
    * tint, which the tile cache weighs whole (tile-stream.ts
-   * `calculateBytesUsed`). What it holds of the site's is weighed by
+   * `bytesBeyondGltf`). What it holds of the site's is weighed by
    * tile-rasters.ts. The water sheets hang in the content: the renderer
    * weighs them with it.
    */
