@@ -55,7 +55,7 @@ three's renderers run there since r180.
   failed allocation: `workerRejection`).
 - A dependency that reads `window` breaks in the worker: 3DTilesRendererJS
   resolves tileset paths against `window.location`, patched to
-  `globalThis.location` (`patches/3d-tiles-renderer@0.5.4.patch`) until
+  `globalThis.location` (`patches/3d-tiles-renderer@0.5.5.patch`) until
   upstream changes it. three's TextureLoader makes an `<img>`: an OBJ's
   textures decode through `createImageBitmap` (`design-bitmap-texture.ts`),
   and a Rhino file's textures and text dots, which three's 3DMLoader

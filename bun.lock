@@ -5,7 +5,7 @@
     "": {
       "name": "bridge",
       "dependencies": {
-        "3d-tiles-renderer": "0.5.4",
+        "3d-tiles-renderer": "0.5.5",
         "@mdx-js/loader": "^3.1.1",
         "@mdx-js/react": "^3.1.1",
         "@next/mdx": "16.5.3",
@@ -81,11 +81,11 @@
     "sharp",
   ],
   "patchedDependencies": {
-    "3d-tiles-renderer@0.5.4": "patches/3d-tiles-renderer@0.5.4.patch",
+    "3d-tiles-renderer@0.5.5": "patches/3d-tiles-renderer@0.5.5.patch",
     "cityjson-threejs-loader@0.4.0": "patches/cityjson-threejs-loader@0.4.0.patch",
   },
   "packages": {
-    "3d-tiles-renderer": ["3d-tiles-renderer@0.5.4", "", { "dependencies": { "@mapbox/vector-tile": "^2.0.3", "pbf": "^4.0.1", "pmtiles": "^4.3.2" }, "peerDependencies": { "@babylonjs/core": ">=8.0.0", "@babylonjs/loaders": ">=8.0.0", "@react-three/fiber": "^8.17.9 || ^9.0.0", "playcanvas": ">=2.23.0", "react": "^18.3.1 || ^19.0.0", "react-dom": "^18.3.1 || ^19.0.0", "three": ">=0.167.0" }, "optionalPeers": ["@babylonjs/core", "@babylonjs/loaders", "@react-three/fiber", "playcanvas", "react", "react-dom", "three"] }, "sha512-5ZBjJ9A4gKu3OX21umSI+FULDJSB8hGJbl3dwJR1RD1gXKPuGaDsjwOL7+hizhpucvJvGyEdJXnR0LO+b4jh8Q=="],
+    "3d-tiles-renderer": ["3d-tiles-renderer@0.5.5", "", { "dependencies": { "@mapbox/vector-tile": "^2.0.5", "pbf": "^4.0.2", "pmtiles": "^4.5.0" }, "peerDependencies": { "@babylonjs/core": ">=8.0.0", "@babylonjs/loaders": ">=8.0.0", "@react-three/fiber": "^8.17.9 || ^9.0.0", "playcanvas": ">=2.23.0", "react": "^18.3.1 || ^19.0.0", "react-dom": "^18.3.1 || ^19.0.0", "three": ">=0.167.0" }, "optionalPeers": ["@babylonjs/core", "@babylonjs/loaders", "@react-three/fiber", "playcanvas", "react", "react-dom", "three"] }, "sha512-d6UNwdoZbPAcDatyvuX93RrNEPegLoKl6DbzmrFzREqV4riohpUXj5QSN7Pmfv72jc3Z3x75m/jHLsldR/qpdw=="],
 
     "@ag-ui/core": ["@ag-ui/core@1.0.0", "", { "peerDependencies": { "zod": "^3.25.18 || ^4.0.0" }, "optionalPeers": ["zod"] }, "sha512-yCRhsQvb4+lmGMrDsi4TOJxqKpm/kb3H64wwL+Z90jNVrkhy17RErfzsNgybfbjNKLM0nenEDYDVJsZHJJSigQ=="],
 
