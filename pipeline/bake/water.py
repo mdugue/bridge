@@ -57,6 +57,7 @@ from dataclasses import replace
 import numpy as np
 import rasterio
 import shapely
+from affine import Affine
 from PIL import Image
 from rasterio.enums import Resampling
 from rasterio.features import rasterize
@@ -109,7 +110,7 @@ def grid_classes(raster: np.ndarray, n: int) -> np.ndarray:
     return raster[np.ix_(idx, idx)]
 
 
-def read_dgm(tile: Tile) -> tuple[np.ndarray, object]:
+def read_dgm(tile: Tile) -> tuple[np.ndarray, Affine]:
     """The tile's DGM (NaN = NoData) and its transform."""
     with rasterio.open(tile.dgm) as ds:
         z = ds.read(1).astype(np.float32)
@@ -410,7 +411,7 @@ def lift_raster(raise_to: np.ndarray) -> dict | None:
     steps = np.round(raise_to[raised] / 0.05).astype(np.int64)
     levels, index = np.unique(steps, return_inverse=True)
     if len(levels) > 255:
-        keep = np.argsort(-np.bincount(index))[:255]
+        keep = np.argsort(-np.bincount(index), kind="stable")[:255]
         remap = {int(levels[i]): j for j, i in enumerate(sorted(keep))}
         levels = levels[sorted(keep)]
         index = np.array([remap.get(int(v), -1) for v in steps])

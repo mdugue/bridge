@@ -4,6 +4,7 @@ import { SHADOW_RINGS } from "@/lib/city/shadow-rings";
 import { RotateCcwIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { SECTION_LABEL } from "@/components/ui/sidebar";
 import { MAX_SAFETY } from "@/lib/city/gpu-safety";
 import type { SafetyStanding } from "@/lib/city/gpu-safety";
 import { currentSafetyStanding } from "./gpu-safety";
@@ -13,9 +14,6 @@ import {
   tileCacheBytesFor,
 } from "./scene-profile";
 import type { SceneBudget } from "./scene-profile";
-
-const SECTION_LABEL =
-  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
 
 const MB = 1024 * 1024;
 

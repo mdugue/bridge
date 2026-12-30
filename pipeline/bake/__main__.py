@@ -24,6 +24,7 @@ from . import (
     dop_balance,
     dormers,
     edges,
+    facade_colour,
     facades,
     fetch,
     furniture,
@@ -62,6 +63,7 @@ from . import (
     walls,
     windows,
 )
+from .common import site_extent
 from .spec import parse
 
 STEPS = {
@@ -100,6 +102,10 @@ STEPS = {
     # The facade traits per wall (the fetch's trait profiles): the windows
     # and their surrounds the building bake models.
     "windows": windows.run,
+    # The plaster's colour per building on the same panoramas (measured by
+    # the fetch): the hue the building bake gives a wall OSM has no colour
+    # for; after `osm-buildings` and `windows`, whose glass it leaves out.
+    "facade-colour": facade_colour.run,
     "walls": walls.run,
     "stairs": stairs.run,
     "surface": surface.run,
@@ -165,22 +171,12 @@ STEPS = {
 SITE_STEPS = ("transit", "landmark-facts", "murals")
 
 
-def site_extent(spec) -> tuple[float, float, float, float]:
-    b = [t.bounds for t in spec.tiles]
-    return (
-        min(x[0] for x in b),
-        min(x[1] for x in b),
-        max(x[2] for x in b),
-        max(x[3] for x in b),
-    )
-
-
 def run_site_step(spec, step: str) -> None:
     if step == "transit":
         if not spec.trams:
             print(f"{spec.site}: the site runs no timetable trams — skipping transit")
             return
-        transit.run_site(spec.raw, spec.data, site_extent(spec), spec.epsg)
+        transit.run_site(spec.raw, spec.data, site_extent(spec.tiles), spec.epsg)
     elif step == "landmark-facts":
         # the nameplates' facts for the landmarks the tiles' step matched
         landmark_facts.run_site(spec.raw, spec.data, spec.site)
@@ -353,7 +349,9 @@ class Bake:
 # known only once it ran, and the refusal comes before the first step;
 # `took_extract` fails a bake whose step reads the extract while listed
 # here, so the list cannot hide one.
-OSM_FREE = frozenset({"skyview", "roofs", "dormers", "windows", "facades", "plinths", "lamp-water"})
+OSM_FREE = frozenset(
+    {"skyview", "roofs", "dormers", "windows", "facades", "facade-colour", "plinths", "lamp-water"}
+)
 
 
 def reads_osm(step: str) -> bool:

@@ -77,7 +77,7 @@ from PIL import Image
 from pyproj import Transformer
 
 from . import net
-from .common import OSM_ATTRIBUTION, Sampler, owns
+from .common import OSM_ATTRIBUTION, Sampler, owns, site_extent, write_atomic
 from .mural_drawing import drawing
 from .osm import read_extract
 from .osm_buildings import footprints, root_of
@@ -304,11 +304,6 @@ def choose(
 # --- reading the extract --------------------------------------------------------------
 
 
-def site_extent(tiles) -> tuple[float, float, float, float]:
-    b = [t.bounds for t in tiles]
-    return (min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b))
-
-
 def candidates(pbf: Path, extent, epsg: int) -> list[Candidate]:
     """The site's murals in the extract (points and lines), in its CRS."""
     back = Transformer.from_crs(epsg, 4326, always_xy=True)
@@ -328,7 +323,7 @@ def candidates(pbf: Path, extent, epsg: int) -> list[Candidate]:
                 g, lambda xy: np.column_stack(project.transform(xy[:, 0], xy[:, 1]))
             )
             centre = g.centroid if g.geom_type != "Point" else g
-            if not (xmin <= centre.x < xmax and ymin <= centre.y < ymax):
+            if not owns(extent, centre.x, centre.y):
                 continue
             name = fields["name"][i] or tags.get("name") or ""
             out.append(Candidate(f"{prefix}{fields['osm_id'][i]}", str(name), kind, g, tags))
@@ -387,10 +382,7 @@ def _read(path: Path) -> dict:
 
 
 def _write(path: Path, doc: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(path.name + ".part")
-    part.write_text(json.dumps(doc, ensure_ascii=False, indent=1, sort_keys=True))
-    part.replace(path)
+    write_atomic(path, json.dumps(doc, ensure_ascii=False, indent=1, sort_keys=True))
 
 
 def cache_dir(raw: Path) -> Path:
@@ -840,7 +832,7 @@ def write_drawing(source: Path, out_dir: Path, mural_id: str, width: float, heig
     beside murals.json; the fields murals.json gives the drawing."""
     with Image.open(source) as img:
         rgb = img.convert("RGB")
-        px_w = int(min(MAX_PX, round(width * PX_PER_M), rgb.width))
+        px_w = max(1, int(min(MAX_PX, round(width * PX_PER_M), rgb.width)))
         px_h = max(1, round(px_w * height / width))
         # a band photo already has the mural's shape; a whole one is
         # stretched by at most FIT

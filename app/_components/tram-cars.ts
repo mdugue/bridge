@@ -48,7 +48,7 @@ import { mapWidenNode } from "./map-overlay";
 import { deckLift } from "@/lib/city/decks";
 import type { DeckPoly } from "@/lib/city/decks";
 import type { F, V3 } from "./shader-chunks";
-import { sceneMaterial } from "./three-utils";
+import { disposeObject3D, sceneMaterial } from "./three-utils";
 
 /**
  * The trams by timetable (lib/city/tram-timetable.ts; DELFI via gtfs.de,
@@ -264,9 +264,6 @@ function createTrails() {
       across.needsUpdate = true;
       fade.needsUpdate = true;
     },
-    dispose: () => {
-      geo.dispose();
-    },
   };
 }
 
@@ -468,13 +465,12 @@ export function createTramCars(
     group,
     dispose: () => {
       group.removeFromParent();
-      for (const set of sets) {
-        set.geometry.dispose();
-      }
+      // the sets' views and the trails, and their render state (the
+      // materials are the scene's); the parts' own geometries beside
+      disposeObject3D(group);
       for (const { geo } of parts) {
         geo.dispose();
       }
-      trails.dispose();
     },
     update,
   };

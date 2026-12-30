@@ -17,8 +17,9 @@ import {
   tunnelRewrites,
 } from "./crash-reports";
 import type { Payload } from "./crash-reports";
-import { createTrail, pushBeat, pushEvent } from "./crash-trail";
+import { countAnswer, createTrail, pushBeat, pushEvent } from "./crash-trail";
 import type { Trail } from "./crash-trail";
+import { NO_GPU_MESSAGE } from "./no-gpu";
 
 const ID = "0123456789abcdef0123456789abcdef";
 const ctx = {
@@ -233,6 +234,9 @@ test("a problem's level says whether the page survived it", () => {
   expect(level("boot failed", "Die Grafik ist ausgefallen")).toBe("fatal");
   // A boot that gave up on the network is the connection's failure.
   expect(level("boot failed", "network: Load failed")).toBe("error");
+  // A device without a WebGPU adapter was told so: not the viewer's end.
+  expect(level("boot failed", NO_GPU_MESSAGE)).toBe("warning");
+  expect(level("boot failed", NO_GPU_MESSAGE.slice(0, 120))).toBe("warning");
   // An allocation the page shed memory for and survived.
   expect(level("alloc-failed", "RangeError: out of bounds")).toBe("warning");
 });
@@ -483,6 +487,55 @@ test("the summary says where the frames' time went, for the stretch", () => {
   expect(next.frame_gpu_ms).toBeUndefined();
 });
 
+test("Frag die Stadt's answers go out as numbers of the stretch, never words", () => {
+  const trail = page();
+  trail.report = {
+    sid: ID,
+    release: "bridge@abc",
+    environment: "production",
+    problems: 0,
+    ended: false,
+  };
+  trail.report.sent = summaryMark(trail);
+  expect(summaryDue(trail)).toBe(false);
+  countAnswer(trail, {
+    ms: 6000,
+    firstTextMs: 2000,
+    calls: 3,
+    belegt: 3,
+    unbelegt: 1,
+    frei: 2,
+    failed: false,
+  });
+  // a failed one: no first word, nothing to weigh
+  countAnswer(trail, {
+    ms: 2000,
+    calls: 1,
+    belegt: 0,
+    unbelegt: 0,
+    frei: 0,
+    failed: true,
+  });
+  // an answer alone makes a summary due, without a beat in view
+  expect(summaryDue(trail)).toBe(true);
+  expect(summaryReport(trail, ID, ctx).measurements).toMatchObject({
+    ask_answers: { value: 2, unit: "none" },
+    ask_failed: { value: 0.5, unit: "ratio" },
+    ask_answer_s: { value: 4, unit: "second" },
+    ask_first_text_s: { value: 2, unit: "second" },
+    ask_calls: { value: 2, unit: "none" },
+    ask_unbelegt: { value: 0.25, unit: "ratio" },
+  });
+  // The next stretch counts only its own, and one without answers none.
+  trail.report.sent = summaryMark(trail);
+  pushBeat(trail, beat(10, 30));
+  const next = summaryReport(trail, ID, ctx).measurements as Record<
+    string,
+    unknown
+  >;
+  expect(Object.keys(next).filter((k) => k.startsWith("ask_"))).toEqual([]);
+});
+
 const DSN = "https://k3y@o1.ingest.de.sentry.io/42";
 const SHA = "3b74f39d6894e26a36f2b11c18f242c961dc3b69";
 
@@ -518,6 +571,32 @@ test("the site's own path forwards to the DSN's envelope endpoint", () => {
     { source: TUNNEL_PATH, destination: envelopeUrl(DSN) ?? "" },
   ]);
   expect(tunnelRewrites(null)).toEqual([]);
+});
+
+test("a milestone that was a summary's last entry is not reported again", () => {
+  const trail = createTrail(SETUP);
+  trail.report = {
+    sid: ID,
+    release: "bridge@abc",
+    environment: "production",
+    problems: 0,
+    ended: false,
+  };
+  pushEvent(trail, { t: 0, kind: "start" });
+  pushEvent(trail, { t: 3, kind: "first frame" });
+  pushBeat(trail, beat(4, 30));
+  pushEvent(trail, { t: 5, kind: "loaded" });
+  expect(summaryReport(trail, ID, ctx).measurements).toMatchObject({
+    loaded: { value: 5, unit: "second" },
+  });
+  trail.report.sent = summaryMark(trail);
+  pushBeat(trail, beat(6, 30));
+  const next = summaryReport(trail, ID, ctx).measurements as Record<
+    string,
+    unknown
+  >;
+  expect(next.loaded).toBeUndefined();
+  expect(next.first_frame).toBeUndefined();
 });
 
 test("a page that comes back into view is summarised again, for the stretch since", () => {

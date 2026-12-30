@@ -44,7 +44,7 @@ import type { F, V3, V4 } from "./shader-chunks";
  * far it stands out; a Verdachung over it — its height, the wall between
  * it and the opening (or the Fasche), how far it stands out and past.
  */
-export const WINDOW_PARTS = {
+const WINDOW_PARTS = {
   sill: { h: 0.07, proud: 0.07, past: 0.06 },
   frame: { w: 0.11, proud: 0.015 },
   lintel: { h: 0.09, gap: 0.07, proud: 0.1, past: 0.1 },
@@ -98,7 +98,7 @@ export function paneFresnel(fres: F): F {
 /** The wall rolls into the opening at its sides and head over a quarter
  *  round this wide (m): soft plaster, a line of light where the sun
  *  catches it — drawn only where it spans a pixel or more. */
-export const WINDOW_ARRIS_M = 0.06;
+const WINDOW_ARRIS_M = 0.06;
 
 /** What the windows read per fragment (the clay's own nodes). */
 export interface WindowInputs {

@@ -39,6 +39,10 @@ export type OsmBuildingFacts = OsmBuildingRow & {
   /** the material is Wikidata's (a landmark's) or the street photos'
    *  (a glass front, lib/city/photo-glass.ts), where OSM names none */
   materialFrom?: "photos" | "wikidata";
+  /** the plaster's colour the street photos agree on, `#rrggbb`, where OSM
+   *  maps none (lib/city/photo-colour.ts): only its hue and saturation
+   *  are drawn */
+  photoColour?: string;
   /** the Wikidata item of the landmark it belongs to (landmarks.py) */
   wikidata?: string;
 };
@@ -242,7 +246,12 @@ export function inheritedLook(
   root?: OsmBuildingFacts
 ): Pick<
   OsmBuildingFacts,
-  "colour" | "context" | "material" | "materialFrom" | "roof_colour"
+  | "colour"
+  | "context"
+  | "material"
+  | "materialFrom"
+  | "photoColour"
+  | "roof_colour"
 > {
   const from = own?.material ? own : passedToParts(root);
   return {
@@ -251,6 +260,8 @@ export function inheritedLook(
     // where the material came from goes with the material
     material: from?.material,
     materialFrom: from?.materialFrom,
+    // read per Building (facade_colour.py): its parts share it
+    photoColour: own?.photoColour ?? root?.photoColour,
     roof_colour: own?.roof_colour ?? root?.roof_colour,
   };
 }

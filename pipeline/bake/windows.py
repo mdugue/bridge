@@ -240,15 +240,6 @@ def _mean(p: np.ndarray) -> float | None:
     return float(np.nanmean(p)) if np.isfinite(p).any() else None
 
 
-def peakiness(p: np.ndarray) -> float | None:
-    """How far a profile's strongest tenth stands over its median."""
-    q = p[np.isfinite(p)]
-    if len(q) < 10:
-        return None
-    med = float(np.median(q))
-    return float(np.percentile(q, 90) / med - 1) if med > 1e-6 else None
-
-
 def ac_at(p: np.ndarray, lag_m: float | None) -> float | None:
     """The profile's autocorrelation at a lag (m), the best within ±10 %."""
     if lag_m is None:

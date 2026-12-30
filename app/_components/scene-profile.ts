@@ -202,7 +202,7 @@ const GB = 1024 * MB;
  * The largest tile as the tile renderer's cache weighs it: a fine terrain
  * level — its glTF as the renderer estimates it (12.3 MB at the start tile,
  * 15 MB of decoded arrays; ~25 MB for the densest), the rasters its
- * terrain holds (tile-stream.ts `calculateBytesUsed`, the shared ones in
+ * terrain holds (tile-stream.ts `bytesBeyondGltf`, the shared ones in
  * shares: whole once the coarse level has gone) and its dressing's
  * geometry (≲ 20 MB, the trees' instances most of it), with headroom. On
  * the desktop the rasters are the 4096² class raster and the 2048² splat
@@ -244,7 +244,7 @@ const TILE_CACHE_BYTES: Record<
 /**
  * How much tile content the tile renderer keeps, in bytes, weighed as the
  * GPU holds it: the glTF, and the rasters and dressing the tile stream
- * adds (tile-stream.ts `calculateBytesUsed`). Past `max` it unloads tiles
+ * adds (tile-stream.ts `bytesBeyondGltf`). Past `max` it unloads tiles
  * no longer in use, down to `min`, and it asks for no new tile while at or
  * above `max` — so `max` bounds the GPU memory of the tiles, give or take
  * those in flight (which weigh nothing until they land). Before the

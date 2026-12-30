@@ -68,7 +68,7 @@ from . import (
     transit,
 )
 from .citygml import write_cityjson
-from .common import Tile, dlm_complete
+from .common import Tile, dlm_complete, write_atomic
 from .dop_light import flight_file
 from .net import download, fetch_text
 from .osm_source import poly_url, read_record
@@ -152,10 +152,7 @@ def write_flight(dest: Path, days: list[str], provider: str) -> None:
     asks again."""
     if not days:
         raise ValueError("the provider's metadata names no flight day")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_name(dest.name + ".part")
-    part.write_text(json.dumps({"days": sorted(set(days)), "provider": provider}))
-    part.replace(dest)
+    write_atomic(dest, json.dumps({"days": sorted(set(days)), "provider": provider}))
 
 
 def adapter(provider: str) -> Adapter:
@@ -278,6 +275,7 @@ def fetch_tile(spec: Spec, tile: Tile, source: Adapter, lsc: bool = False) -> li
     _try("Mapillary facades", tile, lambda: facades.fetch(tile))
     _try("Mapillary facade traits", tile, lambda: facades.fetch(tile, "traits"))
     _try("Mapillary glass facades", tile, lambda: facades.fetch(tile, "glass"))
+    _try("Mapillary facade colours", tile, lambda: facades.fetch(tile, "colour"))
     _try(
         "Wikidata bridges",
         tile,

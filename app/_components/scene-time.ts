@@ -59,7 +59,7 @@ export function tweenMinutes(from: number, to: number, t: number): number {
 
 /** How often a glide of the hour shows its minute in the HUD (ms): the
  *  scene follows every frame, the sidebar and the card need not. */
-export const GLIDE_HUD_MS = 250;
+const GLIDE_HUD_MS = 250;
 
 export interface FrameGate {
   /** runs now, or once the frame that already ran it is over */

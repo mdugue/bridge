@@ -1,4 +1,5 @@
 import {
+  emptyAsk,
   emptyTiming,
   FPS_BUCKETS,
   firstAt,
@@ -9,6 +10,7 @@ import {
   trailPhase,
 } from "./crash-trail";
 import type {
+  AskSums,
   SummaryMark,
   TimingSums,
   Trail,
@@ -16,6 +18,7 @@ import type {
   TrailEvent,
 } from "./crash-trail";
 import { RESUME_WINDOW_MS } from "./gpu-safety";
+import { NO_GPU_MESSAGE } from "./no-gpu";
 
 /**
  * The viewer's reports to an error tracker, built from the crash trail
@@ -111,9 +114,10 @@ type ReportLevel = "fatal" | "error" | "warning";
  * How bad a problem is: a lost device, a GPU the page could not recover
  * from and a failed boot end the page (fatal) — except a boot that gave
  * up on the network ("network: …", the detail the viewer gives a load it
- * retried in vain), which is the connection's failure, not the viewer's; a
- * failed allocation the page survived is a warning; everything else an
- * error.
+ * retried in vain), which is the connection's failure, not the viewer's,
+ * and one that found no WebGPU adapter (NO_GPU_MESSAGE, as far as the
+ * trail kept it), the device's: a warning, as a failed allocation the
+ * page survived; everything else an error.
  */
 function problemLevel(event: TrailEvent): ReportLevel {
   switch (event.kind) {
@@ -122,6 +126,9 @@ function problemLevel(event: TrailEvent): ReportLevel {
       return "fatal";
     }
     case "boot failed": {
+      if (event.detail && NO_GPU_MESSAGE.startsWith(event.detail)) {
+        return "warning";
+      }
       return event.detail?.startsWith("network:") ? "error" : "fatal";
     }
     case "alloc-failed": {
@@ -642,7 +649,56 @@ function stretch(trail: Trail) {
     fpsSum: (stats?.fpsSum ?? 0) - (sent?.fpsSum ?? 0),
     fps: (stats?.fps ?? []).map((n, i) => n - (sent?.fps[i] ?? 0)),
     timing: timingSince(stats?.timing, sent?.timing),
+    ask: askSince(stats?.ask, sent?.ask),
   };
+}
+
+/** The answers' sums since a mark (all of them without one). */
+function askSince(now: AskSums | undefined, then?: AskSums): AskSums {
+  const a = now ?? emptyAsk();
+  const b = then ?? emptyAsk();
+  return {
+    answers: a.answers - b.answers,
+    failed: a.failed - b.failed,
+    ms: a.ms - b.ms,
+    firstTexts: a.firstTexts - b.firstTexts,
+    firstTextMs: a.firstTextMs - b.firstTextMs,
+    calls: a.calls - b.calls,
+    belegt: a.belegt - b.belegt,
+    unbelegt: a.unbelegt - b.unbelegt,
+    frei: a.frei - b.frei,
+  };
+}
+
+/**
+ * Frag die Stadt's answers in a stretch, as measurements: how many, the
+ * share that failed, the mean time to the first word and to the end, the
+ * mean tool calls, and the share of checked sentences the twin's data did
+ * not bear out (ask-evidence.ts). Counts and times only — no question, no
+ * answer, no model.
+ */
+function askMeasurements(
+  ask: AskSums,
+  measure: (name: string, value: number | undefined, unit: string) => void
+): void {
+  if (ask.answers <= 0) {
+    return;
+  }
+  measure("ask_answers", ask.answers, "none");
+  measure("ask_failed", ask.failed / ask.answers, "ratio");
+  measure("ask_answer_s", ask.ms / ask.answers / 1000, "second");
+  if (ask.firstTexts > 0) {
+    measure(
+      "ask_first_text_s",
+      ask.firstTextMs / ask.firstTexts / 1000,
+      "second"
+    );
+  }
+  measure("ask_calls", ask.calls / ask.answers, "none");
+  const checked = ask.belegt + ask.unbelegt;
+  if (checked > 0) {
+    measure("ask_unbelegt", ask.unbelegt / checked, "ratio");
+  }
 }
 
 /** The frame times' sums since a mark (all of them without one). */
@@ -664,7 +720,11 @@ function timingSince(now: TimingSums | undefined, then?: TimingSums) {
  */
 export function summaryDue(trail: Trail): boolean {
   const sent = trail.report?.sent;
-  return !sent || (trail.stats?.beats ?? 0) > sent.beats;
+  return (
+    !sent ||
+    (trail.stats?.beats ?? 0) > sent.beats ||
+    (trail.stats?.ask?.answers ?? 0) > (sent.ask?.answers ?? 0)
+  );
 }
 
 /** Where a summary sent now leaves the page (`TrailReport.sent`). */
@@ -676,6 +736,7 @@ export function summaryMark(trail: Trail): SummaryMark {
     fpsSum: stats?.fpsSum ?? 0,
     fps: [...(stats?.fps ?? [])],
     timing: stats?.timing ? { ...stats.timing } : undefined,
+    ask: stats?.ask ? { ...stats.ask } : undefined,
     count: (trail.report?.sent?.count ?? 0) + 1,
   };
 }
@@ -699,9 +760,12 @@ export function summaryReport(
       measurements[name] = { value, unit };
     }
   };
+  // A stretch after the first starts past the last summary's last entry:
+  // a milestone at that very moment went out with it.
   const milestone = (name: string, kind: string) => {
     const t = firstAt(trail, kind);
-    measure(name, t !== undefined && t >= part.from ? t : undefined, "second");
+    const inStretch = t !== undefined && (part.index === 0 || t > part.from);
+    measure(name, inStretch ? t : undefined, "second");
   };
   milestone("first_frame", "first frame");
   milestone("loaded", "loaded");
@@ -725,6 +789,7 @@ export function summaryReport(
     measure("heap_max", trail.stats?.maxHeapMB, "megabyte");
     measure("cpu_max", trail.stats?.maxCpuMB, "megabyte");
   }
+  askMeasurements(part.ask, measure);
   return {
     ...base,
     event_id: id,

@@ -49,6 +49,7 @@ import {
 } from "./furniture";
 import { epsgToWorld } from "./ground-clamp";
 import type { RecenterOffset } from "./ground-clamp";
+import { reliefHeight } from "./inquiry-features";
 import type { CanopyInquiry, FeatureInquiry } from "./inquiry-features";
 import { armOffset, postHeight } from "./lamps";
 import { monumentMarker, pointBasinRadius, ringCentre } from "./monuments";
@@ -334,10 +335,6 @@ export function packedCylinderSets(
   });
 }
 
-/** The measured form's height (m), when the bake measured one. */
-const reliefTop = (p: NonNullable<MonumentFeature["properties"]>) =>
-  p.relief && p.relief.dm.length > 0 ? Math.max(...p.relief.dm) / 10 : 0;
-
 /** The monument's solid: a basin's prism, else a cylinder over its point. */
 function monumentSolid(
   f: MonumentFeature,
@@ -356,16 +353,14 @@ function monumentSolid(
   if (y === null) {
     return null;
   }
-  const top = reliefTop(p);
+  // the measured form's height (m), when the bake measured one
+  const top = reliefHeight(p) ?? 0;
   if (ring) {
     return {
       position: [ex, ey],
       solid: {
         prism: {
-          ring: ring.map(([x, yy]) => {
-            const w = epsgToWorld(x, yy, ctx.offset);
-            return [w.x, w.z] as const;
-          }),
+          ring: ringXz(ring, ctx.offset),
           y0: y - 0.2,
           y1: y + Math.max(BASIN_RIM, top),
         },
@@ -468,10 +463,7 @@ export function bridgeItems(
       solids: [
         {
           slab: {
-            ring: ring.map(([x, y]) => {
-              const w = epsgToWorld(x, y, ctx.offset);
-              return [w.x, w.z] as const;
-            }),
+            ring: ringXz(ring, ctx.offset),
             y0: Math.min(...heights) - below,
             y1: Math.max(...heights) + DECK_ABOVE,
             topAt,
@@ -532,19 +524,16 @@ const CLOTH_PICK_M = 0.5;
  *  at EPSG (x, y). A box, not its shape (`toleranceBox`). */
 function clothSolid(
   [ex, ey]: readonly [number, number],
-  mast: AskSolid
-): AskSolid | null {
-  if (!("cylinder" in mast)) {
-    return null; // a mast is always a cylinder (`standing`)
-  }
+  mast: Cylinder
+): AskSolid {
   const yaw = flagYaw(ex, ey);
   // local +X turned by yaw: (cos, −sin) in the scene's x–z; across it
   // (sin, cos)
   const [ax, az] = [Math.cos(yaw), -Math.sin(yaw)];
   const [bx, bz] = [-az * (CLOTH_PICK_M / 2), ax * (CLOTH_PICK_M / 2)];
-  const { x, z } = mast.cylinder;
+  const { x, z } = mast;
   const [fx, fz] = [x + ax * FLAG_CLOTH_L, z + az * FLAG_CLOTH_L];
-  const top = mast.cylinder.y1 - FLAG_BALL;
+  const top = mast.y1 - FLAG_BALL;
   return {
     prism: {
       ring: [
@@ -606,7 +595,7 @@ function standing(
   h: number,
   ctx: OwnGroundContext,
   deck?: number
-): AskSolid | null {
+): { cylinder: Cylinder } | null {
   // on a bridge, its deck's top (pipeline/bake/furniture.py `Decks`)
   const y = deck ?? ctx.treeHeightAt(ex, ey);
   if (y === null) {
@@ -678,7 +667,7 @@ function lampSolids(f: LampFeature, ctx: OwnGroundContext): AskSolid[] {
     return [onWall(at, postHeight(f), ctx)].filter((s) => s !== null);
   }
   const post = standing(at, LAMP.r, postHeight(f) + LAMP.over, ctx, p?.deck);
-  if (!post || !("cylinder" in post)) {
+  if (!post) {
     return [];
   }
   return [post, ...armHead(f, post.cylinder.y0 + 0.2, ctx)];
@@ -923,13 +912,13 @@ function furnitureItem(
     };
     // a flag's cloth its own item, asked as the mast: its box a tolerance,
     // the mast still a thing the lens may focus on
-    const cloth = p.k === "flag" ? clothSolid(at, solid) : null;
-    return cloth
-      ? [
-          { solids: [solid], target },
-          { solids: [cloth], target },
-        ]
-      : [{ solids: [solid], target }];
+    if (p.k !== "flag") {
+      return [{ solids: [solid], target }];
+    }
+    return [
+      { solids: [solid], target },
+      { solids: [clothSolid(at, solid.cylinder)], target },
+    ];
   }
   const ring = f.geometry.coordinates[0];
   const centre = ringCentre(ring);

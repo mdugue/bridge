@@ -345,3 +345,21 @@ test("colours are written as the screen's hex", () => {
   expect(cssColour([0, 0, 0])).toBe("#000000");
   expect(cssColour([0.2159, 0.2159, 0.2159])).toBe("#808080");
 });
+
+test("a brick front the photos gave its hue stays brick, its colour the photos'", () => {
+  const r = rows(
+    ask(
+      object({
+        wall: "photos",
+        context: "brick",
+        storey: "height",
+        windows: "type",
+      })
+    )
+  );
+  expect(r.Material).toMatchObject({ value: "Ziegel, wie die Nachbarschaft" });
+  expect(r.Wandfarbe).toMatchObject({
+    method: "detected",
+    source: "mapillary",
+  });
+});

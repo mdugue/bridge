@@ -110,6 +110,7 @@ import { cn } from "cn";
 import { useSidebar } from "@/components/ui/sidebar";
 import { AnswerChipRows, answerChips, offeredChips } from "./ask-chips";
 import { lastAnswer, shownCalls, useShownEffects } from "./ask-effects";
+import type { AnswerMeasure } from "@/lib/city/crash-trail";
 import type { Operate } from "./ask-effects";
 import { ASK_CARD_ATTR, pageBridge } from "./agent-bridge";
 import type { Bridge } from "./agent-bridge";
@@ -184,6 +185,8 @@ interface Props {
   coarse: boolean;
   /** the answer to it, for the Detailansicht to tell back */
   onCardAnswer?: (answer: CardAnswer) => void;
+  /** an answer ended: its numbers, never its words (crash-trail.ts) */
+  onMeasured?: (measure: AnswerMeasure) => void;
   /** the chat has asked the card's question */
   onCardTaken?: (n: number) => void;
   onClose: () => void;
@@ -207,6 +210,7 @@ const AskCity = ({
   onCardAnswer,
   onCardTaken,
   onClose,
+  onMeasured,
   onPlaces,
   onQuestion,
   onRaised,
@@ -412,6 +416,7 @@ const AskCity = ({
                   onQuestion={onQuestion}
                   onCardAnswer={onCardAnswer}
                   onCardTaken={onCardTaken}
+                  onMeasured={onMeasured}
                   paused={!talking}
                   dictation={dictation}
                   hearing={hearing}
@@ -495,7 +500,7 @@ const AskHead = ({
         </p>
         <h2 className="font-heading text-base leading-tight">
           {askKey
-            ? `${ASK_PROVIDER_BY_ID[askKey.provider].label} · ${askModel(askKey.provider, askKey.model)?.label ?? askKey.model}`
+            ? `${ASK_PROVIDER_BY_ID[askKey.provider].label} · ${modelLabel(askKey)}`
             : "Mit deinem eigenen Schlüssel"}
         </h2>
       </div>
@@ -626,8 +631,7 @@ const AskMenu = ({
       Frag die Stadt schließen
     </SheetMenuItem>
     <p className="mt-1 border-t px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground leading-snug">
-      {ASK_PROVIDER_BY_ID[askKey.provider].label} ·{" "}
-      {askModel(askKey.provider, askKey.model)?.label ?? askKey.model}.{" "}
+      {ASK_PROVIDER_BY_ID[askKey.provider].label} · {modelLabel(askKey)}.{" "}
       {AI_NOTE}
     </p>
   </div>
@@ -1054,6 +1058,7 @@ const Conversation = ({
   onQuestion,
   onCardAnswer,
   onCardTaken,
+  onMeasured,
   paused,
   dictation,
   hearing,
@@ -1075,6 +1080,7 @@ const Conversation = ({
   onQuestion: ((fromCard: boolean) => void) | undefined;
   onCardAnswer: ((answer: CardAnswer) => void) | undefined;
   onCardTaken: ((n: number) => void) | undefined;
+  onMeasured: ((measure: AnswerMeasure) => void) | undefined;
   /** hidden while the key is checked again: a card's question waits */
   paused: boolean;
   dictation: Dictation;
@@ -1273,8 +1279,7 @@ const Conversation = ({
       detach();
     };
   }, [session, bridge, surfaces, selectedBefore, cardAsked]);
-  const modelName =
-    askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
+  const modelName = modelLabel(askKey);
   // the view the answer changed: its notice is set before the loading
   // edge's below (effects run in order), so an answer's selection notice,
   // the newer, stands in front for its while and this one shows after it
@@ -1282,10 +1287,30 @@ const Conversation = ({
   const trial = lastAnswered ? triedOut(lastAnswered.answer) : false;
   const operated = useOperated(bridge, !chat.isLoading);
   useOperatedNotice(notices, bridge, trial, operated && !sheet);
+  // the answer's clock, from its question to its end, across a scene
+  // tool's requests (crash-trail.ts AnswerMeasure)
+  const clock = useRef<AnswerClock | null>(null);
+  const measuredRef = useRef(onMeasured);
+  useEffect(() => {
+    measuredRef.current = onMeasured;
+  });
+  useEffect(() => {
+    const c = clock.current;
+    if (chat.isLoading && c && c.firstText === undefined) {
+      const last = turnsOf(chat.messages).at(-1);
+      const said = last?.answer.some((m) =>
+        m.parts.some((p) => p.type === "text" && p.content.trim() !== "")
+      );
+      if (said) {
+        c.firstText = performance.now();
+      }
+    }
+  }, [chat.isLoading, chat.messages]);
   // the chat's loading edges are the answer's start and end
   const wasLoading = useRef(false);
   useEffect(() => {
     if (chat.isLoading && !wasLoading.current) {
+      clock.current ??= { start: performance.now() };
       session.dispatch({ type: "answerStarted" });
     } else if (!chat.isLoading && wasLoading.current) {
       const text = lastAnswer(chat.messages);
@@ -1306,6 +1331,11 @@ const Conversation = ({
       // (between a scene tool's requests the answer has not ended)
       if (text || failed) {
         sheetRef.current?.onAnswered();
+        stopClock(clock, (c) =>
+          measuredRef.current?.(
+            answerMeasure(chat.messages, briefings, c, failed)
+          )
+        );
       }
       session.dispatch({ type: "answerEnded", text, failed });
       // the card's question: told back once its answer has its text (a
@@ -1325,6 +1355,7 @@ const Conversation = ({
     onCardAnswer,
     modelName,
     cardAsked,
+    briefings,
     onPlaces,
     scene,
     notices,
@@ -1469,14 +1500,7 @@ const Conversation = ({
                   )}
                   {(t.answer.length > 0 || pending) && (
                     <Answer
-                      briefing={
-                        t.question
-                          ? briefings.get(
-                              turns.slice(0, k + 1).filter((u) => u.question)
-                                .length - 1
-                            )
-                          : undefined
-                      }
+                      briefing={t.question ? briefings.get(asked) : undefined}
                       messages={t.answer}
                       onPlace={
                         chat.isLoading
@@ -1874,6 +1898,10 @@ const SendButton = ({
     </Button>
   );
 
+/** A key's model by its name in the catalogue, else by its id. */
+const modelLabel = (key: AskKey): string =>
+  askModel(key.provider, key.model)?.label ?? key.model;
+
 /** The note every answer stands under. */
 const AI_NOTE =
   "Antworten sind von einer KI generiert und können irren; die Zeile über jeder Antwort zeigt, was sie nachgeschlagen hat.";
@@ -2115,11 +2143,11 @@ function triedOut(answer: readonly UIMessage[]): boolean {
   );
 }
 
-/** Keeps what is selected now, for the answer to offer back; nothing
- *  where the scene cannot say (it is gone). */
 /** How long a question waits for the scene to say what is selected (ms). */
 const PICKED_WAIT_MS = 400;
 
+/** Keeps what is selected now, for the answer to offer back; nothing
+ *  where the scene cannot say (it is gone). */
 async function rememberPicked(
   scene: AskScene,
   into: { set: (value: readonly AskTarget[]) => void }
@@ -2194,6 +2222,61 @@ function turnsOf(messages: readonly UIMessage[]): Turn[] {
     }
   }
   return turns;
+}
+
+/** When an answer was asked for and when its first word came (ms, the
+ *  page's clock). */
+interface AnswerClock {
+  start: number;
+  firstText?: number;
+}
+
+/** Ends a running clock, if one runs, and hands it on. */
+function stopClock(
+  clock: { current: AnswerClock | null },
+  ended: (clock: AnswerClock) => void
+): void {
+  const c = clock.current;
+  if (c) {
+    clock.current = null;
+    ended(c);
+  }
+}
+
+/**
+ * The last answer in numbers (crash-trail.ts AnswerMeasure): its time, its
+ * steps, and its sentences weighed as the card shows them — not a word of
+ * the question or the answer.
+ */
+function answerMeasure(
+  messages: readonly UIMessage[],
+  briefings: { get: (i: number) => unknown },
+  clock: AnswerClock,
+  failed: boolean
+): AnswerMeasure {
+  const turns = turnsOf(messages);
+  const last = turns.at(-1);
+  const parts = last ? last.answer.flatMap((m) => m.parts) : [];
+  const texts = parts
+    .map((p) => (p.type === "text" ? p.content : ""))
+    .filter((t) => t.trim() !== "");
+  const briefing = last?.question
+    ? briefings.get(turns.filter((t) => t.question).length - 1)
+    : undefined;
+  const weighed = weighAnswer(texts, evidenceSources(parts, briefing));
+  const count = evidenceCount(weighed);
+  return {
+    ms: performance.now() - clock.start,
+    firstTextMs:
+      clock.firstText === undefined ? undefined : clock.firstText - clock.start,
+    calls: parts.filter(
+      (p) => p.type === "tool-call" && p.name !== "vorschlaege"
+    ).length,
+    belegt: count.belegt,
+    unbelegt: count.unbelegt,
+    frei: weighed.flat().length - count.belegt - count.unbelegt,
+    failed,
+  };
 }
 
 /** What the card says while the model has not answered yet: the steps

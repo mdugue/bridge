@@ -26,6 +26,11 @@ import { SHOPFRONTS_FILE } from "../../lib/city/shopfronts-file";
 import { SMALL_BUILDINGS_FILE } from "../../lib/city/small-buildings-file";
 import { STRUCTURES_FILE } from "../../lib/city/structures-file";
 import { onFormations } from "../../lib/city/track-formation";
+import {
+  FACADE_COLOURS_FILE,
+  facadeColourSource,
+} from "../../lib/city/facade-colours-file";
+import { withPhotoColour } from "../../lib/city/photo-colour";
 import { withPhotoGlass } from "../../lib/city/photo-glass";
 import { WINDOWS_FILE } from "../../lib/city/windows-file";
 import { cityMeshSourceFiles } from "../../lib/city/tile";
@@ -121,7 +126,11 @@ function parseCity(
     ? Object.values(windowFile.buildings).flat()
     : undefined;
   // the walls the street photos read as glass, where no source names one
-  const lut = withPhotoGlass(osmLut, windowFile);
+  // and the hue they agree on, where OSM maps no colour
+  const lut = withPhotoColour(
+    withPhotoGlass(osmLut, windowFile),
+    tileSource(FACADE_COLOURS_FILE, facadeColourSource(SITE, tile))
+  );
   return bakeCityMesh(
     tile,
     doc,
@@ -176,6 +185,7 @@ export async function bakeCity(tile: string): Promise<{
     at(src.dormers),
     at(src.shopfronts),
     at(src.windows),
+    at(facadeColourSource(SITE, tile)),
   ];
   const bake = BAKE_ENTRIES.city;
   // the beds reaching into the tile lower the tops the tracks run on

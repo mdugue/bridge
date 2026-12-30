@@ -42,9 +42,6 @@ export type SceneX = In<number, "scene.x">;
 /** Scene z (Y-up; south). */
 export type SceneZ = In<number, "scene.z">;
 
-/** A projected point as the bakes write it: `[E, N]`. */
-export type EpsgPair = [EpsgX, EpsgY];
-
 /** One site's recenter offset: the projected point at the scene's origin. */
 export interface RecenterOffset {
   cx: number;

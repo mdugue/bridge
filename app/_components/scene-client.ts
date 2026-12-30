@@ -26,7 +26,7 @@ import type {
   SceneApp,
   SceneKeys,
 } from "./create-app";
-import { NO_GPU_MESSAGE } from "./gpu-support";
+import { NO_GPU_MESSAGE } from "@/lib/city/no-gpu";
 import type { ModelHud, ViewMode } from "./model-rig";
 import { plateLetters } from "./nameplate-glyphs";
 import { pageState } from "./page-view";
@@ -246,7 +246,7 @@ export interface StartSceneOptions extends SceneReports {
  * for debugging — `?thread=main` (the QA's A/B) or three's Inspector
  * (`?inspect=1`, which hangs its panel on the page).
  */
-export function sceneThreadOf(search: string): SceneThread {
+function sceneThreadOf(search: string): SceneThread {
   const asked = new URLSearchParams(search).get("thread");
   return asked === "main" || inspectRequested(search) ? "main" : "worker";
 }
