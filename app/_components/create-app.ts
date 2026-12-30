@@ -275,6 +275,7 @@ import { createFrameMeter } from "./frame-meter";
 import { createLoadVeilFollow } from "./load-veil-follow";
 import { frameOf } from "./frame-steps";
 import { createSceneCapture } from "./scene-capture";
+import { bindGroundSwitch } from "./ground-switch";
 import { createGroundReachFollow, reachViewOf } from "./ground-reach-follow";
 import type { GroundReachFollow } from "./ground-reach-follow";
 import { GOVERN_MS, bindTileMemory } from "./tile-memory";
@@ -2043,6 +2044,7 @@ async function bootApp(
     ]
   );
   cleanups.push(() => stream.dispose());
+  const groundSwitch = bindGroundSwitch(stream.tiles);
   // Between the renderer's tiles-load-start and tiles-load-end: registered
   // before the first update, so no transition is missed.
   // Coarser tiles in view before the browser takes the GPU away
@@ -2542,6 +2544,7 @@ async function bootApp(
       stream.tiles.setResolution(streamCamera, width, height);
       stream.tiles.deleteCamera(model);
     }
+    groundSwitch.setParallel(parallel);
     postStack.setModel(parallel);
     sunRig.setParallel(parallel, paperOf(opts.look.get().style));
     if (!parallel && cuts.cutOut()) {

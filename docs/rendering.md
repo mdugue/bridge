@@ -455,7 +455,9 @@ as every other house's do under 6 (`NICHE_PREFILTER_PX`), so a street
 seen along its length does not crawl as the eye moves (a temporal
 antialiasing was built in its place and removed on 2026-11-10: windows
 smeared in a sideways walk and the frame rate dropped on a desktop). There is no tone mapping: the look was tuned
-without it. The GTAO sample count is a construction-time setting (16;
+without it. The effect is built once and shared by every pass that reads it
+(`contact-ao.ts`): three's node is set up again per material, each time as a
+program that differs only in a function's number, and so compiles anew. The GTAO sample count is a construction-time setting (16;
 8 on a phone and in the lite profile). 3DTilesRendererJS's fade and overlay plugins patch
 GLSL and stay unused.
 
@@ -952,7 +954,7 @@ the safety levels 1, 2 and 3:
 | Knob | full · desktop | full · mobile | lite (tests) |
 |---|---|---|---|
 | Tiles | the whole site streams (`tileset.json`), out to the fog's end × 1.1 (`streamFarFor`) | same, but to 2.2 km at most | spawn tile only (`tileset-spawn.json`; `&block=1` streams the site) |
-| Terrain | L0 TIN (±0.15 m) near, L1 512² grid beyond (the switch at ≈ 2.6 km from a tile for a viewport 1080 CSS px high; ≈ 2.1 km on an iPhone in portrait) | same | same |
+| Terrain | L0 TIN (±0.15 m) near, L1 512² grid beyond (on foot and in the air the switch at ≈ 0.8 km from a tile for a viewport 1080 CSS px high, ≈ 0.6 km on an iPhone in portrait; in Modell by the scale, 2.5 m a pixel) | same | same |
 | Shadow rings, four of | 2048² (1024², 1024², 512²) | 900² (900², 360², 360²) | 256² |
 | Shadow camera streams at | 128 px, by day; from level 2 never | never | as the tier |
 | Rasters decoding at once (`RASTER_TURNS`) | 5 | 1 | as the tier |
@@ -1000,9 +1002,16 @@ the trail notes every step (`resolution`), and *Bild speichern* draws at
 the tier's full resolution, the scale taken back after it.
 
 The fine level's reach is the tile renderer's formula: a tile refines when
-its 40 m error exceeds 16 px, at a distance of 40 m × H / (16 px × 2 tan
-27.5°) for a viewport H CSS px high and the 55° field of view — 2.6 km at
-1080 px, 2.1 km at an iPhone's 874; each governor step halves it.
+its error exceeds 16 px, at a distance of error × H / (16 px × 2 tan
+27.5°) for a viewport H CSS px high and the 55° field of view. The tileset
+gives the coarse level 40 m; a perspective view takes 12 m
+(`ground-switch.ts`, since 2026-12-30): 0.78 km at 1080 px, 0.63 km at an
+iPhone's 874; each governor step halves it. The fine level is ≈ 2.5 MB on
+the line and most of a load's work, and at 40 m (2.6 km) five of them came
+with Dresden's first view, now two. What the farther ones showed goes with
+them: beyond the switch the ground has no kerbs, lane lines or furniture,
+and a third of the trees, their crowns √3 wider. Modell's sheets keep the
+40 m, 2.5 m a pixel: a map draws every tree.
 
 What one site tile costs (Dresden, as published; the `.glb.gz` are
 pre-gzipped glTF with meshopt compression and quantised positions):
@@ -1014,7 +1023,7 @@ pre-gzipped glTF with meshopt compression and quantised positions):
 | coarse terrain `terrain_<tile>_l1.glb.gz` | 0.4–0.55 MB | ≈0.53 M (512² grid + skirt) |
 | footprints (minimap) | only on demand, 0.23–0.33 MB (the minimap's picture is one image of the site, 87 kB, not a tile's) | — |
 | class raster 4096² / 2048² | 0.22–0.25 / ≈0.08 MB | — |
-| NDVI raster | 0.2–0.35 MB | — |
+| NDVI raster | ≈ 0.09 MB (0.2–0.35 until 2026-12-30: halved on the wire) | — |
 | paving raster (fine level) | 0.4–0.6 MB | — |
 | edge raster (fine level) | 0.34–0.46 MB | — |
 | kerb stones (in the fine terrain) | ≈ 0.23 MB (the spawn tile; 0.81 MB until 2026-12-30) | 94 k there, on 100 k shared vertices (259 k on 379 k until 2026-12-30, with a back nobody saw and a column every 2.5 m) |
@@ -1055,9 +1064,8 @@ stays their measure; the tile cache counts true bytes.
   asked, +6 while a picture style is on.
 - **Per tile.** A coarse terrain level holds, on every tier, its 1024²
   class raster (1 MiB) and the splat painted from it with its mips (5.3),
-  NDVI (1.3), sky view (1) and horizon (2): ~11 MiB (~30 at 2048², before
-  2026-10-10: the coarse level is a 40 m-error mesh 2.1–2.6 km out, where
-  2 m texels are about a pixel). A phone's tile showing its fine level
+  NDVI (0.3), sky view (0.3) and horizon (0.5): ~8 MiB (~11 until those
+  three were halved on 2026-12-30, ~30 at 2048² before 2026-10-10). A phone's tile showing its fine level
   holds its 2048² class raster and splat (25.3), the NDVI, sky view and
   horizon shared by file with the coarse level (a content root takes its
   rasters by kind from `tile-rasters.ts`, shared by file and weighed a

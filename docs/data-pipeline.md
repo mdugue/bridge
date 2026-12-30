@@ -898,10 +898,10 @@ within ≈ 260 m of the quarter's box (≈ 200 m on a portrait iPhone), so
 the quarter the camera stands in always has its baked buildings and none
 does from the air. Both levels draw with the tile's one object table and
 dress the same way. The terrain refines from
-the 512² grid to the fine TIN (±0.15 m) by screen-space error — at the renderer's 16 px target, 40 m
-switches at ≈ 2.6 km from the tile for a viewport 1080 CSS px high
-(≈ 2.1 km on an iPhone in portrait; `docs/rendering.md`, "The frame
-budget"). Only L0 is
+the 512² grid to the fine TIN (±0.15 m) by screen-space error — at the renderer's 16 px target. The
+file's 40 m is Modell's; on foot and in the air the viewer takes 12 m,
+which switches at ≈ 0.8 km from the tile (`ground-switch.ts`;
+`docs/rendering.md`, "The frame budget"). Only L0 is
 *dressed*: vegetation, lamps, monuments, rails and the water and mist sheets
 are built when a fine terrain tile arrives and leave with it. The root's
 `extras` carry what the viewer needs before any content: the site id, the
@@ -931,16 +931,19 @@ kept, deflated by libdeflate at level 12. A layout slower to read (Paeth's
 filter, planes) is taken only where it saves 5 % over a quicker one: of
 these rasters, planes only for `edges`. The artifact table's `pack`
 names the channels and, for measured light and vegetation, a step the
-values are rounded to. The spawn tile's:
+values are rounded to and a halving (`halve`): each 2 × 2 texels become
+their mean, for the sky view the mean of the open ones, so a roof's low
+cells do not darken the ground beside it (`halved`). The committed files
+stay as baked. The spawn tile's:
 
 | Raster | Committed | Published | Bytes changed |
 |---|---|---|---|
 | `edges` | 1 419 kB | 1 114 kB | none |
 | `surface` | 727 kB | 485 kB | none |
 | `markings` | 189 kB | 143 kB | none |
-| `horizon` | 1 163 kB | 915 kB | rounded to 2 of 255: 0.18° of the far skyline, 0.35° of the near |
-| `svf` | 579 kB | 457 kB | rounded to 2 of 255, from the open sky down |
-| `ndvi` | 375 kB | 262 kB | rounded to 4 of 255 |
+| `horizon` | 1 163 kB | 329 kB | halved to 128² a plane (16 m), rounded to 2 of 255: 0.18° of the far skyline, 0.35° of the near |
+| `svf` | 579 kB | 135 kB | halved to 512² (4 m), rounded to 2 of 255, from the open sky down |
+| `ndvi` | 375 kB | 87 kB | halved to 512² (4 m; the lawns read it at 8 m either way), rounded to 4 of 255 |
 
 ### The glTF content
 

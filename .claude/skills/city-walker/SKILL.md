@@ -882,7 +882,8 @@ a word's low bits and which a hash magnifies into a new value every pixel
 **Tiles come and go.** 3DTilesRendererJS loads and unloads tiles by
 screen-space error (`app/_components/tile-stream.ts`; two terrain levels,
 the coarse one's geometric error is `COARSE_TERRAIN_ERROR` in
-`lib/city/tileset.ts`). Everything a tile brings (dressing, BVH, materials,
+`lib/city/tileset.ts`, lowered for a perspective view by
+`ground-switch.ts`). Everything a tile brings (dressing, BVH, materials,
 textures) is built in the dressing plugin's `processTileModel` and freed in
 its `disposeTile` — never in `bootApp`, or it leaks when the tile unloads.
 Before a tile or its dressing shows, its node materials are built and

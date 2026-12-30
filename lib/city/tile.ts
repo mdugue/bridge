@@ -35,9 +35,9 @@ export function providerRawDir(site: Site): string {
 export const MOBILE_RASTER_PX = 2048;
 
 /**
- * The coarse terrain's edge, on every tier: a 40 m-error mesh shown from
- * ≈ 2.1 km on a phone and ≈ 2.6 km on a desktop — where the fog ends —
- * whose 2 m texels are about a pixel out there. At 2048² its class raster
+ * The coarse terrain's edge, on every tier: shown from ≈ 0.6 km on a phone
+ * and ≈ 0.8 km on a desktop (ground-switch.ts), its 2 m texels are two to
+ * three pixels at the switch and one from ≈ 2 km on. At 2048² its class raster
  * and painted splat held 25 MiB per tile, and most tiles in view are
  * coarse-only.
  */
@@ -113,7 +113,13 @@ export interface TileArtifact {
    *  channels it interleaves, and the steps its values are rounded to,
    *  counted from the end that must stay exact (no skyline, the open sky);
    *  a raster of one exact channel says nothing */
-  pack?: { channels?: 2 | 4; round?: { from: 0 | 255; step: number } };
+  pack?: {
+    channels?: 2 | 4;
+    /** at half its texels a side: of 2 × 2 the mean, or that of the open
+     *  ground among them (a sky view) */
+    halve?: "mean" | "open";
+    round?: { from: 0 | 255; step: number };
+  };
   /** named in the terrain extras (`terrainRasterExtras`, tileset.ts) */
   terrain?: TerrainNaming;
 }
@@ -201,7 +207,7 @@ const ARTIFACTS = {
   canopy: { file: named("canopy", "geojson"), source: true },
   ndvi: {
     file: named("ndvi", "png"),
-    pack: { round: { from: 0, step: 4 } },
+    pack: { halve: "mean", round: { from: 0, step: 4 } },
     terrain: { levels: { 0: ["ndvi"], 1: ["ndvi"] } },
   },
   // Optional: the OSM paving raster (pipeline/bake/surface.py); without
@@ -275,12 +281,12 @@ const ARTIFACTS = {
   // shadow map. Without them the light is as before.
   svf: {
     file: named("svf", "png"),
-    pack: { round: { from: 255, step: 2 } },
+    pack: { halve: "open", round: { from: 255, step: 2 } },
     terrain: { levels: { 0: ["svf"], 1: ["svf"] } },
   },
   horizon: {
     file: named("horizon", "png"),
-    pack: { channels: 4, round: { from: 0, step: 2 } },
+    pack: { channels: 4, halve: "mean", round: { from: 0, step: 2 } },
     terrain: { levels: { 0: ["horizon"], 1: ["horizon"] } },
   },
   // Optional: what street photos say about each building's facade

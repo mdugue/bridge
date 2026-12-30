@@ -9,11 +9,11 @@
       "files": 3
     },
     "tiles": {
-      "bytes": 159141757,
+      "bytes": 142149342,
       "files": 712
     },
     "site": {
-      "bytes": 3498512,
+      "bytes": 3498513,
       "files": 40
     },
     "server": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 9607,
+        "bytes": 9604,
         "files": 1
       },
       "minimap": {
@@ -78,12 +78,12 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13132,
+        "bytes": 13135,
         "files": 1
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2388,
+        "bytes": 2389,
         "files": 1
       },
       "trams": {
@@ -107,62 +107,62 @@
     "far": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 4204691,
+        "bytes": 3120807,
         "files": 14
       },
       "median": {
         "tile": "33410_5654_2_sn",
-        "bytes": 4058297,
+        "bytes": 2829746,
         "files": 14
       },
       "largest": {
         "tile": "33414_5654_2_sn",
-        "bytes": 5294124,
+        "bytes": 3903156,
         "files": 14
       },
       "site": {
-        "bytes": 58747901,
+        "bytes": 41755486,
         "files": 208
       }
     },
     "fine": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 4009245,
+        "bytes": 2925361,
         "files": 27
       },
       "median": {
-        "tile": "33412_5654_2_sn",
-        "bytes": 4192204,
-        "files": 26
+        "tile": "33410_5656_2_sn",
+        "bytes": 3115008,
+        "files": 27
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 5836472,
+        "bytes": 4520789,
         "files": 27
       },
       "site": {
-        "bytes": 64066205,
+        "bytes": 47073790,
         "files": 403
       },
       "phone": {
         "spawn": {
           "tile": "33412_5656_2_sn",
-          "bytes": 3899122,
+          "bytes": 2815238,
           "files": 26
         },
         "median": {
-          "tile": "33412_5654_2_sn",
-          "bytes": 4035064,
-          "files": 25
+          "tile": "33410_5656_2_sn",
+          "bytes": 2955983,
+          "files": 26
         },
         "largest": {
           "tile": "33416_5656_2_sn",
-          "bytes": 5709731,
+          "bytes": 4394048,
           "files": 26
         },
         "site": {
-          "bytes": 62307202,
+          "bytes": 45314787,
           "files": 388
         }
       }
@@ -170,41 +170,41 @@
     "approached": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 5785398,
+        "bytes": 4701514,
         "files": 32
       },
       "median": {
         "tile": "33412_5658_2_sn",
-        "bytes": 6194322,
+        "bytes": 4960061,
         "files": 32
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 7653204,
+        "bytes": 6337521,
         "files": 32
       },
       "site": {
-        "bytes": 89100501,
+        "bytes": 72108086,
         "files": 476
       },
       "phone": {
         "spawn": {
           "tile": "33412_5656_2_sn",
-          "bytes": 5498807,
+          "bytes": 4414923,
           "files": 28
         },
         "median": {
-          "tile": "33410_5658_2_sn",
-          "bytes": 5678935,
+          "tile": "33410_5656_2_sn",
+          "bytes": 4521696,
           "files": 28
         },
         "largest": {
           "tile": "33416_5656_2_sn",
-          "bytes": 7375749,
+          "bytes": 6060066,
           "files": 28
         },
         "site": {
-          "bytes": 84278140,
+          "bytes": 67285725,
           "files": 418
         }
       }
@@ -254,21 +254,21 @@
     "all": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 11338553,
+        "bytes": 10254669,
         "files": 48
       },
       "median": {
         "tile": "33410_5654_2_sn",
-        "bytes": 11269372,
+        "bytes": 10040821,
         "files": 48
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 14522744,
+        "bytes": 13207061,
         "files": 48
       },
       "site": {
-        "bytes": 159141757,
+        "bytes": 142149342,
         "files": 712
       }
     },
@@ -400,11 +400,11 @@
   },
   "code": {
     "product": {
-      "total": 166407,
-      "app": 68582,
-      "lib": 46706,
+      "total": 166491,
+      "app": 68632,
+      "lib": 46710,
       "components": 1353,
-      "scripts": 14163,
+      "scripts": 14193,
       "pipeline/bake": 35603
     }
   },
@@ -412,19 +412,19 @@
     "readWith": "chromium 158.0.8127.88, google / swiftshader",
     "firstLoad": {
       "files": 50,
-      "gzip": 1144399,
+      "gzip": 1144719,
       "workerOnly": {
         "files": 8,
-        "gzip": 33693
+        "gzip": 33712
       }
     },
     "phoneLiteSpawnCache": {
-      "bytes": 118045096,
+      "bytes": 114375080,
       "contents": {
         "city_33412_5656_2_sn_q0.glb.gz": 2266232,
         "city_33412_5656_2_sn_q0_far.glb.gz": 949079,
-        "terrain_33412_5656_2_sn_l0.glb.gz": 90112274,
-        "terrain_33412_5656_2_sn_l1.glb.gz": 24717511
+        "terrain_33412_5656_2_sn_l0.glb.gz": 88277266,
+        "terrain_33412_5656_2_sn_l1.glb.gz": 22882503
       }
     }
   }

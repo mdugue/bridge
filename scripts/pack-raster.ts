@@ -12,8 +12,9 @@
  *   the other (`PLANES_CHUNK`; the decoder interleaves them again), so a
  *   filter compares like with like.
  *
- * A raster of measured light or vegetation may be rounded first (`round`):
- * its last bits are noise that no picture shows and no deflate packs.
+ * A raster of measured light or vegetation may be halved (`halve`: what is
+ * only ever drawn as a soft gradient) and rounded first (`round`: its last
+ * bits are noise that no picture shows and no deflate packs).
  */
 import { decodeGreyPng, PLANES_CHUNK } from "../lib/city/png-raster";
 import type { GreyRaster } from "../lib/city/png-raster";
@@ -159,15 +160,56 @@ function rounded(v: number, { from, step }: { from: number; step: number }) {
   return from + Math.max(-most, Math.min(most, steps)) * step;
 }
 
-/** `source` (a greyscale PNG of data) rounded as `pack` says and packed. */
+/** Of a block's sky views, the ones of open ground: at least this share of
+ *  the block's most open. */
+const OPEN_SHARE = 0.6;
+
+/**
+ * The raster at half its texels a side: each the mean of a 2 × 2 block,
+ * channel by channel. Of a sky view (`open`) the mean of the block's open
+ * ground alone: a texel under a roof sees no sky, and would darken the foot
+ * of the wall beside it.
+ */
+export function halved(
+  { data, width, height }: GreyRaster,
+  channels: number,
+  open = false
+): GreyRaster {
+  const out = new Uint8Array(data.length / 4);
+  const block = [0, 0, 0, 0];
+  const right = channels;
+  let to = 0;
+  for (let y = 0; y < height; y += 2) {
+    for (let x = 0; x < width; x += 2 * channels) {
+      for (let c = 0; c < channels; c += 1) {
+        const at = y * width + x + c;
+        block[0] = data[at];
+        block[1] = data[at + right];
+        block[2] = data[at + width];
+        block[3] = data[at + width + right];
+        const least = open ? Math.max(...block) * OPEN_SHARE : 0;
+        const kept = block.filter((v) => v >= least);
+        out[to] = Math.round(kept.reduce((a, b) => a + b, 0) / kept.length);
+        to += 1;
+      }
+    }
+  }
+  return { data: out, height: height / 2, width: width / 2 };
+}
+
+/** `source` (a greyscale PNG of data) halved and rounded as `pack` says,
+ *  and packed. */
 export async function packRaster(
   source: Uint8Array,
-  { channels, round }: NonNullable<TileArtifact["pack"]> = {}
+  { channels, halve, round }: NonNullable<TileArtifact["pack"]> = {}
 ): Promise<Uint8Array> {
-  const raster = await decodeGreyPng(source);
+  let raster = await decodeGreyPng(source);
+  if (halve) {
+    raster = halved(raster, channels ?? 1, halve === "open");
+  }
   if (round) {
     raster.data = raster.data.map((v) => rounded(v, round));
   }
   const packed = packGrey(raster, channels);
-  return !round && source.length <= packed.length ? source : packed;
+  return !(halve || round) && source.length <= packed.length ? source : packed;
 }

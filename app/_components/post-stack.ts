@@ -22,7 +22,6 @@ import type {
   Texture,
   WebGPURenderer,
 } from "three/webgpu";
-import { ao } from "three/addons/tsl/display/GTAONode.js";
 import {
   clamp,
   distance,
@@ -69,6 +68,7 @@ import {
   compileInto,
   compileInTurn,
 } from "./compile-lanes";
+import { ContactAo } from "./contact-ao";
 import { streamTimings } from "./stream-timing";
 import type { Compiling } from "./compile-lanes";
 import { crownsPrinted } from "./crown-season";
@@ -112,7 +112,7 @@ import { setAskedColours } from "./visual-style";
  * a half-float RGBA with depth was twelve bytes a texel for it.
  */
 function aoSmoothed(
-  raw: ReturnType<ReturnType<typeof ao>["getTextureNode"]>,
+  raw: ReturnType<ContactAo["getTextureNode"]>,
   depthTexture: DepthTexture,
   lens: ViewLens
 ) {
@@ -613,7 +613,7 @@ export function createPostStack(
   // rebuilds the pass's material: a construction-time setting.
   // reason: GTAONode takes null to reconstruct normals from depth; the
   // @types signature does not say so.
-  const aoPass = ao(depth, null as never, lens.camera);
+  const aoPass = new ContactAo(depth, null as never, lens.camera);
   aoPass.resolutionScale = 0.5;
   aoPass.radius.value = AO_RADIUS_M;
   aoPass.thickness.value = AO_THICKNESS_M;

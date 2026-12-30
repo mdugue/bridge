@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import sharp from "sharp";
 import { decodeGreyPng } from "../lib/city/png-raster";
 import type { GreyRaster } from "../lib/city/png-raster";
-import { packGrey, packRaster } from "./pack-raster";
+import { halved, packGrey, packRaster } from "./pack-raster";
 
 /** `channels` smooth fields of their own, interleaved, `size`² texels. */
 function fields(size: number, channels: number): GreyRaster {
@@ -47,4 +47,20 @@ test("rounding moves a value by a step at most and keeps the end it counts from"
       expect(Math.abs(v - from) % 4).toBe(0);
     }
   }
+});
+
+test("a halved raster is the mean of each block, a sky view that of its open ground", () => {
+  const two = {
+    data: Uint8Array.of(10, 200, 30, 100, 20, 0, 40, 100),
+    width: 4,
+    height: 2,
+  };
+  expect(halved(two, 2)).toEqual({
+    data: Uint8Array.of(25, 100),
+    width: 2,
+    height: 1,
+  });
+  // a wall through the block: the texels under the roof do not count
+  const wall = { data: Uint8Array.of(200, 10, 180, 0), width: 2, height: 2 };
+  expect(halved(wall, 1, true).data).toEqual(Uint8Array.of(190));
 });
