@@ -419,12 +419,12 @@
       }
     },
     "phoneLiteSpawnCache": {
-      "bytes": 114378611,
+      "bytes": 114375080,
       "contents": {
         "city_33412_5656_2_sn_q0.glb.gz": 2266232,
         "city_33412_5656_2_sn_q0_far.glb.gz": 949079,
         "terrain_33412_5656_2_sn_l0.glb.gz": 88277266,
-        "terrain_33412_5656_2_sn_l1.glb.gz": 22886034
+        "terrain_33412_5656_2_sn_l1.glb.gz": 22882503
       }
     }
   }
