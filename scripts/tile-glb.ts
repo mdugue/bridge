@@ -77,12 +77,15 @@ export interface MeshInput {
   attributes?: Record<string, Float32Array<ArrayBuffer>>;
   /** further meshes, each on a node of its own next to this one (a tile's
    *  stairs beside its terrain); only their geometry is read */
-  children?: Omit<MeshInput, "children" | "extras" | "table" | "weld">[];
+  children?: MeshChild[];
   /** linear RGB per vertex (COLOR_0) */
   colors?: Float32Array<ArrayBuffer>;
   /** glTF `extras` of the scene: whatever the runtime needs next to the mesh */
   extras: Record<string, unknown>;
   indices?: Uint32Array<ArrayBuffer>;
+  /** a child whose vertices and triangles already run along it (the kerbs'
+   *  strips): the parent's `reorder` leaves it alone */
+  keepOrder?: boolean;
   name: string;
   /** vertex normals; bake them, the runtime never recomputes */
   normals: Float32Array;
@@ -111,6 +114,12 @@ export interface MeshInput {
    *  implies `reorder` */
   weld?: boolean;
 }
+
+/** A mesh beside the main one: geometry only. */
+export type MeshChild = Omit<
+  MeshInput,
+  "children" | "extras" | "table" | "weld"
+>;
 
 /** Extensions gltf-transform cannot read: `simplifyGlb` reads a glb that
  *  carries them and puts the table back itself (`addPropertyTable`). */
@@ -269,14 +278,20 @@ export async function writeMeshGlb(input: MeshInput): Promise<Uint8Array> {
   const scene = doc
     .createScene(input.name)
     .addChild(doc.createNode(input.name).setMesh(mesh));
-  for (const child of input.children ?? []) {
-    const childMesh = doc
-      .createMesh(child.name)
-      .addPrimitive(addPrimitive(doc, child.indices ? child : indexed(child)));
-    scene.addChild(doc.createNode(child.name).setMesh(childMesh));
-  }
+  const addChildren = (children: readonly MeshChild[]) => {
+    for (const child of children) {
+      const childMesh = doc
+        .createMesh(child.name)
+        .addPrimitive(
+          addPrimitive(doc, child.indices ? child : indexed(child))
+        );
+      scene.addChild(doc.createNode(child.name).setMesh(childMesh));
+    }
+  };
+  const children = input.children ?? [];
+  addChildren(children.filter((child) => !child.keepOrder));
   scene.setExtras(input.extras);
-  const transforms = [quantize(QUANTIZE)];
+  const transforms = [];
   if (input.weld || input.reorder) {
     // Reordered for the vertex cache — and for meshopt, which compresses a
     // cache-ordered stream far better (a TIN's gzipped glTF shrinks by about
@@ -288,6 +303,9 @@ export async function writeMeshGlb(input: MeshInput): Promise<Uint8Array> {
     transforms.unshift(weldExact());
   }
   await doc.transform(...transforms);
+  // these come as they are, after the reorder, which reorders every mesh
+  addChildren(children.filter((child) => child.keepOrder));
+  await doc.transform(quantize(QUANTIZE));
   const writer = await io();
   const glb = await writer.writeBinary(doc);
   return toKhrMeshopt(input.table ? addPropertyTable(glb, input.table) : glb);

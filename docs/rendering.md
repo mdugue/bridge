@@ -112,7 +112,7 @@ is the codebook.
 | Meadow lush ↔ dry | NDVI on class 1 only (`meadowNdvi`), its 8 m mip read through a cubic B-spline (`bsplineSample`) so it drifts rather than flecks or squares | DOP | `terrain-layer.ts` |
 | Meadow relief | low-frequency colour + normal mottle on class 1 | — (synth) | `terrain-layer.ts`: `grassMottle()` (colour), `terrainNormal(true)` (normal) |
 | Arable | class 9's loam turned toward a crop's green where the NDVI says something grows (the meadow's smoothed coarse read); faint furrows every 0.75 m along the field's long axis (the paving raster's frame), half as strong under a crop | Basis-DLM / OSM (the class), DOP (NDVI) | `terrain-layer.ts` `arableGround` |
-| Kerb stone | a 12 × 24 cm stone band on the kerb lines (the smoothed road edge; none over a road tunnel, whose road is not painted; none along a road OSM marks as out of town — a motorway, a `DE:rural` zone, 70 km/h and up), its face toward the road, its top falling to the pavement's level at the back (no second step on the pavement side), in the fine terrain glTF, casting; 12 cm over the road, 3 cm or flush along its lowered stretches (`low`: crossings, `kerb=*` nodes, driveways), ramped over 0.5 m | Basis-DLM (+ OSM islands, crossings, `kerb=*`, service ways) | `lib/city/kerbs.ts` (`kerbHeightAt`), `pipeline/bake/kerb_drops.py`, `kerb-layer.ts` |
+| Kerb stone | a 12 × 24 cm stone band on the kerb lines (the smoothed road edge; none over a road tunnel, whose road is not painted; none along a road OSM marks as out of town — a motorway, a `DE:rural` zone, 70 km/h and up), its face toward the road, its top falling to just under the pavement at the back (no second step on the pavement side, and no back face: it is in the ground), with columns only where the line or the ground bends, in the fine terrain glTF, casting; 12 cm over the road, 3 cm or flush along its lowered stretches (`low`: crossings, `kerb=*` nodes, driveways), ramped over 0.5 m | Basis-DLM (+ OSM islands, crossings, `kerb=*`, service ways) | `lib/city/kerbs.ts` (`kerbHeightAt`), `pipeline/bake/kerb_drops.py`, `kerb-layer.ts` |
 | Kerb shadow | the road strip out to 0.12 m · cot(sun elevation) across the kerb, when the sun stands behind it: −28 %; where the kerb band is drawn | Basis-DLM + sun | `ground-detail.ts` (`sunDirection`) |
 | Kerb band | signed distance (m) to the road edge, baked and smoothed (`edges_<t>.png`; else the class texels box-smoothed): a pale band 0.25 m on the pavement side, a gutter 0.35 m on the road side; only round a baked kerb line (the road-markings raster's kerb bit, `LANE_BITS.kerb`: none out of town, beside water or rails, over a tunnel, or along a lowered stretch — the bake leaves its texels out; the coarse level: where the far side is ground, classes 0–4, 6); fades out past ~0.5 m/px (*Bodendetail*) | Basis-DLM + OSM (out-of-town roads) | `ground-detail.ts` (`kerbLines`), `pipeline/bake/markings.py` |
 | Lawn edge | the same distance for the meadow (urban green included): a darker lip 0.25 m and a normal kink | Basis-DLM (+ DOP) | `ground-detail.ts` |
@@ -1010,14 +1010,14 @@ pre-gzipped glTF with meshopt compression and quantised positions):
 | Content | Wire size per tile | Triangles |
 |---|---|---|
 | buildings `city_<tile>.glb.gz` | up to 4.3 MB, Dresden's fifteen 37 MB (2026-11-11, the bands' rounds one facet each; 41 MB with three to four, 59 MB while the bands were cut every metre); the far level, without doors and bands, up to 2.8 MB, 25 MB (33 MB with them) | up to 0.63 M a tile, 5.3 M over Dresden (7.1 M with the rounds faceted, 22.4 M before that); the far level up to 0.23 M, 2.2 M (3.5 M with doors and bands) |
-| fine terrain `terrain_<tile>_l0.glb.gz` (TIN, ADR 0030) | 1.3–3.6 MB | 0.30–0.49 M (TIN + skirt; the 1024² grid it replaced: ≈2.1 M, 2.15–2.45 MB) |
+| fine terrain `terrain_<tile>_l0.glb.gz` (TIN, ADR 0030) | 1.1–2.7 MB (1.3–3.6 until 2026-12-30: the kerbs) | 0.30–0.49 M (TIN + skirt; the 1024² grid it replaced: ≈2.1 M, 2.15–2.45 MB) |
 | coarse terrain `terrain_<tile>_l1.glb.gz` | 0.4–0.55 MB | ≈0.53 M (512² grid + skirt) |
 | footprints (minimap) | only on demand, 0.23–0.33 MB (the minimap's picture is one image of the site, 87 kB, not a tile's) | — |
 | class raster 4096² / 2048² | 0.22–0.25 / ≈0.08 MB | — |
-| NDVI raster | 0.3–0.45 MB | — |
-| paving raster (fine level) | 0.6–0.86 MB | — |
+| NDVI raster | 0.2–0.35 MB | — |
+| paving raster (fine level) | 0.4–0.6 MB | — |
 | edge raster (fine level) | 0.34–0.46 MB | — |
-| kerb stones (in the fine terrain) | ≈ 0.2–0.4 MB | up to 319 k, indexed (up to 468 k vertices; 956 k as a triangle soup until 2026-11-11), as the stairs and walls are |
+| kerb stones (in the fine terrain) | ≈ 0.23 MB (the spawn tile; 0.81 MB until 2026-12-30) | 94 k there, on 100 k shared vertices (259 k on 379 k until 2026-12-30, with a back nobody saw and a column every 2.5 m) |
 | rails, ballast, sleepers, tram tracks and bridges (built at runtime from the line files, `mesh-kit.ts`) | — | welded and indexed, normals as signed bytes (`lib/city/weld.ts`): the yard tile 33408_5656 0.75 M triangles on 0.74 M vertices, 21 MB on the GPU (2.24 M vertices and 56 MB as a triangle soup until 2026-11-11); the tram tile 33410_5656 7 MB of tracks (14) |
 | canopy points (fine level) | 0.6–9.5 MB raw (forest tiles top) | up to 81 k trees: ≈ 9 MB of instance data once built (trunks, mid and rich crowns share one matrix buffer) |
 | cadastre trees, scan trees, hedges (fine level) | 0.4–0.8 / 0.65 (spawn only) / ≤ 0.03 MB raw | — |
@@ -2005,12 +2005,19 @@ the first one's state. r188's rewrite
 ([#35359](https://github.com/mrdoob/three.js/pull/35359)) builds each
 work item synchronously and restores the renderer around it
 (`_beginPreCompile`/`_finishPreCompile`, in a `finally`): compiles may
-now overlap. *Kept* all the same: every compile still waits for those in
-flight (`compileInTurn`, compile-lanes.ts), for two reasons that are no
-bug. Each call works through its own 8 ms budget before it waits for a
-frame, so N compiles side by side spend up to N × 8 ms of the scene's
-thread a frame while tiles stream in; and `betweenCompiles` (below) needs
-a moment with no compile in flight. Since a node build no longer yields
+now overlap. They
+do on a desktop since 2026-12-30: up to six drawables' pipelines are in
+flight (`PostProfile.compileWidth`), the builds still one after another
+with the thread given back between them (`compileInTurn`,
+compile-lanes.ts). On a visitor's first load the GPU process had compiled
+56 pipelines one by one, 22.9 s of work in 22.3 s (M1 Max, cold Metal
+cache), most of its threads idle. A phone keeps to one (a compiler's
+working memory counts against the page), and so does whatever holds a
+target or an output setting past its call (the outline, the name plate,
+`shadersOf`): it runs alone. A compile also waits for those started
+before it, because three hands a drawable the pipeline another compile is
+still waiting for and does not say so. `betweenCompiles` (below) lets no
+compile start until those in flight have ended. Since a node build no longer yields
 inside itself (r187 split it with `buildAsync`), one large build — the
 clay's — now runs in one piece: watch the trail's slowest frame while a
 tile lands on a phone.

@@ -1,0 +1,164 @@
+/**
+ * Writes the data rasters the viewer reads (lib/city/png-raster.ts) as small
+ * as they go: 8-bit greyscale PNGs of the bytes a bake committed, for
+ * scripts/prepare/side-bakes.ts. An image tool writes one PNG of a raster;
+ * here a few are tried and the smallest is kept:
+ *
+ * - each row through the filter that leaves the smallest residuals (smooth
+ *   fields: distances, light), or no filter at all (ids and bits, whose
+ *   differences mean nothing: the paving a third smaller);
+ * - the channels interleaved as the GPU reads them, or as planes one below
+ *   the other (`PLANES_CHUNK`; the decoder interleaves them again), so a
+ *   filter compares like with like.
+ *
+ * A raster of measured light or vegetation may be rounded first (`round`):
+ * its last bits are noise that no picture shows and no deflate packs.
+ */
+import { decodeGreyPng, PLANES_CHUNK } from "../lib/city/png-raster";
+import type { GreyRaster } from "../lib/city/png-raster";
+import type { TileArtifact } from "../lib/city/tile";
+
+const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+
+function u32(value: number): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, value);
+  return out;
+}
+
+function chunk(type: string, body: Uint8Array): Uint8Array {
+  const named = Buffer.concat([Buffer.from(type, "latin1"), body]);
+  return Buffer.concat([u32(body.length), named, u32(Bun.hash.crc32(named))]);
+}
+
+/** A zlib stream (RFC 1950) by libdeflate at its strongest. */
+function zlib(bytes: Uint8Array<ArrayBuffer>): Uint8Array {
+  const deflated = Bun.deflateSync(bytes, { level: 12, library: "libdeflate" });
+  const checksum = u32(Bun.hash.adler32(bytes));
+  return Buffer.concat([Uint8Array.of(0x78, 0xda), deflated, checksum]);
+}
+
+/** Paeth's predictor (PNG, 9.4). */
+function paeth(left: number, up: number, upLeft: number): number {
+  const p = left + up - upLeft;
+  const pa = Math.abs(p - left);
+  const pb = Math.abs(p - up);
+  const pc = Math.abs(p - upLeft);
+  if (pa <= pb && pa <= pc) {
+    return left;
+  }
+  return pb <= pc ? up : upLeft;
+}
+
+/** The PNG filters' predictions from the bytes left, above and above left,
+ *  by the filter's number. */
+const PREDICT: readonly ((l: number, u: number, ul: number) => number)[] = [
+  () => 0,
+  (l) => l,
+  (_, u) => u,
+  (l, u) => (l + u) >> 1,
+  paeth,
+];
+
+/** Every row as the filter `pick` allows with the smallest residuals. */
+function filtered(
+  { data, width, height }: GreyRaster,
+  pick: readonly number[]
+): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array((width + 1) * height);
+  const line = new Uint8Array(width);
+  for (let y = 0; y < height; y += 1) {
+    const at = y * width;
+    const to = y * (width + 1);
+    let least = Number.POSITIVE_INFINITY;
+    for (const filter of pick) {
+      const predict = PREDICT[filter];
+      let sum = 0;
+      for (let x = 0; x < width; x += 1) {
+        const left = x > 0 ? data[at + x - 1] : 0;
+        const up = y > 0 ? data[at + x - width] : 0;
+        const upLeft = x > 0 && y > 0 ? data[at + x - width - 1] : 0;
+        const rest = (data[at + x] - predict(left, up, upLeft)) & 255;
+        line[x] = rest;
+        sum += rest < 128 ? rest : 256 - rest;
+      }
+      if (sum < least) {
+        least = sum;
+        out[to] = filter;
+        out.set(line, to + 1);
+      }
+    }
+  }
+  return out;
+}
+
+/** The interleaved raster's channels as planes, north to south. */
+function planesOf(raster: GreyRaster, channels: number): GreyRaster {
+  const width = raster.width / channels;
+  const height = raster.height * channels;
+  const data = new Uint8Array(raster.data.length);
+  const plane = data.length / channels;
+  for (let i = 0; i < plane; i += 1) {
+    for (let c = 0; c < channels; c += 1) {
+      data[c * plane + i] = raster.data[i * channels + c];
+    }
+  }
+  return { data, width, height };
+}
+
+function png(
+  { width, height }: GreyRaster,
+  planes: number,
+  packed: Uint8Array
+): Uint8Array {
+  return Buffer.concat([
+    Uint8Array.from(SIGNATURE),
+    // 8 bits, greyscale, deflate, the five filters, not interlaced
+    chunk(
+      "IHDR",
+      Buffer.concat([u32(width), u32(height), Uint8Array.of(8, 0, 0, 0, 0)])
+    ),
+    ...(planes > 1 ? [chunk(PLANES_CHUNK, Uint8Array.of(planes))] : []),
+    chunk("IDAT", packed),
+    chunk("IEND", new Uint8Array()),
+  ]);
+}
+
+/** The raster as the smallest PNG `decodeGreyPng` reads it back from. */
+export function packGrey(raster: GreyRaster, channels = 1): Uint8Array {
+  let least: Uint8Array | null = null;
+  for (const planes of new Set([1, channels])) {
+    const laid = planes > 1 ? planesOf(raster, planes) : raster;
+    // (without Average too: halving puts rounded values off their steps)
+    for (const pick of [[0], [1, 2, 4], [1, 2, 3, 4]]) {
+      const packed = zlib(filtered(laid, pick));
+      if (!least || packed.length < least.length) {
+        least = png(laid, planes, packed);
+      }
+    }
+  }
+  if (!least) {
+    throw new Error("no raster to pack");
+  }
+  return least;
+}
+
+/** `v` on the nearest step counted from `from`, within a byte. */
+function rounded(v: number, { from, step }: { from: number; step: number }) {
+  const steps = Math.round((v - from) / step);
+  const most = Math.floor(255 / step);
+  return from + Math.max(-most, Math.min(most, steps)) * step;
+}
+
+/** `source` (a greyscale PNG of data) rounded as `pack` says and packed. */
+export async function packRaster(
+  source: Uint8Array,
+  { channels, round }: NonNullable<TileArtifact["pack"]> = {}
+): Promise<Uint8Array> {
+  const raster = await decodeGreyPng(source);
+  if (round) {
+    raster.data = raster.data.map((v) => rounded(v, round));
+  }
+  const packed = packGrey(raster, channels);
+  return !round && source.length <= packed.length ? source : packed;
+}
