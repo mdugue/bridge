@@ -28,7 +28,10 @@ test("a cell past its trees' far tier wears the coarse level's crowns", () => {
     chunks: [near, ...mixed, far, lone],
   } as unknown as VegetationControl;
   const sets = ["near", "mixed", "far"].map(coarseSet);
-  const coarse = new Group().add(...sets);
+  // a picture style's crowns hang beside them, hidden (style-dressing.ts)
+  const styled = new Object3D();
+  styled.visible = false;
+  const coarse = new Group().add(...sets, styled);
   const seen = () => ({
     coarse: sets.filter((s) => s.visible).map((s) => s.userData.cell as string),
     fine: fine.chunks.filter((c) => c.far.visible).map((c) => c.cell),
@@ -36,6 +39,7 @@ test("a cell past its trees' far tier wears the coarse level's crowns", () => {
 
   // no trees of its own on the fine level: all of the coarse one's
   expect(showFarCrowns([{ coarse }], true)).toBe(false);
+  expect(styled.visible).toBe(false);
   expect(seen().coarse).toEqual(["near", "mixed", "far"]);
 
   expect(showFarCrowns([{ coarse, fine }], true)).toBe(true);
@@ -45,4 +49,5 @@ test("a cell past its trees' far tier wears the coarse level's crowns", () => {
   // Modell: every tree of the fine level
   expect(showFarCrowns([{ coarse, fine }], false)).toBe(true);
   expect(seen()).toEqual({ coarse: [], fine: ["mixed", "far", "lone"] });
+  expect(styled.visible).toBe(false);
 });

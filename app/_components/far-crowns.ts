@@ -23,11 +23,11 @@ export interface CrownLevels {
   fine?: VegetationControl;
 }
 
-/** The coarse sets' cells. */
-function cellsOf(coarse: Object3D): Set<string> {
-  return new Set(
-    coarse.children.map(({ userData }) => userData.cell as string)
-  );
+/** The coarse level's own sets. A picture style hangs its crowns beside
+ *  them and shows them for its frames only (style-dressing.ts): those are
+ *  not ours to show. */
+function setsOf(coarse: Object3D): Object3D[] {
+  return coarse.children.filter(({ userData }) => userData.cell !== undefined);
 }
 
 /**
@@ -46,14 +46,17 @@ export function showFarCrowns(
   for (const { coarse, fine } of levels) {
     if (!fine) {
       // the coarse level shows, or stands in on a bare fine one
-      for (const set of coarse.children) {
+      for (const set of setsOf(coarse)) {
         show(set, true);
       }
       continue;
     }
     const items = [...fine.chunks, ...(fine.cells ?? [])];
     // the cells the coarse level draws: those it has trees in...
-    const drawn = share ? cellsOf(coarse) : new Set<string>();
+    const sets = setsOf(coarse);
+    const drawn = new Set(
+      share ? sets.map(({ userData }) => userData.cell as string) : []
+    );
     for (const item of items) {
       // ...with nothing of the fine level's nearer than its far tier
       if (item.tier !== "far") {
@@ -65,7 +68,7 @@ export function showFarCrowns(
         show("far" in item ? item.far : item.cheap, !drawn.has(item.cell));
       }
     }
-    for (const set of coarse.children) {
+    for (const set of sets) {
       show(set, drawn.has(set.userData.cell as string));
     }
   }
