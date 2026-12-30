@@ -989,12 +989,14 @@ above); the viewer tells a pack from a PNG by its first bytes.
 | horizon (0.18° / 0.35° a step) | soft, `near` 3 | within 0.5° / 1.1° (the shader fades a horizon's shadow over ±0.8°) |
 | NDVI | soft, `near` 2 | within 0.8 % of the index |
 
-Dresden's fifteen tiles, published bytes (MB; the buildings and the total
-2026-12-17, with the quarters of ADR 0068, the rest 2026-11-29):
+Dresden's fifteen tiles, published bytes (MB; the near buildings and the
+total 2026-12-30, gzipped by Bun 1.5.0, whose libdeflate packs a pack
+about 1 % less at level 12 than 1.4.5's did; the far buildings 2026-12-17,
+with the quarters of ADR 0068, the rest 2026-11-29):
 
 | Kind | Before | Packed | |
 |---|--:|--:|--:|
-| near buildings (the quarters) | 34.7 | 19.4 | −44 % |
+| near buildings (the quarters) | 34.6 | 19.6 | −43 % |
 | far buildings (the quarters) | 21.4 | 10.4 | −51 % |
 | object tables | 5.2 | 4.2 | −18 % |
 | fine terrain | 30.9 | 19.9 | −36 % |
@@ -1006,7 +1008,7 @@ Dresden's fifteen tiles, published bytes (MB; the buildings and the total
 | paving (full and far twin) | 12.0 | 6.9 | −42 % |
 | land cover (three sizes) | 4.8 | 4.0 | −16 % |
 | markings, sports, colonies | 4.9 | 3.3 | −33 % |
-| **every tile file** (`published.tiles`) | **189.5** | **104.7** | **−44.7 %** |
+| **every tile file** (`published.tiles`) | **189.4** | **105.1** | **−44.5 %** |
 
 **What `near` does to the picture** was measured, not assumed: eleven QA
 views (tier 1's eight, `ao-wall-foot`, `low-sun`, `oblique-400`) rendered

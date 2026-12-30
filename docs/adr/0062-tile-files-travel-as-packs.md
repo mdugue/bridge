@@ -57,9 +57,9 @@ bits are a bake's rounding.
 
 ## Consequences
 
-- Dresden's tiles are 105 MB where they were 189 (−44.7 %; the near
-  buildings −44 %, the set a tile costs from afar −48 %, a fine level
-  −43 %): `qa/ledger.json`, and per kind in
+- Dresden's tiles are 105 MB where they were 189 (−44.5 %; the near
+  buildings −43 %, the set a tile costs from afar −47 %, a fine level
+  −42 %): `qa/ledger.json`, and per kind in
   [data-pipeline.md](../data-pipeline.md#packs-on-the-wire).
 - The picture is the one the bake drew but for the soft rasters, whose
   difference is measured, not assumed (the same section).

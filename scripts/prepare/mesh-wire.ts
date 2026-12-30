@@ -13,7 +13,7 @@ import { packMesh } from "../mesh-pack-write";
 import { cacheKey, cached, publish } from "./context";
 
 /**
- * A pack gzipped at libdeflate's highest level: 4 % smaller than at the
+ * A pack gzipped at libdeflate's highest level: 3 % smaller than at the
  * level the bake's own glbs are cached at (prepare/context.ts `gz`), for
  * a few seconds a file that every visitor then downloads.
  */
