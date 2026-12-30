@@ -767,9 +767,9 @@ scharfen Linien.
   schaltest du im Feld um, jede mit ihrer Lage (eine `….lage.json` mit
   demselben Namen gehört zu ihrer Variante). *Sichtachsen von hier*
   rechnet von der Kamera aus für die Wahrzeichen in Reichweite, ab
-  welcher Höhe über ihrem Fuß sie heute zu sehen sind — an den geladenen
-  Gebäuden und dem Gelände vorbei, ohne Bäume — und ab welcher mit dem
-  Entwurf; *Sichtachsen vergleichen* lädt jede Variante nacheinander und
+  welcher Höhe über ihrem Fuß sie heute zu sehen sind — an den Gebäuden
+  in der Nähe der Kamera und dem Gelände vorbei; fernere Gebäude und
+  Bäume zählen nicht — und ab welcher mit dem Entwurf; *Sichtachsen vergleichen* lädt jede Variante nacheinander und
   stellt ihre Werte vom selben Standpunkt nebeneinander. Auch das
   geschieht nur in deinem Browser. Die Karte eines Bauteils bietet
   *Frag die Stadt* an („Wie fügt sich das in die Umgebung ein?“): mit

@@ -14,28 +14,30 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { sightChange, sightToday } from "@/lib/city/design-sight";
 import type { SightLine, SightPlace } from "@/lib/city/design-sight";
 import type { DesignBrief } from "@/lib/city/design-brief";
+import { whole } from "@/lib/city/card-lines";
 import { variantMark } from "@/lib/city/design-variants";
+import type { DesignStatus } from "./design-layer";
 import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import { useSceneStatus } from "./scene-status";
 import { useSite } from "./site-context";
 import { wissenLandmarks } from "./wissen-landmarks";
 import {
-  setVariantsState,
+  compareVariants,
+  showVariant,
   useVariants,
-  variantFiles,
-  variantsState,
+  variantAt,
 } from "./design-variants-store";
+import type { DesignVariant } from "./design-variants-store";
 
 type Controls = () => CityWalkHandle["design"] | null;
 
 const NOTE = "text-[11px] text-muted-foreground leading-snug";
-const metre = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 const SIGHT_NOTE =
-  "Von der Kamera aus, mit den geladenen Gebäuden und dem Gelände, ohne Bäume. Nur auf diesem Gerät gerechnet.";
+  "Von der Kamera aus, mit den Gebäuden in der Nähe und dem Gelände; fernere Gebäude und Bäume zählen nicht. Nur auf diesem Gerät gerechnet.";
 
 /** The design's brief: its facts, its copyright. */
-export const BriefView = ({ brief }: { brief: DesignBrief }) => (
+const BriefView = ({ brief }: { brief: DesignBrief }) => (
   <div className="flex flex-col gap-1">
     {brief.facts.length > 0 && (
       <dl className="grid grid-cols-[fit-content(40%)_1fr] gap-x-2 gap-y-0.5 text-[11px] leading-snug">
@@ -75,7 +77,7 @@ const SightRow = ({ line }: { line: SightLine }) => (
   <li className="leading-snug">
     <span className="font-medium">{line.name}</span>{" "}
     <span className="text-muted-foreground">
-      · {metre.format(line.distance)} m
+      · {whole.format(line.distance)} m
     </span>
     <br />
     <span className="text-muted-foreground">
@@ -87,7 +89,7 @@ const SightRow = ({ line }: { line: SightLine }) => (
 
 /** The sight lines from where one stands, at a press. `hidden`: the
  *  buildings in the design's outline set aside, missing from both sums. */
-export const SightView = ({
+const SightView = ({
   controls,
   hidden,
 }: {
@@ -146,35 +148,13 @@ export const SightView = ({
 };
 
 /** The label of a variant: its title once read, else its file. */
-function variantLabel(v: { file: string; title: string | null }): string {
-  return v.title ?? v.file.replace(/\.[^.]+$/u, "");
-}
-
-/** Puts variant `k` in the scene: the one there keeps its placement
- *  where it was moved, `k` is loaded with its own. */
-async function switchTo(controls: Controls, k: number): Promise<void> {
-  const c = controls();
-  const { list, active } = variantsState();
-  const next = list[k];
-  if (!(c && next)) {
-    return;
-  }
-  const status = await c.status();
-  const shown = list[active];
-  if (shown && status && status.name === shown.file) {
-    const moved = !(status.source === "file" || status.source === "file-plan");
-    shown.placement = moved ? await c.placementText() : null;
-  }
-  setVariantsState({ ...variantsState(), active: k });
-  await c.load(variantFiles(next));
-  const loaded = await c.status();
-  next.title = loaded?.brief?.title ?? null;
-  setVariantsState({ ...variantsState() });
+function variantLabel({ files, title }: DesignVariant): string {
+  return title ?? files[0].name.replace(/\.[^.]+$/u, "");
 }
 
 /** "ab 47 m" over a landmark's foot, or "verdeckt". */
 function seenFrom(h: number | null): string {
-  return h === null ? "verdeckt" : `ab ${metre.format(h)} m`;
+  return h === null ? "verdeckt" : `ab ${whole.format(h)} m`;
 }
 
 /** The comparison's line for one landmark: today, then each variant. */
@@ -188,43 +168,30 @@ function compareLine(
   return `heute ${seenFrom(today.today)} · ${marks.join(" · ")}`;
 }
 
-/** The variants picked together: which is in the scene, the switch, and
- *  their sight lines from one standpoint side by side. */
-export const VariantsView = ({ controls }: { controls: Controls }) => {
-  const { list, active, compared } = useVariants();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/** The variants picked together: which is in the city (the design named
+ *  `shown`), the switch, and their sight lines from one standpoint side by
+ *  side. */
+const VariantsView = ({
+  controls,
+  shown,
+}: {
+  controls: Controls;
+  shown: string;
+}) => {
+  const { list, busy, error, compared } = useVariants();
   const places = useSightPlaces();
   if (list.length < 2) {
     return null;
   }
-  // a variant that cannot be read says so here, as a picked file does
-  const run = async (work: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await work();
-    } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : String(error_));
-    }
-    setBusy(false);
-  };
-  const compare = async () => {
+  const active = variantAt(list, shown);
+  const show = (k: number) => {
     const c = controls();
-    if (!c) {
-      return;
-    }
-    const start = variantsState().active;
-    const known = await places();
-    const results: SightLine[][] = [];
-    for (let k = 0; k < list.length; k += 1) {
-      await switchTo(controls, k);
-      results.push(await c.sightLines(known));
-    }
-    await switchTo(controls, start);
-    setVariantsState({ ...variantsState(), compared: results });
+    settle(c ? showVariant(c, k) : undefined);
   };
-  const first = compared?.[0] ?? null;
+  const compare = () => {
+    const c = controls();
+    settle(c ? compareVariants(c, places) : undefined);
+  };
   return (
     <div className="flex flex-col gap-1.5">
       <span className="font-medium text-[11px]" id="design-variants">
@@ -239,7 +206,7 @@ export const VariantsView = ({ controls }: { controls: Controls }) => {
         onValueChange={(value: string[]) => {
           const k = Number(value[0]);
           if (Number.isInteger(k) && k !== active) {
-            settle(run(async () => await switchTo(controls, k)));
+            show(k);
           }
         }}
         orientation="vertical"
@@ -251,7 +218,7 @@ export const VariantsView = ({ controls }: { controls: Controls }) => {
         {list.map((v, k) => (
           <ToggleGroupItem
             className="justify-start truncate px-2 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-            key={v.file}
+            key={v.files[0].name}
             value={String(k)}
           >
             {variantMark(k)} · {variantLabel(v)}
@@ -260,7 +227,7 @@ export const VariantsView = ({ controls }: { controls: Controls }) => {
       </ToggleGroup>
       <Button
         disabled={busy}
-        onClick={() => settle(run(compare))}
+        onClick={compare}
         size="sm"
         title="Lädt jede Variante nacheinander und rechnet ihre Sichtachsen vom selben Standpunkt"
         type="button"
@@ -274,16 +241,16 @@ export const VariantsView = ({ controls }: { controls: Controls }) => {
           {error}
         </p>
       )}
-      {first && compared && (
+      {compared && (
         <>
           <ul className="flex flex-col gap-1 text-[11px]">
-            {first.map((line, i) => (
+            {compared[0].map((line, i) => (
               <li className="leading-snug" key={line.name}>
                 <span className="font-medium">{line.name}</span>
                 <br />
                 <span className="text-muted-foreground">
                   {compareLine(
-                    compared.map((lines) => lines?.[i]),
+                    compared.map((lines) => lines[i]),
                     line
                   )}
                 </span>
@@ -301,17 +268,15 @@ export const VariantsView = ({ controls }: { controls: Controls }) => {
 
 /** The three together, as the panel shows them under a loaded design. */
 export const DesignInsight = ({
-  brief,
   controls,
-  hidden,
+  status,
 }: {
-  brief: DesignBrief | null;
   controls: Controls;
-  hidden: number;
+  status: DesignStatus;
 }) => (
   <>
-    {brief && <BriefView brief={brief} />}
-    <VariantsView controls={controls} />
-    <SightView controls={controls} hidden={hidden} />
+    {status.brief && <BriefView brief={status.brief} />}
+    <VariantsView controls={controls} shown={status.name} />
+    <SightView controls={controls} hidden={status.hidden} />
   </>
 );

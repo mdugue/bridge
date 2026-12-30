@@ -17,6 +17,9 @@ import {
   snapshotHref,
 } from "../lib/city/snapshot";
 import { tfwToBounds } from "../lib/city/tfw";
+import type { Inquiry } from "../lib/city/inquiry";
+import type { WissenPlace } from "../lib/city/wissen-read";
+import { withFramesHeld } from "./held-frames";
 import { SWIFTSHADER_WEBGPU } from "./swiftshader-webgpu";
 
 /**
@@ -433,30 +436,23 @@ async function waitForFrames(page: Page, count: number): Promise<void> {
   );
 }
 
-/**
- * Runs steps that only touch the HUD with the render loop held (poc-debug.ts
- * `hold`). Every Playwright action waits on animation frames — a click on
- * two, to see the target stand still — and under SwiftShader each scene frame
- * holds the main thread for half a second or more, so one sidebar click cost
- * several seconds (up to ten on a shared runner). Held, the same steps run
- * about three times faster. Nothing inside may wait on scene frames.
- */
-async function withFramesHeld(
-  target: Page,
-  steps: () => Promise<void>
-): Promise<void> {
-  const hold = async (on: boolean) =>
-    await target.evaluate((value) => {
-      if (window.__poc) {
-        window.__poc.hold = value;
-      }
-    }, on);
-  await hold(true);
-  try {
-    await steps();
-  } finally {
-    await hold(false);
-  }
+/** Asks the test design's block by the Albertplatz (`designBlockGlb`,
+ *  `designBlockIfc` at 412 300 / 5 657 420) from the air south of it. */
+async function askDesignBlock(page: Page): Promise<Inquiry | null | undefined> {
+  await page.evaluate(() => {
+    const api = window.__poc?.handle;
+    if (!api) {
+      throw new Error("scene handle not published");
+    }
+    api.teleportTo(412_300, 5_657_420 - 90);
+    const x = 412_300 - api.offset.cx;
+    const z = -(5_657_420 - api.offset.cy);
+    api.flyTo({ x, y: 140, z: z + 90 }, { x, y: 122, z });
+  });
+  await waitForFrames(page, 1);
+  return await page.evaluate(
+    async () => await window.__poc?.handle?.inquireAt()
+  );
 }
 
 /**
@@ -2339,20 +2335,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     expect(status?.triangles).toBe(12);
     expect(status?.hidden ?? 0).toBeGreaterThan(0);
     // asked like a building: its element's card, with its GlobalId
-    await page.evaluate(() => {
-      const api = window.__poc?.handle;
-      if (!api) {
-        throw new Error("scene handle not published");
-      }
-      api.teleportTo(412_300, 5_657_420 - 90);
-      const x = 412_300 - api.offset.cx;
-      const z = -(5_657_420 - api.offset.cy);
-      api.flyTo({ x, y: 140, z: z + 90 }, { x, y: 122, z });
-    });
-    await waitForFrames(page, 1);
-    const asked = await page.evaluate(
-      async () => await window.__poc?.handle?.inquireAt()
-    );
+    const asked = await askDesignBlock(page);
     expect(asked?.kind).toBe("design");
     await withFramesHeld(page, async () => {
       const card = page.getByTestId("inquiry-card");
@@ -2395,20 +2378,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     ]);
     expect(status?.brief?.copyright).toBe("© Büro A");
     // asked: its part by the file's own name, its size, its height here
-    await page.evaluate(() => {
-      const api = window.__poc?.handle;
-      if (!api) {
-        throw new Error("scene handle not published");
-      }
-      api.teleportTo(412_300, 5_657_420 - 90);
-      const x = 412_300 - api.offset.cx;
-      const z = -(5_657_420 - api.offset.cy);
-      api.flyTo({ x, y: 140, z: z + 90 }, { x, y: 122, z });
-    });
-    await waitForFrames(page, 1);
-    const asked = await page.evaluate(
-      async () => await window.__poc?.handle?.inquireAt()
-    );
+    const asked = await askDesignBlock(page);
     expect(asked?.kind).toBe("design");
     if (asked?.kind === "design") {
       expect(asked.part.name).toBe("Turm · Bauteil 2.1");
@@ -2437,14 +2407,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     // (the landmarks with the ground the twin knows: `lite` loads one tile)
     const places = await page.evaluate(async () => {
       const r = await fetch("/api/wissen?site=dresden&was=wahrzeichen");
-      return (await r.json()) as {
-        name: string;
-        x: number;
-        y: number;
-        h: number;
-        z?: number;
-        r?: number;
-      }[];
+      return (await r.json()) as WissenPlace[];
     });
     const lines = await page.evaluate(
       async (known) =>
@@ -2452,7 +2415,8 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       places
     );
     expect(lines.length).toBeGreaterThan(0);
-    const seen = lines.find((l) => l.today !== null && l.distance > 300);
+    const line = lines.find((l) => l.today !== null && l.distance > 300);
+    const seen = places.find((p) => p.name === line?.name);
     expect(seen).toBeDefined();
     const eye = await page.evaluate(() =>
       window.__poc?.handle?.getCameraState()

@@ -10,11 +10,11 @@
  */
 
 import {
-  decimal,
   factLines,
   firstText,
   metres,
   positionKey,
+  sizeLine,
   stated,
   whole,
 } from "./card-lines";
@@ -122,24 +122,9 @@ function turnLine(degrees: number): string {
   return d === 0 ? "" : `${coordinate.format(d)}° im Uhrzeigersinn`;
 }
 
-/** "8,2 × 429,3 m, 3,4 m hoch": a part's extent along the design's own
- *  axes (east, north) and its height; "" for a part with no extent. */
-export function sizeLine([east, north, up]: readonly [
-  number,
-  number,
-  number,
-]): string {
-  if (!(east > 0 || north > 0 || up > 0)) {
-    return "";
-  }
-  return `${decimal.format(east)} × ${metres(north)}, ${metres(up)} hoch`;
-}
-
 /** "115,5 m ü. NHN, 10,4 m über Grund": the asked point's height, and
  *  how far it stands over the ground or water under it. */
-export function pointLine(
-  d: Pick<DesignInquiry, "height" | "aboveGround">
-): string {
+function pointLine(d: Pick<DesignInquiry, "height" | "aboveGround">): string {
   const over =
     d.aboveGround === null
       ? ""
@@ -182,7 +167,7 @@ export function designCard(d: DesignInquiry): InquiryCard {
     sources: stated(
       "taken",
       `${d.file}: deine Datei, nur auf diesem Gerät gelesen`,
-      ...(d.copyright ? [d.copyright] : [])
+      d.copyright ?? ""
     ),
   };
 }

@@ -651,8 +651,8 @@ function heldIndexes(cities: Iterable<CityLayer>): Promise<void>[] {
   return held;
 }
 
-/** What the HUD drives of the design layer, and the sight lines from the
- *  camera to the landmarks with and without it (design-sight-rays.ts). */
+/** What the HUD drives of the design layer, and the sight lines to the
+ *  landmarks with and without it (design-sight-rays.ts). */
 export type DesignControls = Pick<
   DesignLayer,
   | "applyPlacementFile"
@@ -667,7 +667,11 @@ export type DesignControls = Pick<
   | "setReplaceExisting"
   | "setScale"
   | "status"
-> & { sightLines: (places?: readonly SightPlace[]) => SightLine[] };
+> & {
+  /** where one stands: the walk or fly camera's eye, under Modell's too */
+  standpoint: () => SitePoint;
+  sightLines: (places: readonly SightPlace[], from?: SitePoint) => SightLine[];
+};
 
 /** An HUD panel over the canvas, in NDC: [x0, y0, x1, y1]. */
 export type CoverBox = [number, number, number, number];
@@ -3571,8 +3575,6 @@ async function bootApp(
   // the *Entwurf*'s sight lines to the landmarks, at the visitor's word
   const designSight = createDesignSight({
     offset,
-    camera: activeCamera,
-    landmarks: () => siteInfo.landmarks,
     heightAt: siteHeightAt,
     cities: () => stream.cities,
     groundAlong: siteGround.along,
@@ -4734,8 +4736,8 @@ async function bootApp(
     design: {
       applyPlacementFile: (text) =>
         design?.applyPlacementFile(text) ?? "Keine Szene.",
-      load: async (files) => {
-        await design?.load(files);
+      load: async (files, kept) => {
+        await design?.load(files, kept);
       },
       placeHere: () => design?.placeHere(),
       placementText: () => design?.placementText() ?? null,
@@ -4749,7 +4751,8 @@ async function bootApp(
       setReplaceExisting: (on) => design?.setReplaceExisting(on),
       setScale: (scale) => design?.setScale(scale),
       status: () => design?.status() ?? null,
-      sightLines: (places) => designSight(places),
+      standpoint: cameraEye,
+      sightLines: (places, from = cameraEye()) => designSight(places, from),
     },
     // (an inquiry the HUD asks for marks the scene: draw it now)
     inquireAt: (ndc) => {

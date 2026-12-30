@@ -1,23 +1,36 @@
 import { describe, expect, test } from "bun:test";
-import { designStem, variantGroups, variantMark } from "./design-variants";
+import { variantGroups, variantMark } from "./design-variants";
+
+/** The groups by name, of files picked by name. */
+const groups = (...names: string[]) =>
+  variantGroups(names.map((name) => ({ name })))?.map((g) =>
+    g.map((f) => f.name)
+  ) ?? null;
 
 describe("design variants", () => {
   test("whole designs picked together are variants, each with its placement", () => {
     expect(
-      variantGroups(["a.glb", "B.lage.json", "b.GLB", "c.ifc", "x.lage.json"])
-    ).toEqual([[0], [2, 1], [3]]);
+      groups("a.glb", "B.lage.json", "b.GLB", "c.ifc", "x.lage.json")
+    ).toEqual([["a.glb"], ["b.GLB", "B.lage.json"], ["c.ifc"]]);
+  });
+
+  test("a placement saved from the panel finds its design in any format", () => {
+    expect(
+      groups("a.ifc", "b.3dm", "a.ifc.lage.json", "b.3dm.lage.json")
+    ).toEqual([
+      ["a.ifc", "a.ifc.lage.json"],
+      ["b.3dm", "b.3dm.lage.json"],
+    ]);
   });
 
   test("one design, or one with its resources, stays one", () => {
-    expect(variantGroups(["a.glb"])).toBeNull();
-    expect(variantGroups(["a.glb", "a.lage.json"])).toBeNull();
-    expect(variantGroups(["a.gltf", "a.bin", "b.glb", "c.glb"])).toBeNull();
-    expect(variantGroups(["park.shp", "park.dbf"])).toBeNull();
+    expect(groups("a.glb")).toBeNull();
+    expect(groups("a.glb", "a.lage.json")).toBeNull();
+    expect(groups("a.gltf", "a.bin", "b.glb", "c.glb")).toBeNull();
+    expect(groups("park.shp", "park.dbf")).toBeNull();
   });
 
-  test("stems and marks", () => {
-    expect(designStem("Carola-TSSB.lage.json")).toBe("carola-tssb");
-    expect(designStem("Carola-TSSB.glb")).toBe("carola-tssb");
+  test("marks", () => {
     expect([0, 1, 3].map(variantMark)).toEqual(["A", "B", "D"]);
   });
 });

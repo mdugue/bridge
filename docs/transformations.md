@@ -5707,7 +5707,7 @@ GPU**.
   (`lib/city/inquiry-design.ts`); outlined by that part's own triangles.
   The part's size along the design's own axes `= computed` (its
   vertices' box) and the asked point's height over the ground or water
-  `= computed` (against the walked ground). A glTF's **brief** `❝ taken`
+  `= computed` (against the terrain). A glTF's **brief** `❝ taken`
   (`lib/city/design-brief.ts`): its scene's name (else its one root
   node's), the flat `extras` of both (texts, numbers, yes or no, lists,
   one level of pairs; at most 16, each line cut at 240 characters) and
@@ -5715,13 +5715,13 @@ GPU**.
   designs picked at once are **variants** (`lib/city/design-variants.ts`):
   one in the scene, the rest the browser's file handles. **Sight lines**
   `= computed` (`lib/city/design-sight.ts`, `design-sight-rays.ts`, at
-  the visitor's press): from the camera to the eight nearest of the
-  site's landmarks within 4 km, up to 60 rays up each one's height to
-  25 m short of its point, against the loaded building tiles with a BVH,
-  the ground and the design; the lowest height over its foot seen, and
-  the share seen, without and with the design. Trees are not counted,
-  nor a building beyond the loaded tiles or one the design stands in
-  for.
+  the visitor's press): from where one stands to the eight nearest of
+  the site's landmarks within 4 km, up to 60 rays up each one's height to
+  25 m short of its point, against the building tiles with a BVH (those
+  near the camera, some 400 m), the ground and the design; the lowest
+  height over its foot seen, without and with the design, and how much
+  less of it is seen. Trees are not counted, nor a building farther off
+  or one the design stands in for.
   **Fallback:** without coordinates, the player's place; without a
   ground under it, the player's ground. **Not yet:** the tram's
   overhead wires and a river's mist over a site stay; sharing by link.

@@ -42,6 +42,10 @@ const graphemes = new Intl.Segmenter("de", { granularity: "grapheme" });
 /** A text on one line cut to `max` characters, by whole graphemes. */
 function cut(text: string, max: number): string {
   const line = text.replaceAll(/\s+/gu, " ").trim();
+  // (never more graphemes than UTF-16 units)
+  if (line.length <= max) {
+    return line;
+  }
   const chars = Array.from(graphemes.segment(line), (s) => s.segment);
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : line;
 }
@@ -76,14 +80,17 @@ function listLine(values: readonly unknown[]): string | null {
   return cut(parts.join(" · "), LINE_MAX);
 }
 
+/** A plain value's line or a list's, null for anything deeper. */
+const flat = (value: unknown): string | null =>
+  plain(value) ?? (Array.isArray(value) ? listLine(value) : null);
+
 /** One level of pairs as one line ("A 16,3 · C 116,3"), null where a
  *  value is deeper. */
 function pairsLine(record: Record<string, unknown>): string | null {
   const entries = Object.entries(record).slice(0, PAIRS_MAX);
   const parts: string[] = [];
   for (const [key, value] of entries) {
-    const shown =
-      plain(value) ?? (Array.isArray(value) ? listLine(value) : null);
+    const shown = flat(value);
     if (shown === null) {
       return null;
     }
@@ -93,19 +100,8 @@ function pairsLine(record: Record<string, unknown>): string | null {
 }
 
 /** A value's line, null where it is none the brief shows. */
-function lineOf(value: unknown): string | null {
-  const shown = plain(value);
-  if (shown !== null) {
-    return shown;
-  }
-  if (Array.isArray(value)) {
-    return listLine(value);
-  }
-  if (isRecord(value)) {
-    return pairsLine(value);
-  }
-  return null;
-}
+const lineOf = (value: unknown): string | null =>
+  flat(value) ?? (isRecord(value) ? pairsLine(value) : null);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -114,8 +110,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** The brief of a design from what its file says of itself; null where it
  *  says nothing. */
 export function designBrief(source: BriefSource): DesignBrief | null {
-  const title =
-    plain(source.sceneName ?? null) ?? plain(source.rootName ?? null);
+  const title = plain(source.sceneName) ?? plain(source.rootName);
   const facts: DesignBrief["facts"] = [];
   const seen = new Set<string>();
   for (const extras of [source.sceneExtras, source.rootExtras]) {
@@ -123,18 +118,19 @@ export function designBrief(source: BriefSource): DesignBrief | null {
       continue;
     }
     for (const [key, value] of Object.entries(extras)) {
+      if (facts.length === BRIEF_FACTS) {
+        break;
+      }
       const line = lineOf(value);
       // the same fact twice (scene and root), or the title once more
       if (line === null || seen.has(key) || line === title) {
         continue;
       }
       seen.add(key);
-      if (facts.length < BRIEF_FACTS) {
-        facts.push({ label: labelOf(key), value: line });
-      }
+      facts.push({ label: labelOf(key), value: line });
     }
   }
-  const copyright = plain(source.copyright ?? null);
+  const copyright = plain(source.copyright);
   if (!title && facts.length === 0 && !copyright) {
     return null;
   }

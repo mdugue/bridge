@@ -11,29 +11,25 @@
 const WHOLE = /\.(?:glb|ifc|3dm)$/iu;
 const PLACEMENT = /\.lage\.json$/iu;
 
-/** A file's name without its extension (and a placement file's `.lage`),
- *  in lower case: what a placement file is matched to its design by. */
-export function designStem(name: string): string {
-  return name
-    .replace(/\.[^.]+$/u, "")
-    .replace(/\.lage$/iu, "")
-    .toLowerCase();
-}
+/** What a placement file is matched to its design by: the name without
+ *  either's ending (the panel saves `a.lage.json` for a.glb, but
+ *  `a.ifc.lage.json` for a.ifc), in lower case. */
+const stem = (name: string) =>
+  name.replace(PLACEMENT, "").replace(WHOLE, "").toLowerCase();
 
-/** The variants among picked files, by index: each a design and its
- *  placement file where one is picked; null where they are one design. */
-export function variantGroups(names: readonly string[]): number[][] | null {
-  const mains = names.flatMap((n, i) => (WHOLE.test(n) ? [i] : []));
-  const others = names.some((n) => !(WHOLE.test(n) || PLACEMENT.test(n)));
-  if (mains.length < 2 || others) {
+/** The variants among picked files: each a design and its placement file
+ *  where one is picked; null where they are one design. */
+export function variantGroups<T extends { name: string }>(
+  files: readonly T[]
+): T[][] | null {
+  const designs = files.filter((f) => WHOLE.test(f.name));
+  const placements = files.filter((f) => PLACEMENT.test(f.name));
+  if (designs.length < 2 || designs.length + placements.length < files.length) {
     return null;
   }
-  return mains.map((i) => {
-    const stem = designStem(names[i] ?? "");
-    const placement = names.findIndex(
-      (n) => PLACEMENT.test(n) && designStem(n) === stem
-    );
-    return placement === -1 ? [i] : [i, placement];
+  return designs.map((design) => {
+    const own = placements.find((p) => stem(p.name) === stem(design.name));
+    return own ? [design, own] : [design];
   });
 }
 

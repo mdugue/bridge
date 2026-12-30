@@ -26,7 +26,7 @@ import type {
   DesignUnit,
   PlacementSource,
 } from "@/lib/city/design-placement";
-import { decimal, metres } from "@/lib/city/card-lines";
+import { sizeLine } from "@/lib/city/card-lines";
 import { cn } from "cn";
 import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
@@ -34,9 +34,8 @@ import type { DesignStatus } from "./design-layer";
 import { saveFile } from "./save-file";
 import { useSceneStatus } from "./scene-status";
 import { DesignInsight } from "./design-insight";
-import { clearVariants, setVariantsState } from "./design-variants-store";
-import type { DesignVariant } from "./design-variants-store";
-import { variantGroups } from "@/lib/city/design-variants";
+import { clearVariants, loadPicked } from "./design-variants-store";
+import { errorMessage } from "./scene-protocol";
 
 /** What the files a planner may pick end in: the glTF, a .gltf's
  *  resources, a placement file. */
@@ -64,14 +63,6 @@ const UNITS: readonly [DesignUnit, string][] = [
   ["in", "Zoll"],
   ["ft", "Fuß"],
 ];
-
-function sizeLabel([w, d, h]: [number, number, number]): string {
-  return `${decimal.format(w)} × ${metres(d)}, ${metres(h)} hoch`;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function weightLabel(status: DesignStatus): string {
   const triangles = status.triangles.toLocaleString("de-DE");
@@ -174,33 +165,15 @@ export const DesignPanel = ({
       try {
         setError(await c.applyPlacementFile(await files[0].text()));
       } catch (error_) {
-        setError(messageOf(error_));
+        setError(errorMessage(error_).message);
       }
       return;
     }
     setBusy(true);
     try {
-      // several whole designs: variants, the first in the city
-      const groups = variantGroups(files.map((f) => f.name));
-      const list: DesignVariant[] = (groups ?? []).map((g) => ({
-        file: files[g[0]]?.name ?? "",
-        files: g.map((i) => files[i]).filter((f) => f !== undefined),
-        placement: null,
-        title: null,
-      }));
-      if (list.length > 0) {
-        setVariantsState({ list, active: 0, compared: null });
-      } else {
-        clearVariants();
-      }
-      await c.load(list[0]?.files ?? files);
-      const loaded = list[0] ? await c.status() : null;
-      if (list[0] && loaded) {
-        list[0].title = loaded.brief?.title ?? null;
-        setVariantsState({ list: [...list], active: 0, compared: null });
-      }
+      await loadPicked(c, files);
     } catch (error_) {
-      setError(messageOf(error_));
+      setError(errorMessage(error_).message);
     }
     setBusy(false);
   };
@@ -308,7 +281,7 @@ const DesignControlsView = ({
           {weightLabel(status)}
         </span>
         <span className="text-[11px] text-muted-foreground">
-          {sizeLabel(status.size)}
+          {sizeLine(status.size)}
         </span>
         <span className="text-[11px] text-muted-foreground leading-snug">
           {SOURCE_TEXT[status.source]}
@@ -330,11 +303,7 @@ const DesignControlsView = ({
           </span>
         )}
       </div>
-      <DesignInsight
-        brief={status.brief}
-        controls={controls}
-        hidden={status.hidden}
-      />
+      <DesignInsight controls={controls} status={status} />
       <p className="text-[11px] text-muted-foreground leading-snug">
         Fragst du <em>Frag die Stadt</em> aus der Karte eines Bauteils, gehen
         der Titel des Entwurfs, der Name des Bauteils, seine Maße und die Höhe

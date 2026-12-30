@@ -18,6 +18,7 @@ import {
 } from "../lib/city/snapshot";
 import type { Snapshot } from "../lib/city/snapshot";
 import { siteById } from "../sites";
+import { withFramesHeld } from "./held-frames";
 import { SWIFTSHADER_WEBGPU } from "./swiftshader-webgpu";
 
 /**
@@ -111,13 +112,6 @@ async function showDesign(page: Page, design: string): Promise<void> {
     );
     await handle.design.load(picked);
   }, designFiles(design));
-}
-
-/** A design's word in a plate's name: its file's stem, or `none`. */
-function designTag(design: string): string {
-  return design === "none"
-    ? "none"
-    : nodePath.basename(design).replace(/\.[^.]+$/u, "");
 }
 
 /** The city the shots are taken in (its route): `SHOTS_SITE=leipzig`. */
@@ -481,7 +475,7 @@ if (PLATES_DIR) {
           await showDesign(page, design);
         }
         const plate = design
-          ? `${name}${tag}.${designTag(design)}`
+          ? `${name}${tag}.${nodePath.parse(design).name}`
           : `${name}${tag}`;
         // settle: frames for the stream to see the new view at all
         const settled = await applyAndSettle(page, snap, {
@@ -500,18 +494,10 @@ if (PLATES_DIR) {
         await expect(canvas).toBeVisible();
         // the loop held for the screenshot: a software-drawn frame takes
         // longer than its wait for a canvas that holds still
-        await page.evaluate(() => {
-          if (window.__poc) {
-            window.__poc.hold = true;
-          }
-        });
-        await canvas.screenshot({
-          path: nodePath.join(SHOTS_DIR, `${plate}.png`),
-        });
-        await page.evaluate(() => {
-          if (window.__poc) {
-            window.__poc.hold = false;
-          }
+        await withFramesHeld(page, async () => {
+          await canvas.screenshot({
+            path: nodePath.join(SHOTS_DIR, `${plate}.png`),
+          });
         });
       }
     });

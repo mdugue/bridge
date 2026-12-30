@@ -42,6 +42,7 @@ import type {
   DesignScale,
   PlacementSource,
 } from "@/lib/city/design-placement";
+import { worldToEpsg } from "@/lib/city/frames";
 import type { RecenterOffset } from "@/lib/city/ground-clamp";
 import { DEG2RAD } from "@/lib/city/pose";
 import type { PlayerPose } from "@/lib/city/pose";
@@ -103,6 +104,10 @@ export interface DesignStatus {
   hasLooks: boolean;
 }
 
+/** Where a design was left, in its scale: what it comes back with when it
+ *  is loaded again (the panel's variants). */
+export type KeptPlace = Pick<DesignStatus, "placement" | "scale" | "source">;
+
 export interface DesignLayerDeps {
   /** the group it hangs in (the Y-up scene frame) */
   parent: Object3D;
@@ -139,7 +144,7 @@ export interface DesignLayerDeps {
 export interface DesignLayer {
   /** reads the design among `files` (a placement file among them is
    *  applied); rejects with the reason in words */
-  load: (files: readonly File[]) => Promise<void>;
+  load: (files: readonly File[], kept?: KeptPlace | null) => Promise<void>;
   /** applies a placement file; the reason in words when it is refused */
   applyPlacementFile: (text: string) => string | null;
   /** moves, turns or lifts it */
@@ -243,6 +248,9 @@ interface Loaded {
   /** what a question meets of it, made on the first question after a
    *  pose (`askSet`) */
   ask: AskSet<DesignInquiry> | null;
+  /** its parts' extents (`partBoxes`), made on the first question that
+   *  meets it: a pose leaves them, another scale does not */
+  boxes: Float32Array | null;
 }
 
 /** A part's triangles of the loaded design in world positions. */
@@ -338,7 +346,9 @@ function partBoxes(loaded: Loaded): Float32Array {
 }
 
 /** A part's size from its box: east, north, up (the frame's z is south). */
-function partSize(boxes: Float32Array, part: number): [number, number, number] {
+function partSize(loaded: Loaded, part: number): [number, number, number] {
+  loaded.boxes ??= partBoxes(loaded);
+  const { boxes } = loaded;
   const at = part * 6;
   const size = (c: number) => Math.max(0, boxes[at + 3 + c] - boxes[at + c]);
   return [size(0), size(2), size(1)];
@@ -356,16 +366,16 @@ function askSet(
   mesh.updateWorldMatrix(true, false);
   const box = new Box3().setFromObject(mesh);
   const raycaster = new Raycaster();
-  const boxes = partBoxes(loaded);
 
+  const partAt = (hit: Intersection): number =>
+    partOfVertex(
+      model.parts,
+      mesh.geometry.index?.getX((hit.faceIndex ?? 0) * 3) ?? 0
+    );
   const hitOf = (hit: Intersection): AskHit<DesignInquiry> => {
-    const vertex = mesh.geometry.index?.getX((hit.faceIndex ?? 0) * 3) ?? 0;
-    const partIndex = partOfVertex(model.parts, vertex);
-    const position: [number, number] = [
-      hit.point.x + offset.cx,
-      offset.cy - hit.point.z,
-    ];
-    const ground = heightAt(position[0], position[1]);
+    const partIndex = partAt(hit);
+    const { x, y } = worldToEpsg(hit.point.x, hit.point.z, offset);
+    const ground = heightAt(x, y);
     return {
       distance: hit.distance,
       solids: [],
@@ -382,10 +392,10 @@ function askSet(
         placement: { ...loaded.placement },
         source: loaded.source,
         triangles: model.weight.triangles,
-        position,
+        position: [x, y],
         height: hit.point.y,
         aboveGround: ground === null ? null : hit.point.y - ground,
-        partSize: partSize(boxes, partIndex),
+        partSize: partSize(loaded, partIndex),
         design: model.brief?.title ?? null,
         copyright: model.brief?.copyright ?? null,
       },
@@ -407,10 +417,10 @@ function askSet(
       const seen = new Set<number>();
       const out: AskHit<DesignInquiry>[] = [];
       for (const hit of cast(o, d, far, false)) {
-        const found = hitOf(hit);
-        if (!seen.has(found.target.partIndex)) {
-          seen.add(found.target.partIndex);
-          out.push(found);
+        const part = partAt(hit);
+        if (!seen.has(part)) {
+          seen.add(part);
+          out.push(hitOf(hit));
         }
       }
       return out;
@@ -570,18 +580,24 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     g.scale(f, f, f);
     g.boundsTree?.refit();
     loaded.model.box = scaleBox(loaded.model.box, f);
+    loaded.boxes = null;
   };
 
-  /** a placement file's place, and its scale where it gives one */
-  const takePlacementFile = (
+  /** a placement file's place, or the one kept of it, and its scale where
+   *  given */
+  const takePlace = (
     loaded: Loaded,
-    parsed: { placement: DesignPlacement; scale: DesignScale | null }
-  ) => {
-    if (parsed.scale && scalable(loaded.model)) {
-      rescale(loaded, parsed.scale);
+    given: {
+      placement: DesignPlacement;
+      scale: DesignScale | null;
+      source?: PlacementSource;
     }
-    loaded.placement = parsed.placement;
-    loaded.source = "placement-file";
+  ) => {
+    if (given.scale && scalable(loaded.model)) {
+      rescale(loaded, given.scale);
+    }
+    loaded.placement = given.placement;
+    loaded.source = given.source ?? "placement-file";
     loaded.placeNote = null;
   };
 
@@ -660,7 +676,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       return parsed.error;
     }
     if (current) {
-      takePlacementFile(current, parsed);
+      takePlace(current, parsed);
       moved(true);
     }
     return null;
@@ -708,7 +724,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     moved();
   };
   return {
-    load: async (files) => {
+    load: async (files, kept) => {
       loads += 1;
       const load = loads;
       const model = await readDesign(
@@ -744,6 +760,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
         outline: null,
         hidden: new Map(),
         ask: null,
+        boxes: null,
         scale: { ...METRES },
       };
       pose(loaded);
@@ -751,15 +768,17 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       // a placement file picked with it: read before the design shows, so
       // a refused one still leaves the design placed, planned and reported
       const placementPicked = files.find((f) => /\.json$/iu.test(f.name));
-      const parsed = placementPicked
-        ? parsePlacementFile(await placementPicked.text(), deps.epsg)
-        : null;
+      const parsed =
+        kept ??
+        (placementPicked
+          ? parsePlacementFile(await placementPicked.text(), deps.epsg)
+          : null);
       if (load !== loads) {
         discard(model, mesh, null);
         return;
       }
       if (parsed && "placement" in parsed) {
-        takePlacementFile(loaded, parsed);
+        takePlace(loaded, parsed);
         pose(loaded);
       }
       current = loaded;

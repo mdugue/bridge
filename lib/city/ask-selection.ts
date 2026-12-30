@@ -52,8 +52,10 @@ const MOST_METRES = 10_000;
 /** A length to a decimetre. */
 const decimetres = (v: number) => Math.round(v * 10) / 10;
 
+/** `text` cut to `max`; a character cut in half is mended, since half of
+ *  one cannot go in a header (`encodeURIComponent` throws). */
 const capped = (text: string, max: number) =>
-  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  text.length > max ? `${text.slice(0, max - 1).toWellFormed()}…` : text;
 
 /** A name a card's properties carry, if any. */
 function nameIn(props: unknown): string | undefined {
@@ -66,8 +68,7 @@ function nameIn(props: unknown): string | undefined {
 /** A part of the visitor's design, as its card shows it: named by the
  *  part's own name or kind, never by the file's name. */
 function designSelection(d: DesignInquiry): AskSelection {
-  const named = (d.part.name ?? d.part.type ?? "").trim();
-  const name = named ? capped(named, NAME_CHARS) : "";
+  const name = capped((d.part.name ?? d.part.type ?? "").trim(), NAME_CHARS);
   const [east, north, up] = d.partSize;
   return {
     art: "Entwurf",

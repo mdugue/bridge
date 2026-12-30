@@ -60,15 +60,17 @@ unannounced (ADR 0043).
    city at a time: the others stay the browser's handles to the picked
    files and are read again when the panel switches to them, each with
    the placement it was moved to.
-10. **The panel measures sight lines at the visitor's word**: from the
-    camera to the site's landmarks in reach, the lowest height over each
-    one's foot seen past the loaded buildings and the ground, and seen
-    with the design in the way — for one design, or each variant in turn
-    from one standpoint. The rays run in the scene against what is
-    loaded; trees are not counted.
+10. **The panel measures sight lines at the visitor's word**: from
+    where one stands (under Modell too) to the site's landmarks in
+    reach, the lowest height over each one's foot seen past the
+    buildings and the ground, and seen with the design in the way — for
+    one design, or each variant in turn from one standpoint. The rays
+    run in the scene against what is loaded, and of the buildings only
+    against tiles that have a BVH, the ones near the camera; none is
+    built for them (ADR 0047). Trees are not counted.
 11. **Frag die Stadt is told what a part's card shows, when asked from
     it**: the design's title, the part's name, its size and the asked
-    point's height go with the question to the visitor's provider
+    point's place and height go with the question to the visitor's provider
     (`askSelection`), marked as planned, not built; never the file, its
     name, its geometry or its placement. The panel says so.
 
@@ -79,9 +81,10 @@ unannounced (ADR 0043).
   offered.
 - One design in the city at a time; a phone's memory does not grow with
   it, nor with its variants.
-- What a design hides is told against the loaded tiles: a landmark
-  beyond them, or a building the design stands in for, is not counted
-  as hiding anything.
+- What a design hides is told against the tiles with a BVH: a building
+  farther off (some 400 m), one the design stands in for, or one of a
+  tile whose buildings it just changed, is not counted as hiding
+  anything, so "today" can be too free.
 - A design's title and part names reach the visitor's AI provider when
   the visitor asks from a part's card; a competition entry's title is
   the visitor's to share. The panel stays hidden from the agent bridge,

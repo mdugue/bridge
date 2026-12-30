@@ -1,5 +1,6 @@
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import type { GLTFParser } from "three/addons/loaders/GLTFLoader.js";
 import type {
   Material,
   Object3D,
@@ -219,7 +220,7 @@ interface GltfJson {
 function restoreNames(
   scene: Object3D,
   json: GltfJson,
-  associations: Map<unknown, { nodes?: number; meshes?: number }>
+  associations: GLTFParser["associations"]
 ): void {
   scene.traverse((o) => {
     const at = associations.get(o);
@@ -257,13 +258,9 @@ async function parseGltf(
   try {
     const data = await main.arrayBuffer();
     const gltf = await loader.parseAsync(data, "");
-    // reason: the parser's JSON and associations are untyped in three's types
-    const parser = gltf.parser as unknown as {
-      json: GltfJson;
-      associations: Map<unknown, { nodes?: number; meshes?: number }>;
-    };
-    restoreNames(gltf.scene, parser.json, parser.associations);
-    return { root: gltf.scene, brief: gltfBrief(parser.json) };
+    const json = gltf.parser.json as GltfJson;
+    restoreNames(gltf.scene, json, gltf.parser.associations);
+    return { root: gltf.scene, brief: gltfBrief(json) };
   } catch (error) {
     throw new DesignError(loaderReason(error, picked.missing));
   } finally {

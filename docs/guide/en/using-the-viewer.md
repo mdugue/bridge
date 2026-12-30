@@ -725,8 +725,9 @@ styles and Modell keep their sharp lines.
   its placement (a `….lage.json` of the same name goes with its
   variant). *Sichtachsen von hier* (sight lines from here) works out,
   from the camera, for the landmarks in reach from what height over
-  their foot they are seen today — past the loaded buildings and the
-  ground, trees not counted — and from what height with the design;
+  their foot they are seen today — past the buildings near the camera
+  and the ground; buildings farther off and trees are not counted — and
+  from what height with the design;
   *Sichtachsen vergleichen* loads each variant in turn and sets their
   values from one standpoint side by side. That too happens in your
   browser alone. A part's card offers *Frag die Stadt* ("Wie fügt sich

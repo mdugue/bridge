@@ -1,0 +1,109 @@
+import { expect, test } from "bun:test";
+import type { SightLine } from "@/lib/city/design-sight";
+import type { DesignStatus, KeptPlace } from "./design-layer";
+import {
+  compareVariants,
+  loadPicked,
+  showVariant,
+  variantsState,
+} from "./design-variants-store";
+import type { CityWalkHandle } from "./scene-client";
+
+const PLACED: KeptPlace = {
+  placement: { base: 100, east: 0, north: 0, rotation: 0 },
+  scale: { factor: 1, unit: "m" },
+  source: "file",
+};
+
+/** A scene that holds one design: what was loaded, in order, and from
+ *  where the sight lines were asked. A file named `bad…` does not read. */
+function scene() {
+  const loaded: string[] = [];
+  const asked: string[] = [];
+  let city: (KeptPlace & { name: string }) | null = null;
+  let eye = { x: 1, y: 2, z: 3 };
+  const controls = {
+    load: async (files: File[], kept?: KeptPlace | null) => {
+      const [{ name }] = files;
+      await Promise.resolve();
+      if (name.startsWith("bad")) {
+        throw new Error("Die Datei ließ sich nicht lesen.");
+      }
+      loaded.push(name);
+      city = { ...(kept ?? PLACED), name };
+      // (the visitor walks on while it loads)
+      eye = { ...eye, x: eye.x + 10 };
+    },
+    status: async () =>
+      await Promise.resolve(
+        city && { ...city, brief: { title: `Titel ${city.name}` } }
+      ),
+    standpoint: async () => await Promise.resolve(eye),
+    sightLines: async (_: unknown, from: { x: number }) => {
+      asked.push(`${city?.name} von ${from.x}`);
+      return await Promise.resolve([{ name: city?.name }] as SightLine[]);
+    },
+  };
+  return {
+    asked,
+    // reason: the store calls these four of the handle's design controls
+    controls: controls as unknown as CityWalkHandle["design"],
+    loaded,
+    place: (patch: Partial<DesignStatus>) => {
+      city &&= { ...city, ...patch };
+    },
+    shown: () => city,
+  };
+}
+
+const files = (...names: string[]) => names.map((n) => new File([], n));
+
+test("the first picked design goes in the city, each keeps where it was left", async () => {
+  const s = scene();
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
+  expect(s.loaded).toEqual(["a.glb"]);
+  expect(variantsState().list.map((v) => v.title)).toEqual([
+    "Titel a.glb",
+    null,
+  ]);
+  // rescaled only: its place is still the file's
+  const scale = { factor: 2, unit: "cm" } as const;
+  s.place({ scale });
+  await showVariant(s.controls, 1);
+  expect(s.shown()).toMatchObject({ ...PLACED, name: "b.glb" });
+  await showVariant(s.controls, 0);
+  expect(s.shown()).toMatchObject({ ...PLACED, name: "a.glb", scale });
+});
+
+test("a comparison asks each once from one standpoint and ends where it began", async () => {
+  const s = scene();
+  await loadPicked(s.controls, files("a.glb", "b.glb", "c.glb"));
+  await showVariant(s.controls, 1);
+  s.loaded.length = 0;
+  await compareVariants(s.controls, async () => await Promise.resolve([]));
+  expect(s.loaded).toEqual(["a.glb", "c.glb", "b.glb"]);
+  expect(new Set(s.asked.map((a) => a.split(" von ")[1])).size).toBe(1);
+  expect(variantsState().compared?.map(([line]) => line.name)).toEqual([
+    "a.glb",
+    "b.glb",
+    "c.glb",
+  ]);
+});
+
+test("a variant that does not read says so and leaves the city's as it was", async () => {
+  const s = scene();
+  await loadPicked(s.controls, files("a.glb", "bad.glb"));
+  await showVariant(s.controls, 1);
+  expect(s.shown()?.name).toBe("a.glb");
+  expect(variantsState()).toMatchObject({
+    busy: false,
+    error: "Die Datei ließ sich nicht lesen.",
+  });
+});
+
+test("one design is no variant", async () => {
+  const s = scene();
+  await loadPicked(s.controls, files("a.glb", "a.lage.json"));
+  expect(variantsState().list).toEqual([]);
+  expect(s.loaded).toEqual(["a.glb"]);
+});

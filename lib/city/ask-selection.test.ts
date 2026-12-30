@@ -119,4 +119,10 @@ describe("a design's part asked from its card", () => {
       "Wie fügt sich das in die Umgebung ein?"
     );
   });
+
+  test("a title cut within an emoji still goes in a header", () => {
+    const about = askSelection({ ...part, design: `${"x".repeat(78)}🌉 lang` });
+    expect(about?.entwurf).toHaveLength(80);
+    expect(() => encodeURIComponent(about?.entwurf ?? "")).not.toThrow();
+  });
 });

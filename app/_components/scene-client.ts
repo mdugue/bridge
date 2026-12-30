@@ -860,6 +860,7 @@ function handleOf(
     setReplaceExisting: designCall("setReplaceExisting"),
     setScale: designCall("setScale"),
     status: designCall("status"),
+    standpoint: designCall("standpoint"),
     sightLines: designCall("sightLines"),
   } as CityWalkHandle["design"];
   /** The page's part of an ending, once the scene's is done: the input
