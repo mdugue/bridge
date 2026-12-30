@@ -2,6 +2,7 @@ import { expect, jest, test } from "bun:test";
 import {
   DEFAULT_DOWNLOAD_QUEUE,
   DEFAULT_PARSE_QUEUE,
+  ResourceTracker,
 } from "3d-tiles-renderer/core";
 import { TilesRenderer } from "3d-tiles-renderer/three";
 import { createLookState } from "@/lib/city/look-state";
@@ -670,6 +671,39 @@ test("a tile that leaves while its content compiles gets nothing more built on i
   await loading;
 });
 
+test("a tile's weight beyond its glTF is tracked as its load ends, replaced when weighed again, and not for a tile that left", async () => {
+  const { finish, plugin } = lateRootPlugin();
+  finish();
+  const tracker = new ResourceTracker();
+  plugin.init({ resourceTracker: tracker, visibleTiles: new Set() });
+  const load = async (tile: object, leaves: boolean) => {
+    const scene = new Object3D();
+    scene.add(new Mesh(new BoxGeometry(), new MeshBasicNodeMaterial()));
+    plugin.dressed.set(scene, {
+      late: createLateParts(fakeHost().host),
+      nicheCopyBytes: 1000,
+    });
+    const loading = plugin.processTileModel(scene, tile);
+    if (leaves) {
+      plugin.disposeTile(tile);
+    }
+    await loading;
+  };
+  const tile = {};
+  await load(tile, false);
+  expect(tracker.getBytes(tile, "dressing")).toBe(1000);
+  // weighed again (here: a load the renderer started anew): the new
+  // weight replaces the last
+  await load(tile, false);
+  expect(tracker.getTotalBytes()).toBe(1000);
+  // one that leaves while it loads is not weighed: the renderer has let
+  // go of what it held, and a weight tracked now would stay for good
+  const left = {};
+  await load(left, true);
+  expect(tracker.getBytes(left)).toBe(0);
+  expect(tracker.getTotalBytes()).toBe(1000);
+});
+
 test("a tile weighs its late parts from their build, and its release frees them", async () => {
   const { finish, plugin, scene } = lateRootPlugin();
   const fake = fakeHost();
@@ -679,9 +713,7 @@ test("a tile weighs its late parts from their build, and its release frees them"
   late.add(part);
   await flush();
   // built, compiling: weighed already
-  expect(plugin.calculateBytesUsed({}, scene)).toBe(
-    estimateGeometryBytes(group)
-  );
+  expect(plugin.bytesBeyondGltf(scene)).toBe(estimateGeometryBytes(group));
   // the stream goes: the part is freed once its compile has ended
   plugin.dispose();
   expect(counts.freed).toBe(0);

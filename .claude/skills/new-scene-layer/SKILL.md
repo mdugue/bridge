@@ -33,7 +33,7 @@ Deep reference: the `city-walker` skill, "Node materials" and "Tiles".
    `computeBoundingSphere()`.
 5. **Lifecycle:** build in `processTileModel`, compile before it shows
    (`PostStack.compile`), free in `disposeTile`. Add its bytes to
-   `calculateBytesUsed`; add CPU arrays nothing reads later to the
+   `bytesBeyondGltf` (tile-stream.ts); add CPU arrays nothing reads later to the
    CPU-drop lists. A part built after its tile (on demand, or from a file
    of its own) is a `LatePart` adapter (`late-parts.ts`, beside
    `dressingPart` and `muralsPart`): the module builds, weighs, compiles,

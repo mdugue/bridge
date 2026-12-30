@@ -25,7 +25,7 @@
  * PHONE_PX_PER_M (lib/city/murals.ts `muralTexels`); the wash is small.
  * Their texels go to the GPU as data and leave the page once uploaded
  * (raster-upload.ts `dropDataOnUpload`); the textures with their mipmaps
- * weigh on the tile in the cache (tile-stream.ts `calculateBytesUsed`),
+ * weigh on the tile in the cache (tile-stream.ts `bytesBeyondGltf`),
  * so a phone keeps fewer other tiles rather than more memory (ADR 0047).
  */
 import {
