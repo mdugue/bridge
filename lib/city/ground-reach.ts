@@ -64,17 +64,6 @@ export const NEAR_BELOW_M = 0.75;
  *  (app/_components/ground-switch.ts): the fine level comes in at the scale
  *  above, at the stream's 16 px target. */
 export const WALK_TERRAIN_ERROR = NEAR_BELOW_M * 16;
-
-/** How near a tile a perspective camera comes (m) before its fine level
- *  takes over: `heightPx` the stream's height, `errorTarget` its target. */
-export function fineGroundReach(
-  heightPx: number,
-  fovDeg: number,
-  errorTarget: number
-): number {
-  const opening = 2 * Math.tan((fovDeg * Math.PI) / 360);
-  return (WALK_TERRAIN_ERROR * heightPx) / (opening * errorTarget);
-}
 /** …and goes back to the twins above this (a walker pacing a tile's edge
  *  swaps nothing). */
 export const FAR_ABOVE_M = 1.1;

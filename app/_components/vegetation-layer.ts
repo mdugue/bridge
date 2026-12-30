@@ -1960,8 +1960,7 @@ function showLooseFeet(all: readonly LooseFeet[], cameraPos: Vector3): void {
 export function createVegetationLod(): (
   controls: readonly VegetationControl[],
   cameraPos: Vector3,
-  richBudget?: number,
-  farOut?: number
+  richBudget?: number
 ) => boolean {
   const all: (VegetationChunk | CrownCell)[] = [];
   const states: ChunkLodState[] = [];
@@ -1979,7 +1978,7 @@ export function createVegetationLod(): (
     state.trees = item.trees;
     n += 1;
   };
-  return (controls, cameraPos, richBudget, farOut) => {
+  return (controls, cameraPos, richBudget) => {
     n = 0;
     for (const control of controls) {
       for (const chunk of control.chunks) {
@@ -1991,7 +1990,7 @@ export function createVegetationLod(): (
     }
     all.length = n;
     states.length = n;
-    const tiers = planCrownTiers(states, richBudget, scratch, farOut);
+    const tiers = planCrownTiers(states, richBudget, scratch);
     let changed = false;
     for (let i = 0; i < n; i += 1) {
       const item = all[i];
