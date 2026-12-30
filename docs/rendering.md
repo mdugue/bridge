@@ -461,6 +461,16 @@ program that differs only in a function's number, and so compiles anew. The GTAO
 8 on a phone and in the lite profile). 3DTilesRendererJS's fade and overlay plugins patch
 GLSL and stay unused.
 
+**The first pictures** draw without all this (since 2026-12-30): until the
+boot's light stage is through, the pastel frame is the scene, the grading
+and the veil (`finished.bare`). Then `startEffects` has a frame build the
+contact shadows and the antialiasing under the bare one, and the frames
+after it the lens blur and the motion blur, one each; the lens grows in once
+its program is there. three makes these programs inside the frame that first
+draws them, and on a visit with an empty shader cache they stood in the GPU
+process's queue before the first building's. A start in a graphic style or
+in Modell draws in full from its first frame.
+
 **The loading veil** (`load-veil.ts`, `lib/city/load-frontier.ts`) shows
 how far from the camera the city is complete. The frontier is the
 horizontal distance to the nearest site tile with something still on its

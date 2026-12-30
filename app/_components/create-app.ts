@@ -4569,6 +4569,7 @@ async function bootApp(
   // first renderable frame, and the point the HUD hands over to the pill.
   stage("light", 1);
   streamTimings.markOnce("boot:light-done");
+  postStack.startEffects();
 
   // --- everything after the first frame -------------------------------------
   // The rest of the site keeps streaming (the renderer decides what, from

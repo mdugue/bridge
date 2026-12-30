@@ -335,6 +335,10 @@ export interface PostStack {
    * on the first frame that shows it there.
    */
   warmStyles: () => Promise<void>;
+  /** The first picture is up: the contact shadows, the antialiasing and
+   *  the lens build now, a frame each, and join the picture as they do.
+   *  Until then the pastel frame is the scene alone. */
+  startEffects: () => void;
 }
 
 /** Something drawn onto the canvas after the frame (`setOverlay`). */
@@ -721,6 +725,10 @@ export function createPostStack(
   // pass, in place of the FXAA — about as many reads, no target; a smear
   // of a pixel or more hides the stairs FXAA would have smoothed.
   const finished = {
+    // the first pictures: the scene alone, no contact shadows, no lens, no
+    // antialiasing — whose programs, some twenty made one by one inside
+    // the frame, held a first visit's picture up (`startEffects`)
+    bare: finishedOf(vec4(colour)),
     afterPre: finishedOf(antialiasing.afterPre),
     direct: antialiasing.direct && finishedOf(antialiasing.direct),
     moving:
@@ -781,6 +789,11 @@ export function createPostStack(
   // it), Modell `model` — recovery from one never overrides another.
   let regressed = false;
   let model = false;
+  // The first pictures draw without the effects: `bare` until
+  // `startEffects`, then one frame builds the finished pass under it.
+  let effects: "bare" | "building" | "on" = "bare";
+  // ...and the lens comes in once its own program was warmed
+  let lensBuilt = false;
   /** The scene into its target; `after` undoes the frame's dressing. */
   const drawScene = (view: Camera, after: () => void) => {
     try {
@@ -803,11 +816,15 @@ export function createPostStack(
   /** What draws before the antialiasing this frame (null: nothing), and
    *  the last pass. */
   const frame = () => {
+    // (a style or Modell at the start has no bare frame to show)
+    if (effects !== "on" && style.shaderMode === 0 && !model) {
+      return { pre: null, finished: finished.bare };
+    }
     if (blurred && moving) {
       return moving;
     }
     const pair = style.shaderMode > 0 ? styled : pastel;
-    const lensOn = lensWanted() && !regressed;
+    const lensOn = lensDrawn();
     const pre =
       (lensOn ? pair.dof : null) ?? (model ? pair.model : null) ?? pair.plain;
     return {
@@ -835,7 +852,8 @@ export function createPostStack(
   let preHeld = false;
   /** Draws what goes before the antialiasing, if anything, and a warm-up. */
   const drawPre = (pre: Pre | null) => {
-    const warming = toWarm.shift();
+    const warming = effects === "on" ? toWarm.shift() : undefined;
+    lensBuilt ||= warming !== undefined && warming === pastel.dof?.pipeline;
     if (preHeld && pre?.into !== beforeAa) {
       beforeAa.dispose();
       preHeld = false;
@@ -889,6 +907,10 @@ export function createPostStack(
   let lensFadeNow = 0;
   // the style and the view draw a lens (motion aside)
   const lensWanted = () => lensBlur !== null && style.allowDof && !model;
+  // ...and may draw it now: standing still, its program built (a graphic
+  // style's builds with its first frame, as the style does)
+  const lensDrawn = () =>
+    lensWanted() && !regressed && (lensBuilt || style.shaderMode > 0);
   const focusTarget = (view: Camera) => {
     if (!focusHit) {
       return SKY_FOCUS_M;
@@ -899,12 +921,7 @@ export function createPostStack(
   const updateFocus = (stepMs: number) => {
     const view = active();
     lensAim = focusTarget(view);
-    lensFadeNow = stepLens(
-      lensState,
-      lensWanted() && !regressed,
-      lensAim,
-      stepMs
-    );
+    lensFadeNow = stepLens(lensState, lensDrawn(), lensAim, stepMs);
     const { focus } = lensUniforms;
     focus.value = lensState.focusM;
     // the perspective camera's angle: Modell's parallel one draws no lens
@@ -1563,10 +1580,17 @@ export function createPostStack(
       // may be freed below, and SMAA must not still be bound to it then
       antialiasing.read(shown.pre?.reads ?? target.texture, shown.pre === null);
       drawPre(shown.pre);
-      if (warmMoving && shown.finished !== warmMoving) {
-        warmMoving.render();
+      if (effects === "on") {
+        if (warmMoving && shown.finished !== warmMoving) {
+          warmMoving.render();
+        }
+        warmMoving = null;
+      } else if (effects === "building") {
+        // to the canvas, whose render context the pixel does not share,
+        // under the bare frame that overdraws it
+        (finished.direct ?? finished.afterPre).render();
+        effects = "on";
       }
-      warmMoving = null;
       shown.finished.render();
       overlay?.render(renderer, view);
     },
@@ -1619,6 +1643,11 @@ export function createPostStack(
       applyStyleWeights();
     },
     setLoadVeil: loadVeil.set,
+    startEffects: () => {
+      if (effects === "bare") {
+        effects = "building";
+      }
+    },
     setRegressed: (on) => {
       regressed = on;
     },
@@ -1643,6 +1672,7 @@ export function createPostStack(
       ]) {
         pre?.pipeline.dispose();
       }
+      finished.bare.dispose();
       finished.afterPre.dispose();
       finished.direct?.dispose();
       finished.moving?.dispose();
