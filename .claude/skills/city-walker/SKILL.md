@@ -374,13 +374,13 @@ and therefore what keeps builds out of frames:
   (`compileRepresentatives` in `tile-stream.ts`), both waited on for at
   most `COMPILE_WAIT_MS`; a late part (a dressing) hangs only once its
   compile has ended, whatever waited (late-parts.ts). The crowns a date change may switch to are warmed by
-  stand-ins (`crownWarmup`). **One compile at a time**: every
-  `compileAsync` goes through `compileInTurn` (compile-lanes.ts). r187
-  kept a compile's state on the renderer around every await inside it,
-  so two in flight resumed into each other's; r188 builds each item
-  synchronously inside the call and paces the pipelines (8 ms a slice,
-  16 in flight), so the queue now paces compiles and gives
-  `betweenCompiles` its gaps. A compile is started through
+  stand-ins (`crownWarmup`). **Compiles take turns**: every
+  `compileAsync` goes through `compileInTurn` (compile-lanes.ts). Alone
+  by default; the scene's drawables pass a width
+  (`PostProfile.compileWidth`: six on a desktop, one on a phone), so
+  their pipelines compile side by side in the GPU process while the node
+  builds stay one after another. Only a compile that sets up nothing
+  past its call's synchronous half may pass one. A compile is started through
   `compileInto`, which leaves its target set (cheap insurance since r188
   builds inside the call), and the post stack's screen targets resize
   only `betweenCompiles` (a compile in flight still makes its pipelines

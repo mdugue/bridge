@@ -529,9 +529,9 @@ function drawablesOf(root: Object3D): Drawable[] {
 }
 
 /**
- * Drawables a walk keeps queued (compile-lanes.ts): the compiles themselves
- * run one at a time (`compileInTurn`), the lanes only keep the next ones
- * ready behind them.
+ * Drawables a walk keeps queued (compile-lanes.ts), at least: the compiles
+ * themselves take their turns (`compileInTurn`), the lanes only keep the
+ * next ones ready behind them.
  */
 const COMPILE_LANES = 4;
 
@@ -1012,13 +1012,17 @@ export function createPostStack(
       // compiles in flight, and its own call — `?trace=1` tells whether a
       // slow tile waits for the line or for its own builds)
       const queued = streamTimings.now();
-      await compileInTurn(renderer, async () => {
-        streamTimings.since("compile:turn-wait", queued);
-        await streamTimings.timed(
-          "compile:call",
-          async () => await now(object)
-        );
-      });
+      await compileInTurn(
+        renderer,
+        async () => {
+          streamTimings.since("compile:turn-wait", queued);
+          await streamTimings.timed(
+            "compile:call",
+            async () => await now(object)
+          );
+        },
+        profile.compileWidth
+      );
     };
   const compileOne = inTurn(async (object) => await compileNow(object));
   /**
@@ -1353,7 +1357,7 @@ export function createPostStack(
     // geometry, and nothing would free them again.
     try {
       await compileInLanes(list, step, done, {
-        lanes: COMPILE_LANES,
+        lanes: Math.max(COMPILE_LANES, profile.compileWidth),
         skip: left,
       });
     } finally {

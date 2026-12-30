@@ -38,13 +38,14 @@ kept misbehaving.
   pin.
 - The shadow pass's pipelines for new casters still build in the frame
   that first draws them — the price of public API. Measure before adding machinery.
-- Compiles run one at a time (`compileInTurn`), each started into its
+- Compiles take their turns (`compileInTurn`): one at a time on a phone,
+  a few pipelines side by side on a desktop, each started into its
   target and leaving it set (`compileInto`), the screen targets resize
   between two (`betweenCompiles`), and a frame names the targets it draws
   into: three r187's `compileAsync` kept its state on the renderer around
   every await inside it, restored the target it was called with and read
   the current one for its first build after returning; r188 fixed those,
-  and the queue stays to pace compiles. Every release so far makes
+  and the line stays to pace the builds. Every release so far makes
   pipelines from formats a resize destroys meanwhile
   ([rendering.md](../rendering.md#workarounds-for-upstream-bugs)).
 - A material builds once per kind of camera (r187 on: a parallel view's
