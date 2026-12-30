@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { tileIds } from "../../lib/city/tile";
 import { siteFromArgs } from "../../sites";
-import { readLockfile } from "../bake-sources";
+import { pinnedBun, readLockfile } from "../bake-sources";
 import { cachedEntry, generations, writeEntry } from "../bake-cache";
 import { KEY_PLUMBING, KEY_STOPS } from "../bake-entries";
 import { createKeyMaker } from "../cache-keys";
@@ -91,6 +91,7 @@ const keys = createKeyMaker({
   common: COMMON_SOURCES,
   stop: KEY_STOPS,
   lockfile: readLockfile(readFileSync(at(LOCKFILE), "utf-8")),
+  runtime: pinnedBun(),
 });
 export const cacheKey = keys.key;
 

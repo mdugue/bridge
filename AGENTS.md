@@ -262,9 +262,11 @@ uploaded; nothing it names is fetched (ADR 0054).
   with its reason. `--type-check` stays off.
   typescript-eslint cannot run on TypeScript 7; check oxlint's full catalogue
   (`oxlint --print-config -D all`) before reaching for ESLint. Markdown and
-  MDX are excluded from oxfmt; prose stays hand-wrapped.
+  MDX are excluded from oxfmt; prose stays hand-wrapped. `bun lint`
+  runs the script; Bun's own linter and formatter (`--no-script`) are no
+  drop-in yet (1.5: false hits, other output).
 - **One TypeScript, 7.x native.** `bun check` is the fast check; tsc (in
-  `next build` and CI) is the reference. Delete `tsconfig.tsbuildinfo` when
+  `next build` and CI) is the reference. Delete the `*.tsbuildinfo` files when
   they disagree. `allowJs: true` stays (`next build` puts it back).
 - Exact pins for the three.js stack, UI SDK (a beta; both packages
   together), the glTF build tools, `delatin`, the framework trio, the
@@ -272,8 +274,9 @@ uploaded; nothing it names is fetched (ADR 0054).
   together), `suncalc` and `zod`, whose version is in
   the key of every bake that reads a schema (the ground's family too);
   caret for the rest; the npm MCP servers in
-  `.mcp.json` exactly. Bun comes from `packageManager` (≥ 1.4 for
-  `Bun.WebView`; the web session's start hook upgrades it).
+  `.mcp.json` exactly. Bun comes from `packageManager` (every bake key
+  carries it: its gzip writes the bytes; the web session's start hook
+  upgrades it).
 - No type shim for `three-mesh-bvh` (it augments `three` itself).
 - The Ko-fi link (`lib/brand.ts`) stays a plain link, never Ko-fi's widget.
 - `components/ui/` is our code on UI SDK's headless parts
