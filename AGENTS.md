@@ -138,8 +138,8 @@ itself). See ADR 0005.
   `processTileModel` (what lands later: a late part, `late-parts.ts`),
   compiled before it shows, and freed in `disposeTile`
   — never in `bootApp`. Freeing is on us; what a tile adds beyond its glTF
-  reaches `calculateBytesUsed`; the rules for shared buffers and dropped
-  CPU copies are in the `city-walker` skill, "Tiles".
+  reaches the cache's weighing (`bytesBeyondGltf`); the rules for shared
+  buffers and dropped CPU copies are in the `city-walker` skill, "Tiles".
 - Nothing reads a building tile's CPU positions or index while
   `bvhBuilding` says so; rays against buildings go through
   `nearestCityHit`, `cityObjectsAlong` or the collider.
