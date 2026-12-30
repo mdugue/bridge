@@ -242,6 +242,20 @@ export function createContentHasher(): (path: string) => string {
   };
 }
 
+/**
+ * The Bun the repository pins (package.json's `packageManager`), not the
+ * running one: its gzip writes the published bytes and sizes the glbs'
+ * codec choices (scripts/khr-meshopt.ts), and Bun 1.5 changed those
+ * bytes, so every key carries it (ADR 0024).
+ */
+export function pinnedBun(root = process.cwd()): string | undefined {
+  return (
+    JSON.parse(readFileSync(nodePath.join(root, "package.json"), "utf-8")) as {
+      packageManager?: string;
+    }
+  ).packageManager;
+}
+
 /** A cache key over the contents of `files` and any extra values. */
 export function contentKey(
   hashOf: (path: string) => string,

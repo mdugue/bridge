@@ -481,10 +481,11 @@ test("a root's parts weigh together, and its release frees every one", async () 
 
 /** Whether what `ref` names is gone after a full collection. */
 async function collected(ref: WeakRef<object>): Promise<boolean> {
-  // (a WeakRef holds its target until the job that made it ends)
+  // (a WeakRef holds its target until the job that made it ends: since
+  // Bun 1.5 that is the task, microtasks and all, so a timer turn first)
   await flush();
+  await Bun.sleep(0);
   Bun.gc(true);
-  await flush();
   return ref.deref() === undefined;
 }
 

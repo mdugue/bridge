@@ -27,6 +27,7 @@ import {
   lockedVersions,
   moduleGraph,
   packageImports,
+  pinnedBun,
   readLockfile,
 } from "./bake-sources";
 import { hashedName, writeWhole } from "./publisher";
@@ -72,11 +73,7 @@ export function siteKey(site: string, root = process.cwd()): string {
         readLockfile(readFileSync(path.join(root, "bun.lock"), "utf-8")),
         [...packages].toSorted()
       ),
-      (
-        JSON.parse(readFileSync(path.join(root, "package.json"), "utf-8")) as {
-          packageManager?: string;
-        }
-      ).packageManager,
+      pinnedBun(root),
     ]
   );
 }

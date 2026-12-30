@@ -28,14 +28,15 @@ const lock = (version: string) => ({
   viewerOnly: ["viewerOnly@1", "", {}, "sha"],
 });
 
-const keyOf = (root: string, version = "1") =>
+const keyOf = (root: string, version = "1", runtime = "bun@1.5.0") =>
   createKeyMaker({
     root,
     common: [path.join(root, "common.ts")],
     lockfile: lock(version),
+    runtime,
   }).key([path.join(root, "input.json")], ["scripts/bake.ts"], "extra");
 
-test("a key changes with an input, a module the bake reaches, a common source or its package", () => {
+test("a key changes with an input, a module the bake reaches, a common source, its package or the pinned Bun", () => {
   const root = repo();
   const base = keyOf(root);
   expect(keyOf(root)).toBe(base);
@@ -52,6 +53,7 @@ test("a key changes with an input, a module the bake reaches, a common source or
   const common = keyOf(root);
   expect(common).not.toBe(input);
   expect(keyOf(root, "2")).not.toBe(common);
+  expect(keyOf(root, "1", "bun@1.4.5")).not.toBe(common);
 });
 
 test("a module outside the bake's graph and a package only the viewer imports change nothing", () => {
@@ -63,18 +65,26 @@ test("a module outside the bake's graph and a package only the viewer imports ch
     root,
     common: [path.join(root, "common.ts")],
     lockfile: { ...lock("1"), viewerOnly: ["viewerOnly@9", "", {}, "sha"] },
+    runtime: "bun@1.5.0",
   }).key([path.join(root, "input.json")], ["scripts/bake.ts"], "extra");
   expect(bumped).toBe(base);
 });
 
 test("an absent input is part of the key, as absent", () => {
   const root = repo();
-  const maker = createKeyMaker({ root, common: [], lockfile: lock("1") });
+  const maker = createKeyMaker({
+    root,
+    common: [],
+    lockfile: lock("1"),
+    runtime: undefined,
+  });
   const absent = maker.key([path.join(root, "missing.json")], []);
   writeFileSync(path.join(root, "missing.json"), "{}");
-  const present = createKeyMaker({ root, common: [], lockfile: lock("1") }).key(
-    [path.join(root, "missing.json")],
-    []
-  );
+  const present = createKeyMaker({
+    root,
+    common: [],
+    lockfile: lock("1"),
+    runtime: undefined,
+  }).key([path.join(root, "missing.json")], []);
   expect(present).not.toBe(absent);
 });
