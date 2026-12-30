@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { TilesRenderer } from "3d-tiles-renderer/three";
+import { WALK_TERRAIN_ERROR } from "@/lib/city/ground-reach";
 import { COARSE_TERRAIN_ERROR, FAR_CITY_ERROR } from "@/lib/city/tileset";
-import { bindGroundSwitch, WALK_TERRAIN_ERROR } from "./ground-switch";
+import { bindGroundSwitch } from "./ground-switch";
 
 test("the ground refines nearer in a walk than in Modell, the buildings alike", () => {
   const ground = { geometricError: COARSE_TERRAIN_ERROR, children: [] };

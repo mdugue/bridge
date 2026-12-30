@@ -38,6 +38,8 @@ export const WARM_GAP_MS = 400;
  *  third of a second on a first visit, which a walk shows and a still
  *  picture does not. */
 export const WARM_HOLD_MS = 30_000;
+/** ...and from then on, still moving: this long between two (ms). */
+export const WARM_MOVING_GAP_MS = 3000;
 
 export interface WarmUp {
   push: (...steps: WarmStep[]) => void;
@@ -68,9 +70,11 @@ export function createWarmUp(
     next: (moving) => {
       frames += 1;
       const now = clock();
-      const due = frames >= WARM_GAP_FRAMES || now - last >= WARM_GAP_MS;
-      const from = moving ? startAt + WARM_HOLD_MS : startAt;
-      const step = now >= from && due ? steps.shift() : undefined;
+      const due = moving
+        ? now >= startAt + WARM_HOLD_MS && now - last >= WARM_MOVING_GAP_MS
+        : now >= startAt &&
+          (frames >= WARM_GAP_FRAMES || now - last >= WARM_GAP_MS);
+      const step = due ? steps.shift() : undefined;
       if (!step) {
         return;
       }

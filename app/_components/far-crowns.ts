@@ -44,18 +44,12 @@ export function showFarCrowns(
     set.visible = on;
   };
   for (const { coarse, fine } of levels) {
-    if (!fine) {
-      // the coarse level shows, or stands in on a bare fine one
-      for (const set of setsOf(coarse)) {
-        show(set, true);
-      }
-      continue;
-    }
-    const items = [...fine.chunks, ...(fine.cells ?? [])];
-    // the cells the coarse level draws: those it has trees in...
+    const items = fine ? [...fine.chunks, ...(fine.cells ?? [])] : [];
+    // the cells the coarse level draws: those it has trees in (all of them
+    // where it shows itself, or stands in on a bare fine one)...
     const sets = setsOf(coarse);
     const drawn = new Set(
-      share ? sets.map(({ userData }) => userData.cell as string) : []
+      share || !fine ? sets.map(({ userData }) => userData.cell as string) : []
     );
     for (const item of items) {
       // ...with nothing of the fine level's nearer than its far tier

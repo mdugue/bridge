@@ -16,11 +16,9 @@
  * only ever drawn as a soft gradient) and rounded first (`round`: its last
  * bits are noise that no picture shows and no deflate packs).
  */
-import { decodeGreyPng, PLANES_CHUNK } from "../lib/city/png-raster";
+import { decodeGreyPng, PLANES_CHUNK, SIGNATURE } from "../lib/city/png-raster";
 import type { GreyRaster } from "../lib/city/png-raster";
 import type { TileArtifact } from "../lib/city/tile";
-
-const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 
 function u32(value: number): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(4);
@@ -33,11 +31,17 @@ function chunk(type: string, body: Uint8Array): Uint8Array {
   return Buffer.concat([u32(body.length), named, u32(Bun.hash.crc32(named))]);
 }
 
+const deflated = (bytes: Uint8Array<ArrayBuffer>, level: 6 | 12): Uint8Array =>
+  Bun.deflateSync(bytes, { level, library: "libdeflate" });
+
 /** A zlib stream (RFC 1950) by libdeflate at its strongest. */
 function zlib(bytes: Uint8Array<ArrayBuffer>): Uint8Array {
-  const deflated = Bun.deflateSync(bytes, { level: 12, library: "libdeflate" });
   const checksum = u32(Bun.hash.adler32(bytes));
-  return Buffer.concat([Uint8Array.of(0x78, 0xda), deflated, checksum]);
+  return Buffer.concat([
+    Uint8Array.of(0x78, 0xda),
+    deflated(bytes, 12),
+    checksum,
+  ]);
 }
 
 /** Paeth's predictor (PNG, 9.4). */
@@ -135,22 +139,24 @@ const PICKS = [[0], [2], [1, 2, 4]];
  *  planes take a phone's worker two to four times as long to read. */
 const WORTH = 0.95;
 
-/** The raster as a small PNG `decodeGreyPng` reads back quickly. */
+/** The raster as a small PNG `decodeGreyPng` reads back quickly. The layouts
+ *  are ranked by a quick deflate, and the pick alone packed at the strongest,
+ *  which takes ten times as long. */
 export function packGrey(raster: GreyRaster, channels = 1): Uint8Array {
-  let least: Uint8Array | null = null;
+  let least = Number.POSITIVE_INFINITY;
+  let best = { laid: raster, planes: 1, bytes: new Uint8Array() };
   for (const planes of new Set([1, channels])) {
     const laid = planes > 1 ? planesOf(raster, planes) : raster;
     for (const pick of PICKS) {
-      const packed = zlib(filtered(laid, pick));
-      if (!least || packed.length < least.length * WORTH) {
-        least = png(laid, planes, packed);
+      const bytes = filtered(laid, pick);
+      const size = deflated(bytes, 6).length;
+      if (size < least * WORTH) {
+        least = size;
+        best = { laid, planes, bytes };
       }
     }
   }
-  if (!least) {
-    throw new Error("no raster to pack");
-  }
-  return least;
+  return png(best.laid, best.planes, zlib(best.bytes));
 }
 
 /** `v` on the nearest step counted from `from`, within a byte. */

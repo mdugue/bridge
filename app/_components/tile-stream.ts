@@ -36,7 +36,7 @@ import { HOUSE_STRIDE } from "@/lib/city/window-niches";
 import type { LookValues } from "@/lib/city/look-controls";
 import { sportFixtures } from "@/lib/city/sport";
 import type { SportTable } from "@/lib/city/sport";
-import { coarseCrowns, coarseCrownsStandIn } from "@/lib/city/coarse-crowns";
+import { coarseCrowns } from "@/lib/city/coarse-crowns";
 import {
   placedTreeSteps,
   registerFacts,
@@ -1851,10 +1851,12 @@ export class DressingPlugin {
 
   /**
    * Hangs each coarse level's crowns on its tile's fine level while that
-   * shows, and takes them home again (lib/city/coarse-crowns.ts
-   * `coarseCrownsStandIn`); which of them draw is far-crowns.ts's. The crowns are
-   * built, compiled and weighed with the coarse level already; they leave
-   * with it (`disposeDressing` takes them from wherever they hang).
+   * shows, and takes them home again. Which of them draw is far-crowns.ts's:
+   * all where the fine level's own trees are not there (queued behind nearer
+   * tiles, or never built), else the far cells'. The crowns are built,
+   * compiled and weighed with the coarse level already, which the renderer
+   * keeps loaded under the fine one; they leave with it (`disposeDressing`
+   * takes them from wherever they hang).
    */
   standInCrowns(isShown: (object: Object3D) => boolean): void {
     const group = this.tiles?.group;
@@ -1862,10 +1864,10 @@ export class DressingPlugin {
       return;
     }
     for (const { coarse, crowns, fine } of this.coarseCrownLevels()) {
-      const standIn = coarseCrownsStandIn({
-        coarse: isShown(coarse),
-        fine: fine?.terrain ? isShown(fine.terrain.mesh) : false,
-      });
+      const standIn =
+        fine?.terrain !== undefined &&
+        isShown(fine.terrain.mesh) &&
+        !isShown(coarse);
       const home = standIn ? this.standIns : coarse;
       if (crowns.parent === home) {
         continue;

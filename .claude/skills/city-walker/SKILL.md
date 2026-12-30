@@ -76,7 +76,7 @@ night it is taken off the stream: it draws no shadow) — at a resolution
 of its own (`SHADOW_STREAM_PX`, `lib/city/shadow-fit.ts`), not the map's:
 the renderer's error for an orthographic camera ignores distance, so at
 2048 px it refined the terrain under the whole frustum; at a desktop's
-128 px it refines the fine level under the eye-level frustum only (ADR
+384 px it refines the fine level under the eye-level frustum only (ADR
 0047). This camera is a square of its own: it draws no shadow, the rings do, and on a phone it streams nothing (`shadowTilesStream`, plan 071:
 the tiles it kept were tiles in use the memory governor cannot free).
 On a phone the view's own stream also ends at 2.2 km (`streamFarFor`;
@@ -688,7 +688,7 @@ beds decided per whole chain). The rules, in `lib/city/ground-join.ts`:
 - **feet under** by a `SINK` row (band 5 cm, kerb 6, box/patch 20,
   planted/relief 25, wall 40, stair 60) — pick a row, don't add a number;
 - **edges meet the ground**: `meetGround` (end the top at the ground's
-  level, never below a floor such as the road), `reachLevel` (run on until
+  level), `reachLevel` (run on until
   the ground comes up to a flat or falling level: a cap, an approach ramp);
 - **per-sample decisions smoothed along the part** (`farthestNear`; in the
   Python bakes a window majority + a minimum run, `tram.py`
@@ -944,7 +944,7 @@ site's every building tile in that direction as fog colour; register a new
 streaming need against that twin, not the camera. The sun's shadow camera is a second
 streaming camera while the sun is up, so tiles that cast into the view stay
 loaded (by night it streams nothing: `streamShadowTiles` in `create-app.ts`;
-on a phone never, `shadowTilesStream`) — at 128 px on a desktop
+on a phone never, `shadowTilesStream`) — at 384 px on a desktop
 (`SHADOW_STREAM_PX`), not the map's resolution: an orthographic camera's error ignores distance, and at
 2048 px it refined the terrain under its whole frustum;
 `displayActiveTiles` keeps loaded tiles drawn while turning.

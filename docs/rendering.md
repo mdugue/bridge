@@ -371,7 +371,7 @@ change, not a re-bake
   own.** The sun's shadow camera is registered with the tiles renderer
   as a second camera, so a tile that casts into the view stays loaded
   even when it is behind the player — at a resolution of its own
-  (`SHADOW_STREAM_PX` in `lib/city/shadow-fit.ts`, 128 px), not at the
+  (`SHADOW_STREAM_PX` in `lib/city/shadow-fit.ts`, 384 px), not at the
   map's. The tile renderer measures an orthographic
   camera's error as a tile's geometric error over its pixel (the
   frustum's width over the resolution), whatever the distance: at the
@@ -379,11 +379,11 @@ change, not a re-bake
   at half-sizes of 110, 220, 440 and 880 m, against a target of 16, so every tile the
   frustum touched was refined to its fine level — up to four from the air
   (an iPhone flying at 228 m: 642 → 677 MB held). A desktop has the
-  memory for the fine level under the eye-level frustum: at 128 px the
-  coarse level's 21 px at 121 m still refine it (a neighbour behind the
+  memory for the fine level under the eye-level frustum: at 384 px the
+  coarse level's 19 px (12 m in a walk or a flight) at 121 m still refine it (a neighbour behind the
   player casts its own trees' shadows, and the whole-site boot asks for
   the spawn tile's fine level as early as it did), but no longer from
-  the air (11.6 px and less from 220 m on). **A phone's shadow camera
+  the air (10.5 px and less from 220 m on). **A phone's shadow camera
   streams nothing** (`shadowTilesStream`, plan 071; at the 64 px it
   streamed at until 2026-10-10 it refined no terrain, but kept every
   building tile and coarse level its frustum touched): those are tiles
@@ -465,8 +465,8 @@ GLSL and stay unused.
 boot's light stage is through, the pastel frame is the scene, the grading
 and the veil (`finished.bare`). From `startEffects` on the passes build one
 at a time (`post-warmup.ts`), the first a second later, when the load screen
-has gone, then four frames or 0.4 s apart, held back for up to 30 s while the camera
-moves: the contact shadows and
+has gone, then four frames or 0.4 s apart, held back while the camera
+moves (after 30 s of it they come one every 3 s): the contact shadows and
 the antialiasing under the bare picture, which then gives way, then the lens
 blur, which grows in, then the motion blur. All in two frames, their
 thirteen programs held an M1 Max up for 2.4 s on a first visit. three makes these programs inside the frame that first
@@ -969,7 +969,7 @@ the safety levels 1, 2 and 3:
 | Tiles | the whole site streams (`tileset.json`), out to the fog's end × 1.1 (`streamFarFor`) | same, but to 2.2 km at most | spawn tile only (`tileset-spawn.json`; `&block=1` streams the site) |
 | Terrain | L0 TIN (±0.15 m) near, L1 512² grid beyond (on foot and in the air the switch at ≈ 0.8 km from a tile for a viewport 1080 CSS px high, ≈ 0.6 km on an iPhone in portrait; in Modell by the scale, 2.5 m a pixel) | same | same |
 | Shadow rings, four of | 2048² (1024², 1024², 512²) | 900² (900², 360², 360²) | 256² |
-| Shadow camera streams at | 128 px, by day; from level 2 never | never | as the tier |
+| Shadow camera streams at | 384 px, by day; from level 2 never | never | as the tier |
 | Rasters decoding at once (`RASTER_TURNS`) | 5 | 1 | as the tier |
 | Rasters downloading at once (`RASTER_FETCHES`), the nearest tile's first | 6 | 6 | as the tier |
 | Pixel ratio | ≤ 1.5 (1.25, 1.0, 1.0; ≤ 2 until 2026-10-10: a retina laptop's 5.2 MP of post stack, 1.5 is 56 % of it), × 0.85 / 0.72 / 0.6 while the GPU misses 50 fps (`lib/city/resolution-scale.ts`) | ≤ 1.5 (1.25, 1.0, 0.85), × 0.85 / 0.72 while it misses 40 fps | 0.5, never scaled |
@@ -1359,9 +1359,9 @@ stays their measure; the tile cache counts true bytes.
   upload (≈ 20 MiB for a fine tile), and a second one in flight beside
   it would raise a phone's peak. A fine level that
   shows before its own trees hang — a phone shows it the moment it loads
-  — borrows its coarse level's crowns until they do
-  (`DressingPlugin.standInCrowns`, `coarseCrownsStandIn`): they are
-  loaded under it anyway, and move back when its own arrive.
+  — borrows all its coarse level's crowns until they do
+  (`DressingPlugin.standInCrowns`), and its far cells' for as long as it
+  shows (`far-crowns.ts`): they are loaded under it anyway.
 - **A failed allocation costs a dressing, not the page.** A compile the
   GPU had no room for (`lib/city/gpu-allocation.ts`: the
   `createAttribute` RangeError, WebKit's "Unable to …", an

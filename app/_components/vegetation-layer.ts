@@ -1580,10 +1580,7 @@ function buildTreeCell(
     "cheap",
     farTrees.length < trees.length ? FAR_THIN_WIDEN : 1
   );
-  const [at] = [...trees, ...crowned];
-  // createVegetationLod() picks the tier on the pose tick; start on mid.
-  rich.visible = false;
-  far.visible = false;
+  const at = trees[0] ?? crowned[0];
   // Which crown each set is, for the picture styles' crowns
   // (style-dressing.ts) — a tag, the layer itself knows no style. A cone
   // or a pine keeps its own form in a styled frame, as the register's do.
@@ -1601,18 +1598,22 @@ function buildTreeCell(
     ...trees.flatMap((_, i) => (keepInFarTier(i, trees.length) ? [i] : [])),
     ...crowned.map((_, k) => trees.length + k),
   ];
+  const chunk: VegetationChunk = {
+    far,
+    mid,
+    rich,
+    tier: "far",
+    cell: cellKey(at.x, at.z),
+    trees: trees.length + crowned.length,
+    trunks,
+    ownTrunks: own,
+    feet,
+  };
+  // Born far, as the coarse level it takes over from drew it (far-crowns.ts):
+  // createVegetationLod() picks the tier in the frame the tile lands.
+  showTier(chunk, "far");
   return {
-    chunk: {
-      far,
-      mid,
-      rich,
-      tier: "mid",
-      cell: cellKey(at.x, at.z),
-      trees: trees.length + crowned.length,
-      trunks,
-      ownTrunks: own,
-      feet,
-    },
+    chunk,
     meshes: [trunks, ...(own ? [own] : []), ...feet, mid, rich, far],
     season: seasonCrowns({ far, farSlots, mid, rich }, keys, crownMats),
   };

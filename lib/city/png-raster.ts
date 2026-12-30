@@ -27,7 +27,8 @@ export interface GreyRaster {
   width: number;
 }
 
-const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+/** The eight bytes a PNG begins with. */
+export const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 
 function readU32(b: Uint8Array, at: number): number {
   return (

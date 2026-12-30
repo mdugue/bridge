@@ -845,17 +845,19 @@ export function createPostStack(
   };
   // Each pass is a step of its own, a copy of one pixel of it: that runs
   // it, and one program copies them all.
-  const copies = [
+  const finishCopies = [
     aoPass.getTextureNode(),
     aoTexture,
     ...antialiasing.passes,
-    ...(lensBlur?.passes ?? []),
   ].map(pipelineOf);
-  const beforeFinish = 2 + antialiasing.passes.length;
+  const lensCopies = (lensBlur?.passes ?? []).map(pipelineOf);
   const stepOf = (pipeline: RenderPipeline): WarmStep => ({ pipeline });
+  const motionBuilt = () => {
+    built.motion = true;
+  };
   const warmUp = createWarmUp(renderer, pixel);
   warmUp.push(
-    ...copies.slice(0, beforeFinish).map(stepOf),
+    ...finishCopies.map(stepOf),
     {
       pipeline: finished.direct ?? finished.afterPre,
       canvas: true,
@@ -863,23 +865,21 @@ export function createPostStack(
         built.finish = true;
       },
     },
-    ...copies.slice(beforeFinish).map(stepOf),
+    ...lensCopies.map(stepOf),
     ...stepsOf(pastel.dof, () => {
       built.lens = true;
     }),
     ...stepsOf(pastel.model),
-    ...stepsOf(pastel.motion, () => {
-      built.motion = true;
-    }),
-    // the phone's blurred last pass draws to the canvas
-    ...(finished.moving ? [finished.moving] : []).map((pipeline) => ({
-      pipeline,
-      canvas: true,
-      done: () => {
-        built.motion = true;
-      },
-    }))
+    ...stepsOf(pastel.motion, motionBuilt)
   );
+  if (finished.moving) {
+    // the phone's blurred last pass draws to the canvas
+    warmUp.push({
+      pipeline: finished.moving,
+      canvas: true,
+      done: motionBuilt,
+    });
+  }
   // whether `beforeAa` holds its memory (a frame that draws elsewhere lets
   // it go)
   let preHeld = false;
@@ -1686,7 +1686,7 @@ export function createPostStack(
       ]) {
         pre?.pipeline.dispose();
       }
-      for (const copy of copies) {
+      for (const copy of [...finishCopies, ...lensCopies]) {
         copy.dispose();
       }
       finished.bare.dispose();

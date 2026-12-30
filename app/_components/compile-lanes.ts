@@ -106,6 +106,14 @@ function advance(line: Line): void {
   }
 }
 
+/** Resolves to nothing: the line would else keep every compile's outcome. */
+async function bothSettled(
+  before: Promise<unknown>,
+  compiling: Promise<unknown>
+): Promise<void> {
+  await Promise.allSettled([before, compiling]);
+}
+
 /** `advance`, once `ready` has settled. */
 async function askAfter(line: Line, ready: Promise<void>): Promise<void> {
   if (line.asked) {
@@ -150,7 +158,7 @@ export async function compileInTurn(
   const before = line.settled;
   try {
     const compiling = start();
-    line.settled = Promise.allSettled([before, compiling]);
+    line.settled = bothSettled(before, compiling);
     if (width > 1) {
       void askAfter(line, giveBack());
     }

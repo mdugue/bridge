@@ -3,7 +3,6 @@ import {
   COARSE_TREE_SHARE,
   COARSE_TREE_WIDEN,
   coarseCrowns,
-  coarseCrownsStandIn,
   coarseForm,
   drawnCoarse,
 } from "./coarse-crowns";
@@ -140,16 +139,4 @@ describe("which trees the coarse level draws", () => {
     expect(crowns.length).toBeGreaterThan(0);
     expect(crowns.every((c) => coarseForm(c) === "pine")).toBe(true);
   });
-});
-
-const standIn = (coarse: boolean, fine: boolean) =>
-  coarseCrownsStandIn({ coarse, fine });
-
-test("the coarse crowns hang on a fine level while it shows", () => {
-  expect(standIn(false, true)).toBe(true);
-  // the coarse level shown: its crowns are on screen with it already
-  expect(standIn(true, false)).toBe(false);
-  expect(standIn(true, true)).toBe(false);
-  // neither level shown: nothing to stand in for
-  expect(standIn(false, false)).toBe(false);
 });

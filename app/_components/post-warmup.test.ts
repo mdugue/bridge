@@ -6,6 +6,7 @@ import {
   WARM_GAP_MS,
   WARM_HOLD_MS,
   WARM_LEAD_MS,
+  WARM_MOVING_GAP_MS,
 } from "./post-warmup";
 
 test("the passes build one at a time, after the load screen, frames apart", () => {
@@ -66,6 +67,12 @@ test("the passes build one at a time, after the load screen, frames apart", () =
   warm.push(pass("motion"));
   frames(1, WARM_GAP_MS, true);
   expect(drawn).toHaveLength(3);
+  warm.push(pass("late"));
   frames(1, WARM_HOLD_MS, true);
   expect(drawn).toHaveLength(4);
+  // and a long one meets them far apart
+  frames(WARM_GAP_FRAMES, WARM_GAP_MS, true);
+  expect(drawn).toHaveLength(4);
+  frames(1, WARM_MOVING_GAP_MS, true);
+  expect(drawn).toHaveLength(5);
 });

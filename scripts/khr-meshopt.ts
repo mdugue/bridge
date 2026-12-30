@@ -108,7 +108,7 @@ function octahedral(raw: Uint8Array, count: number): Uint8Array {
 
 /**
  * The bytes a compressed view's attribute stream holds: in v1 where that
- * gzips smaller, else as they were (v0, which KHR allows too). v1 is
+ * gzips smaller, else in v0, which KHR allows too. v1 is
  * smaller before gzip for every stream, but a TIN's positions, already
  * cache-ordered and smooth, gzip a little better in v0.
  */
@@ -127,16 +127,12 @@ function reencode(
   MeshoptDecoder.decodeGltfBuffer(raw, count, byteStride, source, mode);
   const encode = (bytes: Uint8Array, version: number) =>
     MeshoptEncoder.encodeGltfBuffer(bytes, count, byteStride, mode, version);
-  let v0 = source;
-  let v1: Uint8Array;
+  const bytes = normals ? octahedral(raw, count) : raw;
   if (normals) {
-    const filtered = octahedral(raw, count);
     ext.filter = "OCTAHEDRAL";
-    v0 = encode(filtered, 0);
-    v1 = encode(filtered, 1);
-  } else {
-    v1 = encode(raw, 1);
   }
+  const v0 = normals ? encode(bytes, 0) : source;
+  const v1 = encode(bytes, 1);
   return gzipped(v1) < gzipped(v0) ? v1 : v0;
 }
 

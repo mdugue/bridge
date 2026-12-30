@@ -292,15 +292,15 @@ export async function writeMeshGlb(input: MeshInput): Promise<Uint8Array> {
   addChildren(children.filter((child) => !child.keepOrder));
   scene.setExtras(input.extras);
   const transforms = [];
+  if (input.weld) {
+    transforms.push(weldExact());
+  }
   if (input.weld || input.reorder) {
     // Reordered for the vertex cache — and for meshopt, which compresses a
     // cache-ordered stream far better (a TIN's gzipped glTF shrinks by about
     // a third). A grid keeps its order: the runtime reads ground height
     // from it.
-    transforms.unshift(reorder({ encoder: MeshoptEncoder }));
-  }
-  if (input.weld) {
-    transforms.unshift(weldExact());
+    transforms.push(reorder({ encoder: MeshoptEncoder }));
   }
   await doc.transform(...transforms);
   // these come as they are, after the reorder, which reorders every mesh

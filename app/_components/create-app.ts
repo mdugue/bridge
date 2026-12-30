@@ -3476,7 +3476,7 @@ async function bootApp(
         [...stream.dressings].flatMap((d) => d.lamps?.headPositions ?? [])
       )
     );
-    // a tile that lands is born on its mid crowns: its tiers in this frame
+    // a tile that lands is born on its far crowns: its tiers in this frame
     crownTiers.force();
     streamHook.emit();
     postStack.sceneChanged();

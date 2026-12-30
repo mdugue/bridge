@@ -11,11 +11,8 @@
  * its sheets draw every tree up to 2.5 m a pixel, whatever the distance.
  */
 import type { TilesRenderer } from "3d-tiles-renderer/three";
+import { WALK_TERRAIN_ERROR } from "@/lib/city/ground-reach";
 import { COARSE_TERRAIN_ERROR } from "@/lib/city/tileset";
-
-/** The coarse ground's error (m) for a perspective view: 0.75 m a pixel at
- *  the stream's 16 px target. */
-export const WALK_TERRAIN_ERROR = 12;
 
 /** A tile of the tileset, as far as this reads it. */
 interface GroundNode {
@@ -24,7 +21,7 @@ interface GroundNode {
 }
 
 /** The coarse grounds of a tileset: the nodes with the error above. */
-export function coarseGrounds(node: GroundNode): GroundNode[] {
+function coarseGrounds(node: GroundNode): GroundNode[] {
   return [
     ...(node.geometricError === COARSE_TERRAIN_ERROR ? [node] : []),
     ...(node.children ?? []).flatMap(coarseGrounds),

@@ -389,7 +389,8 @@ function crownPair(
       cell: cellKey(items[0].x, items[0].z),
       cheap,
       rich,
-      tier: "mid",
+      // born far, as the canopy's chunks are (vegetation-layer.ts)
+      tier: "far",
       trees: items.length,
     },
     season,
