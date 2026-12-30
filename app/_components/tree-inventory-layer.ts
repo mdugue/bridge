@@ -11,6 +11,7 @@ import { familyLook, TRUNK_BASE } from "@/lib/city/tree-family";
 import { ageLook } from "@/lib/city/tree-age";
 import { buildTreeStakes } from "./tree-stakes";
 import { buildTreePlan } from "./tree-plan";
+import { cellKey } from "@/lib/city/tree-placement";
 import { CROWN_SHAPES, trunkGirth } from "@/lib/city/tree-inventory";
 import type {
   CrownShape,
@@ -383,7 +384,14 @@ function crownPair(
     materials
   );
   return {
-    lod: { kind: "cell", cheap, rich, tier: "mid", trees: items.length },
+    lod: {
+      kind: "cell",
+      cell: cellKey(items[0].x, items[0].z),
+      cheap,
+      rich,
+      tier: "mid",
+      trees: items.length,
+    },
     season,
   };
 }

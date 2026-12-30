@@ -4,7 +4,7 @@ import { coarseForm, COARSE_TREE_WIDEN } from "@/lib/city/coarse-crowns";
 import type { CoarseCrown, CoarseForm } from "@/lib/city/coarse-crowns";
 import type { RecenterOffset } from "@/lib/city/ground-clamp";
 import { pineBase } from "@/lib/city/tree-inventory";
-import { bucketByCell, hash } from "@/lib/city/tree-placement";
+import { bucketByCell, cellKey, hash } from "@/lib/city/tree-placement";
 import {
   boxOf,
   buildConeGeo,
@@ -198,6 +198,8 @@ export function* coarseCrownSteps(
     const set = new Instances(geoOf(form), mats.leafy, cell.length);
     set.castShadow = true;
     set.receiveShadow = true;
+    // which cell's trees they are (far-crowns.ts)
+    set.userData.cell = cellKey(cell[0].x, cell[0].z);
     // a cone or a pine keeps its form in a styled frame, as on the fine
     // level
     if (form === "broad") {

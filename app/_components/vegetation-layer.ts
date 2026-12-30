@@ -214,6 +214,8 @@ export interface CrownCell {
   cheap: Instances;
   rich: Instances;
   tier: CrownTier;
+  /** the 250 m cell it stands in (tree-placement.ts `cellKey`) */
+  cell: string;
   /** its trees (what the rich-crown budget counts) */
   trees: number;
 }
@@ -228,6 +230,8 @@ export interface VegetationChunk {
   mid: Instances;
   rich: Instances;
   tier: CrownTier;
+  /** the 250 m cell it is (tree-placement.ts `cellKey`) */
+  cell: string;
   /** crowned trees in the chunk (what the rich-crown budget counts) */
   trees: number;
   trunks: Instances;
@@ -1576,6 +1580,7 @@ function buildTreeCell(
     "cheap",
     farTrees.length < trees.length ? FAR_THIN_WIDEN : 1
   );
+  const [at] = [...trees, ...crowned];
   // createVegetationLod() picks the tier on the pose tick; start on mid.
   rich.visible = false;
   far.visible = false;
@@ -1602,6 +1607,7 @@ function buildTreeCell(
       mid,
       rich,
       tier: "mid",
+      cell: cellKey(at.x, at.z),
       trees: trees.length + crowned.length,
       trunks,
       ownTrunks: own,

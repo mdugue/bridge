@@ -275,6 +275,7 @@ import { createFrameMeter } from "./frame-meter";
 import { createLoadVeilFollow } from "./load-veil-follow";
 import { frameOf } from "./frame-steps";
 import { createSceneCapture } from "./scene-capture";
+import { showFarCrowns } from "./far-crowns";
 import { bindGroundSwitch } from "./ground-switch";
 import { createGroundReachFollow, reachViewOf } from "./ground-reach-follow";
 import type { GroundReachFollow } from "./ground-reach-follow";
@@ -3762,7 +3763,9 @@ async function bootApp(
         vegetationControls.push(d.vegetation);
       }
     }
-    if (vegetationLod(vegetationControls, eye, richTrees)) {
+    const tiersChanged = vegetationLod(vegetationControls, eye, richTrees);
+    const farChanged = showFarCrowns(stream.crownLevels(), !modelRig.owns());
+    if (tiersChanged || farChanged) {
       invalidateShadows();
     }
     // the street furniture's cells near the eye (furniture-layer.ts)

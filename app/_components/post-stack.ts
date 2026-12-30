@@ -1605,7 +1605,7 @@ export function createPostStack(
       // may be freed below, and SMAA must not still be bound to it then
       antialiasing.read(shown.pre?.reads ?? target.texture, shown.pre === null);
       drawPre(shown.pre);
-      warmUp.next();
+      warmUp.next(regressed);
       shown.finished.render();
       overlay?.render(renderer, view);
     },

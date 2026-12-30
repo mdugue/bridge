@@ -142,17 +142,14 @@ describe("which trees the coarse level draws", () => {
   });
 });
 
-const standIn = (coarse: boolean, fine: boolean, fineDressed: boolean) =>
-  coarseCrownsStandIn({ coarse, fine, fineDressed });
+const standIn = (coarse: boolean, fine: boolean) =>
+  coarseCrownsStandIn({ coarse, fine });
 
-test("the coarse crowns stand in on a fine level until its own trees hang", () => {
-  // the fine level shown bare: the coarse crowns stand in
-  expect(standIn(false, true, false)).toBe(true);
-  // its dressing hung: its own trees
-  expect(standIn(false, true, true)).toBe(false);
+test("the coarse crowns hang on a fine level while it shows", () => {
+  expect(standIn(false, true)).toBe(true);
   // the coarse level shown: its crowns are on screen with it already
-  expect(standIn(true, false, false)).toBe(false);
-  expect(standIn(true, true, false)).toBe(false);
+  expect(standIn(true, false)).toBe(false);
+  expect(standIn(true, true)).toBe(false);
   // neither level shown: nothing to stand in for
-  expect(standIn(false, false, false)).toBe(false);
+  expect(standIn(false, false)).toBe(false);
 });

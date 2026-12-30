@@ -34,13 +34,18 @@ export const WARM_LEAD_MS = 1000;
 export const WARM_GAP_FRAMES = 4;
 /** ...or this long (ms), where a frame takes long itself. */
 export const WARM_GAP_MS = 400;
+/** How long a moving camera holds the steps back (ms): a step can take a
+ *  third of a second on a first visit, which a walk shows and a still
+ *  picture does not. */
+export const WARM_HOLD_MS = 10_000;
 
 export interface WarmUp {
   push: (...steps: WarmStep[]) => void;
   /** from now on `next` takes its steps */
   start: () => void;
-  /** once a frame: the next step, if its turn has come */
-  next: () => void;
+  /** once a frame: the next step, if its turn has come (`moving`: the
+   *  camera is) */
+  next: (moving: boolean) => void;
 }
 
 export function createWarmUp(
@@ -60,11 +65,12 @@ export function createWarmUp(
     start: () => {
       startAt = Math.min(startAt, clock() + WARM_LEAD_MS);
     },
-    next: () => {
+    next: (moving) => {
       frames += 1;
       const now = clock();
       const due = frames >= WARM_GAP_FRAMES || now - last >= WARM_GAP_MS;
-      const step = now >= startAt && due ? steps.shift() : undefined;
+      const from = moving ? startAt + WARM_HOLD_MS : startAt;
+      const step = now >= from && due ? steps.shift() : undefined;
       if (!step) {
         return;
       }

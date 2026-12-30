@@ -4,6 +4,7 @@ import {
   createWarmUp,
   WARM_GAP_FRAMES,
   WARM_GAP_MS,
+  WARM_HOLD_MS,
   WARM_LEAD_MS,
 } from "./post-warmup";
 
@@ -31,10 +32,10 @@ test("the passes build one at a time, after the load screen, frames apart", () =
     pixel,
     () => now
   );
-  const frames = (count: number, ms: number) => {
+  const frames = (count: number, ms: number, moving = false) => {
     for (let i = 0; i < count; i += 1) {
       now += ms;
-      warm.next();
+      warm.next(moving);
     }
   };
   let finished = false;
@@ -61,4 +62,10 @@ test("the passes build one at a time, after the load screen, frames apart", () =
   warm.push(pass("lens"));
   frames(1, WARM_GAP_MS);
   expect(drawn).toHaveLength(3);
+  // a walk holds the next one back, though not for good
+  warm.push(pass("motion"));
+  frames(1, WARM_GAP_MS, true);
+  expect(drawn).toHaveLength(3);
+  frames(1, WARM_HOLD_MS, true);
+  expect(drawn).toHaveLength(4);
 });
