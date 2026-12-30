@@ -2851,7 +2851,7 @@ the pointer), it answers in a card ([ADR 0042](./adr/0042-inquiry-cards-on-deman
   stand in on it until they hang (`DressingPlugin.standInCrowns`). They are the coarse level's own, kept
   loaded under the fine one anyway: no byte more on the GPU or the wire.
   Since 2026-12-30, when the switch came in from 2.6 km to ≈ 0.8 km, a cell
-  of a fine level past its trees' far tier (650 m) draws them too, outside
+  of a fine level past its trees' far tier (650 m, nearer in a low window) draws them too, outside
   Modell (`far-crowns.ts`), so a flight no longer sees a whole tile's trees
   change at once.
   A site file of every tile's crowns at boot (the plan's first idea) would

@@ -37,6 +37,20 @@ export const RICH_IN_M = 220;
 export const RICH_OUT_M = 300;
 export const FAR_IN_M = 650;
 export const FAR_OUT_M = 550;
+/** The far tier's out distance, as a share of the fine ground's reach. */
+const FAR_OUT_SHARE = 0.7;
+
+/**
+ * Where the far tier ends (m) for a fine ground that takes over `reach` m
+ * away (ground-reach.ts `fineGroundReach`): well inside it, so a landing
+ * tile's cells are all still far and wear the crowns its coarse level drew
+ * (app/_components/far-crowns.ts). A low window's reach is short, and a
+ * tree in it as much smaller. Never past the constant, nor inside the rich
+ * tier.
+ */
+export function farOutFor(reach: number): number {
+  return Math.min(FAR_OUT_M, Math.max(RICH_OUT_M, reach * FAR_OUT_SHARE));
+}
 /** Rich crowns on screen at most, over the whole site (≈ 3.6 M triangles). */
 export const RICH_TREE_BUDGET = 2500;
 /**
@@ -47,8 +61,9 @@ export const PHONE_RICH_TREE_BUDGET = 800;
 /** A rich chunk competes for the budget as if it were this much closer. */
 const RICH_KEEP_BONUS_M = 60;
 
-function distanceTier(c: ChunkLodState): "far" | "mid" {
-  const farFrom = c.current === "far" ? FAR_OUT_M : FAR_IN_M;
+function distanceTier(c: ChunkLodState, farOut: number): "far" | "mid" {
+  const farFrom =
+    c.current === "far" ? farOut : farOut + (FAR_IN_M - FAR_OUT_M);
   return c.near > farFrom ? "far" : "mid";
 }
 
@@ -80,7 +95,8 @@ export function createCrownPlanScratch(): CrownPlanScratch {
 export function planCrownTiers(
   chunks: readonly ChunkLodState[],
   budget: number = RICH_TREE_BUDGET,
-  scratch: CrownPlanScratch = createCrownPlanScratch()
+  scratch: CrownPlanScratch = createCrownPlanScratch(),
+  farOut: number = FAR_OUT_M
 ): CrownTier[] {
   const { tiers, order, keys } = scratch;
   tiers.length = chunks.length;
@@ -88,7 +104,7 @@ export function planCrownTiers(
   order.length = 0;
   for (let i = 0; i < chunks.length; i += 1) {
     const c = chunks[i];
-    tiers[i] = distanceTier(c);
+    tiers[i] = distanceTier(c, farOut);
     const wasRich = c.current === "rich";
     if (c.near < (wasRich ? RICH_OUT_M : RICH_IN_M)) {
       keys[i] = c.near - (wasRich ? RICH_KEEP_BONUS_M : 0);

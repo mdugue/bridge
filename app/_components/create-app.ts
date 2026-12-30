@@ -115,8 +115,10 @@ import { isLandmarkInquiry } from "@/lib/city/nameplate";
 import { nameplateBody } from "@/lib/city/nameplate-place";
 import type { NameplateBody } from "@/lib/city/nameplate-place";
 import { valleyFalloff } from "@/lib/city/valley-fog";
+import { fineGroundReach } from "@/lib/city/ground-reach";
 import {
   createLodSchedule,
+  farOutFor,
   PHONE_RICH_TREE_BUDGET,
   RICH_TREE_BUDGET,
 } from "@/lib/city/vegetation-lod";
@@ -3763,7 +3765,22 @@ async function bootApp(
         vegetationControls.push(d.vegetation);
       }
     }
-    const tiersChanged = vegetationLod(vegetationControls, eye, richTrees);
+    // (Modell changes its ground by scale, not by distance)
+    const farOut = modelRig.owns()
+      ? undefined
+      : farOutFor(
+          fineGroundReach(
+            viewportCss().height,
+            camera.fov,
+            stream.tiles.errorTarget
+          )
+        );
+    const tiersChanged = vegetationLod(
+      vegetationControls,
+      eye,
+      richTrees,
+      farOut
+    );
     const farChanged = showFarCrowns(stream.crownLevels(), !modelRig.owns());
     if (tiersChanged || farChanged) {
       invalidateShadows();

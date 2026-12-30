@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { fineGroundReach } from "./ground-reach";
 import {
   createCrownPlanScratch,
   createLodSchedule,
   FAR_IN_M,
   FAR_OUT_M,
+  farOutFor,
   keepInFarTier,
   LOD_JUMP_M,
   PHONE_RICH_TREE_BUDGET,
@@ -19,6 +21,26 @@ const chunk = (
   trees = 100,
   current: ChunkLodState["current"] = "mid"
 ): ChunkLodState => ({ current, near, trees });
+
+test("a tile's cells are still far when its fine ground takes over", () => {
+  // a desktop, a laptop's window, a phone, a phone short of memory
+  for (const [height, errorTarget] of [
+    [1080, 16],
+    [780, 16],
+    [844, 16],
+    [844, 28],
+  ]) {
+    const reach = fineGroundReach(height, 55, errorTarget);
+    const farOut = farOutFor(reach);
+    expect(farOut).toBeLessThan(reach - 20);
+    expect(farOut).toBeGreaterThanOrEqual(RICH_OUT_M);
+    const landed = [chunk(reach - 20, 100, "far")];
+    expect(planCrownTiers(landed, undefined, undefined, farOut)).toEqual([
+      "far",
+    ]);
+  }
+  expect(farOutFor(5000)).toBe(FAR_OUT_M);
+});
 
 test("distance picks mid or far, with hysteresis", () => {
   expect(planCrownTiers([chunk(FAR_IN_M - 1)])).toEqual(["mid"]);

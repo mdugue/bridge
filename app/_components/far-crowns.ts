@@ -5,7 +5,7 @@
  * with them every tree of it: from all of them to the third the coarse
  * level draws, wider. Since the switch came in to ≈ 800 m (ground-switch.ts)
  * a flight sees that. So a 250 m cell whose crowns are all at their far tier
- * (past 650 m, lib/city/vegetation-lod.ts) already wears the coarse level's
+ * (past 650 m, less in a low window: lib/city/vegetation-lod.ts) already wears the coarse level's
  * crowns there: a tile's switch finds its cells changed, one by one as the
  * eye came near. The coarse level stays loaded under the fine one and its
  * crowns hang beside it (tile-stream.ts `standInCrowns`), so this holds
