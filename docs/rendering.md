@@ -1198,7 +1198,8 @@ stays their measure; the tile cache counts true bytes.
   uploaded: 2.7 MB for Dresden's two on their tile, 2.0 MB on a phone,
   which decodes the lines at 32 px a metre), less the buffers the site
   shares
-  (`DressingPlugin.calculateBytesUsed`). A phone's bounds are
+  (`DressingPlugin.bytesBeyondGltf`, tracked in the renderer's
+  `resourceTracker`). A phone's bounds are
   derived (`tileCacheBytesFor`): `max` = the governor's soft line − the
   fixed costs (24 bytes per drawn pixel and the shadow map: 38 MiB at
   level 0 on a 402×874 iPhone) − 100 MiB (~40 for the scene-wide sets —

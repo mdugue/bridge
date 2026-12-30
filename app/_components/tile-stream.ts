@@ -1,7 +1,8 @@
 import { ContentFetchPlugin } from "./tile-content-fetch";
 import { DownloadPriorityQueue, PriorityQueue } from "3d-tiles-renderer/core";
+import type { ResourceTracker } from "3d-tiles-renderer/core";
 import { TilesRenderer } from "3d-tiles-renderer/three";
-import { Group, Matrix4 } from "three/webgpu";
+import { Group } from "three/webgpu";
 import type {
   BufferGeometry,
   Camera,
@@ -178,7 +179,7 @@ import type { StyleResources } from "./visual-style";
 import { dressWalls } from "./wall-layer";
 import { tileNichesOffThread } from "./window-niche-client";
 import type { NicheResult } from "./window-niche-client";
-import { nicheInput } from "./window-niche-layer";
+import { nicheInput, toRootFrame } from "./window-niche-layer";
 import type { NicheField } from "./window-niche-layer";
 import { pageView } from "./page-view";
 
@@ -423,7 +424,9 @@ function inViewNow(tile: OrderedTile, frame: number): boolean {
 interface PluginTiles {
   /** the renderer's group of shown content roots */
   readonly group?: Object3D;
-  recalculateBytesUsed: (tile?: object | null) => void;
+  /** what the tile cache weighs a tile by: the renderer tracks its glTF
+   *  there, the plugin what it adds (`weigh`) */
+  readonly resourceTracker: Pick<ResourceTracker, "release" | "track">;
   readonly visibleTiles: ReadonlySet<object>;
 }
 
@@ -1742,8 +1745,10 @@ export class DressingPlugin {
   /** tiles whose dressing was tried (see TileStream.dressingSettled) */
   readonly settled = new Set<string>();
   private tiles: PluginTiles | null = null;
-  /** the tile a content root was loaded for (to reweigh it) */
+  /** the tile a content root was loaded for (to weigh it) */
   private readonly tileOf = new WeakMap<Object3D, object>();
+  /** each tile's last weight in the renderer's tracker (`weigh`) */
+  private readonly weights = new WeakMap<object, object>();
   /** the site's rasters: what the content roots read, by kind, shared by
    *  file and weighed a share per terrain level (tile-rasters.ts) */
   readonly rasters: TileRasters;
@@ -1790,14 +1795,7 @@ export class DressingPlugin {
       renderer: ctx.renderer,
       url: this.url,
       lowRasters: ctx.lowRasters,
-      // (a root that left is not reweighed: the renderer may be evicting its
-      // tile, and weighing it there adds its bytes back for good)
-      onShareChange: (root) => {
-        const tile = this.tileOf.get(root as Object3D);
-        if (tile && !this.released.has(root as Object3D)) {
-          this.tiles?.recalculateBytesUsed(tile);
-        }
-      },
+      onShareChange: (root) => this.weigh(root as Object3D),
     });
     this.castersChanged = castersBatch({
       castersChanged: () => {
@@ -1926,18 +1924,17 @@ export class DressingPlugin {
 
   /**
    * What the tile cache weighs a tile by on top of its glTF (the renderer
-   * counts that one and sums every plugin's): the rasters its terrain
-   * holds and its dressing's geometry, which the renderer cannot see — it
-   * reads textures off the glTF's materials. Without them an iPhone's
+   * tracks that one itself): the rasters its terrain holds and its
+   * dressing's geometry, which the renderer cannot see — it reads textures
+   * off the glTF's materials as the load ends. Without them an iPhone's
    * cache sat at 173 MB of its 180 while the GPU held 865 MB, and the next
    * buffer failed to allocate. Less the site's shared buffers it counted in
-   * the glTF (`sharedBytes`): evicting the tile frees none of them.
+   * the glTF (`sharedBytes`): evicting the tile frees none of them, so the
+   * sum can be below zero.
    */
-  calculateBytesUsed(_tile: object, scene: Object3D | null): number {
-    // (a tile still in processTileModel weighs nothing yet: the renderer
-    // drops a new tile from a full cache only while it weighs 0)
-    const dressed = scene ? this.dressed.get(scene) : undefined;
-    if (!(scene && dressed)) {
+  bytesBeyondGltf(scene: Object3D): number {
+    const dressed = this.dressed.get(scene);
+    if (!dressed) {
       return 0;
     }
     const held = dressed.terrain ? this.rasters.bytesOf(scene) : 0;
@@ -1956,6 +1953,31 @@ export class DressingPlugin {
     );
   }
 
+  /**
+   * Weighs `scene`'s tile anew in the renderer's tracker: a resource of its
+   * own each time (the tracker keeps a resource's first bytes while anyone
+   * holds it), the last one let go. The renderer lets go of every one when
+   * it disposes the tile. A root that left is not weighed: its tile may be
+   * gone from the cache, and a weight tracked then would stay for good.
+   */
+  private weigh(scene: Object3D): void {
+    const tile = this.tileOf.get(scene);
+    const tracker = this.tiles?.resourceTracker;
+    if (!(tile && tracker) || this.released.has(scene)) {
+      return;
+    }
+    const last = this.weights.get(tile);
+    if (last) {
+      tracker.release(tile, last);
+    }
+    const weight = {};
+    this.weights.set(tile, weight);
+    tracker.track(tile, weight, {
+      label: "dressing",
+      bytes: this.bytesBeyondGltf(scene),
+    });
+  }
+
   private readonly url = (file: string): string =>
     new URL(file, new URL(this.ctx.tilesetUrl, pageView.href)).href;
 
@@ -1971,6 +1993,8 @@ export class DressingPlugin {
     this.settles.set(scene, settle);
     try {
       await this.dressContent(scene, tile);
+      // weighed as the load ends, as the renderer weighs the glTF
+      this.weigh(scene);
     } catch (error) {
       // A dressing that threw fails the load, and the renderer never
       // records a failed load's scene: what was dressed so far (the
@@ -2275,12 +2299,9 @@ export class DressingPlugin {
             return await tileNichesOffThread(own, signal);
           } finally {
             // worked out (or given up): its weight goes, the result's is
-            // the part's from here on (a tile that left is not reweighed)
+            // the part's from here on
             entry.nicheCopyBytes = 0;
-            const tile = this.tileOf.get(scene);
-            if (tile && !this.released.has(scene)) {
-              this.tiles?.recalculateBytesUsed(tile);
-            }
+            this.weigh(scene);
           }
         },
         hang: (built) => field.add(city, built),
@@ -2386,9 +2407,7 @@ export class DressingPlugin {
     // water sheets another tile's frame — their triangles chosen over dry
     // land, the river left without them).
     this.noteHorizon(extras);
-    scene.updateMatrix();
-    mesh.updateMatrix();
-    const toData = new Matrix4().multiplyMatrices(scene.matrix, mesh.matrix);
+    const toData = toRootFrame(mesh, scene);
     const own = new AbortController();
     this.loadAborts.set(scene, own);
     const either = eitherSignal(own.signal, this.lifetime.signal);
@@ -2464,7 +2483,7 @@ export class DressingPlugin {
         await loaded;
       },
       disposed: () => this.disposed,
-      reweigh: () => this.reweigh(scene),
+      reweigh: () => this.weigh(scene),
       changed: () => {
         if (!this.disposed) {
           this.ctx.onChange();
@@ -2663,16 +2682,6 @@ export class DressingPlugin {
     };
     void finish();
     await handle.ready;
-  }
-
-  /** The cache weighs `scene`'s tile again (the whole cache: none known). */
-  private reweigh(scene: Object3D): void {
-    const tile = this.tileOf.get(scene);
-    if (tile) {
-      this.tiles?.recalculateBytesUsed(tile);
-    } else {
-      this.tiles?.recalculateBytesUsed();
-    }
   }
 
   disposeTile(tile: { engineData?: { scene?: Object3D | null } }): void {
@@ -2986,7 +2995,7 @@ export function createTileStream(
 ): TileStream {
   // the page's address, not a worker's script's: the renderer resolves the
   // tileset's own paths against the URL it is given (and, for a relative
-  // one, against `location`, patches/3d-tiles-renderer@0.5.4.patch)
+  // one, against `location`, patches/3d-tiles-renderer@0.5.5.patch)
   const tiles = new TilesRenderer(new URL(ctx.tilesetUrl, pageView.href).href);
   orderStreaming(tiles, ctx.tier, ctx.bootTile);
   setRasterTier(ctx.tier);

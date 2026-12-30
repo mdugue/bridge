@@ -581,10 +581,10 @@ export interface BrowserFigures {
   /** the first load's JavaScript, each raw body gzipped at level 9 by the
    *  pinned Bun; `workerOnly`: the files the page did not fetch itself */
   firstLoad: JsWeight & { workerOnly: JsWeight };
-  /** the tile cache's own accounting (`calculateBytesUsed`) on an
-   *  emulated phone, loaded contents by logical name: the lite profile's
-   *  spawn tile. Not the phone's memory: what never reaches
-   *  `calculateBytesUsed` moves nothing here. */
+  /** the tile cache's own accounting (the renderer's `resourceTracker`)
+   *  on an emulated phone, loaded contents by logical name: the lite
+   *  profile's spawn tile. Not the phone's memory: what never reaches the
+   *  tracker moves nothing here. */
   phoneLiteSpawnCache: { bytes: number; contents: Record<string, number> };
   readWith: string;
 }
