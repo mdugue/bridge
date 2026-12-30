@@ -43,8 +43,8 @@ just failed, in a loop, until a frozen canvas.
 
 ## Consequences
 
-- What a tile adds beyond its glTF reaches the cache's weighing
-  (`calculateBytesUsed`).
+- What a tile adds beyond its glTF reaches the cache's weighing (the
+  renderer's `resourceTracker`, `bytesBeyondGltf`).
 - An attribute read on the CPU after the dressing stays off the drop lists;
   a buffer the site shares is detached before its geometry is disposed.
 - A device that crashed once runs plainer for days, and says so.

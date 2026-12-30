@@ -1,0 +1,26 @@
+diff --git a/build/renderer-DeFihliu.js b/build/renderer-DeFihliu.js
+index c9810df31da3e3d5a9e29869d5e71cb08bf0a4d7..268225afd61bc4eb2b6c4fb66e57b39bc1bfed76 100644
+--- a/build/renderer-DeFihliu.js
++++ b/build/renderer-DeFihliu.js
+@@ -799,7 +799,7 @@ var ve = class {
+ 			...e.root.internal,
+ 			tileset: e
+ 		};
+-		let a = new URL(t, window.location.href).toString().replace(/\/[^/]*$/, "");
++		let a = new URL(t, globalThis.location.href).toString().replace(/\/[^/]*$/, "");
+ 		this.preprocessNode(e.root, a, n), await this.invokeAllPlugins((r) => r !== this && r.preprocessTileset && r.preprocessTileset(e, t, n));
+ 	}
+ 	loadRootTileset() {
+diff --git a/src/core/renderer/tiles/TilesRendererBase.js b/src/core/renderer/tiles/TilesRendererBase.js
+index ce7631d6f70981879c5962a2a6c0b2e08557a22c..cc53e98a9aab02b1dd0f915df3835a80490e3131 100644
+--- a/src/core/renderer/tiles/TilesRendererBase.js
++++ b/src/core/renderer/tiles/TilesRendererBase.js
+@@ -1566,7 +1566,7 @@ export class TilesRendererBase {
+ 		// resolve the URL and then remove the last path segment including its slash so the base path has no trailing
+ 		// slash, since one is added when resolving content URIs against it
+ 		// TODO: in a breaking release, make the base path end with a slash
+-		const basePath = new URL( url, window.location.href ).toString().replace( /\/[^/]*$/, '' );
++		const basePath = new URL( url, globalThis.location.href ).toString().replace( /\/[^/]*$/, '' );
+ 		this.preprocessNode( json.root, basePath, parent );
+ 
+ 		// let plugins load anything the tileset depends on before it's added

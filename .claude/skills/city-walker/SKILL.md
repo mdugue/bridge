@@ -744,10 +744,11 @@ not sky.
 - Phones cache **168–336 MiB** of tile content at safety level 0 (148–296,
   136–272, 96–232 at levels 1–3; `tileCacheBytesFor` in
   `app/_components/scene-profile.ts`, `lruCache.min/maxBytesSize`),
-  weighed as the GPU holds it (the dressing plugin's `calculateBytesUsed`,
+  weighed as the GPU holds it (the renderer's `resourceTracker`: the glTF
+  the renderer tracks itself, the rest the dressing plugin's `weigh`,
   less the site-shared buffers; a tile that left is never re-weighed —
-  the cache frees it inside its eviction, and `recalculateBytesUsed`
-  there adds its bytes back to the total for good). `max` is derived: the governor's soft
+  the renderer has let go of all it held, and a weight tracked then
+  stays in the total for good). `max` is derived: the governor's soft
   line − the fixed costs (24 B per drawn pixel + the shadow map) −
   100 MiB; `max − min` must exceed the largest tile (128 MiB on a phone).
   The 320–600 MB before had `max` above the governor's own hard line, so
@@ -902,7 +903,7 @@ nothing released is compiled. Leak hunts: `handle.getGpuDebug()` sets the
 scene's buffers against three's `info.memory` (a gap that grows per visit
 to the same place is a leak; a steady one is the tile cache). What a
 tile adds beyond its glTF must reach the cache's weighing
-(`DressingPlugin.calculateBytesUsed`), and a phone's memory is watched
+(`DressingPlugin.bytesBeyondGltf`, tracked by `weigh`), and a phone's memory is watched
 by `lib/city/memory-governor.ts` — see docs/rendering.md, "GPU memory on
 a phone". A part that lands after its tile is a `LatePart`
 (`late-parts.ts`: the dressing, the murals, the traffic bodies, the window niches), which

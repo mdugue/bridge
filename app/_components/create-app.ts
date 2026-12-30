@@ -375,6 +375,9 @@ export interface GpuDebug {
   /** the tile cache: bytes it counts against its budget, tiles in it, in use */
   tileCache: {
     bytes: number;
+    /** the same by what holds them: the glTF's `geometry` and `texture`
+     *  as the renderer tracks them, the plugin's `dressing` */
+    byLabel: Record<string, number>;
     maxBytes: number;
     items: number;
     used: number;
@@ -1293,10 +1296,8 @@ function streamByKind(
   for (const terrain of stream.terrains) {
     fine += terrain.level === 0 ? 1 : 0;
   }
-  // (Both are public in 3DTilesRendererJS's code, missing from its types.)
-  const cache = stream.tiles.lruCache as typeof stream.tiles.lruCache & {
-    cachedBytes: number;
-  };
+  const cache = stream.tiles.lruCache;
+  // (public in 3DTilesRendererJS's code, missing from its types)
   const { stats } = stream.tiles as unknown as {
     stats: { downloading: number; parsing: number; failed: number };
   };
@@ -4905,14 +4906,13 @@ async function bootApp(
     getPipelineBudget: async (query) =>
       await pipelineBudget(renderer, postStack, scene, activeCamera(), query),
     getGpuDebug: () => {
-      const cache = stream.tiles.lruCache as unknown as {
-        cachedBytes: number;
-        maxBytesSize: number;
+      // (the sets are public in 3DTilesRendererJS's code, not its types)
+      const cache = stream.tiles.lruCache as typeof stream.tiles.lruCache & {
         itemSet: Map<{ content?: { uri?: string } }, unknown>;
         usedSet: Set<unknown>;
         loadedSet: Set<unknown>;
-        bytesMap: Map<unknown, number>;
       };
+      const bytesOf = (item: object) => cache.resourceTracker.getBytes(item);
       const cpu = cpuBytesOf(stream);
       return {
         ...sceneBuffers(scene),
@@ -4927,17 +4927,18 @@ async function bootApp(
         tier: budget.tier,
         tileCache: {
           bytes: cache.cachedBytes,
+          byLabel: cache.resourceTracker.getBytesByLabel(),
           maxBytes: cache.maxBytesSize,
           items: cache.itemSet.size,
           used: cache.usedSet.size,
           loaded: cache.loadedSet.size,
           sizes: [...cache.itemSet.keys()].map(
             (item) =>
-              `${Math.round((cache.bytesMap.get(item) ?? 0) / 1_048_576)}${cache.usedSet.has(item) ? "u" : ""}`
+              `${Math.round(bytesOf(item) / 1_048_576)}${cache.isUsed(item) ? "u" : ""}`
           ),
           tiles: [...cache.itemSet.keys()].map((item) => ({
             uri: item.content?.uri ?? "",
-            bytes: cache.bytesMap.get(item) ?? 0,
+            bytes: bytesOf(item),
             loaded: cache.loadedSet.has(item),
           })),
         },
