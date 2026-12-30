@@ -14,8 +14,8 @@ import type { LockedPackages } from "./bake-sources";
  * entries reach (bake-entries.ts), the common sources every key carries,
  * the locked versions of the packages those modules import (with their
  * dependencies; not the whole lockfile, so a bump of a package only the
- * viewer imports re-bakes nothing), and any extra values. Contents and
- * graphs are read once per run.
+ * viewer imports re-bakes nothing), the Bun the repository pins, and any
+ * extra values. Contents and graphs are read once per run.
  */
 export interface KeyMaker {
   key: (
@@ -34,6 +34,9 @@ export function createKeyMaker(opts: {
    *  (bake-entries.ts `KEY_STOPS`) */
   stop?: readonly string[];
   lockfile: LockedPackages;
+  /** the pinned Bun (bake-sources.ts `pinnedBun`), whose gzip writes the
+   *  bytes */
+  runtime: string | undefined;
 }): KeyMaker {
   const hashOf = createContentHasher();
   const graphs = new Map<string, string[]>();
@@ -89,7 +92,7 @@ export function createKeyMaker(opts: {
       return contentKey(
         hashOf,
         [...inputs, ...[...sources].toSorted()],
-        [lockedFor(sources), ...extra]
+        [lockedFor(sources), opts.runtime, ...extra]
       );
     },
   };
