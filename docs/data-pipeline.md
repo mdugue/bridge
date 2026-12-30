@@ -1081,7 +1081,10 @@ the site's own config, `sites/providers.ts` and `patches/`, and — not the
 whole `bun.lock` — the
 lockfile's entries for the packages its modules import and everything those
 depend on (`lockedVersions`; the `@types/` packages left out: the glTF
-tools', three's, geotiff's, sharp's versions shape the output). Another
+tools', three's, geotiff's, sharp's versions shape the output), and the
+Bun `package.json` pins (`pinnedBun`): its gzip writes the published
+bytes and sizes the glbs' codec choice, and Bun 1.5 changed every gzip
+output, libdeflate's too, by about 0.1 %. Another
 site's config re-bakes nothing; a palette colour re-bakes only the map
 picture; a bump of a package only the viewer imports (React, Next.js,
 3DTilesRendererJS) re-bakes nothing, and a building module's change no
