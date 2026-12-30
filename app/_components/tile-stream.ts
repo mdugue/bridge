@@ -2,7 +2,7 @@ import { ContentFetchPlugin } from "./tile-content-fetch";
 import { DownloadPriorityQueue, PriorityQueue } from "3d-tiles-renderer/core";
 import type { ResourceTracker } from "3d-tiles-renderer/core";
 import { TilesRenderer } from "3d-tiles-renderer/three";
-import { Group, Matrix4 } from "three/webgpu";
+import { Group } from "three/webgpu";
 import type {
   BufferGeometry,
   Camera,
@@ -177,7 +177,7 @@ import type { StyleResources } from "./visual-style";
 import { dressWalls } from "./wall-layer";
 import { tileNichesOffThread } from "./window-niche-client";
 import type { NicheResult } from "./window-niche-client";
-import { nicheInput } from "./window-niche-layer";
+import { nicheInput, toRootFrame } from "./window-niche-layer";
 import type { NicheField } from "./window-niche-layer";
 import { pageView } from "./page-view";
 
@@ -1966,8 +1966,8 @@ export class DressingPlugin {
 
   /**
    * Weighs `scene`'s tile anew in the renderer's tracker: a resource of its
-   * own each time (the tracker fixes a resource's bytes when it is first
-   * tracked), the last one let go. The renderer lets go of every one when
+   * own each time (the tracker keeps a resource's first bytes while anyone
+   * holds it), the last one let go. The renderer lets go of every one when
    * it disposes the tile. A root that left is not weighed: its tile may be
    * gone from the cache, and a weight tracked then would stay for good.
    */
@@ -2305,7 +2305,7 @@ export class DressingPlugin {
             return await tileNichesOffThread(own, signal);
           } finally {
             // worked out (or given up): its weight goes, the result's is
-            // the part's from here on (a tile that left is not reweighed)
+            // the part's from here on
             entry.nicheCopyBytes = 0;
             this.weigh(scene);
           }
@@ -2413,14 +2413,7 @@ export class DressingPlugin {
     // water sheets another tile's frame — their triangles chosen over dry
     // land, the river left without them).
     this.noteHorizon(extras);
-    // (the renderer keeps a content root's matrix exact, its auto-update
-    // off: composed again from position, rotation and scale it could lose
-    // a shear)
-    if (scene.matrixAutoUpdate) {
-      scene.updateMatrix();
-    }
-    mesh.updateMatrix();
-    const toData = new Matrix4().multiplyMatrices(scene.matrix, mesh.matrix);
+    const toData = toRootFrame(mesh, scene);
     const own = new AbortController();
     this.loadAborts.set(scene, own);
     const either = eitherSignal(own.signal, this.lifetime.signal);

@@ -4913,8 +4913,6 @@ async function bootApp(
         tier: budget.tier,
         tileCache: {
           bytes: cache.cachedBytes,
-          // the glTF's geometry, materials and textures the renderer
-          // tracks, and the dressing's weight beyond them
           byLabel: cache.resourceTracker.getBytesByLabel(),
           maxBytes: cache.maxBytesSize,
           items: cache.itemSet.size,
@@ -4922,7 +4920,7 @@ async function bootApp(
           loaded: cache.loadedSet.size,
           sizes: [...cache.itemSet.keys()].map(
             (item) =>
-              `${Math.round(bytesOf(item) / 1_048_576)}${cache.usedSet.has(item) ? "u" : ""}`
+              `${Math.round(bytesOf(item) / 1_048_576)}${cache.isUsed(item) ? "u" : ""}`
           ),
           tiles: [...cache.itemSet.keys()].map((item) => ({
             uri: item.content?.uri ?? "",
