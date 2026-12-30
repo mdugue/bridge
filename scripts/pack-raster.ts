@@ -2,7 +2,8 @@
  * Writes the data rasters the viewer reads (lib/city/png-raster.ts) as small
  * as they go: 8-bit greyscale PNGs of the bytes a bake committed, for
  * scripts/prepare/side-bakes.ts. An image tool writes one PNG of a raster;
- * here a few are tried and the smallest is kept:
+ * here a few are tried and the smallest is kept, unless a raster that is
+ * quicker to read is about as small (`WORTH`):
  *
  * - each row through the filter that leaves the smallest residuals (smooth
  *   fields: distances, light), or no filter at all (ids and bits, whose
@@ -124,15 +125,23 @@ function png(
   ]);
 }
 
-/** The raster as the smallest PNG `decodeGreyPng` reads it back from. */
+/** The filters tried, quickest to undo first: none, Up, the best of Sub, Up
+ *  and Paeth (two to three times the work of Up). Average is left out:
+ *  halving puts rounded values off their steps. */
+const PICKS = [[0], [2], [1, 2, 4]];
+
+/** How small, against the quicker one kept so far, a slower layout has to be:
+ *  planes take a phone's worker two to four times as long to read. */
+const WORTH = 0.95;
+
+/** The raster as a small PNG `decodeGreyPng` reads back quickly. */
 export function packGrey(raster: GreyRaster, channels = 1): Uint8Array {
   let least: Uint8Array | null = null;
   for (const planes of new Set([1, channels])) {
     const laid = planes > 1 ? planesOf(raster, planes) : raster;
-    // (without Average too: halving puts rounded values off their steps)
-    for (const pick of [[0], [1, 2, 4], [1, 2, 3, 4]]) {
+    for (const pick of PICKS) {
       const packed = zlib(filtered(laid, pick));
-      if (!least || packed.length < least.length) {
+      if (!least || packed.length < least.length * WORTH) {
         least = png(laid, planes, packed);
       }
     }

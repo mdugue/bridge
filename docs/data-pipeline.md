@@ -927,16 +927,18 @@ the build may write them as it likes (`scripts/pack-raster.ts`, since
 2026-12-30): each through the PNG filters or none, its channels
 interleaved or as planes one below the other (a private chunk, `plNe`,
 says so; the decoder interleaves them again row by row), the smallest
-kept, deflated by libdeflate at level 12. The artifact table's `pack`
+kept, deflated by libdeflate at level 12. A layout slower to read (Paeth's
+filter, planes) is taken only where it saves 5 % over a quicker one: of
+these rasters, planes only for `edges`. The artifact table's `pack`
 names the channels and, for measured light and vegetation, a step the
 values are rounded to. The spawn tile's:
 
 | Raster | Committed | Published | Bytes changed |
 |---|---|---|---|
-| `edges` | 1 419 kB | 1 124 kB | none |
+| `edges` | 1 419 kB | 1 114 kB | none |
 | `surface` | 727 kB | 485 kB | none |
 | `markings` | 189 kB | 143 kB | none |
-| `horizon` | 1 163 kB | 901 kB | rounded to 2 of 255: 0.18° of the far skyline, 0.35° of the near |
+| `horizon` | 1 163 kB | 915 kB | rounded to 2 of 255: 0.18° of the far skyline, 0.35° of the near |
 | `svf` | 579 kB | 457 kB | rounded to 2 of 255, from the open sky down |
 | `ndvi` | 375 kB | 262 kB | rounded to 4 of 255 |
 

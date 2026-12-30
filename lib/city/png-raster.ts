@@ -190,10 +190,9 @@ function interleaveRow(
   at: number,
   planes: number
 ): void {
-  let to = at;
-  for (const value of row) {
-    data[to] = value;
-    to += planes;
+  const n = row.length;
+  for (let i = 0; i < n; i += 1) {
+    data[at + i * planes] = row[i];
   }
 }
 
