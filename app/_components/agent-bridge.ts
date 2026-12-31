@@ -52,12 +52,34 @@ const allow = (step: AgentAction) => !step.confirm;
 const inCard = (ref: string) =>
   elementOf(ref)?.closest(`[${ASK_CARD_ATTR}]`) != null;
 
-/** One snapshot entry as the summary names it. */
 /** How long a question or a step waits for the Stadtansicht, and how
  *  often it looks. */
 const READY_WAIT_MS = 2000;
 const READY_STEP_MS = 50;
 
+/**
+ * Lets the bridge into the closed panel (components/ui/sidebar.tsx) until
+ * the returned function is called. Closed it is out of a person's reach,
+ * and so out of an agent's; but the chat names its steps in one go, with no
+ * second look after a press on *Erkunden*. The panel stays unseen. (A
+ * phone's closed drawer is not on the page at all.)
+ */
+function reachPanel(): () => void {
+  const panel = document.querySelector<HTMLElement>("[data-panel=closed]");
+  if (panel) {
+    panel.inert = false;
+    panel.dataset.reached = "";
+  }
+  return () => {
+    if (panel) {
+      delete panel.dataset.reached;
+      // (it may have been opened meanwhile)
+      panel.inert = panel.dataset.panel === "closed";
+    }
+  };
+}
+
+/** One snapshot entry as the summary names it. */
 function control(entry: AgentComponent): SurfaceControl {
   const value =
     entry.label === CITY_VIEW_LABEL
@@ -226,8 +248,10 @@ function makeBridge(first: string) {
     /** the controls and the changes since the last question; asking
      *  empties the changes and starts a new round of what `undo` reverts */
     surface(): Surface {
-      const regler = agent
-        .snapshot()
+      const leave = reachPanel();
+      const seen = agent.snapshot();
+      leave();
+      const regler = seen
         .filter(
           (e) =>
             !e.offPage &&
@@ -250,6 +274,7 @@ function makeBridge(first: string) {
     /** runs a `bediene` call's steps; a refusal is told back next time */
     async operate(steps: readonly OperateStep[]): Promise<boolean> {
       await ready();
+      const leave = reachPanel();
       chatActing += 1;
       const result = await agent
         .act({
@@ -261,6 +286,7 @@ function makeBridge(first: string) {
         })
         .finally(() => {
           chatActing -= 1;
+          leave();
         });
       operated(true);
       if (!result.ok) {
@@ -285,7 +311,10 @@ function makeBridge(first: string) {
     /** puts back what agents changed since the last question (a browser
      *  agent's changes in the same while too: the history knows one
      *  agent) */
-    undo: async () => await history.undoSource("agent"),
+    undo: async () => {
+      const leave = reachPanel();
+      return await history.undoSource("agent").finally(leave);
+    },
     /** history listeners, for the card's Zurück */
     subscribe: (listener: () => void) => {
       listeners.add(listener);

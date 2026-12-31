@@ -14,10 +14,12 @@ import { Input } from "@/components/ui/input";
 import { filterPlaces, PLACES_FIRST } from "@/lib/city/places";
 import type { Place } from "@/lib/city/places";
 import { cn } from "cn";
-import { SECTION_LABEL } from "@/components/ui/sidebar";
-
-const ROW =
-  "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-xs hover:bg-accent disabled:pointer-events-none disabled:opacity-50";
+import {
+  PANEL_ROW,
+  PanelAction,
+  PanelKey,
+  PanelSection,
+} from "./panel-section";
 
 /** What a row's icon says: on foot, from the air, or a landmark. */
 const PlaceIcon = ({ place }: { place: Place }) => {
@@ -59,7 +61,7 @@ const PlaceRow = ({
 }) => (
   <li>
     <button
-      className={ROW}
+      className={PANEL_ROW}
       data-place={place.id}
       disabled={disabled}
       onClick={() => onTravel(place)}
@@ -68,11 +70,7 @@ const PlaceRow = ({
     >
       <PlaceIcon place={place} />
       <span className="min-w-0 flex-1 truncate font-medium">{place.label}</span>
-      {showKey && place.key !== undefined && (
-        <kbd className="rounded-sm bg-muted px-1 font-sans text-[10px] text-muted-foreground leading-4">
-          {place.key}
-        </kbd>
-      )}
+      {showKey && place.key !== undefined && <PanelKey>{place.key}</PanelKey>}
     </button>
   </li>
 );
@@ -92,7 +90,7 @@ const RememberedRow = ({
 }) => (
   <li className="flex items-center gap-1">
     <button
-      className={cn(ROW, "flex-1")}
+      className={cn(PANEL_ROW, "flex-1")}
       onClick={onRestore}
       title="Zur gemerkten Sicht zurückspringen"
       type="button"
@@ -117,9 +115,9 @@ const RememberedRow = ({
 /**
  * *Orte* (lib/city/places.ts): the authored vantages and the city's
  * landmarks as one list — a landmark a vantage already shows is in that
- * vantage, not a second row. The first few show; the rest open below,
- * with a search over every name, the folded landmarks' included. A row
- * travels there (in Modell: centres the picture on it).
+ * vantage, not a second row. The first few show, the rest open below; the
+ * search over them goes through every name, the folded landmarks'
+ * included. A row travels there (in Modell: centres the picture on it).
  */
 export const PlacesList = ({
   canRemember,
@@ -149,35 +147,34 @@ export const PlacesList = ({
   const [query, setQuery] = useState("");
   const listId = useId();
   const more = places.length - PLACES_FIRST;
-  const shown = open
-    ? filterPlaces(places, query)
-    : places.slice(0, PLACES_FIRST);
+  const searching = query.trim() !== "";
+  const shown =
+    open || searching
+      ? filterPlaces(places, query)
+      : places.slice(0, PLACES_FIRST);
   return (
-    <section
-      aria-label="Orte"
-      className="flex flex-col gap-1.5 border-t px-3 pt-3 pb-3.5"
-    >
-      <div className="flex items-center justify-between px-1">
-        <span className={SECTION_LABEL}>Orte</span>
-        {!remembered && (
-          <button
+    <PanelSection
+      aside={
+        remembered ? null : (
+          <PanelAction
             aria-label="Aktuelle Sicht merken"
-            className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline disabled:pointer-events-none disabled:opacity-50"
             disabled={!canRemember}
             onClick={onRemember}
-            title="Die aktuelle Sicht merken — sie steht dann oben in der Liste"
-            type="button"
+            title="Die aktuelle Sicht merken: sie steht dann oben in der Liste"
           >
             <StarIcon aria-hidden className="size-3" />
             Sicht merken
-          </button>
-        )}
-      </div>
-      {open && more > 0 && (
-        <div className="relative px-1 pb-1">
+          </PanelAction>
+        )
+      }
+      className="gap-1.5"
+      title="Orte"
+    >
+      {more > 0 && (
+        <div className="relative pb-1">
           <SearchIcon
             aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
           />
           <Input
             aria-controls={listId}
@@ -185,13 +182,13 @@ export const PlacesList = ({
             // 16 px on phones: a smaller field makes iOS zoom the page in
             className="h-8 pl-7 text-base md:text-xs"
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ort oder Wahrzeichen suchen"
+            placeholder="Ort suchen"
             type="search"
             value={query}
           />
         </div>
       )}
-      <ul className="flex flex-col" id={listId}>
+      <ul className="-mx-2 flex flex-col" id={listId}>
         {remembered && !query && (
           <RememberedRow onForget={onForget} onRestore={onRestore} />
         )}
@@ -210,24 +207,21 @@ export const PlacesList = ({
           </li>
         )}
       </ul>
-      {more > 0 && (
+      {more > 0 && !searching && (
         <button
           aria-controls={listId}
           aria-expanded={open}
-          className="group/more mx-1 flex items-center gap-1.5 self-start rounded-md px-1 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
-          onClick={() => {
-            setOpen(!open);
-            setQuery("");
-          }}
+          className="group/more flex items-center gap-2.5 self-start rounded-md py-1 text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setOpen(!open)}
           type="button"
         >
           <ChevronDownIcon
             aria-hidden
-            className="size-3 transition-transform group-aria-expanded/more:rotate-180"
+            className="size-3.5 transition-transform group-aria-expanded/more:rotate-180"
           />
           {open ? "Weniger zeigen" : `Alle ${places.length} Orte zeigen`}
         </button>
       )}
-    </section>
+    </PanelSection>
   );
 };
