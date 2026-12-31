@@ -412,7 +412,7 @@
     "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
       "files": 50,
-      "gzip": 1152379,
+      "gzip": 1152947,
       "workerOnly": {
         "files": 8,
         "gzip": 33733
