@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { dropKeys, holdKey } from "./lasso-press";
 import { attachTouchControls, LONG_PRESS_MS } from "./touch-controls";
-import type { TouchControlsCallbacks } from "./touch-controls";
+import type {
+  DragStep,
+  PairStep,
+  TouchControlsCallbacks,
+} from "./touch-controls";
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -11,8 +15,11 @@ afterEach(() => {
 });
 
 interface FiredPointer {
+  button?: number;
   clientX: number;
   clientY: number;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
   pointerId: number;
   pointerType?: string;
   timeStamp?: number;
@@ -46,46 +53,60 @@ function harness() {
   } as unknown as HTMLElement;
 
   const calls = {
-    look: [] as [number, number][],
+    press: 0,
+    grab: [] as { x: number; y: number; hand: string }[],
+    drag: [] as DragStep[],
+    release: [] as number[],
     mouseLook: [] as [number, number][],
-    pinchStart: 0,
-    pinch: [] as number[],
+    pairStart: 0,
+    pair: [] as PairStep[],
+    pairEnd: 0,
     doubleTap: [] as [number, number][],
     tap: [] as [number, number][],
-    tapBy: [] as string[],
     longPress: [] as [number, number][],
     wheel: [] as number[],
     wheelAt: [] as [number, number][],
     zoom: [] as number[],
   };
   const callbacks: TouchControlsCallbacks = {
-    onLook: (dx, dy) => {
-      calls.look.push([dx, dy]);
+    onPress: () => {
+      calls.press += 1;
+    },
+    onGrab: ({ x, y }, hand) => {
+      calls.grab.push({ x, y, hand });
+    },
+    onDrag: (step) => {
+      calls.drag.push(step);
+    },
+    onRelease: (stillMs) => {
+      calls.release.push(stillMs);
     },
     onMouseLook: (dx, dy) => {
       calls.mouseLook.push([dx, dy]);
     },
-    onPinchStart: () => {
-      calls.pinchStart += 1;
+    onPairStart: () => {
+      calls.pairStart += 1;
     },
-    onPinch: (ratio) => {
-      calls.pinch.push(ratio);
+    onPair: (step) => {
+      calls.pair.push(step);
     },
-    onDoubleTap: (x, y) => {
+    onPairEnd: () => {
+      calls.pairEnd += 1;
+    },
+    onDoubleTap: ({ x, y }) => {
       calls.doubleTap.push([x, y]);
     },
-    onWheelDolly: (amount, x, y) => {
+    onWheelDolly: (amount, { x, y }) => {
       calls.wheel.push(amount);
       calls.wheelAt.push([x, y]);
     },
     onWheelZoom: (ratio) => {
       calls.zoom.push(ratio);
     },
-    onTap: (x, y, pointerType) => {
+    onTap: ({ x, y }) => {
       calls.tap.push([x, y]);
-      calls.tapBy.push(pointerType);
     },
-    onLongPress: (x, y) => {
+    onLongPress: ({ x, y }) => {
       calls.longPress.push([x, y]);
     },
   };
@@ -160,24 +181,77 @@ function harness() {
   };
 }
 
-test("a one-finger drag reports per-event deltas, not cumulative ones", () => {
+/** How far two fingers have spread (ratio) by the pair steps so far. */
+const spreadOf = (steps: PairStep[]) =>
+  Math.exp(steps.reduce((sum, p) => sum + p.zoom, 0));
+
+test("a drag takes hold where it came down, moves by the events' steps and lets go", () => {
   const { fire, calls } = harness();
-  fire("pointerdown", { pointerId: 1, clientX: 0, clientY: 0 });
-  fire("pointermove", { pointerId: 1, clientX: 10, clientY: 0 });
-  fire("pointermove", { pointerId: 1, clientX: 15, clientY: -3 });
-  expect(calls.look).toEqual([
-    [10, 0],
+  fire("pointerdown", { pointerId: 1, clientX: 200, clientY: 400 });
+  expect(calls.press).toBe(1);
+  // a finger rolls: within the slop it may still become a tap
+  fire("pointermove", {
+    pointerId: 1,
+    clientX: 206,
+    clientY: 400,
+    timeStamp: 16,
+  });
+  expect(calls.grab).toEqual([]);
+  fire("pointermove", {
+    pointerId: 1,
+    clientX: 220,
+    clientY: 400,
+    timeStamp: 32,
+  });
+  fire("pointermove", {
+    pointerId: 1,
+    clientX: 225,
+    clientY: 397,
+    timeStamp: 48,
+  });
+  // held at the press's own point: nothing is lost to the slop
+  expect(calls.grab).toHaveLength(1);
+  expect(calls.grab[0].hand).toBe("first");
+  expect(calls.grab[0].x).toBeCloseTo(0, 10);
+  expect(calls.drag.map((d) => [d.dx, d.dy])).toEqual([
+    [20, 0],
     [5, -3],
   ]);
+  expect(calls.drag[1].ms).toBe(16);
+  expect(calls.drag[1].x).toBeCloseTo(0.125, 10);
+  fire("pointerup", {
+    pointerId: 1,
+    clientX: 225,
+    clientY: 397,
+    timeStamp: 60,
+  });
+  expect(calls.release).toEqual([12]);
+  expect(calls.tap).toEqual([]);
 });
 
-test("a Shift drag with the mouse draws the lasso: it does not look; its click still asks", () => {
+test("the right button and a Ctrl drag are the second hand; a mouse is steadier than a finger", () => {
+  for (const by of [{ button: 2 }, { ctrlKey: true }, { metaKey: true }]) {
+    const { fire, calls } = harness();
+    const mouse = { pointerId: 1, pointerType: "mouse", ...by };
+    fire("pointerdown", { ...mouse, clientX: 200, clientY: 400 });
+    fire("pointermove", { ...mouse, clientX: 206, clientY: 400 });
+    expect(calls.grab.map((g) => g.hand)).toEqual(["second"]);
+    fire("pointerup", { ...mouse, clientX: 206, clientY: 400 });
+    expect(calls.release).toHaveLength(1);
+    // nor is a right click a question
+    fire("pointerdown", { ...mouse, clientX: 200, clientY: 400 });
+    fire("pointerup", { ...mouse, clientX: 200, clientY: 400 });
+    expect(calls.tap).toEqual([]);
+  }
+});
+
+test("a Shift drag with the mouse draws the lasso: it holds nothing; its click still asks", () => {
   const { fire, calls } = harness();
   const mouse = { pointerType: "mouse", shiftKey: true };
   fire("pointerdown", { ...mouse, pointerId: 1, clientX: 0, clientY: 0 });
   fire("pointermove", { ...mouse, pointerId: 1, clientX: 40, clientY: 30 });
   fire("pointerup", { ...mouse, pointerId: 1, clientX: 40, clientY: 30 });
-  expect(calls.look).toEqual([]);
+  expect(calls.grab).toEqual([]);
   fire("pointerdown", {
     ...mouse,
     pointerId: 2,
@@ -195,14 +269,14 @@ test("a Shift drag with the mouse draws the lasso: it does not look; its click s
   expect(calls.tap).toHaveLength(1);
 });
 
-test("Shift with a walk key held is the sprint: the drag still looks", () => {
+test("Shift with a walk key held is the sprint: the drag still steers", () => {
   const { fire, calls } = harness();
   holdKey("KeyW", true);
   const mouse = { pointerType: "mouse", shiftKey: true };
   fire("pointerdown", { ...mouse, pointerId: 1, clientX: 0, clientY: 0 });
   fire("pointermove", { ...mouse, pointerId: 1, clientX: 40, clientY: 30 });
   dropKeys();
-  expect(calls.look.length).toBeGreaterThan(0);
+  expect(calls.drag.length).toBeGreaterThan(0);
 });
 
 test("a press whose capture the lasso took ends there: the next click asks", () => {
@@ -224,13 +298,30 @@ test("a press whose capture the lasso took ends there: the next click asks", () 
   expect(calls.tap).toHaveLength(1);
 });
 
-test("two fingers pinch relative to their distance at pinch start", () => {
+test("two fingers report how they spread, turn and move, and what they mean", () => {
   const { fire, calls } = harness();
   fire("pointerdown", { pointerId: 1, clientX: 0, clientY: 0 });
   fire("pointerdown", { pointerId: 2, clientX: 100, clientY: 0 });
-  expect(calls.pinchStart).toBe(1);
+  expect(calls.pairStart).toBe(1);
   fire("pointermove", { pointerId: 2, clientX: 200, clientY: 0 });
-  expect(calls.pinch.at(-1)).toBeCloseTo(2, 5);
+  expect(spreadOf(calls.pair)).toBeCloseTo(2, 5);
+  expect(calls.pair[0].dx).toBe(50);
+  expect(calls.pair[0].intent).toBe("zoom");
+  // a quarter turn clockwise on the screen (y down)
+  fire("pointermove", { pointerId: 2, clientX: 0, clientY: 200 });
+  expect(calls.pair[1].twist).toBeCloseTo(-Math.PI / 2, 5);
+  // a zoom stays one, whatever the fingers do next
+  expect(calls.pair[1].intent).toBe("zoom");
+
+  const up = harness();
+  up.fire("pointerdown", { pointerId: 1, clientX: 0, clientY: 300 });
+  up.fire("pointerdown", { pointerId: 2, clientX: 100, clientY: 300 });
+  for (const y of [294, 288, 282, 276]) {
+    up.fire("pointermove", { pointerId: 1, clientX: 0, clientY: y });
+    up.fire("pointermove", { pointerId: 2, clientX: 100, clientY: y });
+  }
+  expect(up.calls.pair[0].intent).toBeNull();
+  expect(up.calls.pair.at(-1)?.intent).toBe("tilt");
 });
 
 test("lifting one of three fingers re-anchors the pinch on the surviving pair", () => {
@@ -238,18 +329,32 @@ test("lifting one of three fingers re-anchors the pinch on the surviving pair", 
   fire("pointerdown", { pointerId: 1, clientX: 0, clientY: 0 });
   fire("pointerdown", { pointerId: 2, clientX: 100, clientY: 0 });
   fire("pointerdown", { pointerId: 3, clientX: 0, clientY: 300 });
-  const startsBefore = calls.pinchStart;
+  expect(calls.pairStart).toBe(1);
 
   fire("pointerup", { pointerId: 2, clientX: 100, clientY: 0 });
-  expect(calls.pinchStart).toBe(startsBefore + 1);
+  expect(calls.pairStart).toBe(2);
 
   // The baseline is now the 1-3 distance (300), not the stale 1-2 one (100):
   // a 30 px spread is a 1.1x zoom, not 3.3x.
   fire("pointermove", { pointerId: 3, clientX: 0, clientY: 330 });
-  expect(calls.pinch.at(-1)).toBeCloseTo(1.1, 5);
+  expect(spreadOf(calls.pair)).toBeCloseTo(1.1, 5);
 });
 
-test("two quick taps at the same spot fire one double tap in NDC", () => {
+test("a second finger ends the drag without a swing; the one left over drags on from where it is", () => {
+  const { fire, calls } = harness();
+  fire("pointerdown", { pointerId: 1, clientX: 100, clientY: 100 });
+  fire("pointermove", { pointerId: 1, clientX: 140, clientY: 100 });
+  fire("pointerdown", { pointerId: 2, clientX: 300, clientY: 100 });
+  expect(calls.release).toEqual([Number.POSITIVE_INFINITY]);
+  fire("pointerup", { pointerId: 1, clientX: 140, clientY: 100 });
+  expect(calls.pairEnd).toBe(1);
+  fire("pointermove", { pointerId: 2, clientX: 303, clientY: 100 });
+  expect(calls.grab).toHaveLength(2);
+  expect(calls.grab[1]).toEqual({ x: 0.5, y: 0.75, hand: "first" });
+  expect(calls.drag.at(-1)?.dx).toBe(3);
+});
+
+test("two quick taps at the same spot are one double tap in NDC, and no question", () => {
   const { fire, calls } = harness();
   fire("pointerdown", { pointerId: 1, clientX: 200, clientY: 400 });
   fire("pointerup", {
@@ -258,22 +363,24 @@ test("two quick taps at the same spot fire one double tap in NDC", () => {
     clientY: 400,
     timeStamp: 10,
   });
+  elapse(150);
   fire("pointerdown", { pointerId: 2, clientX: 200, clientY: 400 });
+  elapse(200);
   fire("pointerup", {
     pointerId: 2,
     clientX: 200,
     clientY: 400,
     timeStamp: 210,
   });
+  elapse();
   expect(calls.doubleTap).toHaveLength(1);
   const [ndcX, ndcY] = calls.doubleTap[0];
   expect(ndcX).toBeCloseTo(0, 10);
   expect(ndcY).toBeCloseTo(0, 10);
-  // each tap is a tap too (the inquiry mode asks on the first)
-  expect(calls.tap).toHaveLength(2);
+  expect(calls.tap).toEqual([]);
 });
 
-test("a single tap reports its spot in NDC, y up", () => {
+test("a single tap asks once no second one came, in NDC, y up", () => {
   const { fire, calls } = harness();
   fire("pointerdown", { pointerId: 1, clientX: 300, clientY: 200 });
   fire("pointerup", {
@@ -282,12 +389,35 @@ test("a single tap reports its spot in NDC, y up", () => {
     clientY: 200,
     timeStamp: 10,
   });
+  expect(calls.tap).toEqual([]);
+  elapse(300);
   expect(calls.tap).toEqual([[0.5, 0.5]]);
-  expect(calls.tapBy).toEqual(["touch"]);
   expect(calls.doubleTap).toEqual([]);
 });
 
-test("a click is a tap that says it came from the mouse (the desktop asks by it)", () => {
+test("two taps apart ask twice; a drag right after a tap drops it", () => {
+  const { fire, calls } = harness();
+  const tap = (id: number, x: number, timeStamp: number) => {
+    fire("pointerdown", { pointerId: id, clientX: x, clientY: 400, timeStamp });
+    fire("pointerup", {
+      pointerId: id,
+      clientX: x,
+      clientY: 400,
+      timeStamp: timeStamp + 10,
+    });
+  };
+  tap(1, 100, 0);
+  tap(2, 300, 100);
+  elapse(300);
+  expect(calls.tap).toHaveLength(2);
+  tap(3, 100, 2000);
+  fire("pointerdown", { pointerId: 4, clientX: 100, clientY: 400 });
+  fire("pointermove", { pointerId: 4, clientX: 160, clientY: 400 });
+  elapse(300);
+  expect(calls.tap).toHaveLength(2);
+});
+
+test("a click asks at once", () => {
   const { fire, calls } = harness();
   const mouse = {
     pointerId: 1,
@@ -297,7 +427,7 @@ test("a click is a tap that says it came from the mouse (the desktop asks by it)
   };
   fire("pointerdown", mouse);
   fire("pointerup", { ...mouse, timeStamp: 10 });
-  expect(calls.tapBy).toEqual(["mouse"]);
+  expect(calls.tap).toEqual([[0.5, 0.5]]);
 });
 
 test("a drag is never a tap, so it cannot start a double tap", () => {
@@ -317,6 +447,7 @@ test("a drag is never a tap, so it cannot start a double tap", () => {
     clientY: 400,
     timeStamp: 210,
   });
+  elapse(300);
   expect(calls.doubleTap).toEqual([]);
   expect(calls.tap).toHaveLength(1);
 });
@@ -408,7 +539,7 @@ test("Alt + wheel is one zoom step, up = in", () => {
   expect(calls.zoom[1]).toBeCloseTo(1 / calls.zoom[0], 10);
 });
 
-test("pointer lock turns mouse motion into mouse-look and silences grab-look", () => {
+test("pointer lock turns mouse motion into mouse-look and silences the hand", () => {
   const { fire, lock, mouseMove, calls } = harness();
   mouseMove(5, 0);
   expect(calls.mouseLook).toEqual([]);
@@ -427,7 +558,7 @@ test("pointer lock turns mouse motion into mouse-look and silences grab-look", (
     pointerType: "mouse",
   });
   expect(calls.mouseLook).toEqual([[5, -2]]);
-  expect(calls.look).toEqual([]);
+  expect(calls.grab).toEqual([]);
 });
 
 test("detach removes every listener and releases the pointer lock", () => {
@@ -441,9 +572,9 @@ test("detach removes every listener and releases the pointer lock", () => {
   fire("pointermove", { pointerId: 1, clientX: 10, clientY: 0 });
   wheel(-100);
   mouseMove(5, 0);
-  expect(calls.look).toEqual([]);
+  expect(calls.grab).toEqual([]);
   expect(calls.mouseLook).toEqual([]);
-  expect(calls.pinchStart).toBe(0);
+  expect(calls.press).toBe(0);
   expect(calls.wheel).toEqual([]);
 });
 
@@ -477,6 +608,35 @@ test("a finger held still is a long press, and its release is no tap", () => {
     clientY: 200,
     timeStamp: 1100,
   });
+  elapse(300);
+  expect(calls.tap).toHaveLength(1);
+});
+
+test("a tap just before a long press elsewhere asks first, not after it", () => {
+  const { fire, calls } = harness();
+  fire("pointerdown", { pointerId: 1, clientX: 200, clientY: 400 });
+  fire("pointerup", {
+    pointerId: 1,
+    clientX: 200,
+    clientY: 400,
+    timeStamp: 80,
+  });
+  fire("pointerdown", {
+    pointerId: 2,
+    clientX: 100,
+    clientY: 200,
+    timeStamp: 200,
+  });
+  elapse(LONG_PRESS_MS);
+  expect(calls.longPress).toHaveLength(1);
+  expect(calls.tap).toHaveLength(1);
+  fire("pointerup", {
+    pointerId: 2,
+    clientX: 100,
+    clientY: 200,
+    timeStamp: 900,
+  });
+  elapse();
   expect(calls.tap).toHaveLength(1);
 });
 
@@ -496,7 +656,7 @@ test("a mouse held still is no long press: the desktop asks by a click", () => {
     pointerType: "mouse",
   });
   expect(calls.longPress).toEqual([]);
-  expect(calls.look).toHaveLength(1);
+  expect(calls.drag).toHaveLength(1);
 });
 
 test("moving or a second finger cancels a long press", () => {
@@ -529,6 +689,7 @@ test("a pointer the browser cancels is no tap, nor the first of a double", () =>
     clientY: 400,
     timeStamp: 200,
   });
+  elapse(300);
   expect(calls.tap).toHaveLength(1);
   expect(calls.doubleTap).toHaveLength(0);
 });

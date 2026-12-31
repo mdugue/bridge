@@ -1,7 +1,9 @@
 /** Whether a media query matches, kept live for React. */
 import { useCallback, useSyncExternalStore } from "react";
 
-const MOBILE_QUERY = "(max-width: 767px)";
+/** Narrow, or low under a finger: a phone held sideways is still one. */
+const MOBILE_QUERY =
+  "(max-width: 767px), (pointer: coarse) and (max-height: 36rem)";
 
 const lists = new Map<string, MediaQueryList>();
 
@@ -33,7 +35,7 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
-/** Whether the page is narrower than the phone breakpoint. */
+/** Whether the page is a phone's. */
 export function useIsMobile(): boolean {
   return useMediaQuery(MOBILE_QUERY);
 }

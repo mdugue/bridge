@@ -57,7 +57,7 @@ import {
   watchCanvasSize,
   watchPage,
 } from "./scene-host";
-import type { TouchControlsCallbacks } from "./touch-controls";
+import type { ScenePointer } from "./touch-controls";
 
 /** A scene call the HUD does not wait on: a failure is reported as an
  *  uncaught one would be (crash trail, Sentry). */
@@ -80,25 +80,28 @@ const TOLD = [
   "applyCameraState",
   "clearInquiry",
   "demolishAtCrosshair",
+  "demolishPick",
   "flyTo",
   "glideToSpot",
+  "goBack",
   "pickPlaces",
   "placeAt",
   "previewCandidate",
   "removePick",
   "selectPick",
   "setAddingPicks",
-  "setClimbInput",
   "setCutOut",
   "setFollowAim",
   "setFollowPosition",
   "setModelPreset",
   "setModelScale",
   "zoomModelAt",
+  "zoomStep",
   "setModelShear",
   "setModelTilt",
   "setStandInPlaces",
   "setMoveInput",
+  "setClimbInput",
   "setMovementMode",
   "setViewMode",
   "startStreaming",
@@ -107,7 +110,9 @@ const TOLD = [
   "toggleModel",
   "turnModel",
   "turnModelTo",
+  "turnNorth",
   "veilDropped",
+  "viewPick",
 ] as const satisfies readonly (keyof SceneApp)[];
 type Told = (typeof TOLD)[number];
 
@@ -604,24 +609,27 @@ function clientOf(
 type Client = ReturnType<typeof clientOf>;
 
 /** Every input callback, by name: the record keeps the lists whole. */
-const TOUCH_CALLS: Record<keyof TouchControlsCallbacks, true> = {
-  onAltDrag: true,
+const TOUCH_CALLS: Record<keyof ScenePointer, true> = {
   onDoubleTap: true,
-  onDragEnd: true,
+  onDrag: true,
+  onGrab: true,
+  onHover: true,
   onLongPress: true,
-  onLook: true,
   onMouseLook: true,
-  onPinch: true,
-  onPinchStart: true,
+  onPair: true,
+  onPairEnd: true,
+  onPairStart: true,
+  onPress: true,
+  onRelease: true,
   onTap: true,
-  onTwist: true,
-  onTwoFingerPan: true,
   onWheelDolly: true,
   onWheelZoom: true,
 };
 const KEY_CALLS: Record<keyof SceneKeys, true> = {
+  back: true,
   demolish: true,
   inquire: true,
+  north: true,
   press: true,
   release: true,
   releaseAll: true,
@@ -632,7 +640,7 @@ const KEY_CALLS: Record<keyof SceneKeys, true> = {
 
 /** The calls the input adapters make, as told calls. */
 function inputSink(client: Client): {
-  touch: TouchControlsCallbacks;
+  touch: ScenePointer;
   keys: SceneKeys;
 } {
   const group = (name: string, members: object) =>
@@ -644,7 +652,7 @@ function inputSink(client: Client): {
     );
   return {
     // reason: one told call per member, each taking that member's arguments
-    touch: group("touch", TOUCH_CALLS) as unknown as TouchControlsCallbacks,
+    touch: group("touch", TOUCH_CALLS) as unknown as ScenePointer,
     keys: group("keys", KEY_CALLS) as unknown as SceneKeys,
   };
 }

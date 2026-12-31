@@ -262,11 +262,7 @@ export const LoadScreen = ({
       <div
         className="absolute inset-0"
         // (inline: the sidebar width is a runtime CSS variable)
-        style={
-          besidePanel
-            ? { right: "calc(var(--sidebar-width) + 1rem)" }
-            : undefined
-        }
+        style={besidePanel ? { right: "var(--right-room)" } : undefined}
       >
         <SurveySheet percent={percent} />
 

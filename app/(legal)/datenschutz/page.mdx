@@ -131,9 +131,9 @@ Storage und Session Storage) legt sie nur ab, was ihre Funktionen brauchen,
 und liest es nur auf deinem Gerät:
 
 - den zuletzt gewählten Bildstil (`bildstil`),
-- ob du die Bedienhinweise geschlossen (`city-walk:hints-dismissed`,
-  `city-walk:model-hints-dismissed`) und die Werkzeugleiste eingeklappt
-  hast (`hud-toolbar-collapsed`),
+- ob du die Bedienhinweise geschlossen hast, je einmal zu Fuß, im Flug und
+  im Modell (`city-walk:hints-dismissed`, `city-walk:flight-hints-dismissed`,
+  `city-walk:model-hints-dismissed`),
 - den Verlauf des laufenden und des vorigen Besuchs (`crash-trail`,
   `crash-trail.previous`) und ob der vorige schon gemeldet wurde
   (`crash-trail.reported`; siehe [Fehlerberichte](#fehlerberichte)),
@@ -152,7 +152,8 @@ und liest es nur auf deinem Gerät:
   sparsamer zeichnet, nicht wieder ausfällt und einen Ausfall nur einmal
   zählt.
   Die Stufe sinkt von selbst, alle drei Tage um eins; in der Seitenleiste
-  unter *Erweitert › Qualität* siehst du sie und setzt sie auf 0 zurück.
+  unter *Mehr › Qualität und Statistik* siehst du sie und setzt sie auf 0
+  zurück.
 - nur wenn du die Seite mit `?inspect=1` öffnest (ein Prüfwerkzeug für die
   Entwicklung): wie du das Messfenster von three.js angeordnet hast
   (`threejs-inspector`).
@@ -192,7 +193,7 @@ Adresse an Vercel, und sie steht wie jede aufgerufene Adresse in Vercels
 Protokollen (siehe oben, *Aufruf der Seite und Hosting*).
 Die Seite entfernt den Parameter, sobald sie dich dort abgesetzt hat.
 
-Ebenso legt *Link kopieren* (unter *Erweitert › Snapshot*) den Ort der
+Ebenso legt *Link zu dieser Ansicht kopieren* (unter *Mehr*) den Ort der
 Kamera – nach *Standort* oder *Live* also deinen eigenen –, die Zeit und den
 Look in die Parameter eines Links (`?snap=…`) in deine Zwischenablage; wem
 du ihn schickst, entscheidest du. Wer ihn öffnet, schickt die Adresse samt
@@ -266,7 +267,7 @@ Datenschutzhinweise – es ist dein Konto, und die Kosten trägst du.
 Schreib in deine Fragen nichts, was du dem Anbieter nicht anvertrauen
 willst.
 
-Die *Suche* (⌘K, Strg+K oder *Suchen*) lädt die Liste der Wahrzeichen
+Die *Suche* (⌘K oder Strg+K) lädt die Liste der Wahrzeichen
 der Stadt von dieser Seite (`/api/wissen`); was du eintippst, bleibt in
 deinem Browser, bis du es als Frage an *Frag die Stadt* gibst. Bietet
 dein Browser selbst einen KI-Assistenten über WebMCP an, meldet die Seite

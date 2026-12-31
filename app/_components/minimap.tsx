@@ -242,7 +242,7 @@ export const Minimap = ({
   return (
     <button
       aria-label="Minimap — click to teleport"
-      className="relative block cursor-crosshair overflow-hidden rounded-md ring-1 ring-sidebar-border"
+      className="relative block cursor-crosshair overflow-hidden rounded-md ring-1 ring-sidebar-border dark:brightness-75"
       data-testid="minimap"
       onClick={(e) => {
         // Keyboard "clicks" carry no coordinates to teleport to.

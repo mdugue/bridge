@@ -41,6 +41,7 @@ function isDispose(m: string): boolean {
 /** The reports the scene's options carry (each becomes a message), by
  *  name: the record keeps the list whole. */
 const REPORTS: Record<ReportName, true> = {
+  onBack: true,
   onBikeCounts: true,
   onBusy: true,
   onDesign: true,
@@ -62,6 +63,7 @@ const REPORTS: Record<ReportName, true> = {
   onStats: true,
   onTrafficHour: true,
   onTramStatus: true,
+  onZoomThreshold: true,
 };
 
 /** Every bitmap in a reply goes over, not across a copy. */
@@ -318,8 +320,11 @@ export function serveScene(
           if (!member) {
             throw new Error(`scene: no ${message.m} here`);
           }
-          // what the page asks shows, on a still or covered scene too
-          app?.wake();
+          // what the page asks shows, on a still or covered scene too (a
+          // hover only points: the still scene's own pace looks at it)
+          if (message.m !== "touch:onHover") {
+            app?.wake();
+          }
           ran = member(...message.a);
           return ran;
         });

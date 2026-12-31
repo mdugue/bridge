@@ -97,8 +97,8 @@ really stand, with their measured height, crown and trunk, a crown shape
 that follows the species, and the species' year: when it leafs out, which
 colour it turns in autumn and when it is bare.
 The same source provides two traffic datasets the viewer shows as
-**switchable data layers** (sidebar, *Erkunden* → *Verkehrsdaten*; off
-at start): the motor vehicles counted per road section, and the permanent
+**switchable data layers** (under *Erkunden* → *Darstellung* → *Verkehr und
+Daten*; off at start): the motor vehicles counted per road section, and the permanent
 bicycle counters, whose counts the browser reads live from the city.
 
 **DELFI and gtfs.de** — DELFI e.V. collects the timetables of every
@@ -333,7 +333,7 @@ repository, because the build step reads it directly. See
 |---|---|
 | **Stands for** | Which share of a day's vehicles drives in which hour, for working days, Saturdays and Sundays. |
 | **How it is made** | Measured by Hamburg's infrared detectors on 38 inner-city main roads, hourly, in September 2026: each station's complete days normalised to one and averaged, then the stations. Dresden publishes daily values only; the shape of a German city's main roads stands in for its hours. |
-| **Used here for** | The time of day of the *Kfz-Verkehr* data layer: a flow's colour, size and light follow its street's daily count times the share of the hour set. The sidebar names the hour and how busy it is. |
+| **Used here for** | The time of day of the *Kfz-Verkehr* data layer: a flow's colour, size and light follow its street's daily count times the share of the hour set. *Erkunden* names the hour and how busy it is. |
 | **Strengths** | Measured, urban, with working day, Saturday and Sunday. |
 | **Weaknesses** | One curve for every street, from another city; public holidays count as working days; one month, no seasons. |
 | **Download and licence** | Hamburg's Urban Data Platform (SensorThings, `iot.hamburg.de`, `HH_STA_Verkehrsdaten_Kfz_Infrarotdetektoren`), evaluated once; the values live in `lib/city/traffic-hours.ts`. Licence `dl-de/by-2-0`, credit "Freie und Hansestadt Hamburg". |
@@ -344,7 +344,7 @@ repository, because the build step reads it directly. See
 |---|---|
 | **Stands for** | Motor vehicles per day and road section, both directions together: in **Berlin** the *Verkehrsmengen 2023* (working-day mean, main road network), in **Hamburg** the main roads' *Verkehrsmengen 2019* (rounded to the thousand, with the heavy-goods share), for **Grimma** and **Meißen** Saxony's *road census 2021*, for **Unna** Straßen.NRW's *Verkehrswerte*. |
 | **How it is made** | The cities scale counts onto their network; the Länder's road censuses count every five years at fixed points of the federal, state and district roads and scale to the average day of the year. |
-| **Used here for** | Those cities' *Kfz-Verkehr* data layer, drawn as in Dresden; as only the sum of both directions is known, each direction gets half — the sidebar says so. |
+| **Used here for** | Those cities' *Kfz-Verkehr* data layer, drawn as in Dresden; as only the sum of both directions is known, each direction gets half — *Erkunden* says so. |
 | **Strengths** | Official and open; the same picture everywhere. |
 | **Weaknesses** | No directions; one-way streets are not marked; the Länder's censuses do not reach the city centres (no counted road lies on **Leipzig**'s or **Munich**'s tiles, so the layer is not offered there). |
 | **Download and licence** | Berlin: WFS `gdi.berlin.de/services/wfs/verkehrsmengen_2023`, `dl-de/zero-2-0`. Hamburg: WFS `geodienste.hamburg.de/HH_WFS_Verkehrsmengen`, `dl-de/by-2-0`, "Freie und Hansestadt Hamburg, Behörde für Verkehr und Mobilitätswende". Saxony: `list.smwa.sachsen.de/gdi/download/DE-SN-SBV-SVZ2021.zip`, `dl-de/by-2-0`, "Freistaat Sachsen, LASuV". NRW: WFS `wfs.nrw.de/wfs/strassen_nrw` (`ms:Verkehrswerte`), `dl-de/by-2-0`, "Straßen.NRW". |
@@ -365,7 +365,7 @@ repository, because the build step reads it directly. See
 | **Stands for** | The city's automatic bicycle counters — 35 in the site, on the Albert and Waldschlößchen bridges and along the Elbe cycle path among others. |
 | **How it is made** | Sensors in the cycle path count each bicycle and its direction and report every hour's sum. |
 | **Updates** | Hourly, a few minutes after the hour. |
-| **Used here for** | The *Radverkehr (live)* data layer: the browser reads the counts from the city when it is switched on and every five minutes after. Each counter is two glass columns either side of the street, one per direction (teal, lilac), as tall as the root of the last hour's bicycles, with rings of light rising faster the more bicycles passed; a counter silent for three hours turns grey. The sidebar lists the numbers; a click flies there. |
+| **Used here for** | The *Radverkehr (live)* data layer: the browser reads the counts from the city when it is switched on and every five minutes after. Each counter is two glass columns either side of the street, one per direction (teal, lilac), as tall as the root of the last hour's bicycles, with rings of light rising faster the more bicycles passed; a counter silent for three hours turns grey. *Erkunden* lists the numbers; a click flies there. |
 | **Strengths** | Current, measured, per direction. |
 | **Weaknesses** | Few points; says nothing about the streets in between. When the city's service is down the last counts stay. |
 | **Download and licence** | The same WFS, layer `cls:L1781` ("aktuelle Zählwerte"; the whole hourly series since 2017 is `cls:L1780`). Licence `dl-de/by-2-0`, credit "Landeshauptstadt Dresden". |
