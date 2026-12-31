@@ -72,7 +72,8 @@ export const SceneOverlays = ({
       </div>
       <ViewRail
         calls={calls}
-        className={foot}
+        // a short window has room for the panel or for the rail's lower row
+        className={cn(foot, panelOpen && "landscape-short:hidden")}
         coarse={coarse}
         live={live}
         locate={locate}

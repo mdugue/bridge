@@ -7,11 +7,13 @@
 import { cn } from "cn";
 
 /** The rail's room at the right, and the open panel's with it (their
- *  widths are city-walk.tsx's), and a gap. */
+ *  widths are city-walk.tsx's), and a gap. In a short window the rail's
+ *  lower end is a row of up to eight buttons (hud-rail.tsx); the question
+ *  keeps its 24rem all the same. */
 export const askRight = (aside: boolean): string =>
   aside
     ? "[--ask-right:calc(var(--hud-rail)+var(--sidebar-width))]"
-    : "[--ask-right:calc(var(--hud-rail)+1rem)]";
+    : "[--ask-right:calc(var(--hud-rail)+1rem)] landscape-short:[--ask-right:min(28.5rem,calc(100%-25rem))]";
 
 /** Whether something stands in the way at the bottom left: the
  *  selection's cards, or Modell's scale bar while the open sidebar leaves

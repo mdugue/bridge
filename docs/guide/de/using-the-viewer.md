@@ -15,8 +15,8 @@ Bereitstellung gebaut wurde: die Karte der Stadt in den Bodenfarben des
 Viewers, ihr Bundesland, die Fläche, die sie abdeckt, und wie viele
 Aussichtspunkte sie hat. Eine Karte öffnet den Viewer dieser Stadt, der
 eine eigene Adresse hat — `/dresden`, `/leipzig`, … —, sodass ein Link oder
-Lesezeichen direkt hineinführt. Im Viewer führt *Andere Stadt wählen*
-unter dem Namen der Stadt oben im Menü zurück zur Startseite. Die
+Lesezeichen direkt hineinführt. Im Viewer führt *Andere Stadt*
+neben dem Namen der Stadt oben im Menü zurück zur Startseite. Die
 Startseite verlinkt außerdem die Wissensseiten (`/wissen`).
 
 Über den Karten ordnet *Sortieren* sie. *Empfohlen* stellt Dresden an den
@@ -132,16 +132,17 @@ höher du bist.
 
 **Schwung:** Lässt du im Ziehen los, läuft die Bewegung eine Viertelsekunde
 aus; jede Berührung hält sie sofort an. Wer im Betriebssystem *Bewegung
-reduzieren* eingestellt hat, bekommt weder Auslaufen noch Gleitflüge: Die
-Ansicht steht gleich am Ziel.
+reduzieren* eingestellt hat, bekommt weder Auslaufen noch Gleitflüge noch
+Kreise: Die Ansicht steht gleich am Ziel.
 
 Rechts steht eine **Leiste** mit allen Knöpfen, jeder mit seinem Namen unter
 dem Symbol. Oben, was etwas öffnet: *Menü*, *Fragen*
 ([Frag die Stadt](#frag-die-stadt)) und *Suchen*. Unten, was die Ansicht
 bewegt: *Zurück* (sobald es eine vorige Ansicht gibt), *Standort*, *Live*,
 *Fliegen* und *Modell*, der Kompass, dessen Nadel nach Norden zeigt, und am
-Rechner *Näher* und *Weiter*. Auf einem quer gehaltenen Telefon liegt sie
-waagerecht.
+Rechner *Näher* und *Weiter*. Auf einem quer gehaltenen Telefon und in
+einem niedrigen Fenster liegt sie waagerecht, und ihr unterer Teil macht
+Platz, solange das Menü offen ist.
 
 *Standort* fragt den Browser nach
 deinem Standort und setzt dich dort auf Augenhöhe ab, zu Fuß. Auf einem

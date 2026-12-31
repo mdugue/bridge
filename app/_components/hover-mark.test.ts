@@ -95,3 +95,14 @@ test("a pick takes the outline over without a clear", () => {
   run(6, false);
   expect(said).toEqual(["house 0"]);
 });
+
+test("a house taken away takes its outline along at once", () => {
+  const { mark, run, said } = street();
+  mark.point({ x: 1.5, y: 0 });
+  run(6);
+  mark.forget();
+  expect(said).toEqual(["house 1", "clear"]);
+  // nothing there to forget: nothing is cleared (a pick's outline stays)
+  mark.forget();
+  expect(said).toEqual(["house 1", "clear"]);
+});

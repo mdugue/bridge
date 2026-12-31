@@ -39,6 +39,8 @@ export interface HoverMark {
   frame: (dt: number) => boolean;
   /** something was picked: the outline is its own from here on */
   yield: () => void;
+  /** what it goes round is gone: so is the outline, at once */
+  forget: () => void;
 }
 
 /** Ticks on one thing before it is outlined (a tenth of a second each). */
@@ -61,6 +63,11 @@ export function createHoverMark(deps: HoverMarkDeps): HoverMark {
     hit = null;
     settled = 0;
     stale = true;
+  };
+  const reset = () => {
+    outlined = null;
+    share = 0;
+    drop();
   };
   const wanted = () =>
     outlined !== null && hit?.key === outlined && settled >= SETTLE_TICKS;
@@ -106,10 +113,12 @@ export function createHoverMark(deps: HoverMarkDeps): HoverMark {
       }
       return true;
     },
-    yield: () => {
-      outlined = null;
-      share = 0;
-      drop();
+    yield: reset,
+    forget: () => {
+      if (outlined !== null) {
+        deps.clear();
+      }
+      reset();
     },
   };
 }

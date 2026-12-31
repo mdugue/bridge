@@ -46,7 +46,16 @@ export const MenuRail = ({
   const { isMobile, open, openMobile, toggleSidebar } = useSidebar();
   return (
     <Rail end="top">
-      <RailGroup label="Menü und Fragen">
+      {/* In a short window's row *Menü* keeps the corner, so the press that
+          opens the panel and the one that closes it are in one place. */}
+      <RailGroup
+        className={
+          open && !isMobile
+            ? "landscape-short:flex-col"
+            : "landscape-short:flex-row-reverse"
+        }
+        label="Menü und Fragen"
+      >
         <RailButton
           icon={MenuIcon}
           label="Menü"

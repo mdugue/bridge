@@ -77,19 +77,23 @@ export const RailButton = ({
   );
 };
 
-/** Buttons that belong together, on one piece of the glass. */
+/** Buttons that belong together, on one piece of the glass; `className`:
+ *  how it lies in a short window, where it is not a row. */
 export const RailGroup = ({
   children,
+  className,
   label,
 }: {
   children: ReactNode;
+  className?: string;
   label: string;
 }) => (
   <fieldset
     aria-label={label}
     className={cn(
       "m-0 flex min-w-0 flex-col rounded-2xl p-1 landscape-short:flex-row",
-      HUD_GLASS
+      HUD_GLASS,
+      className
     )}
   >
     {children}
@@ -100,7 +104,8 @@ export const RailGroup = ({
  * One end of the rail: `top` hangs from the corner, `bottom` stands on the
  * scene's foot, so neither moves when a button comes or goes in the other.
  * A phone held sideways has no height for two columns: there each end is a
- * row that keeps its corner. An agent does not see it: the Stadtansicht
+ * row that keeps its corner, until the panel opens beside it: then the top
+ * is a column again and the bottom makes room (scene-rail.tsx). An agent does not see it: the Stadtansicht
  * (city-view.tsx) carries the view for it.
  */
 export const Rail = ({

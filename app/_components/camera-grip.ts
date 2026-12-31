@@ -63,6 +63,9 @@ export interface CameraGrip {
   drag: (step: GripStep) => void;
   /** The keys moved the camera by `by` meanwhile: what is held comes along. */
   carry: (by: Vector3) => void;
+  /** The camera goes elsewhere under the hand (a landing, a jump): what it
+   *  held is left behind, and from here on it looks about. */
+  loosen: () => void;
   /** The hand lets go, `stillMs` after it last moved. */
   release: (stillMs: number) => void;
   /** What a turn at `at` goes round: what stands there, else what the
@@ -72,7 +75,8 @@ export interface CameraGrip {
   orbit: (pivot: Vector3, turn: number, tilt: number) => void;
   /** Turns by `turn` rad round `pivot` over `seconds`, eased. */
   swing: (pivot: Vector3, turn: number, seconds: number) => void;
-  /** Circles `pivot` at `rate` rad/s until something stops it. */
+  /** Circles `pivot` at `rate` rad/s until something stops it; not where
+   *  the visitor asked for reduced motion. */
   circle: (pivot: Vector3, rate: number) => void;
   /** Whatever goes on by itself (coasting, a swing, a circle) ends. */
   stop: () => void;
@@ -192,7 +196,10 @@ export function createCameraGrip(
     const side = new Vector3(Math.cos(euler.y), 0, -Math.sin(euler.y));
     const tipped = arm.clone().applyAxisAngle(side, by);
     const floor = opts.groundAt(pivot.x + tipped.x, pivot.z + tipped.z);
-    if (by !== 0 && pivot.y + tipped.y > floor + TILT_CLEARANCE) {
+    // (from low over the street a tilt still leads up)
+    const clear =
+      tipped.y > arm.y || pivot.y + tipped.y > floor + TILT_CLEARANCE;
+    if (by !== 0 && clear) {
       arm.copy(tipped);
       euler.x += by;
     }
@@ -361,6 +368,12 @@ export function createCameraGrip(
     carry: (by) => {
       held?.point.add(by);
     },
+    loosen: () => {
+      trail = [];
+      if (held) {
+        held.how = "look";
+      }
+    },
     release: (stillMs) => {
       const hold = held;
       held = null;
@@ -386,6 +399,9 @@ export function createCameraGrip(
       };
     },
     circle: (pivot, rate) => {
+      if (opts.calm()) {
+        return;
+      }
       running = (dt) => {
         orbit(pivot, rate * dt, 0);
         return true;

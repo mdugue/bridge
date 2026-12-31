@@ -1237,3 +1237,108 @@ test("before its tile lands a flight ends over the plate, or over the stop's mea
   settle(bare.pose);
   expect(bare.camera.position.y).toBeCloseTo(GROUND - 20 + 40, 6);
 });
+
+test("a look about let go of during a landing does not swing on once it stands", () => {
+  const { pose } = rig();
+  pose.setMovementMode("fly");
+  settle(pose);
+  pose.setMovementMode("walk");
+  pose.step(0.3);
+  drag(pose, -200, 0, { ms: 100, stillMs: 0 });
+  const { heading } = pose.getPose();
+  settle(pose);
+  expect(pose.getPose().heading).toBeCloseTo(heading, 6);
+});
+
+test("a hand that holds the city through a landing looks about from there", () => {
+  const { camera, pose } = rig();
+  pose.applyCameraState({
+    mode: "fly",
+    pos: { x: 0, y: GROUND + 150, z: 0 },
+    epsg: { x: 0, y: 0 },
+    headingDeg: 0,
+    pitchDeg: -60,
+    fov: 55,
+  });
+  drag(pose, 40, 0, { stillMs: null });
+  pose.setMovementMode("walk");
+  settle(pose);
+  const stood = camera.position.clone();
+  const { heading } = pose.getPose();
+  pose.drag({ x: 0.3, y: 0, dx: 80, dy: 0, ms: 100 });
+  expect(camera.position.distanceTo(stood)).toBeLessThan(1e-6);
+  expect(pose.getPose().heading).not.toBeCloseTo(heading, 3);
+});
+
+test("live over the city a pinch that turns a little stays live, a turn does not", () => {
+  let ended = 0;
+  const { pose } = rig({
+    onFollowEnd: () => {
+      ended += 1;
+    },
+  });
+  pose.setMovementMode("fly");
+  settle(pose);
+  pose.setFollowPosition({ x: OFFSET.cx + 500, y: OFFSET.cy });
+  pose.beginPair({ x: 0, y: 0 });
+  for (let i = 0; i < 5; i += 1) {
+    pose.pinch(-0.05, { x: 0, y: 0 });
+    pose.orbitPair(0.02, 0);
+  }
+  expect(ended).toBe(0);
+  for (let i = 0; i < 5; i += 1) {
+    pose.orbitPair(0.1, 0);
+  }
+  expect(ended).toBe(1);
+});
+
+test("a journey's end is marked on its own journey only", () => {
+  const { pose } = rig();
+  pose.travelTo({ x: 60, y: GROUND, z: 0 });
+  pose.step(0.1);
+  expect(pose.goal()).not.toBeNull();
+  pose.flyToViewpoint({
+    epsg: { x: OFFSET.cx + 300, y: OFFSET.cy + 200 },
+    aboveGround: 80,
+    headingDeg: 0,
+    pitchDeg: -30,
+    fov: 55,
+    mode: "fly",
+  });
+  pose.step(0.1);
+  expect(pose.goal()).toBeNull();
+});
+
+test("from low over the street a tilt still leads up", () => {
+  const { camera, pose } = rig();
+  pose.applyCameraState({
+    mode: "fly",
+    pos: { x: 0, y: GROUND + 2, z: 0 },
+    epsg: { x: 0, y: 0 },
+    headingDeg: 0,
+    pitchDeg: -5,
+    fov: 55,
+  });
+  const low = camera.position.y;
+  // (a hand's own steps, 2 px each: none of them clears the ground alone)
+  drag(pose, 0, 20, { hand: "second" });
+  expect(camera.position.y).toBeGreaterThan(low + 1);
+  expect(pose.getCameraState().pitchDeg).toBeCloseTo(-10, 6);
+});
+
+test("with reduced motion a flight round a house ends in a still view", () => {
+  const { pose } = rig({ calm: () => true });
+  pose.flyToViewpoint(
+    {
+      epsg: { x: OFFSET.cx + 300, y: OFFSET.cy + 200 },
+      aboveGround: 80,
+      headingDeg: 0,
+      pitchDeg: -30,
+      fov: 55,
+      mode: "fly",
+    },
+    { circle: { x: 300, y: GROUND, z: -300 } }
+  );
+  settle(pose);
+  expect(pose.moving()).toBe(false);
+});

@@ -196,7 +196,11 @@ export const ControlHintBar = ({
   const hints = hintsFor(coarse, mode).filter((hint) => hint.primary);
   return (
     <div
-      className="pointer-events-none absolute inset-x-3 bottom-4 z-10 flex justify-center landscape-short:top-4 landscape-short:right-52 landscape-short:bottom-auto landscape-short:left-4 landscape-short:justify-start"
+      className={cn(
+        "pointer-events-none absolute bottom-4 z-10 flex justify-center landscape-short:top-4 landscape-short:right-52 landscape-short:bottom-auto landscape-short:left-4 landscape-short:justify-start",
+        // beside the rail, which on a phone ends above the bar
+        coarse ? "inset-x-3" : "inset-x-20"
+      )}
       data-testid="control-hints"
     >
       <div

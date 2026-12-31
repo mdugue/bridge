@@ -81,6 +81,9 @@ const MOUSE_RADIANS_PER_PX = 0.002;
 /** rad/s Q and E circle by in the air, and a card's *Umrunden*. */
 const KEY_CIRCLE_RADIANS_PER_S = 1.1;
 const CIRCLE_RADIANS_PER_S = 0.22;
+/** rad two fingers turn before a turn is meant, and ends live mode: a pinch
+ *  never keeps its angle quite. */
+const LIVE_TURN = 15 * DEG2RAD;
 /** s — keys and stick ease in and out with this time constant. */
 const INPUT_TAU = 0.11;
 /** s the view takes to turn north. */
@@ -366,6 +369,8 @@ export function createCameraPose(
   /** what two fingers hold; null until they turn or tilt */
   let pairAt: Ndc = CENTRE;
   let pairPivot: Vector3 | null = null;
+  /** how far they have turned since they came down (rad) */
+  let pairTurn = 0;
   /** what Q and E circle while held, and how fast now */
   let keyPivot: Vector3 | null = null;
   let keyCircle = 0;
@@ -477,9 +482,11 @@ export function createCameraPose(
 
   /** After a jump: callers may raycast (demolish) before the next frame. */
   const poseJumped = () => {
-    // A push still coasting belongs to where the camera was.
+    // A push still coasting, and what a hand holds, belong to where the
+    // camera was.
     movement.rest();
     grip.stop();
+    grip.loosen();
     camera.updateMatrixWorld(true);
     opts.onPose?.(getPose());
   };
@@ -490,6 +497,7 @@ export function createCameraPose(
     pendingCircle = null;
     lookAbout = false;
     switching = false;
+    goal = null;
     grip.stop();
   };
 
@@ -568,10 +576,11 @@ export function createCameraPose(
   ) => {
     flight.start(target, glideFloor, shape);
     lookAbout = look;
-    goal = null;
-    // A pinch still coasting would otherwise resume once the glide lands.
+    // A pinch still coasting would otherwise resume once the glide lands,
+    // and a hand still down would pull the camera back to what it held.
     movement.rest();
     zoom.reset();
+    grip.loosen();
   };
 
   /** The view now, for *Zurück*: called before a jump. */
@@ -757,6 +766,7 @@ export function createCameraPose(
     }
     movement.setMode(mode);
     opts.onModeChange?.(mode);
+    grip.loosen();
     if (mode === "walk") {
       land(at);
     } else {
@@ -1104,6 +1114,7 @@ export function createCameraPose(
       lookAbout = lookAround;
       movement.rest();
       zoom.reset();
+      grip.loosen();
       return seconds;
     },
     placeAt: (viewpoint) => {
@@ -1216,9 +1227,13 @@ export function createCameraPose(
       grip.grab(at, hand, lookOnly);
     },
     drag: grip.drag,
-    letGo: grip.release,
+    // (a look about during a glide has nothing to run out in: the glide
+    // carries the camera on, and once it lands the view stands)
+    letGo: (stillMs) =>
+      grip.release(flight.isActive() ? Number.POSITIVE_INFINITY : stillMs),
     beginPair: (at) => {
       pinchSpent = false;
+      pairTurn = 0;
       pairAt = at;
       pairPivot = null;
     },
@@ -1229,6 +1244,13 @@ export function createCameraPose(
     },
     orbitPair: (turn, tilt) => {
       if (lookAbout || movement.getMode() === "walk") {
+        return;
+      }
+      // Live, two fingers change the height; only a turn that is meant
+      // takes the view back.
+      pairTurn += turn;
+      const live = followAim !== null || followPos !== null;
+      if (live && tilt === 0 && Math.abs(pairTurn) < LIVE_TURN) {
         return;
       }
       cancelGlide();

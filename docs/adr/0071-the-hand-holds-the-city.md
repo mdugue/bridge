@@ -45,7 +45,8 @@ sidebar covered a quarter of the first picture.
    *Modell*, the compass, *Näher*, *Weiter*), the same buttons in every
    view as far as they apply. It does not fold, and no switch of the view
    stands anywhere else.
-8. **The panel is closed at the start** and opens beside the rail. It holds
+8. **The panel is closed at the start** and opens beside the rail (in a
+   window too low for both, the rail's lower end gives way to it). It holds
    what one chooses or reads, in three tabs by purpose: where to
    (*Erkunden*), how it looks (*Darstellung*), and the rest (*Mehr*).
 9. **A phone shows what the mode needs:** the stick on foot only (pushed

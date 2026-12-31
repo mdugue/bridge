@@ -15,9 +15,8 @@ The start page (`/`) shows one card for every city this deployment was
 built with: the city's map in the viewer's ground colours, its Land, the
 area it covers and how many viewpoints it has. A card opens that city's
 viewer, which has an address of its own — `/dresden`, `/leipzig`, … — so a
-link or bookmark leads straight into it. Inside the viewer, *Andere Stadt
-wählen* ("choose another city") under the city's name at the top of the
-menu leads back to the start page. The start page also links to the
+link or bookmark leads straight into it. Inside the viewer, *Andere Stadt*
+("another city") beside the city's name at the top of the menu leads back to the start page. The start page also links to the
 knowledge base (`/wissen`).
 
 Above the cards, *Sortieren* ("sort") orders them. *Empfohlen*
@@ -127,8 +126,8 @@ higher you are, the faster you go.
 
 **Momentum:** let go while dragging and the movement runs out over a
 quarter of a second; any touch stops it at once. With *reduce motion* set in
-the operating system there is neither run-out nor glide: the view stands
-where it was going.
+the operating system there is no run-out, no glide and no circling: the view
+stands where it was going.
 
 At the right stands a **rail** with every button, each with its name under
 the icon. At the top what opens something: *Menü*, *Fragen* ("ask",
@@ -136,7 +135,8 @@ the icon. At the top what opens something: *Menü*, *Fragen* ("ask",
 what moves the view: *Zurück* (once there is a previous view), *Standort*,
 *Live*, *Fliegen* and *Modell*, the compass, whose needle points north,
 and on a computer *Näher* and *Weiter* ("closer", "farther"). On a phone
-held sideways it lies flat.
+held sideways and in a low window it lies flat, and its lower part makes
+room while the menu is open.
 
 *Standort* ("location") asks the browser where you
 are and puts you down there at eye height, on foot. On a phone with a

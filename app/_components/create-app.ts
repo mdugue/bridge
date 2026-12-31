@@ -2369,7 +2369,9 @@ async function bootApp(
   // The ring where a journey ends: built off the frame like the plate.
   const goalRing = createGoalRing((x, z) => {
     const { x: e, y: n } = worldToEpsg(x, z, offset);
-    return heightAt(e, n) ?? 0;
+    return (
+      heightAt(e, n) ?? groundPlate?.heightAt(e, n) ?? siteGround.floor() ?? 0
+    );
   });
   cleanups.push(goalRing.dispose);
   scene.add(goalRing.mesh);
@@ -3525,8 +3527,9 @@ async function bootApp(
     if (!demolitions.demolish(layer, objectIndex)) {
       return;
     }
-    // the demolished house's niches go with it
+    // the demolished house's niches go with it, and the outline round it
     niches?.invalidate();
+    hoverMark.forget();
     mapped = null;
     invalidateShadows();
     scheduleStats();

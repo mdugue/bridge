@@ -2787,7 +2787,8 @@ test.describe("a view link", { tag: "@desktop-look" }, () => {
         (window as { leftMs?: number }).leftMs = performance.now() - started;
       };
     });
-    await linkPage.getByRole("link", { name: "Andere Stadt wählen" }).click();
+    await openMenu(linkPage);
+    await linkPage.getByRole("link", { name: "Andere Stadt" }).click();
     await linkPage.waitForURL((at) => at.pathname === "/");
     const left = await linkPage.waitForFunction(
       () => (window as { leftMs?: number }).leftMs,

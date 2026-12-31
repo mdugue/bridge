@@ -92,8 +92,12 @@ export function createGoalRing(
   mesh.visible = false;
 
   let laid: Xyz | null = null;
-  const lay = (at: Xyz, eye: Xyz) => {
-    const far = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z);
+  /** m from the eye to the end when the journey began: its size */
+  let far = 0;
+  /** the ground under its middle as it was laid */
+  let level = 0;
+  const lay = (at: Xyz) => {
+    level = groundAt(at.x, at.z);
     const radius = Math.min(
       Math.max(far * RADIUS_SHARE, RADIUS_MIN),
       RADIUS_MAX
@@ -116,7 +120,11 @@ export function createGoalRing(
       if (goal && goal !== laid) {
         laid = goal;
         share.value = 0;
-        lay(goal, eye);
+        far = Math.hypot(goal.x - eye.x, goal.y - eye.y, goal.z - eye.z);
+        lay(goal);
+      } else if (goal && groundAt(goal.x, goal.z) !== level) {
+        // its tile's terrain has landed on the way
+        lay(goal);
       }
       const to = goal ? 1 : 0;
       if (share.value === to) {
