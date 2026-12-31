@@ -125,8 +125,10 @@ import { stopGroundWorker } from "./ground-prep-client";
 import { stopNicheWorker } from "./window-niche-client";
 import type { GlideOptions } from "./camera-flight";
 import { createCameraPose } from "./camera-pose";
+import type { ZoomThreshold } from "./camera-zoom";
 import type { FollowAim } from "./camera-pose";
 import { createModelRig, MODEL_KEY_ZOOM } from "./model-rig";
+import { createSceneGestures } from "./scene-gestures";
 import type { ModelHud, ModelRig, ViewMode } from "./model-rig";
 import { setViewDirection } from "./view-direction";
 import { siteMurals } from "./mural-layer";
@@ -568,6 +570,11 @@ export interface CityWalkOptions {
   onBusy?: (busy: boolean) => void;
   /** a manual look or move ended live mode (camera-pose.ts) */
   onFollowEnd?: () => void;
+  /** whether there is a view to go back to (`goBack`) */
+  onBack?: (available: boolean) => void;
+  /** a further push of the zoom lands or takes off (camera-zoom.ts); null:
+   *  the push is over */
+  onZoomThreshold?: (at: ZoomThreshold | null) => void;
   /**
    * What was asked last ("Befragen", ADR 0042): a click, a long press or
    * `I` under the pointer, or a candidate chosen from the strip; null when
@@ -911,10 +918,16 @@ export interface SceneApp {
   mapPicture: MapPicture | null;
   /** recenter offset, lets callers map EPSG coords -> world coords */
   offset: { cx: number; cy: number };
-  /** analog altitude-stick input (fly mode): +1 climbs, −1 sinks */
-  setClimbInput: (v: number) => void;
-  /** analog joystick input: x = strafe right, y = forward, both [-1, 1] */
-  setMoveInput: (x: number, y: number) => void;
+  /** analog joystick input: x = strafe right, y = forward, both [-1, 1];
+   *  `fast`: pushed beyond its rim, it runs */
+  setMoveInput: (x: number, y: number, fast?: boolean) => void;
+  /** The HUD's + (1) and − (−1): nearer to the middle of the picture, or
+   *  back from it, in every view. */
+  zoomStep: (way: 1 | -1) => void;
+  /** The HUD's compass: the view turns north, in every view. */
+  turnNorth: () => void;
+  /** Back to the view before the last jump. */
+  goBack: () => void;
   setMovementMode: (mode: MovementMode) => void;
   /** walk, fly or Modell — a switch into or out of Modell is a dolly zoom */
   setViewMode: (mode: ViewMode) => void;
@@ -2505,10 +2518,13 @@ async function bootApp(
     groundFloor: () => siteGround.floor() ?? 0,
     heightAt,
     coarseHeightAt: (x, y) => groundPlate?.heightAt(x, y) ?? null,
+    calm: () => pageView.calm,
     offset,
     resolveStep: collider.resolveStep,
     solids: collider,
     onFollowEnd: opts.onFollowEnd,
+    onBack: opts.onBack,
+    onThreshold: opts.onZoomThreshold,
     onModeChange: (mode) => {
       if (!quietPose) {
         modeChanged(mode);
@@ -3034,64 +3050,20 @@ async function bootApp(
       modelRig.centreOn({ x: p.x, y: p.y, z: p.z });
     }
   };
-  // Modell's pinch zooms by the change since the last event.
-  let lastPinch = 1;
-  // The pointer's gestures on the canvas (touch-controls.ts on the page).
+  // The pointer's gestures on the canvas (touch-controls.ts on the page):
+  // what moves the view is scene-gestures.ts's.
+  const gestures = createSceneGestures(pose, modelRig);
   const touch: TouchControlsCallbacks = {
-    // A click asks (a drag looks, a double click glides there); a finger's
-    // tap does not — on glass a tap is too easily a missed drag.
-    // Shift adds it to what is picked, or takes it out again.
-    onTap: (ndcX, ndcY, pointerType, shift) => {
-      if (pointerType === "mouse") {
-        inquireAt({ x: ndcX, y: ndcY }, shift === true || addingPicks);
-      }
+    ...gestures.touch,
+    // A click or a tap asks what is there (a drag moves the view, a double
+    // one glides there, ADR 0042). Shift, or the card's *Mehrere*, adds it
+    // to what is picked, or takes it out again.
+    onTap: (ndcX, ndcY, _pointerType, shift) => {
+      inquireAt({ x: ndcX, y: ndcY }, shift === true || addingPicks);
     },
-    // A finger or a pen asks by holding still (the phone's way, ADR 0042);
-    // with the card's *Mehrere* on, it adds.
+    // A finger or a pen held still asks too.
     onLongPress: (ndcX, ndcY) => {
       inquireAt({ x: ndcX, y: ndcY }, addingPicks);
-    },
-    // In Modell a drag grabs the ground; on foot and in the air it looks.
-    onLook: (dx, dy) =>
-      modelRig.owns() ? modelRig.pan(dx, dy) : pose.turn(dx, dy),
-    onAltDrag: (dx, dy, shift) =>
-      modelRig.owns() ? modelRig.rotateDrag(dx, dy, shift) : pose.turn(dx, dy),
-    onDragEnd: () => modelRig.endDrag(),
-    onTwist: (radians) => {
-      if (modelRig.owns()) {
-        modelRig.twist(radians);
-      }
-    },
-    onTwoFingerPan: (dx, dy) => {
-      if (modelRig.owns()) {
-        modelRig.pan(dx, dy);
-      }
-    },
-    onMouseLook: (dx, dy) => {
-      if (!modelRig.owns()) {
-        pose.look(dx, dy);
-      }
-    },
-    onPinchStart: () => {
-      lastPinch = 1;
-      pose.beginPinch();
-    },
-    onPinch: (ratio, midX, midY) => {
-      if (modelRig.owns()) {
-        modelRig.zoomAt({ x: midX, y: midY }, ratio / lastPinch);
-        lastPinch = ratio;
-      } else {
-        pose.pinchTo(ratio, { x: midX, y: midY });
-      }
-    },
-    onWheelDolly: (amount, ndcX, ndcY) =>
-      modelRig.owns()
-        ? modelRig.zoomAt({ x: ndcX, y: ndcY }, Math.exp(amount))
-        : pose.dolly(amount, { x: ndcX, y: ndcY }),
-    onWheelZoom: (ratio) => {
-      if (!modelRig.owns()) {
-        pose.zoomBy(ratio);
-      }
     },
     onDoubleTap: (ndcX, ndcY) => {
       if (modelRig.owns()) {
@@ -3510,20 +3482,7 @@ async function bootApp(
   // The keys (keyboard-controls.ts on the page): `I` and `R` act under
   // the pointer, which the page knows (NDC; the centre without one).
   const keys: SceneKeys = {
-    // Modell takes the keys while it owns the frame (pan, turn, scale)
-    press: (code) =>
-      modelRig.owns() ? modelRig.press(code) : pose.press(code),
-    release: (code) => {
-      pose.release(code);
-      modelRig.release(code);
-    },
-    releaseAll: () => {
-      pose.releaseAll();
-      modelRig.releaseAll();
-    },
-    toggleMode: () =>
-      modelRig.owns() ? modelRig.leave("fly") : pose.toggleMode(),
-    toggleModel: () => (modelRig.owns() ? modelRig.leave() : modelRig.enter()),
+    ...gestures.keys,
     demolish: (ndc) => demolishAt(ndc),
     inquire: (ndc, add) => {
       inquireAt(ndc, add === true || addingPicks);
@@ -4974,8 +4933,10 @@ async function bootApp(
       wakeStill();
       pose.setFollowPosition(epsg);
     },
-    setClimbInput: pose.setClimbInput,
     setMoveInput: pose.setMoveInput,
+    zoomStep: gestures.zoomStep,
+    turnNorth: gestures.keys.north,
+    goBack: gestures.keys.back,
     startStreaming,
     getFootprints: currentFootprints,
     ...siteInfo,

@@ -33,6 +33,7 @@ import type { SliceStore } from "@/lib/city/slice-store";
 import type { StandInView } from "@/lib/city/stand-ins";
 import type { TrafficHourStatus } from "@/lib/city/traffic-hours";
 import { layerErrorText } from "./boot-error";
+import type { ZoomThreshold } from "./camera-zoom";
 import type { CityWalkOptions, CityWalkStats, SiteInfo } from "./create-app";
 import type { DesignStatus } from "./design-layer";
 import type { ModelHud, ViewMode } from "./model-rig";
@@ -101,6 +102,10 @@ export interface SceneStatusSlices {
   /** the stand-ins over the canvas (ADR 0065), as the scene last placed
    *  them */
   standIns: StandInView;
+  /** there is a view to go back to (*Zurück*) */
+  canGoBack: boolean;
+  /** the zoom's push that lands or takes off, while it is pressed */
+  threshold: ZoomThreshold | null;
 }
 
 export type SceneStatus = SliceStore<SceneStatusSlices>;
@@ -125,6 +130,8 @@ const INITIAL: SceneStatusSlices = {
   pose: null,
   design: null,
   standIns: { moving: false, points: [] },
+  canGoBack: false,
+  threshold: null,
 };
 
 /**
@@ -176,6 +183,7 @@ export function withStage(
 export type SceneReports = Required<
   Pick<
     CityWalkOptions,
+    | "onBack"
     | "onBikeCounts"
     | "onBusy"
     | "onDesign"
@@ -194,6 +202,7 @@ export type SceneReports = Required<
     | "onStats"
     | "onTrafficHour"
     | "onTramStatus"
+    | "onZoomThreshold"
   >
 >;
 
@@ -298,6 +307,12 @@ export function sceneReports(
     }),
     onStandIns: on((view) => {
       status.set("standIns", view);
+    }),
+    onBack: on((available) => {
+      status.set("canGoBack", available);
+    }),
+    onZoomThreshold: on((at) => {
+      status.set("threshold", at);
     }),
   };
 }

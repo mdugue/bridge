@@ -10,7 +10,7 @@ import type { LookState } from "@/lib/city/look-state";
 import { canvasSizeFor } from "./canvas-size";
 import type { CanvasSize, CoverBox, SceneKeys } from "./create-app";
 import { attachKeyboardControls } from "./keyboard-controls";
-import { pageState } from "./page-view";
+import { calmQuery, pageState } from "./page-view";
 import type { PageEventType, PageState } from "./page-view";
 import type { PageEventMessage } from "./scene-protocol";
 import { attachTouchControls } from "./touch-controls";
@@ -108,6 +108,8 @@ export function attachSceneInput(
       // there is no pointer to click with.
       // Shift+I adds it to what is picked
       inquire: (add) => keys.inquire(aim(), add),
+      north: keys.north,
+      back: keys.back,
       cycleStyle: () => look.set({ style: nextRenderStyle(look.get().style) }),
     }
   );
@@ -147,7 +149,12 @@ export function watchPage(
       on
     );
   }
+  const motion = calmQuery();
+  const onMotion = () =>
+    onPage(pageState(), { type: "calm", wall: Date.now() });
+  motion?.addEventListener("change", onMotion);
   return () => {
+    motion?.removeEventListener("change", onMotion);
     for (const type of PAGE_EVENTS) {
       (type === "visibilitychange" ? document : window).removeEventListener(
         type,

@@ -13,6 +13,8 @@ const MAX_DURATION = 3.8;
 /** s per metre of travel, on top of the base — tunes flights to distance. */
 const SECONDS_PER_METRE = 0.0012;
 const BASE_DURATION = 0.9;
+/** s — with reduced motion a flight is a cut: one frame. */
+const CALM_DURATION = 0.001;
 /** fraction of the travel distance the path bows upward at its midpoint… */
 const ARC_RATIO = 0.12;
 /** …clamped here so a long flight doesn't balloon into the stratosphere (m). */
@@ -31,6 +33,8 @@ export interface FlightTarget {
 /** How a walk's glide differs from a curated viewpoint's (camera-pose.ts
  *  `flyToViewpoint`). */
 export interface GlideOptions {
+  /** once there, the camera goes round this world point until any input */
+  circle?: Xyz;
   /** a drag on the way looks about and the glide carries on */
   lookAround?: boolean;
   /**
@@ -118,7 +122,11 @@ function smootherStep(t: number): number {
  * same direction convention (lib/city/pose.ts) applyCameraState uses, so a
  * flight lands on the identical pose a snapshot would restore instantly.
  */
-export function createCameraFlight(camera: PerspectiveCamera): CameraFlight {
+export function createCameraFlight(
+  camera: PerspectiveCamera,
+  /** the visitor asked for reduced motion: a flight is over at once */
+  calm: () => boolean = () => false
+): CameraFlight {
   let flight: ActiveFlight | null = null;
   const lookAt = new Vector3();
   const rot = new Matrix4();
@@ -170,13 +178,14 @@ export function createCameraFlight(camera: PerspectiveCamera): CameraFlight {
         startFov: camera.fov,
         endFov: target.fov,
         arc: shape.arc ?? Math.min(dist * ARC_RATIO, MAX_ARC),
-        duration:
-          (shape.duration ??
-            clamp(
-              BASE_DURATION + dist * SECONDS_PER_METRE,
-              MIN_DURATION,
-              MAX_DURATION
-            )) * (shape.pace ?? 1),
+        duration: calm()
+          ? CALM_DURATION
+          : (shape.duration ??
+              clamp(
+                BASE_DURATION + dist * SECONDS_PER_METRE,
+                MIN_DURATION,
+                MAX_DURATION
+              )) * (shape.pace ?? 1),
         elapsed: 0,
         lookFree: false,
         onProgress: shape.onProgress,

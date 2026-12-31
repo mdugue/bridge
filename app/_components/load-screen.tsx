@@ -264,7 +264,7 @@ export const LoadScreen = ({
         // (inline: the sidebar width is a runtime CSS variable)
         style={
           besidePanel
-            ? { right: "calc(var(--sidebar-width) + 1rem)" }
+            ? { right: "calc(var(--hud-rail) + var(--sidebar-width))" }
             : undefined
         }
       >

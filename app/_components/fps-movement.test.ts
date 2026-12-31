@@ -246,47 +246,77 @@ test("fly mode moves vertically with Space and C; Shift does not sink", () => {
   expect(walking.camera.position.y).toBeCloseTo(EYE, 5);
 });
 
-test("E and Q climb and sink like Space and C", () => {
+test("Q and E turn on foot and circle in the air; neither climbs", () => {
   const { camera, movement } = rig(UNKNOWN_GROUND);
   camera.position.y = 100;
+  movement.press("KeyE");
+  expect(movement.turnInput()).toBe(1);
+  expect(movement.circleInput()).toBe(0);
   movement.setMode("fly");
   movement.press("KeyE");
-  movement.update(1);
-  expect(camera.position.y).toBeCloseTo(100 + FLY_STEP, 5);
-  movement.release("KeyE");
-  movement.press("KeyQ");
+  expect(movement.turnInput()).toBe(0);
+  expect(movement.circleInput()).toBe(1);
   movement.update(1);
   expect(camera.position.y).toBeCloseTo(100, 5);
+  movement.release("KeyE");
+  movement.press("KeyQ");
+  expect(movement.circleInput()).toBe(-1);
 });
 
-test("the altitude stick climbs in proportion and adds to the keys", () => {
-  const { camera, movement } = rig(UNKNOWN_GROUND);
-  camera.position.y = 100;
-  movement.setMode("fly");
-  movement.setVertical(0.5);
-  movement.update(1);
-  expect(camera.position.y).toBeCloseTo(100 + FLY_STEP / 2, 5);
-  // Stick + key saturate at full speed, not beyond.
-  movement.press("Space");
-  movement.update(1);
-  expect(camera.position.y).toBeCloseTo(100 + FLY_STEP * 1.5, 5);
-  movement.releaseAll();
-  movement.update(1);
-  expect(camera.position.y).toBeCloseTo(100 + FLY_STEP * 1.5, 5);
+test("Shift flies faster, and so does the stick beyond its rim", () => {
+  const way = (go: (m: ReturnType<typeof rig>["movement"]) => void) => {
+    const { camera, movement } = rig(UNKNOWN_GROUND);
+    camera.position.y = 100;
+    movement.setMode("fly");
+    go(movement);
+    movement.update(1);
+    return -camera.position.z;
+  };
+  const cruising = way((m) => m.press("KeyW"));
+  expect(
+    way((m) => {
+      m.press("KeyW");
+      m.press("ShiftLeft");
+    })
+  ).toBeCloseTo(cruising * 2.2, 5);
+  expect(way((m) => m.setAnalog(0, 1, true))).toBeCloseTo(cruising * 2.2, 5);
+});
+
+test("with an ease the keys start and stop softly, and rest ends it at once", () => {
+  const { camera, movement } = rig({ ...UNKNOWN_GROUND, ease: 0.11 });
+  movement.press("KeyW");
+  movement.update(1 / 60);
+  const first = -camera.position.z;
+  expect(first).toBeGreaterThan(0);
+  expect(first).toBeLessThan((9 / 60) * 0.3);
+  for (let i = 0; i < 60; i += 1) {
+    movement.update(1 / 60);
+  }
+  const { z } = camera.position;
+  movement.update(1 / 60);
+  expect(z - camera.position.z).toBeCloseTo(9 / 60, 3);
+  movement.release("KeyW");
+  movement.update(1 / 60);
+  expect(movement.moving()).toBe(true);
+  movement.rest();
+  const stopped = camera.position.z;
+  movement.update(1 / 60);
+  expect(camera.position.z).toBe(stopped);
+  expect(movement.moving()).toBe(false);
 });
 
 test("sinking in fly mode stops at eye height above the ground", () => {
   const { camera, movement } = rig({ groundHeight: () => 20 });
   camera.position.y = 30;
   movement.setMode("fly");
-  movement.setVertical(-1);
+  movement.press("KeyC");
   movement.update(1);
   expect(camera.position.y).toBeCloseTo(20 + EYE, 5);
   // Off the terrain there is no floor to stop at.
   const off = rig({ groundHeight: () => null });
   off.camera.position.y = 30;
   off.movement.setMode("fly");
-  off.movement.setVertical(-1);
+  off.movement.press("KeyC");
   off.movement.update(1);
   expect(off.camera.position.y).toBeCloseTo(30 - FLY_STEP, 5);
 });

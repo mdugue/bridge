@@ -1,0 +1,125 @@
+"use client";
+
+/**
+ * The rail at the scene's right edge (ADR 0071): every button that works
+ * on the view, in one shape (an icon over its word), in groups that keep
+ * their places. scene-rail.tsx says which buttons there are.
+ */
+import { Button } from "@ui-sdk/react/button";
+import { Toggle } from "@ui-sdk/react/toggle";
+import { LoaderCircleIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { cn } from "cn";
+import type { MouseEvent, ReactNode } from "react";
+import { HUD_GLASS } from "./hud-glass";
+
+export interface RailButtonProps {
+  /** a spinner instead of the icon while it works */
+  busy?: boolean;
+  /** what the icon's place shows instead of an icon (the compass) */
+  children?: ReactNode;
+  icon?: LucideIcon;
+  /** the visible word under the icon */
+  label: string;
+  /** what a screen reader says, where the word alone is too little */
+  name?: string;
+  onPress: () => void;
+  /** a toggle's state; left out for a plain action */
+  pressed?: boolean;
+  testId?: string;
+  /** the longer explanation on hover */
+  title: string;
+}
+
+const LOOK =
+  "flex h-11 w-12 shrink-0 touch-manipulation select-none flex-col items-center justify-center gap-1 rounded-xl text-[10px] text-hud-foreground/85 leading-none outline-none transition-colors hover:bg-white/12 hover:text-hud-foreground focus-visible:ring-2 focus-visible:ring-white data-pressed:bg-white/90 data-pressed:text-hud data-pressed:hover:bg-white data-pressed:hover:text-hud [&_svg]:shrink-0";
+
+/** A click leaves the focus where it was: the keys stay the scene's. */
+const keepFocus = (event: MouseEvent) => event.preventDefault();
+
+export const RailButton = ({
+  busy,
+  children,
+  icon: Icon,
+  label,
+  name,
+  onPress,
+  pressed,
+  testId,
+  title,
+}: RailButtonProps) => {
+  const Shown = busy ? LoaderCircleIcon : Icon;
+  const common = {
+    "aria-busy": busy,
+    "aria-label": name,
+    className: LOOK,
+    "data-testid": testId,
+    onMouseDown: keepFocus,
+    title,
+  };
+  const face = (
+    <>
+      {children}
+      {Shown && (
+        <Shown aria-hidden className={cn("size-4.5", busy && "animate-spin")} />
+      )}
+      {label}
+    </>
+  );
+  return pressed === undefined ? (
+    <Button {...common} onClick={onPress}>
+      {face}
+    </Button>
+  ) : (
+    <Toggle {...common} onPressedChange={onPress} pressed={pressed}>
+      {face}
+    </Toggle>
+  );
+};
+
+/** Buttons that belong together, on one piece of the glass. */
+export const RailGroup = ({
+  children,
+  label,
+}: {
+  children: ReactNode;
+  label: string;
+}) => (
+  <fieldset
+    aria-label={label}
+    className={cn(
+      "m-0 flex min-w-0 flex-col rounded-2xl p-1 landscape-short:flex-row",
+      HUD_GLASS
+    )}
+  >
+    {children}
+  </fieldset>
+);
+
+/**
+ * One end of the rail: `top` hangs from the corner, `bottom` stands on the
+ * scene's foot, so neither moves when a button comes or goes in the other.
+ * A phone held sideways has no height for two columns: there each end is a
+ * row that keeps its corner. An agent does not see it: the Stadtansicht
+ * (city-view.tsx) carries the view for it.
+ */
+export const Rail = ({
+  children,
+  className,
+  end,
+}: {
+  children: ReactNode;
+  className?: string;
+  end: "bottom" | "top";
+}) => (
+  <div
+    className={cn(
+      "absolute right-3 flex flex-col items-end gap-2 md:right-4 landscape-short:flex-row",
+      end === "top" ? "top-3 z-40 md:top-4" : "z-20",
+      className
+    )}
+    data-agent-hidden=""
+  >
+    {children}
+  </div>
+);

@@ -41,6 +41,7 @@ function isDispose(m: string): boolean {
 /** The reports the scene's options carry (each becomes a message), by
  *  name: the record keeps the list whole. */
 const REPORTS: Record<ReportName, true> = {
+  onBack: true,
   onBikeCounts: true,
   onBusy: true,
   onDesign: true,
@@ -62,6 +63,7 @@ const REPORTS: Record<ReportName, true> = {
   onStats: true,
   onTrafficHour: true,
   onTramStatus: true,
+  onZoomThreshold: true,
 };
 
 /** Every bitmap in a reply goes over, not across a copy. */

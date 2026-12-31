@@ -85,9 +85,16 @@ export interface CityCollider {
   topAt: (x: number, z: number) => number | null;
   /**
    * Distance along a world ray (unit direction) to the first building
-   * surface, or null within `far`.
+   * surface, or null within `far`. `readyOnly` passes over the tiles not
+   * indexed yet instead of indexing them now (0.2 s and more): a drag must
+   * begin at once.
    */
-  along: (origin: Vector3, direction: Vector3, far: number) => number | null;
+  along: (
+    origin: Vector3,
+    direction: Vector3,
+    far: number,
+    readyOnly?: boolean
+  ) => number | null;
   /**
    * Adjusts a proposed horizontal step so it cannot cross a building wall:
    * unobstructed steps pass through, oblique hits slide along the facade,
@@ -161,9 +168,12 @@ export function createCityCollider(
    * The raycaster's first hit within its `far`: the targets whose box the
    * ray enters (from inside one, at once), nearest entry first, until none
    * ahead can hold a nearer hit — so a long ray (a dolly's) builds only
-   * the tiles before its hit.
+   * the tiles before its hit. A tile not indexed yet is indexed now, or
+   * passed over, or — where the worker is at it — waited for.
    */
-  const firstHit = (wait = false): Intersection | "wait" | null => {
+  const firstHit = (
+    unbuilt: "build" | "pass" | "wait" = "build"
+  ): Intersection | "wait" | null => {
     const { ray, far } = raycaster;
     const reached: { enter: number; mesh: Mesh }[] = [];
     for (const target of getTargets()) {
@@ -181,10 +191,12 @@ export function createCityCollider(
       }
       // a tile whose BVH the worker builds (bvh-client.ts) may hold the
       // nearest hit: where `wait`, the answer waits for it
-      if (wait && bvhBuilding(mesh.geometry)) {
+      if (unbuilt === "wait" && bvhBuilding(mesh.geometry)) {
         return "wait";
       }
-      const hit = withBvh(mesh)
+      const ready =
+        unbuilt === "pass" ? Boolean(mesh.geometry.boundsTree) : withBvh(mesh);
+      const hit = ready
         ? raycaster.intersectObject(mesh, false)[0]
         : undefined;
       if (hit && (!best || hit.distance < best.distance)) {
@@ -206,7 +218,7 @@ export function createCityCollider(
       origin.copy(position);
       origin.y -= drop;
       raycaster.set(origin, dir);
-      const hit = firstHit(true);
+      const hit = firstHit("wait");
       if (hit === "wait") {
         // a wall straight ahead: the step waits until the tile's walls
         // are known (a second on a phone at most), never walks through
@@ -307,10 +319,10 @@ export function createCityCollider(
 
   return {
     resolveStep,
-    along: (from, direction, far) => {
+    along: (from, direction, far, readyOnly = false) => {
       raycaster.set(from, direction);
       raycaster.far = far;
-      const hit = firstHit();
+      const hit = firstHit(readyOnly ? "pass" : "build");
       return hit === "wait" ? null : (hit?.distance ?? null);
     },
     // Seen from inside a closed solid, the surface straight above faces up

@@ -146,7 +146,7 @@ import {
 } from "./ask-sheet";
 import type { AskSheetPorts, AskSnap, SheetNotice } from "./ask-sheet";
 import { detailShows, useSceneStatus } from "./scene-status";
-import { leftTaken, stageClass } from "./ask-stage";
+import { askRight, leftTaken, stageClass } from "./ask-stage";
 import type { AskOver } from "./scene-status";
 import type { Notices } from "./ask-notices";
 import { VoicePicker } from "./voice-picker";
@@ -662,7 +662,7 @@ const HearingVeil = ({ onEnd }: { onEnd: () => void }) => (
 /**
  * Where the question stands on a desktop: at the bottom, beside the
  * selection's cards (`--stack-w`: city-walk.tsx's column, the same
- * widths), so neither moves for the other; clear of the toolbar or the
+ * widths), so neither moves for the other; clear of the rail or the
  * open sidebar (`--ask-right`); at least 24rem wide, over the cards'
  * column only where the screen has no room beside it.
  */
@@ -676,8 +676,7 @@ function dockClass(aside: boolean, verlauf: boolean): string {
     ASK_DOCK,
     // the whole conversation: the dock rises to the top of the screen
     verlauf ? "top-16" : "max-h-[min(30rem,calc(100%-3rem))]",
-    // the open sidebar's width (city-walk.tsx) and a gap
-    aside ? "[--ask-right:22.75rem]" : "[--ask-right:6rem]"
+    askRight(aside)
   );
 }
 

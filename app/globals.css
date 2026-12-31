@@ -4,6 +4,8 @@
 @import "./typeset.css";
 
 @custom-variant dark (&:is(.dark *));
+/* a phone held sideways: no height for a column of buttons */
+@custom-variant landscape-short (@media (orientation: landscape) and (max-height: 38rem));
 
 @theme inline {
   --color-background: var(--background);

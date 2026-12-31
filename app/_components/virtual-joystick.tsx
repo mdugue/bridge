@@ -1,77 +1,98 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, PointerEvent } from "react";
+import { cn } from "cn";
+import { HUD_GLASS } from "./hud-glass";
 
 /** Base diameter in px; the thumb travels within base/2 - thumb/2. */
 const BASE_PX = 112;
 const THUMB_PX = 48;
 const TRAVEL_PX = (BASE_PX - THUMB_PX) / 2;
+/** Pushed this far past the travel, the walk is a run. */
+const RUN_AT = 1.45;
 
-interface VirtualJoystickProps {
-  /** normalized input: x = strafe right, y = forward, both in [-1, 1] */
-  onChange: (x: number, y: number) => void;
+interface Push {
+  /** the thumb's place, px from the middle */
+  x: number;
+  y: number;
+  run: boolean;
+}
+const REST: Push = { x: 0, y: 0, run: false };
+
+/** Where a finger `dx`, `dy` px from the middle puts the thumb. */
+function pushOf(dx: number, dy: number): Push {
+  const reach = Math.hypot(dx, dy) / TRAVEL_PX;
+  const k = Math.max(reach, 1);
+  return { x: dx / k, y: dy / k, run: reach > RUN_AT };
 }
 
 /**
- * Mobile-FPS-style movement stick: drag the thumb to walk, release to stop.
- * Uses pointer capture so the gesture survives leaving the base circle.
+ * The walk's stick on a touch screen: drag the thumb to walk, on past the
+ * rim to run, release to stop. Pointer capture keeps the gesture when the
+ * finger leaves the base.
  */
-export const VirtualJoystick = ({ onChange }: VirtualJoystickProps) => {
-  const baseRef = useRef<HTMLDivElement>(null);
-  const pointerId = useRef<number | null>(null);
-  const [thumb, setThumb] = useState({ x: 0, y: 0 });
+export const VirtualJoystick = ({
+  onChange,
+}: {
+  /** x = strafe right, y = forward, both in [-1, 1]; `run` past the rim */
+  onChange: (x: number, y: number, run: boolean) => void;
+}) => {
+  const base = useRef<HTMLDivElement>(null);
+  const finger = useRef<number | null>(null);
+  const [push, setPush] = useState(REST);
+  // Gone mid-push (a pinch took off, a sheet opened): the release never
+  // comes, and the walk would go on.
+  const latest = useRef(onChange);
+  useEffect(() => {
+    latest.current = onChange;
+  });
+  useEffect(() => () => latest.current(0, 0, false), []);
 
-  const moveThumb = (clientX: number, clientY: number) => {
-    const base = baseRef.current;
-    if (!base) {
-      return;
-    }
-    const rect = base.getBoundingClientRect();
-    let dx = clientX - (rect.left + rect.width / 2);
-    let dy = clientY - (rect.top + rect.height / 2);
-    const len = Math.hypot(dx, dy);
-    if (len > TRAVEL_PX) {
-      dx = (dx / len) * TRAVEL_PX;
-      dy = (dy / len) * TRAVEL_PX;
-    }
-    setThumb({ x: dx, y: dy });
-    // Screen up = forward (+y).
-    onChange(dx / TRAVEL_PX, -dy / TRAVEL_PX);
+  const show = (next: Push) => {
+    setPush(next);
+    // screen up = forward
+    onChange(next.x / TRAVEL_PX, -next.y / TRAVEL_PX, next.run);
   };
-
+  const follow = (e: PointerEvent) => {
+    const rect = base.current?.getBoundingClientRect();
+    if (rect && finger.current === e.pointerId) {
+      show(
+        pushOf(
+          e.clientX - (rect.left + rect.width / 2),
+          e.clientY - (rect.top + rect.height / 2)
+        )
+      );
+    }
+  };
   const release = () => {
-    pointerId.current = null;
-    setThumb({ x: 0, y: 0 });
-    onChange(0, 0);
+    finger.current = null;
+    show(REST);
   };
 
   return (
     <div
       aria-hidden
-      className="relative touch-none select-none rounded-full border border-white/30 bg-black/25 backdrop-blur-sm"
+      className={cn(
+        "relative touch-none select-none rounded-full transition-shadow",
+        HUD_GLASS,
+        push.run && "ring-2 ring-white/70"
+      )}
       data-testid="joystick"
       onPointerCancel={release}
       onPointerDown={(e) => {
-        pointerId.current = e.pointerId;
+        finger.current = e.pointerId;
         e.currentTarget.setPointerCapture(e.pointerId);
-        moveThumb(e.clientX, e.clientY);
+        follow(e);
       }}
-      onPointerMove={(e) => {
-        if (pointerId.current === e.pointerId) {
-          moveThumb(e.clientX, e.clientY);
-        }
-      }}
+      onPointerMove={follow}
       onPointerUp={release}
-      ref={baseRef}
+      ref={base}
       style={{ width: BASE_PX, height: BASE_PX }}
     >
       <div
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-white/70 shadow-md"
-        style={{
-          width: THUMB_PX,
-          height: THUMB_PX,
-          transform: `translate(calc(-50% + ${thumb.x}px), calc(-50% + ${thumb.y}px))`,
-        }}
+        className="absolute inset-0 m-auto size-12 rounded-full bg-white/85 shadow-md [translate:var(--x)_var(--y)]"
+        style={{ "--x": `${push.x}px`, "--y": `${push.y}px` } as CSSProperties}
       />
     </div>
   );

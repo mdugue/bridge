@@ -4,15 +4,6 @@ import { ARRIVAL_PARAM, arrivalOf, placementOf } from "@/lib/city/geolocation";
 import { EYE_HEIGHT } from "@/lib/city/pose";
 import type { Site, ViewpointGeometry } from "@/lib/city/site";
 import {
-  BoxIcon,
-  LocateFixedIcon,
-  MessageCircleQuestionIcon,
-  SearchIcon,
-  NavigationIcon,
-  PlaneIcon,
-  SlidersHorizontalIcon,
-} from "lucide-react";
-import {
   lazy,
   Suspense,
   useCallback,
@@ -24,7 +15,6 @@ import {
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useCoarsePointer } from "./use-coarse-pointer";
 import { loadPercent, loadStageStates } from "@/lib/city/load-stages";
@@ -46,10 +36,8 @@ import {
 import type { Snapshot } from "@/lib/city/snapshot";
 import { arrivalOf as recoveryArrival } from "@/lib/city/gpu-recovery";
 import { restoresLook } from "@/lib/city/gpu-safety";
-import { AltitudeStick } from "./altitude-stick";
 import { BootError } from "./boot-error";
 import { flyIntoLine } from "./prompt-flight";
-import { ControlHintBar } from "./control-hints";
 import { CrashReport } from "./crash-report";
 import { startCrashReports } from "./crash-reports";
 import { startCrashTrail } from "./crash-trail";
@@ -61,8 +49,6 @@ import { VEIL_HOLD_MS } from "./handover";
 import { createScenePace, settle, startScene } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import { LoadScreen } from "./load-screen";
-import { HudToolbar } from "./hud-toolbar";
-import type { HudTool } from "./hud-toolbar";
 import type { ExportContext } from "./image-export";
 import { InquiryCard } from "./inquiry-card";
 import { PickTools } from "./pick-tools";
@@ -71,8 +57,6 @@ import { PickSwipe } from "./pick-swipe-area";
 import { useLiveMode } from "./live-mode";
 import { LocateMessage, useHudMessage, useLocateMe } from "./locate-button";
 import type { Say } from "./locate-button";
-import { ModelInstruments } from "./model-instruments";
-import type { ViewMode } from "./model-rig";
 import { updatePocDebug } from "./poc-debug";
 import type { SceneBudget } from "./scene-profile";
 import { overlook, spawnViewpoint } from "@/lib/city/site";
@@ -81,6 +65,8 @@ import {
   TrafficHourLine,
   TramStatusLine,
 } from "./data-layers-panel";
+import { SceneOverlays } from "./scene-overlays";
+import { MenuRail } from "./scene-rail";
 import { SceneSidebar } from "./scene-sidebar";
 import { WalkCard } from "./walk-player";
 import { useAskScene } from "./ask-scene";
@@ -107,7 +93,6 @@ import { StreamPill } from "./stream-pill";
 import { readStoredStyle, rememberStyle } from "./style-memory";
 import { INITIAL_MINUTES, summerDay, useSceneTime } from "./scene-time";
 import { useSite } from "./site-context";
-import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
 import { useLatch, useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
@@ -284,260 +269,6 @@ function usePointerLocked(): boolean {
     () => false
   );
 }
-
-/** Floating button that opens the sidebar; hidden while it is open. */
-const SettingsToggle = () => {
-  const { toggleSidebar, open, isMobile, openMobile } = useSidebar();
-  if (isMobile ? openMobile : open) {
-    return null;
-  }
-  return (
-    <Button
-      aria-label="Szeneneinstellungen"
-      className="absolute top-4 right-4 z-40 size-9 rounded-full border-0 bg-hud/85 text-hud-foreground shadow-lg backdrop-blur-lg hover:bg-hud/95"
-      onClick={toggleSidebar}
-      size="icon"
-      variant="secondary"
-    >
-      <SlidersHorizontalIcon />
-    </Button>
-  );
-};
-
-/**
- * The tools the floating toolbar offers here: "take me to where I am"
- * wherever the browser can locate the player (locate-button.tsx), live mode
- * while a compass is reporting (live-mode.ts), on a touch screen walk/
- * fly, the F key's stand-in, and everywhere Modell (plan 055), the M key's.
- */
-function sceneTools({
-  asking,
-  coarse,
-  live,
-  locate,
-  mode,
-  onAsk,
-  onSearch,
-  onToggleMode,
-  onToggleModel,
-}: {
-  asking: boolean;
-  coarse: boolean;
-  live: ReturnType<typeof useLiveMode>;
-  locate: ReturnType<typeof useLocateMe>;
-  mode: ViewMode;
-  onAsk: () => void;
-  onSearch: () => void;
-  onToggleMode: () => void;
-  onToggleModel: () => void;
-}): HudTool[] {
-  const tools: HudTool[] = [];
-  if (locate.available && mode !== "model") {
-    tools.push({
-      id: "locate",
-      label: "Standort",
-      icon: LocateFixedIcon,
-      busy: locate.locating,
-      onClick: locate.locate,
-      title: "Zu meinem Standort springen, Blick in Telefonrichtung",
-    });
-  }
-  if (live.available && mode !== "model") {
-    tools.push({
-      id: "live",
-      label: "Live",
-      icon: NavigationIcon,
-      pressed: live.on,
-      onClick: live.toggle,
-      title:
-        "Live: Blick und Position folgen dir und deinem Telefon — ziehen oder gehen beendet es",
-    });
-  }
-  if (coarse) {
-    tools.push({
-      id: "fly",
-      label: "Fliegen",
-      icon: PlaneIcon,
-      pressed: mode === "fly",
-      onClick: onToggleMode,
-      title: "Zwischen Gehen und Fliegen wechseln",
-    });
-  }
-  tools.push(
-    {
-      id: "model",
-      label: "Modell",
-      icon: BoxIcon,
-      pressed: mode === "model",
-      onClick: onToggleModel,
-      title:
-        "Modell: die Stadt in Parallelprojektion — Isometrie, Lageplan, Ansicht (M)",
-    },
-    {
-      id: "ask",
-      label: "Fragen",
-      icon: MessageCircleQuestionIcon,
-      pressed: asking,
-      onClick: onAsk,
-      title:
-        "Frag die Stadt: Fragen zur Stadt, mit deinem eigenen KI-Schlüssel",
-    },
-    {
-      id: "search",
-      label: "Suchen",
-      icon: SearchIcon,
-      onClick: onSearch,
-      title: "Orte, Ansichten und Bildstile suchen, oder die Stadt fragen (⌘K)",
-    }
-  );
-  return tools;
-}
-
-/**
- * The overlays that belong to the scene, not to the panel: the key hints, the
- * joystick and, opposite it, the toolbar (sceneTools) with — in fly mode —
- * the altitude stick above it. All of it
- * steps aside while a sheet covers the bottom (touch) and while
- * the sidebar is open — on a phone the sidebar is a sheet,
- * so a joystick left mounted underneath would be a dead control the player
- * can still see.
- */
-const SceneOverlays = ({
-  askOver,
-  askRaised,
-  coarse,
-  live,
-  locate,
-  onAsk,
-  onClimb,
-  onMovementMode,
-  onMove,
-  onNorth,
-  onSearch,
-  onToggleModel,
-  onTurn,
-}: {
-  /** a phone's question sheet stands above its bar (ask-sheet.tsx) */
-  askRaised: boolean;
-  askOver: AskOver;
-  coarse: boolean;
-  onSearch: () => void;
-  live: ReturnType<typeof useLiveMode>;
-  locate: ReturnType<typeof useLocateMe>;
-  /** opens or closes Frag die Stadt */
-  onAsk: () => void;
-  onClimb: (v: number) => void;
-  /** walk or fly (the touch toolbar's switch) */
-  onMovementMode: (mode: "fly" | "walk") => void;
-  onMove: (x: number, y: number) => void;
-  onNorth: () => void;
-  onToggleModel: () => void;
-  onTurn: (deg: number) => void;
-}) => {
-  const { open, isMobile, openMobile } = useSidebar();
-  const asking = askOver.open;
-  const mode = useSceneStatus("mode");
-  const inquiry = useSceneStatus("inquiry");
-  const model = mode === "model";
-  // (a sheet covers the bottom of the screen on touch: the inquiry's,
-  // or the question's once it stands above its bar)
-  const sheetUp =
-    coarse && (detailShows(inquiry, askOver) || (asking && askRaised));
-  if (sheetUp || (isMobile && openMobile)) {
-    return null;
-  }
-  // over the question's bar on a phone
-  const lift = coarse && asking;
-  // On a desktop the open panel floats at the right: Modell's instruments
-  // (bottom left) are its legend and stay; the walker's controls step
-  // aside as before.
-  if (!isMobile && open) {
-    return model ? (
-      <LiveModelInstruments
-        className="absolute bottom-6 left-5"
-        onNorth={onNorth}
-        onTurn={onTurn}
-      />
-    ) : null;
-  }
-  const flying = mode === "fly";
-  return (
-    <>
-      {/* keyed: Modell's bar is its own, dismissed on its own */}
-      {/* the bar's place is the question's while Frag die Stadt is open */}
-      {!asking && (
-        <ControlHintBar
-          coarse={coarse}
-          key={mode}
-          lifted={!coarse}
-          model={model}
-        />
-      )}
-      {/* Clear of the hint bar even when it wraps to two rows on a phone.
-          In Modell the joystick's place holds the instruments: the scale
-          bar and the north arrow between the two quarter turns. */}
-      <div className={cn("absolute left-5", lift ? "bottom-32" : "bottom-24")}>
-        {model ? (
-          <LiveModelInstruments onNorth={onNorth} onTurn={onTurn} />
-        ) : (
-          <VirtualJoystick onChange={onMove} />
-        )}
-      </div>
-      {/* Bottom-anchored with the toolbar last, so it stays put when fly
-          mode brings the altitude stick in above it. */}
-      <div
-        className={cn(
-          "absolute right-5 flex flex-col items-center gap-3",
-          lift ? "bottom-32" : "bottom-24"
-        )}
-      >
-        {flying && <AltitudeStick onChange={onClimb} />}
-        <HudToolbar
-          tools={sceneTools({
-            asking,
-            coarse,
-            live,
-            locate,
-            mode,
-            onAsk,
-            onSearch,
-            onToggleMode: () => onMovementMode(flying ? "walk" : "fly"),
-            onToggleModel,
-          })}
-        />
-      </div>
-    </>
-  );
-};
-
-/**
- * Modell's scale bar and north arrow, at its view's rate (the pose tick):
- * the only part of the overlays that follows the view. Nothing until the
- * first view is in.
- */
-const LiveModelInstruments = ({
-  className,
-  onNorth,
-  onTurn,
-}: {
-  /** a box of their own to stand in */
-  className?: string;
-  onNorth: () => void;
-  onTurn: (deg: number) => void;
-}) => {
-  const view = useSceneStatus("modelView");
-  if (!view) {
-    return null;
-  }
-  const instruments = (
-    <ModelInstruments onNorth={onNorth} onTurn={onTurn} view={view} />
-  );
-  return className ? (
-    <div className={className}>{instruments}</div>
-  ) : (
-    instruments
-  );
-};
 
 /** The effect's cleanup when nothing was started. */
 const nothingToClean = (): void => {
@@ -1319,7 +1050,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             trail.note(arrival.note.event, arrival.note.detail);
           }
           if (arrival.sayLighter) {
-            sayHud("Mit weniger Details neu geladen – Erweitert › Qualität");
+            sayHud("Mit weniger Details neu geladen – Mehr › Qualität und Statistik");
           }
         } else {
           if (linked && !linked.ok) {
@@ -1527,10 +1258,15 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     <SceneStatusContext value={sceneStatus}>
       <SidebarProvider
         className="relative h-full overflow-hidden"
-        // Open on a desktop, where there is room beside the scene, and closed on
-        // a touch device, where the panel would cover the view it describes.
-        defaultOpen={!coarse}
-        style={{ "--sidebar-width": "21.25rem" } as CSSProperties}
+        // Closed at first: the city comes first, *Menü* opens the panel
+        // (ADR 0071). It opens left of the rail, `--hud-rail` wide.
+        defaultOpen={false}
+        style={
+          {
+            "--hud-rail": "4.75rem",
+            "--sidebar-width": "21.5rem",
+          } as CSSProperties
+        }
       >
         {/* Scene is full-bleed and never resized by the sidebar (which overlays
           it), so toggling the panel can't flash the canvas. */}
@@ -1552,7 +1288,12 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             />
           )}
 
-          <SettingsToggle />
+          <MenuRail
+            asking={asking}
+            onAsk={toggleAsk}
+            onSearch={() => setSearching(true)}
+            ready={booted && !(coarse && walking)}
+          />
           <SidebarPace pace={pace} />
 
           {exportVeil && (
@@ -1671,22 +1412,25 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 }}
               />
               {/* a phone's walk sheet owns the bottom: the stick and the
-                  toolbar would stand under it (a drag still looks about) */}
+                  rail would stand under it (a drag still looks about) */}
               {!(coarse && walking) && (
                 <SceneOverlays
                   askOver={askOver}
                   askRaised={askSheet.raised}
+                  calls={{
+                    onBack: () => handleRef.current?.goBack(),
+                    onMode: (m) => handleRef.current?.setMovementMode(m),
+                    onNorth: () => handleRef.current?.turnNorth(),
+                    onToggleModel: () => handleRef.current?.toggleModel(),
+                    onTurn: (deg) => handleRef.current?.turnModel(deg),
+                    onZoom: (way) => handleRef.current?.zoomStep(way),
+                  }}
                   coarse={coarse}
-                  onAsk={toggleAsk}
                   live={live}
                   locate={locate}
-                  onClimb={(v) => handleRef.current?.setClimbInput(v)}
-                  onMovementMode={(m) => handleRef.current?.setMovementMode(m)}
-                  onMove={(x, y) => handleRef.current?.setMoveInput(x, y)}
-                  onNorth={() => handleRef.current?.turnModelTo(0)}
-                  onSearch={() => setSearching(true)}
-                  onToggleModel={() => handleRef.current?.toggleModel()}
-                  onTurn={(deg) => handleRef.current?.turnModel(deg)}
+                  onMove={(x, y, run) =>
+                    handleRef.current?.setMoveInput(x, y, run)
+                  }
                 />
               )}
             </>
@@ -1739,12 +1483,6 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
           onLook={handleLook}
           onResetQuality={resetQuality}
           onStartWalk={(walk) => showStop(walk, 0)}
-          onAsk={() => {
-            if (walking) {
-              endWalk();
-            }
-            setAsking(true);
-          }}
           onDefaultTime={() => time.set(INITIAL_DATE, INITIAL_MINUTES)}
           onExport={exportImage}
           onNow={() => time.setInstant(new Date())}

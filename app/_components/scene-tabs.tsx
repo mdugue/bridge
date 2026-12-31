@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 
 /**
- * The sidebar's three-way segmented control — Erkunden · Szene · Erweitert.
+ * The sidebar's three-way segmented control — Erkunden · Darstellung · Mehr.
  *
  * UI SDK's tabs (tablist, tab and tabpanel, arrow keys between them)
  * as a segmented control: a muted track, the selected tab a raised white
@@ -16,8 +16,8 @@ export type SceneTabId = "erkunden" | "erweitert" | "szene";
 
 const TABS: { id: SceneTabId; label: string }[] = [
   { id: "erkunden", label: "Erkunden" },
-  { id: "szene", label: "Szene" },
-  { id: "erweitert", label: "Erweitert" },
+  { id: "szene", label: "Darstellung" },
+  { id: "erweitert", label: "Mehr" },
 ];
 
 export const SceneTabs = ({
@@ -39,7 +39,7 @@ export const SceneTabs = ({
     }}
     value={value}
   >
-    <div className="px-3 pb-2.5">
+    <div className="px-3 pb-3">
       <TabsList
         aria-label="Bereiche der Einstellungen"
         className="grid grid-cols-3 gap-0.75 rounded-lg bg-muted p-0.75"
@@ -72,7 +72,7 @@ export const SceneTabPanel = ({
   value: SceneTabId;
 }) => (
   <TabsPanel
-    className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-auto focus-visible:outline-none"
+    className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain pb-3 focus-visible:outline-none"
     value={value}
   >
     {children}

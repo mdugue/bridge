@@ -7,6 +7,8 @@
 import { dropKeys, holdKey } from "./lasso-press";
 
 export interface KeyboardActions {
+  /** Backspace — back to the view before the last jump */
+  back: () => void;
   /** V — the next picture style (pastel → comic → noir → Sin City → Papier) */
   cycleStyle: () => void;
   /** R — demolish the building under the pointer (the centre without one) */
@@ -14,6 +16,8 @@ export interface KeyboardActions {
   /** I — asks what stands under the pointer, or at the centre ("Befragen",
    *  ADR 0042); Shift+I adds it to what is picked (`add`) */
   inquire: (add?: boolean) => void;
+  /** N — turns the view north */
+  north: () => void;
   press: (code: string) => void;
   release: (code: string) => void;
   /** every held key is dropped: the window lost focus or was hidden */
@@ -36,12 +40,20 @@ export interface KeyboardTargets {
 
 const ONE_SHOTS = new Map<
   string,
-  "cycleStyle" | "demolish" | "inquire" | "toggleMode" | "toggleModel"
+  | "back"
+  | "cycleStyle"
+  | "demolish"
+  | "inquire"
+  | "north"
+  | "toggleMode"
+  | "toggleModel"
 >([
+  ["Backspace", "back"],
   ["KeyI", "inquire"],
   ["KeyR", "demolish"],
   ["KeyF", "toggleMode"],
   ["KeyM", "toggleModel"],
+  ["KeyN", "north"],
   ["KeyV", "cycleStyle"],
 ]);
 
@@ -68,13 +80,21 @@ export function isTextEntry(target: EventTarget | null): boolean {
  * a tab, a radio or a toggle group's item in the panel — they step that
  * control, they do not also walk or turn. A plain button keeps them, even
  * in a group or the HUD's toolbar (which steps nothing): clicking Modell
- * there must not stop the arrows panning it.
+ * there must not stop the arrows panning it. Space is any focused button's:
+ * it presses the button, it does not also climb.
  */
 export function isControlKey(
   code: string,
   target: EventTarget | null
 ): boolean {
   const el = target as { closest?: (selector: string) => unknown } | null;
+  if (code === "Space") {
+    return (
+      el?.closest?.(
+        "button, a, summary, [role=button], [role=switch], [role=tab], [role=radio], [role=option], [role=menuitem]"
+      ) != null
+    );
+  }
   return (
     code.startsWith("Arrow") &&
     el?.closest?.(

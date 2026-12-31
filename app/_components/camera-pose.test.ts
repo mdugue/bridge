@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { PerspectiveCamera, Vector3 } from "three/webgpu";
 import { EYE_HEIGHT, PITCH_LIMIT, RAD2DEG } from "@/lib/city/pose";
 import { createCameraPose } from "./camera-pose";
-import type { CameraPoseOptions, CameraSolids } from "./camera-pose";
+import type { Ndc } from "./camera-grip";
+import type {
+  CameraPose,
+  CameraPoseOptions,
+  CameraSolids,
+} from "./camera-pose";
+import type { ZoomThreshold } from "./camera-zoom";
 import type { MovementMode } from "./fps-movement";
 import type { Viewpoint } from "@/lib/city/site";
 
@@ -46,6 +52,62 @@ function settle(pose: ReturnType<typeof rig>["pose"]) {
   for (let i = 0; i < 300; i += 1) {
     pose.step(1 / 60);
   }
+}
+
+/** The test's picture: 800 × 800 CSS px. */
+const PX = 800;
+
+/** A slow drag of the first hand from a screen point (NDC), in CSS px;
+ *  still for `stillMs` before it lets go (null: held on). */
+function drag(
+  pose: CameraPose,
+  dx: number,
+  dy: number,
+  {
+    at = { x: 0, y: 0 },
+    hand = "first",
+    ms = 1000,
+    stillMs = 1000,
+  }: {
+    at?: Ndc;
+    hand?: "first" | "second";
+    ms?: number;
+    stillMs?: number | null;
+  } = {}
+) {
+  pose.grab(at, hand);
+  const steps = 10;
+  for (let i = 1; i <= steps; i += 1) {
+    pose.drag({
+      x: at.x + ((dx * i) / steps / PX) * 2,
+      y: at.y - ((dy * i) / steps / PX) * 2,
+      dx: dx / steps,
+      dy: dy / steps,
+      ms: ms / steps,
+    });
+  }
+  if (stillMs !== null) {
+    pose.letGo(stillMs);
+  }
+}
+
+/** Where a world point stands in the picture (NDC). */
+function seen(camera: PerspectiveCamera, p: Vector3) {
+  camera.updateMatrixWorld();
+  const { x, y } = p.clone().project(camera);
+  return { x, y };
+}
+
+/** The ground point under a screen point. */
+function groundUnder(camera: PerspectiveCamera, at: Ndc): Vector3 {
+  camera.updateMatrixWorld();
+  const ray = new Vector3(at.x, at.y, 0.5)
+    .unproject(camera)
+    .sub(camera.position)
+    .normalize();
+  return camera.position
+    .clone()
+    .addScaledVector(ray, (camera.position.y - GROUND) / -ray.y);
 }
 
 test("the spawn stands at the recenter point, on the ground, facing north", () => {
@@ -159,7 +221,7 @@ test("a drag mid-glide takes the wheel: the glide stops where it is", () => {
   pose.flyToViewpoint(VIEW);
   pose.step(0.5);
   const midway = camera.position.clone();
-  pose.turn(40, 0);
+  drag(pose, 40, 0);
   const headingAfterDrag = pose.getPose().heading;
   settle(pose);
   // Still in fly mode (the pending walk landing was dropped with the glide),
@@ -174,7 +236,7 @@ test("a walk's glide lets a drag look about and still lands on its stop", () => 
   const { camera, pose } = rig();
   pose.flyToViewpoint(VIEW, { lookAround: true, pace: 2.2 });
   pose.step(0.5);
-  pose.turn(40, 0);
+  drag(pose, 40, 0);
   const headingAfterDrag = pose.getPose().heading;
   settle(pose);
   // it carried on to the stop and landed on foot, the drag's heading kept
@@ -252,16 +314,174 @@ test("toggleMode flips walk and fly and reports each change", () => {
   expect(modes).toEqual(["fly", "walk"]);
 });
 
-test("grab-look turns left when dragging right, mouse-look follows the mouse, both clamp the pitch", () => {
-  const { pose } = rig();
-  pose.turn(100, 0);
+test("on foot a drag turns the view: what was under the pointer stays there", () => {
+  const { camera, pose } = rig();
+  camera.updateMatrixWorld();
+  const at = { x: -0.2, y: 0 };
+  const spot = new Vector3(at.x, at.y, 0.5).unproject(camera);
+  drag(pose, 160, 0, { at });
+  // dragging right turns the view left
   expect(pose.getPose().heading).toBeLessThan(0);
-  pose.look(200, 0);
+  expect(seen(camera, spot).x).toBeCloseTo(0.2, 6);
+  expect(camera.position.x).toBe(0);
+  // mouse-look follows the mouse; both stop at the steepest view
+  pose.look(1000, 0);
   expect(pose.getPose().heading).toBeGreaterThan(0);
-  pose.turn(0, 100_000);
+  for (let i = 0; i < 10; i += 1) {
+    drag(pose, 0, 380);
+  }
   expect(pose.getCameraState().pitchDeg).toBeCloseTo(PITCH_LIMIT * RAD2DEG, 4);
   pose.look(0, 100_000);
   expect(pose.getCameraState().pitchDeg).toBeCloseTo(-PITCH_LIMIT * RAD2DEG, 4);
+});
+
+test("a swipe on foot turns further than a slow drag, and coasts on until a hand comes down", () => {
+  const slow = rig();
+  drag(slow.pose, -200, 0);
+  settle(slow.pose);
+  const quick = rig();
+  drag(quick.pose, -200, 0, { ms: 100, stillMs: 0 });
+  const let_go = quick.pose.getPose().heading;
+  expect(let_go).toBeGreaterThan(slow.pose.getPose().heading * 1.5);
+  expect(quick.pose.moving()).toBe(true);
+  quick.pose.step(1 / 60);
+  const coasting = quick.pose.getPose().heading;
+  expect(coasting).toBeGreaterThan(let_go);
+  quick.pose.halt();
+  settle(quick.pose);
+  expect(quick.pose.getPose().heading).toBe(coasting);
+
+  // with reduced motion nothing coasts
+  const calm = rig({ calm: () => true });
+  drag(calm.pose, -200, 0, { ms: 100, stillMs: 0 });
+  const held = calm.pose.getPose().heading;
+  settle(calm.pose);
+  expect(calm.pose.getPose().heading).toBe(held);
+});
+
+test("in the air a drag moves the city: the grabbed spot stays under the pointer", () => {
+  const { camera, pose } = flyer(190, -35);
+  const at = { x: -0.3, y: -0.2 };
+  const spot = groundUnder(camera, at);
+  drag(pose, 240, 100, { at });
+  const now = seen(camera, spot);
+  expect(now.x).toBeCloseTo(at.x + 0.6, 3);
+  expect(now.y).toBeCloseTo(at.y - 0.25, 3);
+  const s = pose.getCameraState();
+  expect(s.headingDeg).toBeCloseTo(0, 6);
+  expect(s.pitchDeg).toBeCloseTo(-35, 6);
+  expect(camera.position.y).toBeCloseTo(GROUND + 190, 6);
+});
+
+test("the sky has nothing to hold: there a drag in the air looks", () => {
+  const { camera, pose } = flyer(50, 10);
+  const from = camera.position.clone();
+  drag(pose, 200, 0, { at: { x: 0, y: 0.8 } });
+  expect(camera.position.distanceTo(from)).toBe(0);
+  expect(pose.getPose().heading).toBeLessThan(0);
+});
+
+test("the second hand circles and tilts round what it holds, which stays where it is", () => {
+  const { camera, pose } = flyer(150, -40);
+  const at = { x: 0.3, y: 0.1 };
+  const spot = groundUnder(camera, at);
+  drag(pose, 300, 0, { at, hand: "second" });
+  expect(Math.abs(pose.getCameraState().headingDeg)).toBeCloseTo(90, 3);
+  drag(pose, 0, 60, { at, hand: "second" });
+  // pulling down tips the view steeper
+  expect(pose.getCameraState().pitchDeg).toBeCloseTo(-55, 3);
+  const now = seen(camera, spot);
+  expect(now.x).toBeCloseTo(at.x, 3);
+  expect(now.y).toBeCloseTo(at.y, 3);
+});
+
+test("two fingers turn round their middle; on foot they turn nothing", () => {
+  const { camera, pose } = flyer(150, -40);
+  const at = { x: -0.2, y: 0.1 };
+  const spot = groundUnder(camera, at);
+  pose.beginPair(at);
+  pose.orbitPair(0.4, 0);
+  pose.orbitPair(0.4, 0);
+  expect(seen(camera, spot).x).toBeCloseTo(at.x, 3);
+  expect(pose.getPose().heading).toBeCloseTo(-0.8, 6);
+  const walker = rig();
+  walker.pose.beginPair(at);
+  walker.pose.orbitPair(0.4, 0);
+  expect(walker.pose.getPose().heading).toBeCloseTo(0, 10);
+});
+
+test("Q and E circle the middle of the picture in the air, and N turns it north", () => {
+  const { camera, pose } = flyer(150, -40);
+  const spot = groundUnder(camera, { x: 0, y: 0 });
+  pose.press("KeyE");
+  for (let i = 0; i < 60; i += 1) {
+    pose.step(1 / 60);
+  }
+  pose.release("KeyE");
+  settle(pose);
+  expect(pose.getPose().heading).toBeGreaterThan(0.9);
+  expect(camera.position.y).toBeCloseTo(GROUND + 150, 6);
+  expect(seen(camera, spot).x).toBeCloseTo(0, 3);
+  pose.north();
+  expect(pose.moving()).toBe(true);
+  settle(pose);
+  expect(pose.getPose().heading).toBeCloseTo(0, 6);
+  expect(seen(camera, spot).y).toBeCloseTo(0, 3);
+  expect(pose.moving()).toBe(false);
+});
+
+test("Zurück returns to the view before each jump, the latest first", () => {
+  const back: boolean[] = [];
+  const { camera, pose } = rig({ onBack: (there) => back.push(there) });
+  pose.travelTo({ x: 0, y: GROUND, z: -80 });
+  settle(pose);
+  pose.flyToViewpoint({ ...VIEW, mode: "fly", aboveGround: 60 });
+  settle(pose);
+  expect(back).toEqual([true, true]);
+  pose.back();
+  settle(pose);
+  expect(pose.getMode()).toBe("walk");
+  expect(camera.position.z).toBeCloseTo(-80, 6);
+  pose.back();
+  settle(pose);
+  expect(camera.position.z).toBeCloseTo(0, 6);
+  expect(back.at(-1)).toBe(false);
+  // nothing left: it stays
+  pose.back();
+  settle(pose);
+  expect(camera.position.z).toBeCloseTo(0, 6);
+});
+
+test("a view's glide can end in a circle round its subject, until any input", () => {
+  const { camera, pose } = rig();
+  const subject = { x: 300, y: GROUND + 10, z: -300 };
+  pose.flyToViewpoint(
+    { ...VIEW, mode: "fly", aboveGround: 60, headingDeg: 0, pitchDeg: -25 },
+    { circle: subject }
+  );
+  settle(pose);
+  const far = () =>
+    Math.hypot(camera.position.x - subject.x, camera.position.z - subject.z);
+  const heading = pose.getPose().heading;
+  const away = far();
+  for (let i = 0; i < 60; i += 1) {
+    pose.step(1 / 60);
+  }
+  expect(Math.abs(pose.getPose().heading - heading)).toBeCloseTo(0.22, 3);
+  expect(far()).toBeCloseTo(away, 6);
+  pose.halt();
+  const still = camera.position.clone();
+  settle(pose);
+  expect(camera.position.distanceTo(still)).toBe(0);
+});
+
+test("with reduced motion a glide is a cut", () => {
+  const { camera, pose } = rig({ calm: () => true });
+  pose.flyToViewpoint(VIEW);
+  pose.step(1 / 60);
+  pose.step(1 / 60);
+  expect(pose.getMode()).toBe("walk");
+  expect(camera.position.x).toBeCloseTo(300, 6);
 });
 
 test("Alt+wheel zoom is relative to the current FOV and takes the wheel", () => {
@@ -279,46 +499,147 @@ test("Alt+wheel zoom is relative to the current FOV and takes the wheel", () => 
   expect(camera.fov).toBeCloseTo(midGlide / 1.1, 10);
 });
 
-test("a pinch walks forward and back along the ground on foot, eased, FOV untouched", () => {
+test("a pinch walks forward along the ground on foot, eased, FOV untouched", () => {
   const { camera, pose } = rig();
-  pose.beginPinch();
-  pose.pinchTo(1.5);
-  pose.pinchTo(2);
+  pose.beginPair({ x: 0, y: 0 });
+  pose.pinch(Math.log(1.5), { x: 0, y: 0 });
+  pose.pinch(Math.log(2 / 1.5), { x: 0, y: 0 });
+  pose.step(1 / 60);
+  expect(-camera.position.z).toBeLessThan(2);
   settle(pose);
   // Facing north (−z): spreading to twice the distance walks ~10 m ahead.
   expect(camera.position.z).toBeCloseTo(-14 * Math.log(2), 2);
   expect(camera.position.x).toBeCloseTo(0, 6);
   expect(camera.position.y).toBeCloseTo(GROUND + EYE_HEIGHT, 3);
   expect(camera.fov).toBe(55);
-  // Pinching back to the start distance returns.
-  pose.pinchTo(1);
-  settle(pose);
-  expect(camera.position.z).toBeCloseTo(0, 2);
 });
 
-test("in the air a pinch flies along the view, further the higher, never into the ground", () => {
-  const { camera, pose } = rig();
-  pose.applyCameraState({
+test("in the air a zoom covers a share of the way left, and comes back from it", () => {
+  const { camera, pose } = flyer(200, -45);
+  const way = 200 * Math.SQRT2;
+  pose.dolly(0.3);
+  settle(pose);
+  const share = 1 - Math.exp(-0.3 * 1.7);
+  expect(-camera.position.z).toBeCloseTo(way * share * Math.SQRT1_2, 1);
+  // as far down as ahead along a 45° view
+  expect(GROUND + 200 - camera.position.y).toBeCloseTo(-camera.position.z, 1);
+  pose.dolly(-0.3);
+  settle(pose);
+  expect(camera.position.z).toBeCloseTo(0, 1);
+  expect(camera.position.y).toBeCloseTo(GROUND + 200, 1);
+});
+
+/** Zooms by small notches until the mode changes; the notches it took. */
+function notches(
+  { camera, pose }: Pick<ReturnType<typeof rig>, "camera" | "pose">,
+  by: number,
+  at?: Ndc
+): number {
+  const from = pose.getMode();
+  for (let i = 1; i <= 80; i += 1) {
+    camera.updateMatrixWorld();
+    pose.dolly(by, at);
+    for (let k = 0; k < 6; k += 1) {
+      pose.step(1 / 60);
+    }
+    if (pose.getMode() !== from) {
+      return i;
+    }
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+test("zooming in all the way lands, after a push the HUD can show", () => {
+  const seenPush: (ZoomThreshold | null)[] = [];
+  const r = flyer(190, -35, undefined, {
+    onThreshold: (at) => seenPush.push(at),
+  });
+  // a mouse wheel's notch is a seventh of a unit
+  const n = notches(r, 1 / 7);
+  expect(n).toBeGreaterThan(8);
+  expect(n).toBeLessThan(35);
+  expect(seenPush[0]?.way).toBe("land");
+  expect(seenPush.at(-1)).toBeNull();
+  // the rest of the gesture does not walk on
+  r.pose.dolly(1);
+  settle(r.pose);
+  expect(r.pose.getMode()).toBe("walk");
+  expect(r.camera.position.y).toBeCloseTo(GROUND + EYE_HEIGHT, 3);
+  expect(r.pose.getCameraState().pitchDeg).toBeCloseTo(0, 3);
+});
+
+test("zooming out on foot takes off, looking down on where one stood", () => {
+  const { camera, pose, modes } = rig();
+  const stood = camera.position.clone();
+  expect(notches({ camera, pose }, -1 / 7)).toBe(4);
+  expect(modes.at(-1)).toBe("fly");
+  settle(pose);
+  expect(camera.position.y).toBeCloseTo(GROUND + 30, 6);
+  const there = seen(camera, stood);
+  expect(Math.abs(there.x)).toBeLessThan(0.05);
+  expect(Math.abs(there.y)).toBeLessThan(1);
+});
+
+test("a push that stopped is forgotten", () => {
+  const push: (ZoomThreshold | null)[] = [];
+  const { pose } = rig({ onThreshold: (at) => push.push(at) });
+  pose.dolly(-0.3);
+  expect(push).toHaveLength(1);
+  settle(pose);
+  expect(push.at(-1)).toBeNull();
+  pose.dolly(-0.3);
+  settle(pose);
+  expect(pose.getMode()).toBe("walk");
+});
+
+test("a pinch that landed is spent: its fingers must lift before they walk on", () => {
+  const { camera, pose } = flyer(9, -60);
+  pose.beginPair({ x: 0, y: 0 });
+  pose.pinch(0.5, { x: 0, y: 0 });
+  expect(pose.getMode()).toBe("walk");
+  settle(pose);
+  const landed = camera.position.clone();
+  pose.pinch(1, { x: 0, y: 0 });
+  settle(pose);
+  expect(camera.position.distanceTo(landed)).toBeLessThan(1e-6);
+  pose.beginPair({ x: 0, y: 0 });
+  pose.pinch(0.3, { x: 0, y: 0 });
+  settle(pose);
+  expect(camera.position.distanceTo(landed)).toBeGreaterThan(3);
+});
+
+test("zoomed onto a facade it lands before it, the front in view", () => {
+  // the block's south face, seen from the south
+  const wall = (o: Vector3, d: Vector3, far: number) => {
+    const t = (BLOCK.z1 - o.z) / d.z;
+    const x = o.x + d.x * t;
+    const y = o.y + d.y * t;
+    return d.z < 0 &&
+      t > 0 &&
+      t <= far &&
+      x > BLOCK.x0 &&
+      x < BLOCK.x1 &&
+      y < BLOCK.roof
+      ? t
+      : null;
+  };
+  const r = rig({ solids: { ...blockSolids, along: wall } });
+  r.pose.applyCameraState({
     mode: "fly",
-    pos: { x: 0, y: GROUND + 200, z: 0 },
+    pos: { x: 150, y: GROUND + 60, z: 20 },
     epsg: { x: 0, y: 0 },
     headingDeg: 0,
-    pitchDeg: -45,
+    pitchDeg: -22,
     fov: 55,
   });
-  pose.dolly(0.5);
-  settle(pose);
-  // 0.5 × 0.9 × 200 m = 90 m along a 45° view: as far down as ahead.
-  const ahead = -camera.position.z;
-  expect(ahead).toBeCloseTo(90 * Math.SQRT1_2, 1);
-  expect(GROUND + 200 - camera.position.y).toBeCloseTo(ahead, 1);
-  // Pinching on and on stops at eye height above the ground.
-  for (let i = 0; i < 20; i += 1) {
-    pose.dolly(0.5);
-    settle(pose);
-  }
-  expect(camera.position.y).toBeGreaterThanOrEqual(GROUND + EYE_HEIGHT - 1e-6);
-  expect(pose.getMode()).toBe("fly");
+  expect(notches(r, 1 / 7)).toBeLessThan(40);
+  settle(r.pose);
+  const { x, z } = r.camera.position;
+  expect(r.pose.getMode()).toBe("walk");
+  expect(buried(r.camera.position)).toBe(false);
+  expect(z).toBeGreaterThan(BLOCK.z1 + 4);
+  expect(Math.hypot(x - 150, z - BLOCK.z1)).toBeLessThan(46);
+  expect(Math.abs(r.pose.getCameraState().headingDeg)).toBeLessThan(60);
 });
 
 test("a wheel or a pinch heads for the spot under the pointer, not the centre", () => {
@@ -364,27 +685,14 @@ test("a wheel or a pinch heads for the spot under the pointer, not the centre", 
   expect(camera.position.y).toBeLessThan(GROUND + 200);
 });
 
-test("a forward dolly in the air stops short of the ground it points at", () => {
-  const { camera, pose } = rig();
-  pose.applyCameraState({
-    mode: "fly",
-    pos: { x: 0, y: GROUND + 20, z: 0 },
-    epsg: { x: 0, y: 0 },
-    headingDeg: 0,
-    pitchDeg: -80,
-    fov: 55,
-  });
-  // 2 × max(15, 18) m would be past the ground at this pitch; the step
-  // ends 80 % of the way to where the ray meets it.
-  pose.dolly(2);
-  settle(pose);
-  const drop = GROUND + 20 - camera.position.y;
-  expect(drop).toBeCloseTo(20 * 0.8, 1);
-});
-
 /** A flyer `above` m over the ground, looking north at `pitchDeg`. */
-function flyer(above: number, pitchDeg: number, solids?: CameraSolids) {
-  const r = rig(solids ? { solids } : {});
+function flyer(
+  above: number,
+  pitchDeg: number,
+  solids?: CameraSolids,
+  more: Partial<CameraPoseOptions> = {}
+) {
+  const r = rig({ ...(solids ? { solids } : {}), ...more });
   r.pose.applyCameraState({
     mode: "fly",
     pos: { x: 0, y: GROUND + above, z: 0 },
@@ -399,55 +707,32 @@ function flyer(above: number, pitchDeg: number, solids?: CameraSolids) {
 
 test("notches still easing in count: two before the camera moves stop as short as two after", () => {
   const quick = flyer(100, -80);
-  quick.pose.dolly(2);
-  quick.pose.dolly(2);
+  quick.pose.dolly(0.6);
+  quick.pose.dolly(0.6);
   settle(quick.pose);
   const slow = flyer(100, -80);
-  slow.pose.dolly(2);
+  slow.pose.dolly(0.6);
   settle(slow.pose);
   slow.camera.updateMatrixWorld();
-  slow.pose.dolly(2);
+  slow.pose.dolly(0.6);
   settle(slow.pose);
-  // 80 % of the way, then 80 % of the rest: 4 m above the ground is left.
-  expect(quick.camera.position.y - GROUND).toBeCloseTo(4, 1);
-  expect(slow.camera.position.y - GROUND).toBeCloseTo(4, 1);
-});
-
-test("at the lowest flying height a dolly over the ground still heads for the spot", () => {
-  const { camera, pose } = flyer(EYE_HEIGHT, 0);
-  const at = { x: 0, y: -0.5 };
-  const ray = new Vector3(at.x, at.y, 0.5)
-    .unproject(camera)
-    .sub(camera.position)
-    .normalize();
-  const spotAhead = EYE_HEIGHT / Math.tan(Math.asin(-ray.y));
-  pose.dolly(0.5, at);
-  settle(pose);
-  // the descent stops at the floor, the way ahead goes on: 80 % of it
-  expect(-camera.position.z).toBeCloseTo(spotAhead * 0.8, 1);
-  expect(camera.position.y).toBeCloseTo(GROUND + EYE_HEIGHT, 6);
+  const left = 100 * Math.exp(-1.2 * 1.7);
+  expect(quick.camera.position.y - GROUND).toBeCloseTo(left, 1);
+  expect(slow.camera.position.y - GROUND).toBeCloseTo(left, 1);
 });
 
 test("a dolly towards the sky flies level instead of climbing", () => {
   const { camera, pose } = flyer(50, 0);
-  for (let i = 0; i < 5; i += 1) {
-    pose.dolly(1, { x: 0, y: 0.8 });
+  for (let i = 0; i < 3; i += 1) {
+    pose.dolly(0.2, { x: 0, y: 0.8 });
     settle(pose);
   }
   expect(camera.position.y).toBeCloseTo(GROUND + 50, 6);
-  // max(15, 0.9 × 50) m a notch, ahead
-  expect(-camera.position.z).toBeCloseTo(5 * 45, 1);
-});
-
-test("a dolly stops short of the facade its ray meets", () => {
-  const { camera, pose } = flyer(50, 0, {
-    roofAbove: () => null,
-    topAt: () => null,
-    along: () => 40,
-  });
-  pose.dolly(5);
-  settle(pose);
-  expect(-camera.position.z).toBeCloseTo(40 * 0.8, 1);
+  // a share of 250 m a notch, ahead
+  expect(-camera.position.z).toBeCloseTo(
+    3 * 250 * (1 - Math.exp(-0.2 * 1.7)),
+    1
+  );
 });
 
 test("on foot a dolly towards the ground nearby walks most of the way, not past it", () => {
@@ -494,6 +779,8 @@ test("fly → walk glides down onto the ground and levels the view", () => {
   expect(s.pos.z).toBeCloseTo(-30, 6);
   expect(s.headingDeg).toBeCloseTo(70, 4);
   expect(s.pitchDeg).toBeCloseTo(0, 4);
+  // what was still turning when it landed is over
+  expect(pose.moving()).toBe(false);
 });
 
 test("a drag during the landing looks around without stopping it", () => {
@@ -508,7 +795,7 @@ test("a drag during the landing looks around without stopping it", () => {
   });
   pose.setMovementMode("walk");
   pose.step(0.3);
-  pose.turn(-200, 0);
+  drag(pose, -200, 0);
   const heading = pose.getCameraState().headingDeg;
   settle(pose);
   expect(camera.position.y).toBeCloseTo(GROUND + EYE_HEIGHT, 6);
@@ -523,7 +810,9 @@ test("walk → fly takes off to a vantage over the street, looking down onto it"
   expect(camera.position.y).toBeLessThan(GROUND + 10);
   settle(pose);
   expect(camera.position.y).toBeCloseTo(GROUND + 30, 6);
-  expect(pose.getCameraState().pitchDeg).toBeCloseTo(-12, 4);
+  expect(pose.getCameraState().pitchDeg).toBeCloseTo(-24, 4);
+  // it backed off, so the spot one stood on stays in the picture
+  expect(camera.position.z).toBeCloseTo(27, 6);
   // Already high enough: switching back and forth up there keeps the height.
   pose.applyCameraState({
     mode: "fly",
@@ -652,22 +941,16 @@ test("placeAt lands on a viewpoint at once, in its mode, no glide", () => {
   expect(camera.position.y).toBeCloseTo(GROUND + 70, 6);
 });
 
-test("the climb input lifts the camera in fly mode and cancels a glide", () => {
-  const { camera, pose } = rig();
-  pose.setMovementMode("fly");
+test("Space lifts the camera in the air and cancels a glide", () => {
+  const { camera, pose } = flyer(60, -20);
   const start = camera.position.y;
-  pose.setClimbInput(1);
-  pose.step(1);
-  expect(camera.position.y).toBeGreaterThan(start + 10);
-
-  pose.setClimbInput(0);
   pose.flyToViewpoint(VIEW);
-  pose.setClimbInput(-1);
-  const before = camera.position.clone();
-  pose.step(1 / 60);
-  // The glide was dropped: the step sank the camera instead of arcing it.
-  expect(camera.position.y).toBeLessThanOrEqual(before.y);
-  expect(camera.position.x).toBeCloseTo(before.x, 6);
+  pose.press("Space");
+  for (let i = 0; i < 60; i += 1) {
+    pose.step(1 / 60);
+  }
+  expect(camera.position.y).toBeGreaterThan(start + 10);
+  expect(camera.position.x).toBeCloseTo(0, 6);
 });
 
 test("live mode eases the view to the phone's aim; a drag ends it", () => {
@@ -688,13 +971,13 @@ test("live mode eases the view to the phone's aim; a drag ends it", () => {
   expect(((s.headingDeg % 360) + 360) % 360).toBeCloseTo(350, 3);
   expect(s.pitchDeg).toBeCloseTo(-20, 3);
   // A drag ends it: the aim no longer pulls the view back.
-  pose.turn(100, 0);
+  drag(pose, 100, 0);
   expect(ended).toBe(1);
   const turned = pose.getCameraState().headingDeg;
   settle(pose);
   expect(pose.getCameraState().headingDeg).toBeCloseTo(turned, 6);
   // Ending twice reports once.
-  pose.turn(10, 0);
+  drag(pose, 10, 0);
   expect(ended).toBe(1);
 });
 
@@ -751,7 +1034,7 @@ test("a jump or a glide ends live mode: the GPS does not pull the camera back", 
   }
 });
 
-test("live mode and flying combine: the GPS moves the camera at its altitude, climbing keeps it live", () => {
+test("live mode and flying combine: the GPS moves the camera at its altitude, zooming higher keeps it live", () => {
   let ended = 0;
   const { camera, pose } = rig({
     onFollowEnd: () => {
@@ -759,9 +1042,7 @@ test("live mode and flying combine: the GPS moves the camera at its altitude, cl
     },
   });
   pose.setMovementMode("fly");
-  pose.setClimbInput(1);
   settle(pose);
-  pose.setClimbInput(0);
   const altitude = camera.position.y;
   expect(altitude).toBeGreaterThan(GROUND + 20);
   pose.setFollowAim({ headingDeg: 90, pitchDeg: -30 });
@@ -769,11 +1050,11 @@ test("live mode and flying combine: the GPS moves the camera at its altitude, cl
   // A jump: there at once, and still up in the air.
   expect(camera.position.x).toBeCloseTo(500, 6);
   expect(camera.position.y).toBeCloseTo(altitude, 6);
-  // Climbing is the altitude live mode leaves to the player.
-  pose.setClimbInput(1);
+  // The altitude is what live mode leaves to the player: straight up.
+  pose.dolly(-0.3, { x: 0.4, y: 0.4 });
   pose.step(1 / 60);
-  pose.setClimbInput(0);
   expect(ended).toBe(0);
+  expect(camera.position.x).toBeCloseTo(500, 6);
   expect(camera.position.y).toBeGreaterThan(altitude);
   settle(pose);
   expect(pose.getMode()).toBe("fly");

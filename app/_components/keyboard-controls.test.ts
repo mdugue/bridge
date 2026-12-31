@@ -44,6 +44,12 @@ function harness() {
     releaseAll: () => {
       calls.push("releaseAll");
     },
+    back: () => {
+      calls.push("back");
+    },
+    north: () => {
+      calls.push("north");
+    },
     cycleStyle: () => {
       calls.push("cycleStyle");
     },
@@ -212,4 +218,18 @@ test("the digit keys glide to the numbered viewpoints, not with a modifier", () 
     "viewpoint:0",
     "viewpoint:8",
   ]);
+});
+
+test("N turns north and Backspace goes back; Space on a button is the button's", () => {
+  const { fire, calls } = harness();
+  fire("keydown", { code: "KeyN" });
+  fire("keydown", { code: "Backspace" });
+  expect(calls).toContain("north");
+  expect(calls).toContain("back");
+  calls.length = 0;
+  const button = { closest: (s: string) => (s.includes("button") ? {} : null) };
+  fire("keydown", { code: "Space", target: button });
+  expect(calls).toEqual([]);
+  fire("keydown", { code: "KeyW", target: button });
+  expect(calls).toEqual(["press:KeyW"]);
 });

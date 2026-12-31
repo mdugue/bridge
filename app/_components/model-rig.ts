@@ -96,8 +96,9 @@ const PAN_KEYS: Readonly<Record<string, [number, number]>> = {
   KeyD: [1, 0],
   ArrowRight: [1, 0],
 };
-const ZOOM_IN_KEYS = new Set(["Equal", "NumpadAdd", "BracketRight"]);
-const ZOOM_OUT_KEYS = new Set(["Minus", "NumpadSubtract", "Slash"]);
+/** + and −, by their place on a German and a US keyboard. */
+export const ZOOM_IN_KEYS = new Set(["Equal", "NumpadAdd", "BracketRight"]);
+export const ZOOM_OUT_KEYS = new Set(["Minus", "NumpadSubtract", "Slash"]);
 
 export interface ModelRigOptions {
   /** the walk/fly camera: the dolly zoom moves it */

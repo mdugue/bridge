@@ -1,6 +1,7 @@
 import type { PerspectiveCamera } from "three/webgpu";
 import { Vector3 } from "three/webgpu";
 import { approachHeight } from "@/lib/city/ground-clamp";
+import { clamp } from "@/lib/city/math";
 import type { MovementMode } from "@/lib/city/site";
 
 export type { MovementMode } from "@/lib/city/site";
@@ -8,11 +9,13 @@ export type { MovementMode } from "@/lib/city/site";
 /** m/s. Walk is pedestrian-ish (Shift sprints). */
 const WALK_SPEED = 9;
 const SPRINT_FACTOR = 3;
+/** Shift in the air: faster, within the same map's pace. */
+const FLY_FAST_FACTOR = 2.2;
 /**
  * Flying scales with the height above the ground, like a map's pan speed
  * with its zoom: skimming the street at 15 m/s, 35 m/s at rooftop height,
- * up to 180 m/s high over the city — a phone has no sprint key, and one
- * speed was either a crawl from 300 m up or a blur at 5 m.
+ * up to 180 m/s high over the city — one speed was either a crawl from
+ * 300 m up or a blur at 5 m.
  */
 const FLY_SPEED = 35;
 const FLY_SPEED_MIN = 15;
@@ -31,6 +34,8 @@ const DOLLY_TAU = 0.15;
 const DOLLY_EPSILON = 0.01;
 /** A dolly's line shorter than this (squared) leads nowhere. */
 const MIN_DOLLY_LINE_SQ = 1e-12;
+/** Eased input left over (squared) that no longer moves. */
+const INPUT_END_SQ = 1e-4;
 /** seconds — eye-height smoothing over the ~4 m DGM grid */
 const GROUND_TAU = 0.12;
 
@@ -62,26 +67,28 @@ export interface FpsMovementOptions {
    * apply.
    */
   resolveStep?: (position: Vector3, displacement: Vector3) => Vector3;
+  /** s — keys and stick ease in and out with this time constant; 0: at
+   *  once */
+  ease?: number;
 }
 
 export interface FpsMovement {
   getMode: () => MovementMode;
-  /** Turn input from the arrow keys: +1 turns right, −1 left. */
+  /** The view's turn from the keys: +1 turns right, −1 left. The arrows,
+   *  and on foot Q and E. */
   turnInput: () => number;
+  /** Q and E in the air: +1 circles to the right (E), −1 to the left. */
+  circleInput: () => number;
   press: (code: string) => void;
   release: (code: string) => void;
   /** Drops every held key and the stick — call when the window loses focus. */
   releaseAll: () => void;
   /**
    * Analog move input from the virtual joystick: x = strafe right,
-   * y = forward, both in [-1, 1]. Adds to whatever keys contribute.
+   * y = forward, both in [-1, 1]; `fast`: pushed beyond its rim, it runs.
+   * Adds to whatever keys contribute.
    */
-  setAnalog: (x: number, y: number) => void;
-  /**
-   * Analog climb input from the altitude stick (fly mode): +1 climbs at full
-   * speed, −1 sinks. Adds to Space/E and Shift/Q.
-   */
-  setVertical: (v: number) => void;
+  setAnalog: (x: number, y: number, fast?: boolean) => void;
   setMode: (mode: MovementMode) => void;
   /**
    * Pushes the camera `metres` forward (< 0: back), eased over a few frames:
@@ -95,8 +102,11 @@ export interface FpsMovement {
   dolly: (metres: number, towards?: Vector3) => void;
   /** The dolly still to travel (world m), written into `out`. */
   pendingDolly: (out: Vector3) => Vector3;
-  /** Drops whatever dolly is still pending (a glide takes the camera). */
-  stopDolly: () => void;
+  /** Drops whatever still runs out: a pending dolly, the ease of a key let
+   *  go (a glide takes the camera). A key still held goes on. */
+  rest: () => void;
+  /** a dolly is still travelling, or a key or the stick moves the camera */
+  moving: () => boolean;
   /** Snaps the eye onto the ground at the current spot (used by teleports). */
   snapToGround: () => void;
   update: (dt: number) => void;
@@ -105,9 +115,9 @@ export interface FpsMovement {
 /**
  * WASD movement with two modes:
  *  - walk: eye glued to terrain + eyeHeight (smoothed); Shift sprints.
- *  - fly: free movement, Space/E climb and Shift/Q sink (or the altitude
- *    stick); sinking stops at eye height above the ground, and facades
- *    stop it like a walker.
+ *  - fly: free movement, Space climbs and C sinks, Shift is faster;
+ *    sinking stops at eye height above the ground, and facades stop it
+ *    like a walker.
  * Horizontal motion always follows the camera heading projected onto the
  * ground plane.
  */
@@ -122,21 +132,19 @@ export function createFpsMovement(
   let mode: MovementMode = "walk";
   let analogX = 0;
   let analogY = 0;
-  let analogV = 0;
+  let analogFast = false;
+  /** the eased input: strafe, forward, climb */
+  const eased = new Vector3();
   /** the dolly still to travel (world m) */
   const pendingDolly = new Vector3();
   const dollyTake = new Vector3();
   const look = new Vector3();
 
-  const shiftHeld = () => keys.has("ShiftLeft") || keys.has("ShiftRight");
+  const fast = () =>
+    analogFast || keys.has("ShiftLeft") || keys.has("ShiftRight");
 
-  /** Proposed horizontal step: keys + stick combined, never faster than `step`. */
-  const horizontalStep = (step: number): Vector3 => {
-    camera.getWorldDirection(forward);
-    forward.y = 0;
-    forward.normalize();
-    right.crossVectors(forward, camera.up).normalize();
-
+  /** What the keys and the stick ask for: strafe, forward, climb. */
+  const wanted = (): [number, number, number] => {
     let ix = analogX;
     let iy = analogY;
     // The arrows as in Street View: up and down walk, left and right turn
@@ -161,11 +169,41 @@ export function createFpsMovement(
       ix /= len;
       iy /= len;
     }
+    const climb = (keys.has("Space") ? 1 : 0) - (keys.has("KeyC") ? 1 : 0);
+    return [ix, iy, mode === "fly" ? climb : 0];
+  };
+
+  /** Eases the input towards what is asked for. */
+  const easeInput = (dt: number) => {
+    const [x, y, v] = wanted();
+    const tau = options.ease ?? 0;
+    const t = tau > 0 ? 1 - Math.exp(-dt / tau) : 1;
+    eased.set(
+      eased.x + (x - eased.x) * t,
+      eased.y + (y - eased.y) * t,
+      eased.z + (v - eased.z) * t
+    );
+    // let go: over once it is no longer worth a frame
+    if (x === 0 && y === 0 && v === 0 && eased.lengthSq() < INPUT_END_SQ) {
+      eased.set(0, 0, 0);
+    }
+  };
+
+  /** Proposed horizontal step at the eased input, never longer than `step`. */
+  const horizontalStep = (step: number): Vector3 => {
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    forward.normalize();
+    right.crossVectors(forward, camera.up).normalize();
     displacement.set(0, 0, 0);
-    displacement.addScaledVector(forward, step * iy);
-    displacement.addScaledVector(right, step * ix);
+    displacement.addScaledVector(forward, step * eased.y);
+    displacement.addScaledVector(right, step * eased.x);
     return displacement;
   };
+
+  /** Q (−1) and E (+1). */
+  const sideKeys = () =>
+    (keys.has("KeyE") ? 1 : 0) - (keys.has("KeyQ") ? 1 : 0);
 
   const clampToGround = (dt: number) => {
     const ground = options.groundHeight(camera.position.x, camera.position.z);
@@ -178,20 +216,6 @@ export function createFpsMovement(
       dt,
       GROUND_TAU
     );
-  };
-
-  /** Climb input in [-1, 1]: keys + stick combined. */
-  const verticalInput = (): number => {
-    let v = analogV;
-    if (keys.has("Space") || keys.has("KeyE")) {
-      v += 1;
-    }
-    // C or Q sinks — not Shift, which with a click adds to the selection
-    // (and sprints on foot)
-    if (keys.has("KeyC") || keys.has("KeyQ")) {
-      v -= 1;
-    }
-    return Math.min(Math.max(v, -1), 1);
   };
 
   /** Sinks by `dy` (< 0), but never through the ground. */
@@ -237,8 +261,9 @@ export function createFpsMovement(
 
   const update = (dt: number) => {
     const dolly = dollyStep(dt);
+    easeInput(dt);
     if (mode === "walk") {
-      const step = WALK_SPEED * (shiftHeld() ? SPRINT_FACTOR : 1) * dt;
+      const step = WALK_SPEED * (fast() ? SPRINT_FACTOR : 1) * dt;
       // horizontalStep leaves the level heading in `forward`.
       const proposed = horizontalStep(step);
       proposed.x += dolly.x;
@@ -251,12 +276,12 @@ export function createFpsMovement(
     // (over its roof it has nothing to meet). The roofs themselves are
     // camera-pose.ts's clearance guard. A dolly runs along its line, so
     // pinching over the street below sinks towards it.
-    const step = flySpeed() * dt;
+    const step = flySpeed() * (fast() ? FLY_FAST_FACTOR : 1) * dt;
     const proposed = horizontalStep(step);
     proposed.x += dolly.x;
     proposed.z += dolly.z;
     camera.position.add(collide(proposed));
-    const climb = verticalInput() * step + dolly.y;
+    const climb = eased.z * step + dolly.y;
     if (climb > 0) {
       camera.position.y += climb;
     } else if (climb < 0) {
@@ -266,8 +291,12 @@ export function createFpsMovement(
 
   return {
     update,
-    turnInput: () =>
-      (keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0),
+    turnInput: () => {
+      const arrows =
+        (keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0);
+      return mode === "walk" ? clamp(arrows + sideKeys(), -1, 1) : arrows;
+    },
+    circleInput: () => (mode === "fly" ? sideKeys() : 0),
     press: (code) => {
       if (MOVEMENT_KEYS.has(code)) {
         keys.add(code);
@@ -280,7 +309,8 @@ export function createFpsMovement(
       keys.clear();
       analogX = 0;
       analogY = 0;
-      analogV = 0;
+      analogFast = false;
+      eased.set(0, 0, 0);
       pendingDolly.set(0, 0, 0);
     },
     dolly: (metres, towards) => {
@@ -305,21 +335,22 @@ export function createFpsMovement(
       pendingDolly.addScaledVector(look, metres);
     },
     pendingDolly: (out) => out.copy(pendingDolly),
-    stopDolly: () => {
+    moving: () => eased.lengthSq() > 0 || pendingDolly.lengthSq() > 0,
+    rest: () => {
       pendingDolly.set(0, 0, 0);
+      eased.set(0, 0, 0);
     },
-    setAnalog: (x, y) => {
-      analogX = Math.min(Math.max(x, -1), 1);
-      analogY = Math.min(Math.max(y, -1), 1);
-    },
-    setVertical: (v) => {
-      analogV = Math.min(Math.max(v, -1), 1);
+    setAnalog: (x, y, fastNow = false) => {
+      analogX = clamp(x, -1, 1);
+      analogY = clamp(y, -1, 1);
+      analogFast = fastNow;
     },
     getMode: () => mode,
     setMode: (next) => {
       mode = next;
       // A push meant for one mode is not carried into the other.
       pendingDolly.set(0, 0, 0);
+      eased.z = 0;
     },
     snapToGround: () => {
       const ground = options.groundHeight(camera.position.x, camera.position.z);

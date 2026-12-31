@@ -8,7 +8,6 @@ import {
   FootprintsIcon,
   MapPinIcon,
   Maximize2Icon,
-  MessageCircleQuestionIcon,
   RouteIcon,
   Volume2Icon,
   VolumeXIcon,
@@ -43,9 +42,10 @@ import {
   CardFooter,
   CardHeader,
 } from "@/components/ui/card";
-import { SECTION_LABEL, useSidebar } from "@/components/ui/sidebar";
+import { useSidebar } from "@/components/ui/sidebar";
 import { cn } from "cn";
 import { useSpeech } from "./ask-voice";
+import { PANEL_ROW, PanelNote, PanelSection } from "./panel-section";
 import { useSceneStatus } from "./scene-status";
 import { useSite } from "./site-context";
 import { useLatch, useOnce } from "./use-once";
@@ -173,16 +173,12 @@ export const WalksList = ({
     return null;
   }
   return (
-    <section
-      aria-label="Spaziergänge"
-      className="flex flex-col gap-1.5 border-t px-4 pt-3 pb-3.5"
-    >
-      <span className={SECTION_LABEL}>Spaziergänge</span>
+    <PanelSection className="gap-1.5" title="Spaziergänge">
       <ul className="-mx-2 flex flex-col">
         {walks.map((walk) => (
           <li key={walk.id}>
             <button
-              className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+              className={cn(PANEL_ROW, "flex-col items-stretch gap-0.5 py-1.5")}
               data-walk={walk.id}
               disabled={disabled}
               onClick={() => {
@@ -213,56 +209,10 @@ export const WalksList = ({
           </li>
         ))}
       </ul>
-      <p className="text-[10px] text-muted-foreground leading-snug">
+      <PanelNote className="text-[10px]">
         Erzählt von Claude (KI), jede Angabe mit ihrer Quelle.
-      </p>
-    </section>
-  );
-};
-
-/**
- * The Erkunden panel's way into *Frag die Stadt* (ask-city.tsx, ADR 0056),
- * beside the written walks: the same city, asked instead of told.
- */
-export const AskEntry = ({
-  disabled,
-  onAsk,
-}: {
-  disabled: boolean;
-  onAsk: () => void;
-}) => {
-  const { isMobile, setOpenMobile } = useSidebar();
-  return (
-    <section
-      aria-label="Frag die Stadt"
-      className="flex flex-col gap-1.5 border-t px-4 pt-3 pb-3.5"
-    >
-      <span className={SECTION_LABEL}>Frag die Stadt</span>
-      <button
-        className="-mx-2 flex items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
-        data-testid="ask-open"
-        disabled={disabled}
-        onClick={() => {
-          onAsk();
-          if (isMobile) {
-            setOpenMobile(false);
-          }
-        }}
-        type="button"
-      >
-        <MessageCircleQuestionIcon
-          aria-hidden
-          className="size-3.5 shrink-0 opacity-60"
-        />
-        <span className="min-w-0 flex-1">
-          Fragen stellen, die Antwort zeigt den Ort
-        </span>
-      </button>
-      <p className="text-[10px] text-muted-foreground leading-snug">
-        Mit deinem eigenen KI-Schlüssel (Anthropic, OpenAI, Google, OpenRouter,
-        Vercel).
-      </p>
-    </section>
+      </PanelNote>
+    </PanelSection>
   );
 };
 
