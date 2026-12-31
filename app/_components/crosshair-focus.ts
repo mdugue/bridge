@@ -40,6 +40,10 @@ export interface CrosshairFocusContext {
 export interface CrosshairFocus {
   /** casts the ray and hands the lens what it met */
   update: () => void;
+  /** the nearest thing the probe can ask on `ray` before `far` m, among
+   *  the sets that are built (the hover's: a click there means it, not
+   *  the building behind) */
+  thingBefore: (ray: Raycaster, far: number) => AskHit<{ kind: string }> | null;
   /** what the last cast met (the debug readout's) */
   last: () => { dist: number; name: string } | null;
 }
@@ -82,9 +86,9 @@ export function createCrosshairFocus(
   // what the lens may focus on of what a ray met: not a box the probe
   // tolerates round a landing stage or a playground's outline (it stands
   // over the surface drawn), nor what a design's site folded away
-  const focusable = (t: AskHit<FeatureInquiry>) =>
+  const focusable = (t: AskHit<FeatureInquiry>, along: Raycaster) =>
     !toleranceBox(t) &&
-    !ctx.folded(t.target, raycaster.ray.at(t.distance, focusAt));
+    !ctx.folded(t.target, along.ray.at(t.distance, focusAt));
   // The trees, lamps, furniture and monuments the probe can ask (their
   // sets come in idle time, a mesh's BVH with a question: the focus never
   // builds either) before `far`: a tree in the middle of the view is what
@@ -93,14 +97,14 @@ export function createCrosshairFocus(
   // lie behind the ground they meet by as far as the ray runs to sink
   // `DESIGN_PRESS_M` (far at a walker's grazing angle), never behind a
   // building (`buildingFar`).
-  const thingOnRay = (far: number, buildingFar: number) => {
-    const { origin, direction } = raycaster.ray;
+  const thingOnRay = (along: Raycaster, far: number, buildingFar: number) => {
+    const { origin, direction } = along.ray;
     const tileThing = nearestInSets(
       origin,
       direction,
       setsOnRay(origin, direction, far),
       far,
-      focusable
+      (t) => focusable(t, along)
     );
     const designThing = nearestInSets(
       origin,
@@ -122,6 +126,7 @@ export function createCrosshairFocus(
     const hit = nearestCityHit(raycaster, ctx.cities(), false)?.hit;
     const groundAt = ctx.groundAlong(raycaster, hit?.distance ?? raycaster.far);
     const thing = thingOnRay(
+      raycaster,
       groundAt ?? hit?.distance ?? raycaster.far,
       hit?.distance ?? raycaster.far
     );
@@ -145,5 +150,9 @@ export function createCrosshairFocus(
       : null;
     ctx.focusOn(hit?.point ?? null);
   };
-  return { update, last: () => lastHit };
+  return {
+    update,
+    thingBefore: (ray, far) => thingOnRay(ray, far, far),
+    last: () => lastHit,
+  };
 }

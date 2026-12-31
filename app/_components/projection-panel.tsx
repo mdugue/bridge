@@ -1,9 +1,7 @@
 "use client";
 
-import { ImageDownIcon } from "lucide-react";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Slider } from "@/components/ui/slider";
-import { SECTION_LABEL } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -16,6 +14,7 @@ import {
 } from "@/lib/city/model-view";
 import type { ModelPresetId } from "@/lib/city/model-view";
 import { cn } from "cn";
+import { PanelSection } from "./panel-section";
 import type { ModelHud } from "./model-rig";
 
 /** A step of the series is "the" scale within this share of it. */
@@ -120,7 +119,6 @@ function cutOutHint(view: ModelHud): string {
  */
 export const ProjectionPanel = ({
   onCutOut,
-  onExport,
   onPreset,
   onScale,
   onShear,
@@ -129,7 +127,6 @@ export const ProjectionPanel = ({
   view,
 }: {
   onCutOut: (on: boolean) => void;
-  onExport: () => void;
   onPreset: (preset: ModelPresetId) => void;
   onScale: (denominator: number) => void;
   onShear: (k: number) => void;
@@ -144,20 +141,20 @@ export const ProjectionPanel = ({
     (t) => Math.abs((((view.turnDeg - t.deg) % 90) + 90) % 90) < 1
   );
   return (
-    <div
-      className="flex flex-col gap-2.5 border-t px-4 pt-3 pb-3.5"
-      data-testid="projection-panel"
-    >
-      <div className="flex items-center justify-between">
-        <span className={SECTION_LABEL}>Projektion</span>
+    <PanelSection
+      aside={
         <span
-          className="font-medium font-mono text-xs tabular-nums"
+          className="font-medium text-xs tabular-nums"
           data-testid="model-scale"
           title="Der Maßstab bei 96 dpi (ein CSS-Pixel = 0,26 mm)"
         >
           {scaleLabel(view.scale)}
         </span>
-      </div>
+      }
+      className="gap-2.5 pt-0"
+      data-testid="projection-panel"
+      title="Projektion"
+    >
       <ToggleGroup
         aria-label="Projektion"
         className="grid w-full grid-cols-3 gap-1.5"
@@ -322,17 +319,6 @@ export const ProjectionPanel = ({
           )}
         </span>
       </div>
-      <button
-        className="flex min-h-8.5 items-center gap-2.5 rounded-lg border bg-background px-2.5 py-1.5 text-left font-medium text-xs hover:border-ring"
-        data-testid="export-image"
-        onClick={onExport}
-        type="button"
-      >
-        <ImageDownIcon className="size-3.5 shrink-0 opacity-70" />
-        <span className="flex-1 leading-snug">
-          Bild speichern — mit Maßstab, Nordpfeil und Quellen
-        </span>
-      </button>
-    </div>
+    </PanelSection>
   );
 };

@@ -11,8 +11,8 @@ import type { ScenePace } from "./scene-client";
  * scene and the pace stays out of it.
  */
 export const SidebarPace = ({ pace }: { pace: ScenePace }) => {
-  const { isMobile, openMobile } = useSidebar();
-  const covered = isMobile && openMobile;
+  const { isMobile, open } = useSidebar();
+  const covered = isMobile && open;
   useEffect(() => {
     pace.setCovered(covered);
     return () => pace.setCovered(false);

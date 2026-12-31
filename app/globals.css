@@ -3,26 +3,28 @@
 @import "./ui.css";
 @import "./typeset.css";
 
-@custom-variant dark (&:is(.dark *));
+/* dark: the device's setting, or a part that is dark in both (`.dark`) */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    @slot;
+  }
+  &:is(.dark *) {
+    @slot;
+  }
+}
+/* a phone held sideways: no height for a column of buttons */
+@custom-variant landscape-short (@media (orientation: landscape) and (max-height: 36rem));
+/* under a finger, as the scripts mean it (MOBILE_MEDIA_QUERY, scene-profile.ts) */
+@custom-variant pointer-coarse (@media (pointer: coarse) and (hover: none));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
   --font-heading: var(--font-heading);
-  --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -51,12 +53,15 @@
 }
 
 :root {
+  color-scheme: light dark;
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
   --primary: oklch(0.518 0.253 323.949);
   --primary-foreground: oklch(0.977 0.017 320.058);
+  /* the accent as the scene draws a choice's outline (lib/city/outline.ts) */
+  --selection: oklch(0.591 0.293 322.896);
   --secondary: oklch(0.967 0.001 286.375);
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.97 0 0);
@@ -67,11 +72,14 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  /* The HUD reads on top of the 3D scene, not on the page: it keeps its own
-     dark-on-any-sky pair in both themes, so the loading screen, the streaming
-     pill, the settings button and the hint bar are one surface. */
-  --hud: oklch(0.195 0.011 260.66);
-  --hud-foreground: oklch(0.941 0.01 252.81);
+  /* The glass over the 3D scene (hud-glass.ts): the panel's paper, seen
+     through. Over a night it is the dark theme's in both. */
+  --hud: oklch(0.99 0.003 260.66);
+  --hud-foreground: oklch(0.25 0.014 260.66);
+  /* what a finger moves on it: a pale stone */
+  --hud-thumb: oklch(1 0 0 / 0.85);
+  /* the room the rail's buttons take at the right edge */
+  --hud-rail: 5.5rem;
   /* The loading screen's clay and ink (load-screen.tsx): the city not yet
      there as unfired clay, progress in the brand's magenta — the scene's
      own loading veil (load-veil.ts) at screen size. */
@@ -90,56 +98,55 @@
     oklch(0.86 0.008 75 / 0.84) 0%,
     oklch(0.76 0.01 70 / 0.94) 75%
   );
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.591 0.293 322.896);
-  --sidebar-primary-foreground: oklch(0.977 0.017 320.058);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
+  /* The start page and /wissen read as paper: the sand of the land-cover
+     map (the ground colour of built-up land), barely there, with cards and
+     figures as white sheets on it. */
+  --paper: oklch(0.993 0.002 80);
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.452 0.211 324.591);
-  --primary-foreground: oklch(0.977 0.017 320.058);
-  --secondary: oklch(0.274 0.006 286.033);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+/* The dark theme: the light one's roles on the HUD's blue-black, so the
+   glass, the panel and the cards are one family there too. */
+@utility theme-dark {
+  color-scheme: dark;
+  --background: oklch(0.195 0.011 260.66);
+  --foreground: oklch(0.941 0.01 252.81);
+  --card: oklch(0.225 0.012 260.66);
+  --card-foreground: oklch(0.941 0.01 252.81);
+  --popover: oklch(0.225 0.012 260.66);
+  --popover-foreground: oklch(0.941 0.01 252.81);
+  --primary: oklch(0.76 0.17 324.6);
+  --primary-foreground: oklch(0.21 0.05 324.6);
+  --secondary: oklch(0.29 0.013 260.66);
+  --secondary-foreground: oklch(0.941 0.01 252.81);
+  --muted: oklch(0.265 0.013 260.66);
+  --muted-foreground: oklch(0.72 0.012 255);
+  --accent: oklch(0.3 0.014 260.66);
+  --accent-foreground: oklch(0.941 0.01 252.81);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.667 0.295 322.15);
-  --sidebar-primary-foreground: oklch(0.977 0.017 320.058);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --ring: oklch(0.6 0.012 260.66);
+  --sidebar: oklch(0.195 0.011 260.66);
+  --sidebar-foreground: oklch(0.941 0.01 252.81);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --hud: oklch(0.195 0.011 260.66);
+  --hud-foreground: oklch(0.941 0.01 252.81);
+  --hud-thumb: oklch(1 0 0 / 0.55);
+  --paper: oklch(0.17 0.01 260.66);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    @apply theme-dark;
+  }
+}
+.dark {
+  @apply theme-dark;
 }
 
 @layer base {

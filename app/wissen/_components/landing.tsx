@@ -47,7 +47,7 @@ export const Landing = ({
         {hero ? (
           <Image
             alt=""
-            className="-z-20 object-cover object-[50%_68%]"
+            className="-z-20 object-cover object-[50%_68%] dark:brightness-75"
             // the page's largest paint: ahead of the other images
             fetchPriority="high"
             fill
