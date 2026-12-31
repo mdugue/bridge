@@ -416,19 +416,16 @@ export function throttleWaitMs(
 }
 
 /**
- * One cell's photos since 2023 (a page: a cell rarely holds more), or
- * null where the service fails on it: that cell is skipped, not the run.
- * A throttled answer is waited out (`throttleWaitMs`) and asked again.
+ * An answer from the service, or null where it fails: `what` is then
+ * skipped, not the run, and the log says why. A throttled answer is
+ * waited out (`throttleWaitMs`) and asked again.
  */
-async function searchCell(bbox: number[]): Promise<PanoramaxItem[] | null> {
+async function ask(url: string, what: string): Promise<Response | null> {
   try {
     for (let tries = 1; ; tries += 1) {
-      const r = await fetch(
-        `${API}/search?bbox=${bbox.join(",")}&limit=200&datetime=2023-01-01T00:00:00Z/..`,
-        { signal: AbortSignal.timeout(60_000) }
-      );
+      const r = await fetch(url, { signal: AbortSignal.timeout(60_000) });
       if (r.ok) {
-        return ((await r.json()) as { features: PanoramaxItem[] }).features;
+        return r;
       }
       const wait = throttleWaitMs(
         r.status,
@@ -437,7 +434,7 @@ async function searchCell(bbox: number[]): Promise<PanoramaxItem[] | null> {
       );
       if (wait === null) {
         process.stderr.write(
-          `Panoramax: HTTP ${r.status}, Zelle übersprungen\n`
+          `Panoramax: HTTP ${r.status}, ${what} übersprungen\n`
         );
         return null;
       }
@@ -447,6 +444,23 @@ async function searchCell(bbox: number[]): Promise<PanoramaxItem[] | null> {
       await Bun.sleep(wait);
     }
   } catch (error) {
+    process.stderr.write(`Panoramax: ${String(error)}, ${what} übersprungen\n`);
+    return null;
+  }
+}
+
+/**
+ * One cell's photos since 2023 (a page: a cell rarely holds more), or
+ * null where the service fails on it.
+ */
+async function searchCell(bbox: number[]): Promise<PanoramaxItem[] | null> {
+  const r = await ask(
+    `${API}/search?bbox=${bbox.join(",")}&limit=200&datetime=2023-01-01T00:00:00Z/..`,
+    "Zelle"
+  );
+  try {
+    return r && ((await r.json()) as { features: PanoramaxItem[] }).features;
+  } catch (error) {
     process.stderr.write(`Panoramax: ${String(error)}, Zelle übersprungen\n`);
     return null;
   }
@@ -454,10 +468,11 @@ async function searchCell(bbox: number[]): Promise<PanoramaxItem[] | null> {
 
 /** A photo's file, or null where the service does not hand it out. */
 async function photoBytes(href: string): Promise<Uint8Array | null> {
+  const r = await ask(href, "Foto");
   try {
-    const image = await fetch(href, { signal: AbortSignal.timeout(60_000) });
-    return image.ok ? new Uint8Array(await image.arrayBuffer()) : null;
-  } catch {
+    return r && new Uint8Array(await r.arrayBuffer());
+  } catch (error) {
+    process.stderr.write(`Panoramax: ${String(error)}, Foto übersprungen\n`);
     return null;
   }
 }
