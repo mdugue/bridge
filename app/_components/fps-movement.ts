@@ -89,6 +89,9 @@ export interface FpsMovement {
    * Adds to whatever keys contribute.
    */
   setAnalog: (x: number, y: number, fast?: boolean) => void;
+  /** Analog climb input from the height slider (fly mode), in [-1, 1]:
+   *  + climbs. Adds to Space and C. */
+  setClimb: (v: number) => void;
   setMode: (mode: MovementMode) => void;
   /**
    * Pushes the camera `metres` forward (< 0: back), eased over a few frames:
@@ -115,7 +118,8 @@ export interface FpsMovement {
 /**
  * WASD movement with two modes:
  *  - walk: eye glued to terrain + eyeHeight (smoothed); Shift sprints.
- *  - fly: free movement, Space climbs and C sinks, Shift is faster;
+ *  - fly: free movement, Space climbs and C sinks (or the height
+ *    slider), Shift is faster;
  *    sinking stops at eye height above the ground, and facades stop it
  *    like a walker.
  * Horizontal motion always follows the camera heading projected onto the
@@ -133,6 +137,7 @@ export function createFpsMovement(
   let analogX = 0;
   let analogY = 0;
   let analogFast = false;
+  let analogClimb = 0;
   /** the eased input: strafe, forward, climb */
   const eased = new Vector3();
   /** the dolly still to travel (world m) */
@@ -143,7 +148,8 @@ export function createFpsMovement(
   const fast = () =>
     analogFast || keys.has("ShiftLeft") || keys.has("ShiftRight");
 
-  /** What the keys and the stick ask for: strafe, forward, climb. */
+  /** What the keys, the stick and the slider ask for: strafe, forward,
+   *  climb. */
   const wanted = (): [number, number, number] => {
     let ix = analogX;
     let iy = analogY;
@@ -169,8 +175,9 @@ export function createFpsMovement(
       ix /= len;
       iy /= len;
     }
-    const climb = (keys.has("Space") ? 1 : 0) - (keys.has("KeyC") ? 1 : 0);
-    return [ix, iy, mode === "fly" ? climb : 0];
+    const climb =
+      analogClimb + (keys.has("Space") ? 1 : 0) - (keys.has("KeyC") ? 1 : 0);
+    return [ix, iy, mode === "fly" ? clamp(climb, -1, 1) : 0];
   };
 
   /** Eases the input towards what is asked for. */
@@ -310,6 +317,7 @@ export function createFpsMovement(
       analogX = 0;
       analogY = 0;
       analogFast = false;
+      analogClimb = 0;
       eased.set(0, 0, 0);
       pendingDolly.set(0, 0, 0);
     },
@@ -344,6 +352,9 @@ export function createFpsMovement(
       analogX = clamp(x, -1, 1);
       analogY = clamp(y, -1, 1);
       analogFast = fastNow;
+    },
+    setClimb: (v) => {
+      analogClimb = clamp(v, -1, 1);
     },
     getMode: () => mode,
     setMode: (next) => {

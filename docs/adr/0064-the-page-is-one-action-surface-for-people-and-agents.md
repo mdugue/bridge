@@ -47,8 +47,8 @@ on the page.
   `data-agent-confirm` is refused (the snapshot section, which copies a
   link with the camera's place); a visitor's design is
   `data-agent-hidden` (ADR 0054).
-- **One input.** A palette (`city-palette.tsx`, ⌘K / Strg+K, the
-  rail's *Suchen*) lists the landmarks, the Stadtansicht's settings,
+- **One input.** A palette (`city-palette.tsx`, ⌘K / Strg+K)
+  lists the landmarks, the Stadtansicht's settings,
   and *Frag die Stadt* with what was typed. Its places come from a
   key-free read route, `GET /api/wissen` (`lib/city/wissen-read.ts`),
   which keeps and logs nothing.

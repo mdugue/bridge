@@ -88,7 +88,7 @@ of stays under the pointer or the finger.
 | *Standort* | jump to where you really are |
 | `I` | ask what stands under the mouse pointer (immersive: at the centre) |
 | `R` | demolish the building under the mouse pointer (immersive: at the centre) |
-| `⌘K` / `Ctrl+K`, *Suchen* | one input for everything: fly to a landmark, switch the way of seeing, picture style and data layers, or hand what you typed to *Frag die Stadt* |
+| `⌘K` / `Ctrl+K` | one input for everything: fly to a landmark, switch the way of seeing, picture style and data layers, or hand what you typed to *Frag die Stadt* |
 | `V` | switch to the next picture style (Pastell → Comic → Film noir → Sin City → Papier → Strich → Schwarzplan) |
 | `M`, *Modell* | switch to the city in parallel projection and back (see [Modell](#modell-the-city-as-a-planner-draws-it)) |
 | `Alt` + mouse wheel | focal length (narrows or widens the field of view) |
@@ -102,6 +102,7 @@ of stays under the pointer or the finger.
 | Tap | ask what stands there | ask what stands there |
 | Double-tap | part of the way towards it | walk there |
 | Joystick (bottom left) | – | walk; pushed past its rim: run |
+| Height slider (bottom left) | pushed up it climbs, pushed down it sinks, let go you stay at that height; the further the faster | – |
 | *Live* (only with a compass) | view and position follow you and your phone until you switch it off or drag | the same, also until you use the joystick |
 
 While walking you are held at eye height on the terrain and collide with
@@ -130,9 +131,8 @@ the operating system there is no run-out, no glide and no circling: the view
 stands where it was going.
 
 At the right stands a **rail** with every button, each with its name under
-the icon. At the top what opens something: *Menü*, *Fragen* ("ask",
-[Frag die Stadt](#frag-die-stadt)) and *Suchen* ("search"). At the bottom
-what moves the view: *Zurück* (once there is a previous view), *Standort*,
+the icon. At the top what opens something: *Menü* and *Fragen* ("ask",
+[Frag die Stadt](#frag-die-stadt)). At the bottom what moves the view: *Zurück* (once there is a previous view), *Standort*,
 *Live*, *Fliegen* and *Modell*, the compass, whose needle points north,
 and on a computer *Näher* and *Weiter* ("closer", "farther"). On a phone
 held sideways and in a low window it lies flat, and its lower part makes
@@ -161,8 +161,8 @@ when you start walking, the camera walks along — it follows your GPS
 position, smoothed so the fix's scatter doesn't jolt. Outside the area, or
 without a location, only the view follows. A second tap, dragging to look
 around or the joystick hand the controls back to you. *Live* and
-*Fliegen* combine: you then hover over your position like a drone, and two
-fingers apart or together take you lower or higher.
+*Fliegen* combine: you then hover over your position like a drone, and the
+height slider or two fingers apart and together take you higher or lower.
 
 A line at the bottom shows the essential controls of the view you are in
 until you dismiss it with *Verstanden* (once each on foot, flying and in
@@ -487,9 +487,9 @@ on a phone it comes in from the right as a sheet over the picture.
   bridges and the footprints of the buildings currently loaded. Your position and view
   direction are drawn on it; a click glides there.
 - **Orte** ("places") — where to go, as one list: the hand-picked
-  vantages and the city's landmarks together. The first six show; *Alle …
-  Orte zeigen* ("show all places") opens the rest with a search field
-  over every name. A row glides there (in Modell it centres the picture on
+  vantages and the city's landmarks together. The search field above them
+  goes through every name; below it the first six show, and *Alle … Orte
+  zeigen* ("show all places") opens the rest. A row glides there (in Modell it centres the picture on
   it); the icon says how you arrive — on foot, from the air, or at a
   landmark — and on a keyboard the first nine also answer to `1` – `9`.
   - *The vantages* come first, in the order they were chosen. In Dresden,

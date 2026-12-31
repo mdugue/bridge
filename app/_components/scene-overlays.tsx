@@ -2,11 +2,11 @@
 
 /**
  * What belongs to the view and floats over it: the rail's lower end
- * (scene-rail.tsx), the walk's stick on a phone, Modell's scale bar, the
- * hints and the zoom's threshold. A phone's sheet takes the bottom of the
- * screen, so there all of it steps aside while one is up; on a desktop the
- * panel opens beside the rail and only the hints yield, as they do to a
- * card.
+ * (scene-rail.tsx), a phone's stick on foot and height slider in the air,
+ * Modell's scale bar, the hints and the zoom's threshold. A phone's sheet
+ * takes the bottom of the screen, so there all of it steps aside while one
+ * is up; on a desktop the panel opens beside the rail and only the hints
+ * yield, as they do to a card.
  */
 import { cn } from "cn";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -19,7 +19,7 @@ import { ViewRail } from "./scene-rail";
 import type { ViewCalls } from "./scene-rail";
 import { detailShows, useSceneStatus } from "./scene-status";
 import type { AskOver } from "./scene-status";
-import { VirtualJoystick } from "./virtual-joystick";
+import { HeightSlider, VirtualJoystick } from "./virtual-joystick";
 
 export const SceneOverlays = ({
   askOver,
@@ -28,6 +28,7 @@ export const SceneOverlays = ({
   coarse,
   live,
   locate,
+  onClimb,
   onMove,
   walking,
 }: {
@@ -38,6 +39,7 @@ export const SceneOverlays = ({
   coarse: boolean;
   live: ReturnType<typeof useLiveMode>;
   locate: ReturnType<typeof useLocateMe>;
+  onClimb: (climb: number) => void;
   onMove: (x: number, y: number, run: boolean) => void;
   /** a told walk runs: on a phone its sheet owns the bottom */
   walking: boolean;
@@ -69,6 +71,7 @@ export const SceneOverlays = ({
       <div className={cn("absolute left-4", foot)}>
         {mode === "model" && <LiveScaleBar />}
         {coarse && mode === "walk" && <VirtualJoystick onChange={onMove} />}
+        {coarse && mode === "fly" && <HeightSlider onChange={onClimb} />}
       </div>
       <ViewRail
         calls={calls}

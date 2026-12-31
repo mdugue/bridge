@@ -1154,16 +1154,19 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       const places = page.getByRole("region", { name: "Orte" });
       await expect(places).toBeVisible({ timeout: slow(30_000) });
       // Vantages and landmarks are one list: the first few, the rest on
-      // demand, with a search over every name (the folded landmarks too).
+      // demand, and a search over every name (the folded landmarks too).
       const rows = places.locator("[data-place]");
       await expect(rows).toHaveCount(6);
-      const more = places.getByRole("button", { name: /^Alle \d+ Orte/u });
-      await more.click();
-      await places
-        .getByRole("searchbox", { name: "Orte durchsuchen" })
-        .fill("semper");
+      const search = places.getByRole("searchbox", {
+        name: "Orte durchsuchen",
+      });
+      await search.fill("semper");
       await expect(rows).toHaveCount(1);
       await expect(places.locator('[data-place="zwinger"]')).toBeVisible();
+      await search.fill("");
+      await expect(rows).toHaveCount(6);
+      await places.getByRole("button", { name: /^Alle \d+ Orte/u }).click();
+      await expect(rows).not.toHaveCount(6);
       await places.getByRole("button", { name: "Weniger zeigen" }).click();
       await expect(rows).toHaveCount(6);
 
@@ -2858,10 +2861,11 @@ test.describe("mobile", { tag: "@phone" }, () => {
     // Everything up to the drag is the HUD alone: no scene frames needed.
     await withFramesHeld(phonePage, async () => {
       // Touch chrome instead of keyboard hints. The start view is aerial:
-      // two fingers do it all, the joystick is for walking.
+      // two fingers and the height slider; the joystick is for walking.
       await expect(
         phonePage.getByRole("button", { name: "Menü", exact: true })
       ).toBeVisible();
+      await expect(phonePage.getByTestId("height-slider")).toBeVisible();
       await expect(phonePage.getByTestId("joystick")).toHaveCount(0);
       await expect(phonePage.getByText("WASD")).toHaveCount(0);
 
@@ -2898,6 +2902,7 @@ test.describe("mobile", { tag: "@phone" }, () => {
       await expect(phonePage.getByTestId("joystick")).toBeVisible({
         timeout: slow(30_000),
       });
+      await expect(phonePage.getByTestId("height-slider")).toHaveCount(0);
       await expect(flyButton).toHaveAttribute("aria-pressed", "false");
       expect(
         await phonePage.evaluate(

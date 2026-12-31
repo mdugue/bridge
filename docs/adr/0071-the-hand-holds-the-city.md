@@ -8,7 +8,7 @@
 A drag turned the view by a fixed angle a pixel: from the air the point
 under the pointer ran away from it four to five times over. Walking,
 flying and Modell each had gestures of their own, landing and taking off
-needed a button, a phone needed a height slider, and a tap did nothing.
+needed a button, and a tap did nothing.
 The controls lay in five places (a folding toolbar, a sidebar open at
 start, a switch inside it, a stick, Modell's instruments), and the
 sidebar covered a quarter of the first picture.
@@ -40,18 +40,20 @@ sidebar covered a quarter of the first picture.
    seen from above, a building taken away, from the row under its title.
    Every jump can be taken back (*Zurück*).
 7. **One rail.** Everything that is pressed stands in one rail at the
-   right: at its top what opens something (*Menü*, *Fragen*, *Suchen*), at
-   its bottom what moves the view (*Zurück*, *Standort*, *Live*, *Fliegen*,
+   right: at its top what opens something (*Menü*, *Fragen*), at its
+   bottom what moves the view (*Zurück*, *Standort*, *Live*, *Fliegen*,
    *Modell*, the compass, *Näher*, *Weiter*), the same buttons in every
    view as far as they apply. It does not fold, and no switch of the view
-   stands anywhere else.
+   stands anywhere else. Searching has no button of its own: the field
+   over *Orte* in the menu, *Fragen*, and `⌘K` for both at a keyboard.
 8. **The panel is closed at the start** and opens beside the rail (in a
    window too low for both, the rail's lower end gives way to it). It holds
    what one chooses or reads, in three tabs by purpose: where to
    (*Erkunden*), how it looks (*Darstellung*), and the rest (*Mehr*).
-9. **A phone shows what the mode needs:** the stick on foot only (pushed
-   past its rim it runs), no height slider, no *Näher* and *Weiter* where
-   two fingers do it.
+9. **A phone shows what the mode needs,** at the left foot: the stick on
+   foot (pushed past its rim it runs), the height slider in the air, since
+   straight up and down is the one way no gesture goes. No *Näher* and
+   *Weiter* where two fingers do it.
 
 ## Consequences
 

@@ -168,7 +168,8 @@ view before the last jump, `M` switches to Modell, `Alt` + scroll changes the
 focal length, `R` demolishes the building under the pointer.
 
 Touch: one finger as the mouse drags, two fingers zoom, twist (circle) and
-slide (tilt), a tap asks, a double-tap goes there; on foot a joystick walks.
+slide (tilt), a tap asks, a double-tap goes there; on foot a joystick walks,
+in the air a slider climbs and sinks.
 The rail at the edge holds every button; *Menü* opens the places, the look and
 the rest. The guide has the whole table
 ([English](docs/guide/en/using-the-viewer.md),

@@ -394,3 +394,24 @@ test("a dolly in the air follows the view, and a mode switch drops what is left"
   movement.update(10);
   expect(camera.position.z).toBeCloseTo(z, 5);
 });
+
+test("the height slider climbs in proportion, adds to the keys, and only in the air", () => {
+  const { camera, movement } = rig(UNKNOWN_GROUND);
+  camera.position.y = 100;
+  movement.setMode("fly");
+  movement.setClimb(0.5);
+  movement.update(1);
+  expect(camera.position.y).toBeCloseTo(100 + FLY_STEP / 2, 5);
+  // Slider and key together: full speed, not beyond.
+  movement.press("Space");
+  movement.update(1);
+  expect(camera.position.y).toBeCloseTo(100 + FLY_STEP * 1.5, 5);
+  movement.releaseAll();
+  movement.update(1);
+  expect(camera.position.y).toBeCloseTo(100 + FLY_STEP * 1.5, 5);
+
+  const foot = rig();
+  foot.movement.setClimb(1);
+  foot.movement.update(1);
+  expect(foot.camera.position.y).toBeCloseTo(EYE, 5);
+});

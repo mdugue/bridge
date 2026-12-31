@@ -274,12 +274,14 @@ export interface CameraPose {
   /** analog joystick input: x = strafe right, y = forward, both [-1, 1];
    *  `fast`: pushed beyond its rim, it runs */
   setMoveInput: (x: number, y: number, fast?: boolean) => void;
+  /** analog height-slider input (in the air), [-1, 1]: + climbs */
+  setClimbInput: (v: number) => void;
   setMovementMode: (mode: MovementMode) => void;
   /**
    * Live mode, the view half: the aim (grid heading + pitch, degrees) the
    * view eases towards every step, or null to stop. A glide suspends it;
-   * a manual look or move ends live mode (onFollowEnd) — zooming higher or
-   * lower in the air and switching to fly mode do not.
+   * a manual look or move ends live mode (onFollowEnd) — climbing, sinking
+   * and switching to fly mode do not.
    */
   setFollowAim: (aim: FollowAim | null) => void;
   /**
@@ -1212,6 +1214,13 @@ export function createCameraPose(
         endFollow();
       }
       movement.setAnalog(x, y, fast);
+    },
+    setClimbInput: (v) => {
+      // (the height is what live mode leaves to the player: it goes on)
+      if (v !== 0) {
+        cancelGlide();
+      }
+      movement.setClimb(v);
     },
     look: (dxPx, dyPx) =>
       rotate(-dxPx * MOUSE_RADIANS_PER_PX, -dyPx * MOUSE_RADIANS_PER_PX),

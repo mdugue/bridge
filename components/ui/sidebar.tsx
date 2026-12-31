@@ -132,6 +132,9 @@ function Sidebar({
       <Drawer onOpenChange={setOpenMobile} open={openMobile} side="right">
         <DrawerContent
           className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground"
+          // (opened from outside, it cannot tell a finger from a key: the
+          // first link would show a ring)
+          initialFocus="content"
           style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE } as CSSProperties}
           {...props}
         >

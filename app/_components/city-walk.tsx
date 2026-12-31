@@ -1294,7 +1294,6 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
           <MenuRail
             asking={asking}
             onAsk={toggleAsk}
-            onSearch={() => setSearching(true)}
             ready={booted && !(coarse && walking)}
           />
           <SidebarPace pace={pace} />
@@ -1430,6 +1429,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 coarse={coarse}
                 live={live}
                 locate={locate}
+                onClimb={(climb) => handleRef.current?.setClimbInput(climb)}
                 onMove={(x, y, run) =>
                   handleRef.current?.setMoveInput(x, y, run)
                 }

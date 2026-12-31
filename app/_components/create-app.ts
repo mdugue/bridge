@@ -937,6 +937,8 @@ export interface SceneApp {
   /** analog joystick input: x = strafe right, y = forward, both [-1, 1];
    *  `fast`: pushed beyond its rim, it runs */
   setMoveInput: (x: number, y: number, fast?: boolean) => void;
+  /** analog height-slider input (in the air), [-1, 1]: + climbs */
+  setClimbInput: (v: number) => void;
   /** The HUD's + (1) and − (−1): nearer to the middle of the picture, or
    *  back from it, in every view. */
   zoomStep: (way: 1 | -1) => void;
@@ -5070,6 +5072,7 @@ async function bootApp(
       pose.setFollowPosition(epsg);
     },
     setMoveInput: pose.setMoveInput,
+    setClimbInput: pose.setClimbInput,
     zoomStep: gestures.zoomStep,
     turnNorth: gestures.keys.north,
     goBack: gestures.keys.back,

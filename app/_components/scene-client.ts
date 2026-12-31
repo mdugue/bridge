@@ -99,6 +99,7 @@ const TOLD = [
   "setModelTilt",
   "setStandInPlaces",
   "setMoveInput",
+  "setClimbInput",
   "setMovementMode",
   "setViewMode",
   "startStreaming",

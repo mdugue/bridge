@@ -48,8 +48,8 @@ function rig(overrides: Partial<CameraPoseOptions> = {}) {
 }
 
 /** Runs the loop until nothing moves any more (a glide lands in < 4 s). */
-function settle(pose: ReturnType<typeof rig>["pose"]) {
-  for (let i = 0; i < 300; i += 1) {
+function settle(pose: ReturnType<typeof rig>["pose"], frames = 300) {
+  for (let i = 0; i < frames; i += 1) {
     pose.step(1 / 60);
   }
 }
@@ -1090,6 +1090,22 @@ test("live mode and flying combine: the GPS moves the camera at its altitude, zo
   settle(pose);
   expect(pose.getMode()).toBe("fly");
   expect(pose.getCameraState().pitchDeg).toBeCloseTo(-30, 3);
+  // So does the height slider, both ways, until it is let go.
+  const zoomed = camera.position.y;
+  pose.setClimbInput(1);
+  settle(pose, 30);
+  const climbed = camera.position.y;
+  expect(climbed).toBeGreaterThan(zoomed + 1);
+  pose.setClimbInput(-1);
+  settle(pose, 60);
+  expect(camera.position.y).toBeLessThan(climbed);
+  pose.setClimbInput(0);
+  settle(pose);
+  const { y } = camera.position;
+  settle(pose, 30);
+  expect(camera.position.y).toBeCloseTo(y, 6);
+  expect(camera.position.x).toBeCloseTo(500, 6);
+  expect(ended).toBe(0);
 });
 
 /** A block between the spawn (world 0, 0) and VIEW (world 300, −200). */

@@ -91,7 +91,7 @@ anfasst, bleibt unter dem Zeiger oder dem Finger.
 | *Standort* | zu deinem echten Standort springen |
 | `I` | befragen, was unter dem Mauszeiger steht (immersiv: in der Bildmitte) |
 | `R` | Gebäude unter dem Mauszeiger abreißen (immersiv: in der Bildmitte) |
-| `⌘K` / `Strg+K`, *Suchen* | eine Eingabe für alles: Wahrzeichen anfliegen, Ansicht, Bildstil und Datenebenen umstellen, oder das Getippte an *Frag die Stadt* geben |
+| `⌘K` / `Strg+K` | eine Eingabe für alles: Wahrzeichen anfliegen, Ansicht, Bildstil und Datenebenen umstellen, oder das Getippte an *Frag die Stadt* geben |
 | `V` | zum nächsten Bildstil wechseln (Pastell → Comic → Film noir → Sin City → Papier → Strich → Schwarzplan) |
 | `M`, *Modell* | in die Stadt in Parallelprojektion wechseln und zurück (siehe [Modell](#modell-die-stadt-als-planzeichnung)) |
 | `Alt` + Mausrad | Brennweite (Blickwinkel enger oder weiter) |
@@ -105,6 +105,7 @@ anfasst, bleibt unter dem Zeiger oder dem Finger.
 | Antippen | befragen, was dort steht | befragen, was dort steht |
 | Doppeltippen | ein Stück darauf zu | dorthin gehen |
 | Joystick (unten links) | – | gehen; über den Rand hinaus geschoben: laufen |
+| Höhenregler (unten links) | nach oben geschoben steigen, nach unten sinken, losgelassen auf der Höhe bleiben; je weiter geschoben, desto schneller | – |
 | *Live* (nur mit Kompass) | Blick und Position folgen dir und deinem Telefon, bis du es ausschaltest oder ziehst | dasselbe, auch bis du den Joystick nimmst |
 
 Beim Gehen bleibst du in Augenhöhe auf dem Gelände und stößt an Gebäuden
@@ -136,9 +137,8 @@ reduzieren* eingestellt hat, bekommt weder Auslaufen noch Gleitflüge noch
 Kreise: Die Ansicht steht gleich am Ziel.
 
 Rechts steht eine **Leiste** mit allen Knöpfen, jeder mit seinem Namen unter
-dem Symbol. Oben, was etwas öffnet: *Menü*, *Fragen*
-([Frag die Stadt](#frag-die-stadt)) und *Suchen*. Unten, was die Ansicht
-bewegt: *Zurück* (sobald es eine vorige Ansicht gibt), *Standort*, *Live*,
+dem Symbol. Oben, was etwas öffnet: *Menü* und *Fragen*
+([Frag die Stadt](#frag-die-stadt)). Unten, was die Ansicht bewegt: *Zurück* (sobald es eine vorige Ansicht gibt), *Standort*, *Live*,
 *Fliegen* und *Modell*, der Kompass, dessen Nadel nach Norden zeigt, und am
 Rechner *Näher* und *Weiter*. Auf einem quer gehaltenen Telefon und in
 einem niedrigen Fenster liegt sie waagerecht, und ihr unterer Teil macht
@@ -170,8 +170,9 @@ folgt deiner GPS-Position, sanft geglättet, damit die Streuung der Ortung
 nicht ruckelt. Stehst du außerhalb des Gebiets oder gibt es keinen
 Standort, folgt nur der Blick. Ein zweites Antippen, Ziehen zum Umsehen
 oder der Joystick geben dir die Steuerung zurück. *Live* und *Fliegen* gehen
-zusammen: Dann schwebst du wie eine Drohne über deiner Position, und zwei
-Finger auseinander oder zusammen bringen dich tiefer oder höher.
+zusammen: Dann schwebst du wie eine Drohne über deiner Position, und der
+Höhenregler oder zwei Finger auseinander und zusammen bringen dich höher
+oder tiefer.
 
 Unten zeigt eine Zeile die wichtigsten Bedienungen der Ansicht, in der du
 gerade bist, bis du sie mit *Verstanden* ausblendest (zu Fuß, im Flug und im
@@ -514,9 +515,9 @@ auf dem Telefon kommt es als Blatt von rechts über das Bild.
   den Brücken und den Grundrissen der gerade geladenen Gebäude. Deine Position und
   Blickrichtung sind eingezeichnet; ein Klick gleitet dorthin.
 - **Orte** — wohin es gehen kann, als eine Liste: die handverlesenen
-  Standpunkte und die Wahrzeichen der Stadt zusammen. Die ersten sechs
-  stehen da; *Alle … Orte zeigen* öffnet den Rest mit einem Suchfeld über
-  alle Namen. Eine Zeile gleitet dorthin (im Modell zentriert sie das Bild
+  Standpunkte und die Wahrzeichen der Stadt zusammen. Das Suchfeld darüber
+  geht durch alle Namen; darunter stehen die ersten sechs, *Alle … Orte
+  zeigen* öffnet den Rest. Eine Zeile gleitet dorthin (im Modell zentriert sie das Bild
   darauf); das Symbol sagt, wie du ankommst — zu Fuß, aus der Luft oder an
   einem Wahrzeichen —, und am Rechner erreichen die Tasten `1` – `9` die
   ersten neun.

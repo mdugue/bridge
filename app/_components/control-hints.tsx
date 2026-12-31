@@ -24,6 +24,7 @@ const COMMON_KEYS: readonly ControlHint[] = [
   { key: "N", action: "nach Norden" },
   { key: "Rücktaste", action: "zur vorigen Ansicht" },
   { key: "1 – 9", action: "zu den ersten Orten" },
+  { key: "⌘ / Strg + K", action: "alles durchsuchen" },
   { key: "Alt + Scroll", action: "Brennweite" },
   { key: "I", action: "befragen, was unter dem Mauszeiger steht" },
   { key: "R", action: "abreißen, was unter dem Mauszeiger steht" },
@@ -99,6 +100,7 @@ const FLY_TOUCH_HINTS: readonly ControlHint[] = [
   { key: "2 Finger spreizen", action: "heran, ganz heran: landen" },
   { key: "2 Finger drehen", action: "umrunden" },
   { key: "2 Finger auf / ab", action: "neigen" },
+  { key: "Höhenregler", action: "steigen / sinken" },
 ];
 
 const MODEL_TOUCH_HINTS: readonly ControlHint[] = [
@@ -197,7 +199,7 @@ export const ControlHintBar = ({
   return (
     <div
       className={cn(
-        "pointer-events-none absolute bottom-4 z-10 flex justify-center landscape-short:top-4 landscape-short:right-52 landscape-short:bottom-auto landscape-short:left-4 landscape-short:justify-start",
+        "pointer-events-none absolute bottom-4 z-10 flex justify-center landscape-short:top-4 landscape-short:right-36 landscape-short:bottom-auto landscape-short:left-4 landscape-short:justify-start",
         // beside the rail, which on a phone ends above the bar
         coarse ? "inset-x-3" : "inset-x-20"
       )}

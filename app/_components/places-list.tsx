@@ -115,9 +115,9 @@ const RememberedRow = ({
 /**
  * *Orte* (lib/city/places.ts): the authored vantages and the city's
  * landmarks as one list — a landmark a vantage already shows is in that
- * vantage, not a second row. The first few show; the rest open below,
- * with a search over every name, the folded landmarks' included. A row
- * travels there (in Modell: centres the picture on it).
+ * vantage, not a second row. The first few show, the rest open below; the
+ * search over them goes through every name, the folded landmarks'
+ * included. A row travels there (in Modell: centres the picture on it).
  */
 export const PlacesList = ({
   canRemember,
@@ -147,9 +147,11 @@ export const PlacesList = ({
   const [query, setQuery] = useState("");
   const listId = useId();
   const more = places.length - PLACES_FIRST;
-  const shown = open
-    ? filterPlaces(places, query)
-    : places.slice(0, PLACES_FIRST);
+  const searching = query.trim() !== "";
+  const shown =
+    open || searching
+      ? filterPlaces(places, query)
+      : places.slice(0, PLACES_FIRST);
   return (
     <PanelSection
       aside={
@@ -168,7 +170,7 @@ export const PlacesList = ({
       className="gap-1.5"
       title="Orte"
     >
-      {open && more > 0 && (
+      {more > 0 && (
         <div className="relative pb-1">
           <SearchIcon
             aria-hidden
@@ -180,7 +182,7 @@ export const PlacesList = ({
             // 16 px on phones: a smaller field makes iOS zoom the page in
             className="h-8 pl-7 text-base md:text-xs"
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ort oder Wahrzeichen suchen"
+            placeholder="Ort suchen"
             type="search"
             value={query}
           />
@@ -205,15 +207,12 @@ export const PlacesList = ({
           </li>
         )}
       </ul>
-      {more > 0 && (
+      {more > 0 && !searching && (
         <button
           aria-controls={listId}
           aria-expanded={open}
           className="group/more flex items-center gap-2.5 self-start rounded-md py-1 text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => {
-            setOpen(!open);
-            setQuery("");
-          }}
+          onClick={() => setOpen(!open)}
           type="button"
         >
           <ChevronDownIcon

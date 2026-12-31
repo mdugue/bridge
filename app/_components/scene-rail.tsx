@@ -2,9 +2,9 @@
 
 /**
  * The rail's buttons (hud-rail.tsx, ADR 0071). At the top what opens
- * something: the menu (the settings panel), Frag die Stadt and the search.
- * At the bottom what moves the view: back to where you were, where you
- * are, walking, flying or Modell, the compass and the zoom.
+ * something: the menu (the settings panel) and Frag die Stadt. At the
+ * bottom what moves the view: back to where you were, where you are,
+ * walking, flying or Modell, the compass and the zoom.
  */
 import {
   BoxIcon,
@@ -17,7 +17,6 @@ import {
   PlusIcon,
   RotateCcwIcon,
   RotateCwIcon,
-  SearchIcon,
   Undo2Icon,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -33,13 +32,11 @@ import { useSceneStatus } from "./scene-status";
 export const MenuRail = ({
   asking,
   onAsk,
-  onSearch,
   ready,
 }: {
   asking: boolean;
   /** opens or closes Frag die Stadt */
   onAsk: () => void;
-  onSearch: () => void;
   /** the scene is up, and nothing of a phone's covers it */
   ready: boolean;
 }) => {
@@ -64,21 +61,13 @@ export const MenuRail = ({
           title="Karte, Orte, Licht, Bildstil und Werkzeuge (⌘B)"
         />
         {ready && (
-          <>
-            <RailButton
-              icon={MessageCircleQuestionIcon}
-              label="Fragen"
-              onPress={onAsk}
-              pressed={asking}
-              title="Frag die Stadt: Fragen zur Stadt, mit deinem eigenen KI-Schlüssel"
-            />
-            <RailButton
-              icon={SearchIcon}
-              label="Suchen"
-              onPress={onSearch}
-              title="Orte, Ansichten und Bildstile suchen, oder die Stadt fragen (⌘K)"
-            />
-          </>
+          <RailButton
+            icon={MessageCircleQuestionIcon}
+            label="Fragen"
+            onPress={onAsk}
+            pressed={asking}
+            title="Frag die Stadt: Fragen zur Stadt, mit deinem eigenen KI-Schlüssel"
+          />
         )}
       </RailGroup>
     </Rail>
