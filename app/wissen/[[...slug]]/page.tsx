@@ -191,7 +191,7 @@ const Cover = ({
       {hero ? (
         <Image
           alt=""
-          className="-z-20 scale-[1.6] object-cover"
+          className="-z-20 scale-[1.6] object-cover dark:brightness-75"
           fill
           sizes="(min-width: 1024px) 48rem, 100vw"
           src={hero.src}

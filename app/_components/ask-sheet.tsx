@@ -26,8 +26,8 @@ import { ASK_CARD_ATTR } from "./agent-bridge";
 
 export type AskSnap = NonNullable<ComponentProps<typeof Drawer>["snapPoint"]>;
 
-/** The grip, the field and the status line (city-walk.tsx lifts the
- *  scene's controls over it). */
+/** The grip, the field and the status line (scene-overlays.tsx
+ *  lifts the scene's controls over it). */
 export const ASK_BAR: AskSnap = "7rem";
 export const ASK_HALF: AskSnap = 0.5;
 export const ASK_FULL: AskSnap = 0.92;

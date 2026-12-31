@@ -136,7 +136,7 @@ test("an answer the feed cannot parse is no crash: the last counts stay", async 
  *  page feeds (page-view.ts). */
 const show = (hidden: boolean) =>
   feedPageView(
-    { hidden, href: "https://example.test/", onLine: true },
+    { calm: false, hidden, href: "https://example.test/", onLine: true },
     { type: "visibilitychange" }
   );
 
