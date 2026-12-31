@@ -162,17 +162,17 @@ const focused = (...matches: string[]) => ({
     selectors.split(",").some((s) => matches.includes(s.trim())) ? {} : null,
 });
 
-test("a toggle group's item keeps its arrows; a toolbar's plain button does not", () => {
+test("a toggle group's item keeps its arrows; a rail's plain button does not", () => {
   const { fire, calls } = harness();
   // walk/fly/Modell in the panel: its arrows move between the items
   fire("keydown", {
     code: "ArrowRight",
     target: focused("[data-group-item]", "[role=group] button"),
   });
-  // the HUD's toolbar after a click on Modell: the arrows still pan
+  // the HUD's rail after a click on Modell: the arrows still pan
   fire("keydown", {
     code: "ArrowLeft",
-    target: focused("[role=toolbar] button", "button"),
+    target: focused("[role=group] button", "button"),
   });
   expect(calls).toEqual(["press:ArrowLeft"]);
 });

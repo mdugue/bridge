@@ -79,7 +79,7 @@ export function isTextEntry(target: EventTarget | null): boolean {
  * True for a key the focused control uses itself: the arrows on a slider,
  * a tab, a radio or a toggle group's item in the panel — they step that
  * control, they do not also walk or turn. A plain button keeps them, even
- * in a group or the HUD's toolbar (which steps nothing): clicking Modell
+ * in a group of the HUD's rail (which steps nothing): clicking Modell
  * there must not stop the arrows panning it. Space is any focused button's:
  * it presses the button, it does not also climb.
  */

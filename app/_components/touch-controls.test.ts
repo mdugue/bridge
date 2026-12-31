@@ -63,7 +63,6 @@ function harness() {
     pairEnd: 0,
     doubleTap: [] as [number, number][],
     tap: [] as [number, number][],
-    tapBy: [] as string[],
     longPress: [] as [number, number][],
     wheel: [] as number[],
     wheelAt: [] as [number, number][],
@@ -94,21 +93,20 @@ function harness() {
     onPairEnd: () => {
       calls.pairEnd += 1;
     },
-    onDoubleTap: (x, y) => {
+    onDoubleTap: ({ x, y }) => {
       calls.doubleTap.push([x, y]);
     },
-    onWheelDolly: (amount, x, y) => {
+    onWheelDolly: (amount, { x, y }) => {
       calls.wheel.push(amount);
       calls.wheelAt.push([x, y]);
     },
     onWheelZoom: (ratio) => {
       calls.zoom.push(ratio);
     },
-    onTap: (x, y, pointerType) => {
+    onTap: ({ x, y }) => {
       calls.tap.push([x, y]);
-      calls.tapBy.push(pointerType);
     },
-    onLongPress: (x, y) => {
+    onLongPress: ({ x, y }) => {
       calls.longPress.push([x, y]);
     },
   };
@@ -394,7 +392,6 @@ test("a single tap asks once no second one came, in NDC, y up", () => {
   expect(calls.tap).toEqual([]);
   elapse(300);
   expect(calls.tap).toEqual([[0.5, 0.5]]);
-  expect(calls.tapBy).toEqual(["touch"]);
   expect(calls.doubleTap).toEqual([]);
 });
 
@@ -420,7 +417,7 @@ test("two taps apart ask twice; a drag right after a tap drops it", () => {
   expect(calls.tap).toHaveLength(2);
 });
 
-test("a click asks at once and says it came from the mouse", () => {
+test("a click asks at once", () => {
   const { fire, calls } = harness();
   const mouse = {
     pointerId: 1,
@@ -430,7 +427,7 @@ test("a click asks at once and says it came from the mouse", () => {
   };
   fire("pointerdown", mouse);
   fire("pointerup", { ...mouse, timeStamp: 10 });
-  expect(calls.tapBy).toEqual(["mouse"]);
+  expect(calls.tap).toEqual([[0.5, 0.5]]);
 });
 
 test("a drag is never a tap, so it cannot start a double tap", () => {

@@ -13,7 +13,8 @@ import { attachKeyboardControls } from "./keyboard-controls";
 import { calmQuery, pageState } from "./page-view";
 import type { PageEventType, PageState } from "./page-view";
 import type { PageEventMessage } from "./scene-protocol";
-import { attachTouchControls } from "./touch-controls";
+import type { Ndc } from "./camera-grip";
+import { attachTouchControls, ndcOf } from "./touch-controls";
 import type { TouchControls, ScenePointer } from "./touch-controls";
 
 /** The canvas the scene draws into, made by the page and styled here. */
@@ -76,21 +77,15 @@ export function attachSceneInput(
   look: LookState
 ): { detach: () => void; lockPointer: TouchControls["lockPointer"] } {
   let hover: { x: number; y: number } | undefined;
-  const aim = (): { x: number; y: number } | undefined => {
-    if (!hover || document.pointerLockElement === canvas) {
-      return undefined;
-    }
-    const r = canvas.getBoundingClientRect();
-    return {
-      x: ((hover.x - r.left) / r.width) * 2 - 1,
-      y: -(((hover.y - r.top) / r.height) * 2 - 1),
-    };
-  };
+  const aim = (): Ndc | undefined =>
+    hover && document.pointerLockElement !== canvas
+      ? ndcOf(canvas, hover.x, hover.y)
+      : undefined;
   // What the mouse points at (hover-mark.ts), a few times a second and
   // only what changed: gone at once when a button goes down or it leaves.
   let telling: ReturnType<typeof setTimeout> | undefined;
   let told = false;
-  const tell = (at: { x: number; y: number } | undefined) => {
+  const tell = (at: Ndc | undefined) => {
     clearTimeout(telling);
     telling = undefined;
     if (at || told) {

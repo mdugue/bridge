@@ -13,6 +13,7 @@ import {
   Uint16BufferAttribute,
 } from "three/webgpu";
 import { float, smoothstep, uniform, uv, vec3, vec4 } from "three/tsl";
+import { clamp } from "@/lib/city/math";
 import type { Xyz } from "@/lib/city/pose";
 import { dataMarkAlpha, dataMarkColour } from "./glass";
 
@@ -98,10 +99,7 @@ export function createGoalRing(
   let level = 0;
   const lay = (at: Xyz) => {
     level = groundAt(at.x, at.z);
-    const radius = Math.min(
-      Math.max(far * RADIUS_SHARE, RADIUS_MIN),
-      RADIUS_MAX
-    );
+    const radius = clamp(far * RADIUS_SHARE, RADIUS_MIN, RADIUS_MAX);
     const lift = LIFT_M + far * LIFT_SHARE;
     for (let i = 0; i < SEGMENTS; i += 1) {
       const turn = (i / SEGMENTS) * Math.PI * 2;

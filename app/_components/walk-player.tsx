@@ -168,7 +168,7 @@ export const WalksList = ({
   onStart: (walk: Walk) => void;
 }) => {
   const walks = useWalks();
-  const { isMobile, setOpenMobile } = useSidebar();
+  const { isMobile, setOpen } = useSidebar();
   if (walks.length === 0) {
     return null;
   }
@@ -185,7 +185,7 @@ export const WalksList = ({
                 onStart(walk);
                 // on a phone the panel is a sheet over the view: out of the way
                 if (isMobile) {
-                  setOpenMobile(false);
+                  setOpen(false);
                 }
               }}
               type="button"
@@ -775,7 +775,7 @@ export const WalkCard = ({
   const [folded, setFolded] = useState(coarse);
   // the visitor's day: the notes for today and the season
   const today = useOnce(visitDay);
-  const { isMobile, openMobile } = useSidebar();
+  const { isMobile, open } = useSidebar();
   const walksUrl = useSceneStatus("site")?.walksUrl ?? null;
   const stop = walk.stops[index];
   const notes = useMemo(
@@ -784,7 +784,7 @@ export const WalkCard = ({
   );
   const { reading, setReading, speech } = useStopReading(stop, notes);
   // the phone's panel sheet covers the scene, and the card with it
-  if (!stop || (isMobile && openMobile)) {
+  if (!stop || (isMobile && open)) {
     return null;
   }
   const last = index === walk.stops.length - 1;

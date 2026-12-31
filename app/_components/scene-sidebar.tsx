@@ -243,12 +243,16 @@ const MinimapCard = ({
   const footprints = useSceneStatus("footprints");
   const status = useSceneStatusStore();
   const subscribePose = useCallback(
-    (onPose: (pose: PlayerPose) => void) =>
-      status.subscribe("pose", (pose) => {
+    (onPose: (pose: PlayerPose) => void) => {
+      const tell = (pose: PlayerPose | null) => {
         if (pose) {
           onPose(pose);
         }
-      }),
+      };
+      // (a still view reports nothing new)
+      tell(status.get("pose"));
+      return status.subscribe("pose", tell);
+    },
     [status]
   );
   // The minimap's overlays are fixed-size canvases, so it needs a pixel count
@@ -439,7 +443,7 @@ const ExploreTab = (props: SceneSidebarProps) => {
     [site, landmarks]
   );
   return (
-    <SceneTabPanel value="erkunden">
+    <SceneTabPanel value="karte">
       <ModelProjection handleRef={handleRef} />
       {info?.terrainBounds && (
         <MinimapCard
@@ -482,7 +486,7 @@ const LookTab = (props: SceneSidebarProps) => {
   const layerRows = siteDataLayers(site.dataLayers);
   const ownLight = RENDER_STYLE_BY_ID[look.style].ownLight?.note ?? null;
   return (
-    <SceneTabPanel value="szene">
+    <SceneTabPanel value="darstellung">
       <SunControls
         day={props.day}
         latLng={latLng}
@@ -540,7 +544,7 @@ const LookTab = (props: SceneSidebarProps) => {
 const MoreTab = (props: SceneSidebarProps) => {
   const { copySnapshot: handleCopySnapshot, handleRef } = props;
   return (
-    <SceneTabPanel value="erweitert">
+    <SceneTabPanel value="mehr">
       <PanelSection title="Mitnehmen">
         <PanelRows>
           <PanelRow
@@ -694,7 +698,7 @@ const SnapshotCodec = ({
 );
 
 export const SceneSidebar = (props: SceneSidebarProps) => {
-  const { isMobile, open, setOpenMobile } = useSidebar();
+  const { isMobile, open, setOpen } = useSidebar();
   const site = useSite();
   return (
     <Sidebar
@@ -719,7 +723,7 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
         {isMobile && (
           <Button
             aria-label="Schließen"
-            onClick={() => setOpenMobile(false)}
+            onClick={() => setOpen(false)}
             size="icon-lg"
             variant="ghost"
           >

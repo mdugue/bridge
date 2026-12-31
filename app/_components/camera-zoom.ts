@@ -9,7 +9,7 @@
 import { Vector3 } from "three/webgpu";
 import type { PerspectiveCamera } from "three/webgpu";
 import { clamp } from "@/lib/city/math";
-import { cameraRay } from "./camera-grip";
+import { cameraRay, CENTRE } from "./camera-grip";
 import type { GripHit, Ndc } from "./camera-grip";
 import type { FpsMovement } from "./fps-movement";
 
@@ -21,8 +21,9 @@ export interface ZoomThreshold {
 
 export interface CameraZoomOptions {
   movement: FpsMovement;
-  /** the first thing along a world ray from the camera; null: the sky */
-  hitAlong: (direction: Vector3) => GripHit | null;
+  /** the first thing along a world ray from the camera; null: the sky.
+   *  `readyOnly`: a building tile not indexed yet is passed over */
+  hitAlong: (direction: Vector3, readyOnly: boolean) => GripHit | null;
   /** ground elevation (world Y) under world (x, z) */
   groundAt: (x: number, z: number) => number;
   /** lands: before `front` where a facade was pushed onto, at `near` where
@@ -74,7 +75,6 @@ const PUSH_REST_S = 1.4;
 
 /** A ray this near straight up or down (squared level part) has no way. */
 const LEVEL_MIN_SQ = 1e-4;
-const CENTRE: Ndc = { x: 0, y: 0 };
 
 export function createCameraZoom(
   camera: PerspectiveCamera,
@@ -120,7 +120,7 @@ export function createCameraZoom(
       return;
     }
     reset();
-    const hit = opts.hitAlong(towards);
+    const hit = opts.hitAlong(towards, false);
     let metres = units * WALK_M;
     if (hit) {
       // the move is the ray's level part (fps-movement.ts)
@@ -147,7 +147,8 @@ export function createCameraZoom(
 
   const fly = (units: number, towards: Vector3) => {
     const p = camera.position;
-    const hit = opts.hitAlong(towards);
+    // (on the way back it only sets the pace, which is worth no stall)
+    const hit = opts.hitAlong(towards, units < 0);
     if (units > 0 && atTheEnd(hit)) {
       if (push(units, "land")) {
         opts.onLand(

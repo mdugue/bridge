@@ -343,7 +343,6 @@ test("a swipe on foot turns further than a slow drag, and coasts on until a hand
   drag(quick.pose, -200, 0, { ms: 100, stillMs: 0 });
   const let_go = quick.pose.getPose().heading;
   expect(let_go).toBeGreaterThan(slow.pose.getPose().heading * 1.5);
-  expect(quick.pose.moving()).toBe(true);
   quick.pose.step(1 / 60);
   const coasting = quick.pose.getPose().heading;
   expect(coasting).toBeGreaterThan(let_go);
@@ -423,11 +422,9 @@ test("Q and E circle the middle of the picture in the air, and N turns it north"
   expect(camera.position.y).toBeCloseTo(GROUND + 150, 6);
   expect(seen(camera, spot).x).toBeCloseTo(0, 3);
   pose.north();
-  expect(pose.moving()).toBe(true);
   settle(pose);
   expect(pose.getPose().heading).toBeCloseTo(0, 6);
   expect(seen(camera, spot).y).toBeCloseTo(0, 3);
-  expect(pose.moving()).toBe(false);
 });
 
 test("Zurück returns to the view before each jump, the latest first", () => {
@@ -811,7 +808,8 @@ test("fly → walk glides down onto the ground and levels the view", () => {
   expect(s.headingDeg).toBeCloseTo(70, 4);
   expect(s.pitchDeg).toBeCloseTo(0, 4);
   // what was still turning when it landed is over
-  expect(pose.moving()).toBe(false);
+  pose.step(1 / 60);
+  expect(pose.getCameraState()).toEqual(s);
 });
 
 test("a drag during the landing looks around without stopping it", () => {
@@ -1356,5 +1354,7 @@ test("with reduced motion a flight round a house ends in a still view", () => {
     { circle: { x: 300, y: GROUND, z: -300 } }
   );
   settle(pose);
-  expect(pose.moving()).toBe(false);
+  const there = pose.getCameraState();
+  pose.step(1 / 60);
+  expect(pose.getCameraState()).toEqual(there);
 });

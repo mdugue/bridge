@@ -32,6 +32,7 @@ import { DEG2RAD, directionOf, headingPitchOf, RAD2DEG } from "@/lib/city/pose";
 import type { CameraState, Xyz } from "@/lib/city/pose";
 import type { ModelStateJson } from "@/lib/city/snapshot";
 import { clamp } from "@/lib/city/math";
+import { CALM_DURATION } from "./camera-flight";
 import { ModelCamera } from "./model-camera";
 import type { MovementMode } from "./fps-movement";
 
@@ -70,9 +71,6 @@ const SWITCH_S = 0.7;
 const TURN_S = 0.35;
 const CENTRE_S = 0.6;
 const SCALE_S = 0.35;
-/** s any of them takes where the visitor asked for reduced motion: over
- *  in the next frame. */
-const CALM_S = 0.001;
 /** CSS px a held key pans per second (Shift: × PAN_FAST). */
 const PAN_PX_PER_S = 520;
 const PAN_FAST = 2.5;
@@ -311,7 +309,7 @@ export function createModelRig(opts: ModelRigOptions): ModelRig {
   };
 
   const lasting = (seconds: number): number =>
-    opts.calm?.() ? CALM_S : seconds;
+    opts.calm?.() ? CALM_DURATION : seconds;
 
   const glideTo = (to: ModelView, duration: number) => {
     if (!view) {

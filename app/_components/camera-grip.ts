@@ -68,6 +68,9 @@ export interface CameraGrip {
   loosen: () => void;
   /** The hand lets go, `stillMs` after it last moved. */
   release: (stillMs: number) => void;
+  /** Turns the view on the spot (rad, + to the left and up), within the
+   *  pitch it may have, never rolled. */
+  turnView: (yaw: number, pitch: number) => void;
   /** What a turn at `at` goes round: what stands there, else what the
    *  middle of the picture looks at, else a point ahead of it. */
   pivotAt: (at: Ndc) => Vector3;
@@ -80,8 +83,6 @@ export interface CameraGrip {
   circle: (pivot: Vector3, rate: number) => void;
   /** Whatever goes on by itself (coasting, a swing, a circle) ends. */
   stop: () => void;
-  /** something goes on by itself */
-  moving: () => boolean;
   /** Advances what goes on by itself by `dt` seconds. */
   step: (dt: number) => void;
 }
@@ -122,7 +123,8 @@ const TILT_CLEARANCE = 3;
 const SKY_PIVOT_M = 300;
 
 const UP = new Vector3(0, 1, 0);
-const CENTRE: Ndc = { x: 0, y: 0 };
+/** The middle of the picture. */
+export const CENTRE: Ndc = { x: 0, y: 0 };
 
 /** Zero velocity at both ends. */
 const smoothStep = (t: number): number => t * t * (3 - 2 * t);
@@ -382,6 +384,7 @@ export function createCameraGrip(
       }
       trail = [];
     },
+    turnView,
     pivotAt,
     orbit,
     swing: (pivot, turn, seconds) => {
@@ -408,7 +411,6 @@ export function createCameraGrip(
       };
     },
     stop,
-    moving: () => running !== null,
     step: (dt) => {
       if (running && !running(dt)) {
         running = null;

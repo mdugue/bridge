@@ -15,7 +15,7 @@ import { HUD_GLASS } from "./hud-glass";
 
 /** What the finger moves: a pale stone on the glass. */
 const THUMB =
-  "absolute inset-0 m-auto rounded-full bg-white/85 shadow-[0_1px_3px_rgb(0_0_0/0.2)] dark:bg-white/55 in-data-dusk:bg-white/55";
+  "absolute inset-0 m-auto rounded-full bg-(--hud-thumb) shadow-[0_1px_3px_rgb(0_0_0/0.2)]";
 
 /** Base diameter in px; the thumb travels within base/2 - thumb/2. */
 const BASE_PX = 104;

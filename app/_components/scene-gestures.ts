@@ -11,7 +11,8 @@ import type { KeyboardActions } from "./keyboard-controls";
 import { ZOOM_IN_KEYS, ZOOM_OUT_KEYS } from "./model-rig";
 import type { ModelRig } from "./model-rig";
 import type { TouchControlsCallbacks } from "./touch-controls";
-import { ORBIT_TILT_PER_PX } from "./camera-grip";
+import { CENTRE, ORBIT_TILT_PER_PX } from "./camera-grip";
+import type { Ndc } from "./camera-grip";
 
 /** ln(zoom ratio) one press of a zoom key, and of the HUD's + or −, goes. */
 const KEY_ZOOM_UNITS = 0.32;
@@ -49,9 +50,9 @@ export function createSceneGestures(
   /** the hand that drags Modell's drawing */
   let hand: "first" | "second" = "first";
 
-  const zoom = (units: number, at?: { x: number; y: number }) => {
+  const zoom = (units: number, at?: Ndc) => {
     if (model.owns()) {
-      model.zoomAt(at ?? model.focusNdc() ?? { x: 0, y: 0 }, Math.exp(units));
+      model.zoomAt(at ?? model.focusNdc() ?? CENTRE, Math.exp(units));
     } else {
       pose.dolly(units, at);
     }
@@ -113,7 +114,7 @@ export function createSceneGestures(
           pose.look(dx, dy);
         }
       },
-      onWheelDolly: (units, x, y) => zoom(units, { x, y }),
+      onWheelDolly: zoom,
       onWheelZoom: (ratio) => {
         if (!model.owns()) {
           pose.zoomBy(ratio);

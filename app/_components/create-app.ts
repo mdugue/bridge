@@ -99,7 +99,7 @@ import { bestStage } from "@/lib/city/layer-stages";
 import type { LayerStage } from "@/lib/city/layer-stages";
 import type { FreeRect } from "@/lib/city/free-view";
 import type { FramedShot } from "@/lib/city/ask-shots";
-import { aimClear, aimInto, freeRect } from "@/lib/city/free-view";
+import { aimInto, freeRect } from "@/lib/city/free-view";
 import type {
   AskTarget,
   FrameContext,
@@ -258,6 +258,7 @@ import {
   traceRequested,
 } from "./stream-timing";
 import { attachInspector } from "./inspector";
+import type { Ndc } from "./camera-grip";
 import type { ScenePointer } from "./touch-controls";
 import { pageView } from "./page-view";
 import type { PageEvent } from "./page-view";
@@ -2370,10 +2371,8 @@ async function bootApp(
   void joinPlate();
   // The ring where a journey ends: built off the frame like the plate.
   const goalRing = createGoalRing((x, z) => {
-    const { x: e, y: n } = worldToEpsg(x, z, offset);
-    return (
-      heightAt(e, n) ?? groundPlate?.heightAt(e, n) ?? siteGround.floor() ?? 0
-    );
+    const at = worldToEpsg(x, z, offset);
+    return siteHeightAt(at.x, at.y) ?? siteGround.floor() ?? 0;
   });
   cleanups.push(goalRing.dispose);
   scene.add(goalRing.mesh);
@@ -3028,25 +3027,23 @@ async function bootApp(
     probe.clear();
     plateAsk.ask(null, null);
   };
+  /** A subject's triangles, their box (world) and what a framing aims at. */
+  const placeOf = (subject: OutlineSubject | null) => {
+    const shape = outlineShape(subject);
+    const positions = shape && "positions" in shape ? shape.positions : null;
+    const box = positions && boundsTarget(positions);
+    if (!(positions && box)) {
+      return null;
+    }
+    const { x, y } = worldToEpsg(box.x, box.z, offset);
+    const target: AskTarget = { x, y, z: box.foot, h: box.h, r: box.r };
+    return { box, positions, target };
+  };
   const pickTargets = (): (AskTarget & { pick: number })[] =>
     probe.subjects().flatMap((subject, pick) => {
-      const shape = outlineShape(subject);
-      const b =
-        shape && "positions" in shape ? boundsTarget(shape.positions) : null;
-      if (!b) {
-        return [];
-      }
-      const e = worldToEpsg(b.x, b.z, offset);
-      return [{ x: e.x, y: e.y, z: b.foot, h: b.h, r: b.r, pick }];
+      const place = placeOf(subject);
+      return place ? [{ ...place.target, pick }] : [];
     });
-  const activeShape = () => {
-    const shape = outlineShape(probe.subjects()[probe.picks().active] ?? null);
-    const box =
-      shape && "positions" in shape ? boundsTarget(shape.positions) : null;
-    return shape && "positions" in shape && box
-      ? { box, positions: shape.positions }
-      : null;
-  };
   const removePick = (index: number) => {
     probe.remove(index);
     report();
@@ -3102,12 +3099,8 @@ async function bootApp(
     pickPending(!add, true);
   };
   /** Modell: centres the picture on the ground under a screen point. */
-  const centreAt = (ndcX: number, ndcY: number) => {
-    const reach = setPickRay(
-      tapRaycaster,
-      { x: ndcX, y: ndcY },
-      modelRig.current()
-    );
+  const centreAt = (at: Ndc) => {
+    const reach = setPickRay(tapRaycaster, at, modelRig.current());
     const t = groundAlong(tapRaycaster, reach);
     if (t !== null) {
       const p = tapRaycaster.ray.at(t, new Vector3());
@@ -3122,24 +3115,24 @@ async function bootApp(
     // A click or a tap asks what is there (a drag moves the view, a double
     // one glides there, ADR 0042). Shift, or the card's *Mehrere*, adds it
     // to what is picked, or takes it out again.
-    onTap: (ndcX, ndcY, _pointerType, shift) => {
-      inquireAt({ x: ndcX, y: ndcY }, shift === true || addingPicks);
+    onTap: (at, shift) => {
+      inquireAt(at, shift === true || addingPicks);
     },
     // A finger or a pen held still asks too.
-    onLongPress: (ndcX, ndcY) => {
-      inquireAt({ x: ndcX, y: ndcY }, addingPicks);
+    onLongPress: (at) => {
+      inquireAt(at, addingPicks);
     },
     onHover: hoverMark.point,
-    onDoubleTap: (ndcX, ndcY) => {
+    onDoubleTap: (at) => {
       if (modelRig.owns()) {
-        centreAt(ndcX, ndcY);
+        centreAt(at);
         return;
       }
       // Glide to the tapped spot on the terrain — or, when a building is
       // in front of it, to the foot of the building on this side (the
       // pose sets a spot inside one out beside it). In the air the glide
       // goes part of the way along the line of sight (camera-pose.ts).
-      tapRaycaster.setFromCamera(new Vector2(ndcX, ndcY), camera);
+      tapRaycaster.setFromCamera(new Vector2(at.x, at.y), camera);
       // The ground first: no building tile past it needs its BVH for this
       // (`nearestCityHit` builds the ones the ray reaches before).
       const groundDist = groundAlong(tapRaycaster, 6000);
@@ -3551,7 +3544,7 @@ async function bootApp(
   const demolishAtCrosshair = () => demolishAt();
   /** The open card's building: gone, and its card with it. */
   const demolishPick = () => {
-    const { active, picks } = probe.picks();
+    const { active } = probe.picks();
     const subject = probe.subjects()[active];
     const [part] = subject && "building" in subject ? subject.building : [];
     const [object] = part?.objects ?? [];
@@ -3559,11 +3552,7 @@ async function bootApp(
       return;
     }
     demolish(part.layer, object);
-    if (picks.length > 1) {
-      removePick(active);
-    } else {
-      clearInquiry();
-    }
+    removePick(active);
   };
 
   // The keys (keyboard-controls.ts on the page): `I` and `R` act under
@@ -4774,31 +4763,30 @@ async function bootApp(
   // The open card's views of its thing (inquiry-card.tsx): framed like an
   // answer's places, from the side the visitor sees it from now.
   const viewPick: SceneApp["viewPick"] = (how) => {
-    const shown = activeShape();
+    const { active } = probe.picks();
+    const shown = placeOf(probe.subjects()[active] ?? null);
     if (!shown || modelRig.owns()) {
       return;
     }
     wakeStill();
-    const { x, z, foot, h, r } = shown.box;
+    const { x, z, foot, h } = shown.box;
     if (how === "front") {
-      const at = worldToEpsg(x, z, offset);
-      const [square] = facingOf([{ x: at.x, y: at.y, r }]) ?? [];
+      const body = pickBody(active);
       pose.standBefore(
         {
           x,
           z,
           height: h,
           wallAt: wallsRound(shown.positions, x, z),
-          square: square === undefined ? undefined : square * DEG2RAD,
+          square: body ? squareHeadings(body.u)[0] * DEG2RAD : undefined,
         },
-        (view) => aimClear(view, freeRect(covers), camera.aspect)
+        (view) => aimInto(view, freeRect(covers), camera.aspect)
       );
       return;
     }
-    const at = worldToEpsg(x, z, offset);
     const here = viewPose();
     const framed = frameView(
-      [{ x: at.x, y: at.y, z: foot, h, r }],
+      [shown.target],
       { x: here.epsgX, y: here.epsgY },
       null,
       how === "above" ? "oben" : undefined

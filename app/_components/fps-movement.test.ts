@@ -299,12 +299,10 @@ test("with an ease the keys start and stop softly, and rest ends it at once", ()
   expect(z - camera.position.z).toBeCloseTo(9 / 60, 3);
   movement.release("KeyW");
   movement.update(1 / 60);
-  expect(movement.moving()).toBe(true);
   movement.rest();
   const stopped = camera.position.z;
   movement.update(1 / 60);
   expect(camera.position.z).toBe(stopped);
-  expect(movement.moving()).toBe(false);
 });
 
 test("sinking in fly mode stops at eye height above the ground", () => {
@@ -360,7 +358,7 @@ test("flying is slow near the ground and fast high above it", () => {
 
 test("a dolly eases out along the ground on foot, walls stopping it like a step", () => {
   const { camera, movement } = rig();
-  movement.dolly(10);
+  movement.dolly(10, new Vector3(0, 0, -1));
   movement.update(1 / 60);
   // Eased: the first frame covers a slice, not the whole push.
   expect(camera.position.z).toBeLessThan(0);
@@ -372,22 +370,23 @@ test("a dolly eases out along the ground on foot, walls stopping it like a step"
   expect(camera.position.y).toBeCloseTo(EYE, 5);
 
   const blocked = rig({ resolveStep: () => new Vector3() });
-  blocked.movement.dolly(10);
+  blocked.movement.dolly(10, new Vector3(0, 0, -1));
   blocked.movement.update(1);
   expect(blocked.camera.position.z).toBeCloseTo(0, 5);
 });
 
-test("a dolly in the air follows the view, and a mode switch drops what is left", () => {
+test("a dolly in the air runs down its line, and a mode switch drops what is left", () => {
   const { camera, movement } = rig();
   camera.position.y = 100;
   camera.lookAt(0, 0, -100); // 45° down, facing −Z
   movement.setMode("fly");
-  movement.dolly(20);
+  const line = camera.getWorldDirection(new Vector3());
+  movement.dolly(20, line);
   movement.update(10);
   expect(camera.position.z).toBeCloseTo(-20 * Math.SQRT1_2, 5);
   expect(camera.position.y).toBeCloseTo(100 - 20 * Math.SQRT1_2, 5);
 
-  movement.dolly(20);
+  movement.dolly(20, line);
   movement.setMode("walk");
   movement.setMode("fly");
   const { z } = camera.position;

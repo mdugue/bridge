@@ -22,7 +22,8 @@ import {
 import { useEffect, useRef } from "react";
 import { useSidebar } from "@/components/ui/sidebar";
 import { towardCompass } from "@/lib/city/compass";
-import { shortestTurnDeg, windShort } from "@/lib/city/needle";
+import { headingDelta } from "@/lib/city/model-view";
+import { windShort } from "@/lib/city/needle";
 import { Rail, RailButton, RailGroup } from "./hud-rail";
 import type { useLiveMode } from "./live-mode";
 import type { useLocateMe } from "./locate-button";
@@ -40,7 +41,7 @@ export const MenuRail = ({
   /** the scene is up, and nothing of a phone's covers it */
   ready: boolean;
 }) => {
-  const { isMobile, open, openMobile, toggleSidebar } = useSidebar();
+  const { isMobile, open, toggleSidebar } = useSidebar();
   return (
     <Rail end="top">
       {/* In a short window's row *Erkunden* keeps the corner, so the press
@@ -57,7 +58,7 @@ export const MenuRail = ({
           icon={MapIcon}
           label="Erkunden"
           onPress={toggleSidebar}
-          pressed={isMobile ? openMobile : open}
+          pressed={open}
           title="Karte, Orte, Licht, Bildstil und Werkzeuge (⌘B)"
         />
         {ready && (
@@ -215,7 +216,7 @@ const Compass = ({
   const shown = useRef(0);
   // the short way round: from 359° to 1° it is two degrees, not a turn
   useEffect(() => {
-    shown.current += shortestTurnDeg(shown.current, -heading);
+    shown.current += headingDelta(shown.current, -heading);
     needle.current?.style.setProperty("rotate", `${shown.current}deg`);
   }, [heading]);
   const wind = towardCompass(heading);

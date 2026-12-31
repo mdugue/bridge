@@ -122,15 +122,14 @@
 
 /* --- method badges ---------------------------------------------------------- */
 
-/* How the viewer came by a statement (lib/city/methods.ts), the inquiry
-   card's badges: solid for the deterministic two, dashed for the inferred
-   two. Tailwind's slate, teal, amber and violet, as the card has them. */
+/* How the viewer came by a statement (lib/city/methods.ts), in the text's
+   own size; the colours are the inquiry card's too (ui.css). */
 .typeset-wissen .method-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.2em;
   padding: 0.05em 0.5em 0.05em 0.4em;
-  border: 1px solid;
+  border-width: 1px;
   border-radius: 999px;
   font-size: 0.72em;
   font-weight: 600;
@@ -142,32 +141,6 @@
 
 .typeset-wissen .method-badge > span {
   font-weight: 700;
-}
-
-/* Each method's tone, mixed into the page's paper and ink, so that a badge
-   is as quiet on a dark page as on a light one. */
-.typeset-wissen .method-badge[data-method] {
-  border-color: color-mix(in oklab, var(--tone) 50%, var(--background));
-  background: color-mix(in oklab, var(--tone) 7%, var(--background));
-  color: color-mix(in oklab, var(--tone) 65%, var(--foreground));
-}
-
-.typeset-wissen .method-badge[data-method="taken"] {
-  --tone: oklch(0.6 0.04 257);
-}
-
-.typeset-wissen .method-badge[data-method="computed"] {
-  --tone: oklch(0.6 0.11 185);
-}
-
-.typeset-wissen .method-badge[data-method="detected"] {
-  --tone: oklch(0.7 0.16 75);
-  border-style: dashed;
-}
-
-.typeset-wissen .method-badge[data-method="assumed"] {
-  --tone: oklch(0.6 0.2 293);
-  border-style: dashed;
 }
 
 /* --- diagrams --------------------------------------------------------------- */

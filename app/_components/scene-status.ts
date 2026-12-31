@@ -2,8 +2,8 @@
  * The scene's status as the HUD shows it: one store of slices
  * (lib/city/slice-store.ts) that the scene's reports write and each widget
  * reads its own slice of — the loading screen and the pill the stages, the
- * Erweitert tab's counters the stats and the frame rate, Modell's panel and
- * instruments its view, the data layers' lines their status. A report
+ * *Mehr* tab's counters the stats and the frame rate, Modell's panel,
+ * the compass and the scale bar its view, the data layers' lines their status. A report
  * re-renders the widgets that show it, not the whole HUD (plan 074, part D).
  *
  * The scene's side is unchanged: `sceneReports` turns the store into the
@@ -46,7 +46,7 @@ export interface StageProgress {
   skipped: SkippedStages;
 }
 
-/** The counters the Erweitert tab shows of the scene's stats. */
+/** The counters the *Mehr* tab shows of the scene's stats. */
 export type HudStats = Pick<
   CityWalkStats,
   "buildingCount" | "gpuMegabytes" | "terrainVertexCount"
@@ -150,7 +150,7 @@ export const afterTask = (flush: () => void): void => {
 
 /**
  * A new store. The reports that are rebuilt on every tick (the counters,
- * Modell's view, the data layers' lines) count as unchanged when their
+ * the pose, Modell's view, the data layers' lines) count as unchanged when their
  * numbers are: a scene standing still re-renders nothing.
  */
 export function createSceneStatus(
@@ -159,6 +159,7 @@ export function createSceneStatus(
   return createSliceStore(INITIAL, {
     equals: {
       stats: dataEqual,
+      pose: dataEqual,
       modelView: dataEqual,
       tramStatus: dataEqual,
       trafficHour: dataEqual,

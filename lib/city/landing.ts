@@ -6,6 +6,7 @@
  * DOM: the scene answers what is free and how far one sees
  * (camera-pose.ts).
  */
+import { clamp } from "./math";
 import { DEG2RAD } from "./pose";
 
 /** What the landing asks the city. */
@@ -126,7 +127,7 @@ export function placeBefore(
 ): LandingSpot | null {
   const turnWeight = front.height ? TURN_WEIGHT_BUILDING : TURN_WEIGHT;
   const airWeight = front.height ? AIR_WEIGHT_BUILDING : AIR_WEIGHT;
-  const off = Math.min(Math.max((front.height ?? 0) / FRONT_HIGH_M, 1), 2);
+  const off = clamp((front.height ?? 0) / FRONT_HIGH_M, 1, 2);
   // the way out from a side is the way that looks onto it, turned round
   const start = (front.square ?? 0) + Math.PI / 2;
   const places: (LandingSpot & { score: number })[] = [];

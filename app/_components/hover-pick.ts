@@ -4,7 +4,7 @@
  * the click would mean, stands before it; nor a building that fills the
  * view, whose outline would run round the screen.
  */
-import { Raycaster, Vector3 } from "three/webgpu";
+import { Box3, Raycaster } from "three/webgpu";
 import type {
   Camera,
   OrthographicCamera,
@@ -39,21 +39,14 @@ export interface HoverPickDeps {
 
 /** How much of the view's height the triangles' height or breadth takes. */
 function shareOfView(positions: Float32Array, camera: Camera): number {
-  const min = new Vector3(Infinity, Infinity, Infinity);
-  const max = new Vector3(-Infinity, -Infinity, -Infinity);
-  const p = new Vector3();
-  for (let i = 0; i < positions.length; i += 3) {
-    p.fromArray(positions, i);
-    min.min(p);
-    max.max(p);
-  }
-  const size = min.distanceTo(max);
+  const box = new Box3().setFromArray(positions);
+  const size = box.min.distanceTo(box.max);
   const view = camera as OrthographicCamera | PerspectiveCamera;
   if ("isOrthographicCamera" in view) {
     return size / ((view.top - view.bottom) / view.zoom);
   }
   // the distance to the box, not to its middle: 0 inside it
-  const near = p.copy(view.position).clamp(min, max).distanceTo(view.position);
+  const near = box.distanceToPoint(view.position);
   const half = Math.tan((view.getEffectiveFOV() * Math.PI) / 360);
   return near > 0 ? size / (2 * half * (near + size / 2)) : Infinity;
 }
@@ -65,11 +58,14 @@ export function createHoverPick(
   ray.firstHitOnly = true;
   return (at) => {
     const camera = deps.camera();
-    const reach = setPickRay(ray, at, camera);
-    ray.far = deps.groundAlong(ray, reach) ?? reach;
+    ray.far = setPickRay(ray, at, camera);
     const found = nearestCityHit(ray, deps.cities(), false);
     const ids = found?.layer.mesh.geometry.getAttribute("featureId");
     if (!(found?.hit.face && ids)) {
+      return null;
+    }
+    // (the ground after the building: its march is the dearer question)
+    if (deps.groundAlong(ray, found.hit.distance) !== null) {
       return null;
     }
     const thing = deps.thingBefore(ray, found.hit.distance);

@@ -12,7 +12,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useCoarsePointer } from "./use-coarse-pointer";
@@ -331,7 +331,7 @@ const OffsiteDialog = ({
   locate: ReturnType<typeof useLocateMe>;
   onTab: (tab: SceneTabId) => void;
 }) => {
-  const { isMobile, setOpen, setOpenMobile } = useSidebar();
+  const { setOpen } = useSidebar();
   const handleDismiss = locate.dismissOffsite;
   // mounted from the first off-site fix on, so it can fade out when closed
   if (!useLatch(locate.offsite !== null)) {
@@ -342,12 +342,8 @@ const OffsiteDialog = ({
       offsite={locate.offsite}
       onClose={handleDismiss}
       onShowMap={() => {
-        onTab("erkunden");
-        if (isMobile) {
-          setOpenMobile(true);
-        } else {
-          setOpen(true);
-        }
+        onTab("karte");
+        setOpen(true);
       }}
       onTravel={(view) => {
         handleRef.current?.flyToViewpoint(view);
@@ -397,9 +393,9 @@ function standsAt(h: CityWalkHandle, view: ViewpointGeometry): boolean {
 }
 
 /**
- * The loading screen inside the shell: the panel is open over it on a
- * desktop, so its text keeps clear of the panel, and a place picked there
- * is named — the scene starts at it.
+ * The loading screen inside the shell: opened over it on a desktop, the
+ * panel leaves its text room, and a place picked there is named — the
+ * scene starts at it.
  */
 const ShellLoadScreen = (props: {
   destination?: string;
@@ -861,7 +857,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   };
   const [snapshotText, setSnapshotText] = useState("");
   const [snapshotMsg, setSnapshotMsg] = useState<string | null>(null);
-  const [tab, setTab] = useState<SceneTabId>("erkunden");
+  const [tab, setTab] = useState<SceneTabId>("karte");
   const [rememberedView, setRememberedView] =
     useState<ViewpointGeometry | null>(null);
   // A place picked while the scene loads: the boot starts over there.
@@ -1272,23 +1268,16 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   return (
     <SceneStatusContext value={sceneStatus}>
       <SidebarProvider
-        className="relative h-full overflow-hidden"
-        // Closed at first: the city comes first, *Erkunden* opens the
-        // panel (ADR 0071). It opens left of the rail, `--hud-rail` wide.
-        defaultOpen={false}
-        style={
-          {
-            "--hud-rail": "5.5rem",
-            "--sidebar-width": "21.5rem",
-          } as CSSProperties
-        }
+        // `--stack-w`: the cards' column at the left, which Frag die Stadt's
+        // question stands beside (ask-stage.ts)
+        className="relative h-full overflow-hidden [--stack-w:min(22rem,100%-var(--right-room)-2rem)] lg:[--stack-w:min(28rem,100%-2rem)] 2xl:[--stack-w:32rem]"
       >
         {/* Scene is full-bleed and never resized by the sidebar (which overlays
           it), so toggling the panel can't flash the canvas. */}
         {/* No text selection or callout over the scene: a long press asks a
           building (ADR 0042), it must not also mark the HUD's text. Its own
           stacking context (isolate): the loading screen covers the scene,
-          never the panel, which is open while the city loads. The cards
+          never the panel. The cards
           that stop the page (a failed boot, a lost GPU, the crash report)
           stand outside it, over the panel too. */}
         <div
@@ -1688,9 +1677,9 @@ const InquiryPanel = ({
         </>
       ) : (
         <div
-          // Frag die Stadt's question stands beside this column (its
-          // ASK_DOCK takes these widths): neither moves for the other
-          className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-[min(22rem,calc(100%-var(--right-room)-2rem))] flex-col items-stretch gap-2 lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem]"
+          // Frag die Stadt's question stands beside this column: neither
+          // moves for the other
+          className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-(--stack-w) flex-col items-stretch gap-2"
         >
           {stack(card)}
           {strip}

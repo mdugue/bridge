@@ -1,4 +1,4 @@
-import { Euler, Vector3 } from "three/webgpu";
+import { Vector3 } from "three/webgpu";
 import type { PerspectiveCamera } from "three/webgpu";
 import { epsgToWorld, worldToEpsg } from "@/lib/city/ground-clamp";
 import type { RecenterOffset } from "@/lib/city/ground-clamp";
@@ -20,11 +20,12 @@ import {
   nearestFree,
   ROOF_CLEARANCE,
 } from "@/lib/city/clearance";
+import { clamp } from "@/lib/city/math";
 import { openHeading, placeBefore } from "@/lib/city/landing";
 import type { LandingFront, LandingProbe } from "@/lib/city/landing";
 import { createCameraFlight } from "./camera-flight";
-import type { FlightTarget, GlideOptions } from "./camera-flight";
-import { createCameraGrip } from "./camera-grip";
+import type { FlightShape, FlightTarget, GlideOptions } from "./camera-flight";
+import { CENTRE, createCameraGrip } from "./camera-grip";
 import type { GripHit, GripStep, Ndc } from "./camera-grip";
 import { createCameraZoom } from "./camera-zoom";
 import type { ZoomThreshold } from "./camera-zoom";
@@ -121,10 +122,7 @@ const TRAVEL_MIN = 0.8;
 const TRAVEL_MAX = 2.6;
 /** How long the glide over `metres` takes (s). */
 const travelSeconds = (metres: number) =>
-  Math.min(
-    Math.max(TRAVEL_BASE + metres * TRAVEL_S_PER_M, TRAVEL_MIN),
-    TRAVEL_MAX
-  );
+  clamp(TRAVEL_BASE + metres * TRAVEL_S_PER_M, TRAVEL_MIN, TRAVEL_MAX);
 /** …bowing up by this share of the distance on foot (a hop, not a flight). */
 const TRAVEL_ARC_RATIO = 0.06;
 const TRAVEL_MAX_ARC = 25;
@@ -181,8 +179,22 @@ export interface CameraPoseOptions {
 
 /** m — how far a dolly's ray looks for something to head for. */
 const DOLLY_RAY_FAR = 6000;
-/** The view's centre in NDC. */
-const CENTRE: Ndc = { x: 0, y: 0 };
+
+/** What a glide under way means here; camera-flight.ts only flies it. */
+interface Journey {
+  /** A drag looks about rather than stopping it in mid-air: a landing, a
+   *  take-off, a trip on foot, a told walk's. */
+  look: boolean;
+  /** it changes the ground (a landing, a take-off): the rest of the zoom
+   *  that set it off is spent */
+  switching?: boolean;
+  /** the spot on the ground it goes to, for the ring there (goal-ring.ts) */
+  goal?: Xyz;
+  /** the mode it settles into on the frame it lands */
+  mode?: MovementMode;
+  /** what the camera circles once it has landed */
+  circle?: Vector3;
+}
 
 export interface CameraPose {
   /** Restores a camera pose captured by getCameraState (snapshot replay). */
@@ -211,8 +223,6 @@ export interface CameraPose {
   /** Turns the view north: on foot on the spot, in the air round what the
    *  middle of the picture looks at. */
   north: () => void;
-  /** Something moves the camera: a glide, a drag coasting out, a key. */
-  moving: () => boolean;
   /** Drops a scenic glide in progress — the player took the wheel. */
   cancelGlide: () => void;
   /**
@@ -354,25 +364,16 @@ export function createCameraPose(
   });
   const calm = opts.calm ?? (() => false);
   const flight = createCameraFlight(camera, calm);
-  /** The mode a scenic glide settles into on the frame it lands. */
-  let pendingMode: MovementMode | null = null;
-  /** What the camera circles once the glide has landed. */
-  let pendingCircle: Vector3 | null = null;
-  /**
-   * A drag looks about in this glide rather than stopping it in mid-air:
-   * a landing, a take-off, a trip on foot, a told walk's.
-   */
-  let lookAbout = false;
-  /** the glide changes the ground (a landing, a take-off): the rest of the
-   *  zoom that set it off is spent */
-  let switching = false;
-  /** this pinch has landed or taken off: its fingers must lift first */
-  let pinchSpent = false;
-  /** what two fingers hold; null until they turn or tilt */
-  let pairAt: Ndc = CENTRE;
-  let pairPivot: Vector3 | null = null;
-  /** how far they have turned since they came down (rad) */
-  let pairTurn = 0;
+  let journey: Journey | null = null;
+  /** Two fingers: where they came down, what they turn round (null until
+   *  they do), how far they have turned (rad), and whether they landed or
+   *  took off, so must lift first. */
+  let pair = {
+    at: CENTRE,
+    pivot: null as Vector3 | null,
+    spent: false,
+    turn: 0,
+  };
   /** what Q and E circle while held, and how fast now */
   let keyPivot: Vector3 | null = null;
   let keyCircle = 0;
@@ -382,7 +383,6 @@ export function createCameraPose(
   /** world x/z the camera eases towards in live mode */
   let followPos: { x: number; z: number } | null = null;
   const dir = new Vector3();
-  const euler = new Euler(0, 0, 0, "YXZ");
 
   // where a tile's terrain has not landed, the plate's coarse ground,
   // then the lowest terrain so far
@@ -467,17 +467,21 @@ export function createCameraPose(
     };
   };
 
-  const cameraState = (): CameraState => {
+  /** The view's compass heading and pitch, in degrees. */
+  const aimDeg = (): { headingDeg: number; pitchDeg: number } => {
     camera.getWorldDirection(dir);
     const { heading, pitch } = headingPitchOf(dir);
+    return { headingDeg: heading * RAD2DEG, pitchDeg: pitch * RAD2DEG };
+  };
+
+  const cameraState = (): CameraState => {
     const { x, y, z } = camera.position;
     const epsg = worldToEpsg(x, z, offset);
     return {
       mode: movement.getMode(),
       pos: { x, y, z },
       epsg: { x: epsg.x, y: epsg.y },
-      headingDeg: heading * RAD2DEG,
-      pitchDeg: pitch * RAD2DEG,
+      ...aimDeg(),
       fov: camera.fov,
     };
   };
@@ -495,11 +499,7 @@ export function createCameraPose(
 
   const cancelGlide = () => {
     flight.cancel();
-    pendingMode = null;
-    pendingCircle = null;
-    lookAbout = false;
-    switching = false;
-    goal = null;
+    journey = null;
     grip.stop();
   };
 
@@ -559,30 +559,29 @@ export function createCameraPose(
     },
   });
 
-  /** The view's compass heading and pitch, in degrees. */
-  const aimDeg = (): { headingDeg: number; pitchDeg: number } => {
-    camera.getWorldDirection(dir);
-    const { heading, pitch } = headingPitchOf(dir);
-    return { headingDeg: heading * RAD2DEG, pitchDeg: pitch * RAD2DEG };
-  };
-
-  /** the spot on the ground the player's own glide goes to, for the ring
-   *  there (goal-ring.ts) */
-  let goal: Xyz | null = null;
-
-  /** Starts one of the player's own glides; `look`: see lookAbout. */
+  /** Starts a glide, and says how long it takes (s). */
   const glideTo = (
     target: FlightTarget,
-    look: boolean,
-    shape?: { arc: number; duration: number }
-  ) => {
-    flight.start(target, glideFloor, shape);
-    lookAbout = look;
+    next: Journey,
+    shape?: FlightShape
+  ): number => {
+    const seconds = flight.start(target, glideFloor, shape);
+    journey = next;
     // A pinch still coasting would otherwise resume once the glide lands,
     // and a hand still down would pull the camera back to what it held.
     movement.rest();
     zoom.reset();
     grip.loosen();
+    return seconds;
+  };
+
+  /** How a trip over to `to` flies; on foot a hop. */
+  const tripTo = (to: Xyz, onFoot: boolean): FlightShape => {
+    const way = camera.position.distanceTo(to);
+    return {
+      arc: onFoot ? Math.min(way * TRAVEL_ARC_RATIO, TRAVEL_MAX_ARC) : 0,
+      duration: travelSeconds(way),
+    };
   };
 
   /** The view now, for *Zurück*: called before a jump. */
@@ -669,50 +668,39 @@ export function createCameraPose(
       keepClear(true);
       return;
     }
-    const p = camera.position;
-    const drop = Math.hypot(
-      p.x - target.pos.x,
-      p.y - target.pos.y,
-      p.z - target.pos.z
+    const drop = camera.position.distanceTo(target.pos);
+    glideTo(
+      target,
+      { goal: target.pos, look: true, switching: true },
+      {
+        arc: 0,
+        duration: Math.min(
+          LANDING_BASE + LANDING_S_PER_SQRT_M * Math.sqrt(drop),
+          LANDING_MAX
+        ),
+      }
     );
-    glideTo(target, true, {
-      arc: 0,
-      duration: Math.min(
-        LANDING_BASE + LANDING_S_PER_SQRT_M * Math.sqrt(drop),
-        LANDING_MAX
-      ),
-    });
-    goal = target.pos;
-    switching = true;
   };
 
   /** Down before a building, or on foot over to it. */
   const standBefore: CameraPose["standBefore"] = (front, aim) => {
-    cancelGlide();
-    endFollow();
+    takeWheel();
     const place = beforeFront(front);
     if (!place) {
       return;
     }
     remember();
     const target = { ...place, ...aim?.(place) };
-    const p = camera.position;
-    const way = Math.hypot(
-      p.x - target.pos.x,
-      p.y - target.pos.y,
-      p.z - target.pos.z
-    );
     const fromAir = movement.getMode() === "fly";
     if (fromAir) {
       movement.setMode("walk");
       opts.onModeChange?.("walk");
     }
-    glideTo(target, true, {
-      arc: Math.min(way * TRAVEL_ARC_RATIO, TRAVEL_MAX_ARC),
-      duration: travelSeconds(way),
-    });
-    goal = target.pos;
-    switching = fromAir;
+    glideTo(
+      target,
+      { goal: target.pos, look: true, switching: fromAir },
+      tripTo(target.pos, true)
+    );
   };
 
   /**
@@ -744,10 +732,9 @@ export function createCameraPose(
         pitchDeg: TAKEOFF_PITCH_DEG,
         fov: camera.fov,
       },
-      true,
+      { look: true, switching: true },
       { arc: 0, duration: TAKEOFF_DURATION }
     );
-    switching = true;
   };
 
   /**
@@ -821,12 +808,11 @@ export function createCameraPose(
 
   /** Eases the view towards the phone's aim by one step of `dt` seconds. */
   const followStep = (aim: FollowAim, dt: number) => {
-    camera.getWorldDirection(dir);
-    const now = headingPitchOf(dir);
+    const now = aimDeg();
     const t = 1 - Math.exp(-dt / FOLLOW_TAU);
-    const heading = easeAngleDeg(now.heading * RAD2DEG, aim.headingDeg, t);
+    const heading = easeAngleDeg(now.headingDeg, aim.headingDeg, t);
     const pitch = clampPitch(
-      (now.pitch * RAD2DEG + (aim.pitchDeg - now.pitch * RAD2DEG) * t) * DEG2RAD
+      (now.pitchDeg + (aim.pitchDeg - now.pitchDeg) * t) * DEG2RAD
     );
     lookAlong(heading * DEG2RAD, pitch);
   };
@@ -847,44 +833,46 @@ export function createCameraPose(
     }
   };
 
-  /** A drag or a look: the glide under way stops, or carries on and lets
-   *  the player look about (`lookAbout`). */
-  const takeView = () => {
-    if (lookAbout) {
-      flight.releaseLook();
-    } else {
-      cancelGlide();
-    }
+  /** The player takes the wheel: the glide and live mode end. */
+  const takeWheel = () => {
+    cancelGlide();
     endFollow();
+  };
+
+  /** A drag or a look: the glide under way stops, or carries on and lets
+   *  the player look about (`Journey.look`). */
+  const takeView = () => {
+    if (journey?.look) {
+      flight.releaseLook();
+      endFollow();
+    } else {
+      takeWheel();
+    }
   };
 
   /** Yaw/pitch the view by radians; the player took the wheel. */
   const rotate = (yaw: number, pitch: number) => {
     takeView();
-    euler.setFromQuaternion(camera.quaternion);
-    euler.y += yaw;
-    euler.x = clampPitch(euler.x + pitch);
-    euler.z = 0;
-    camera.quaternion.setFromEuler(euler);
+    grip.turnView(yaw, pitch);
   };
 
   const zoom = createCameraZoom(camera, {
     movement,
     groundAt: groundWorld,
-    hitAlong: (towards) => hitAlong(towards, false),
+    hitAlong,
     onLand: (at) => {
-      pinchSpent = true;
+      pair.spent = true;
       setMovementMode("walk", at);
     },
     onLift: () => {
-      pinchSpent = true;
+      pair.spent = true;
       setMovementMode("fly");
     },
     onThreshold: opts.onThreshold,
   });
 
   const dolly = (amount: number, at?: Ndc) => {
-    if (amount === 0 || !Number.isFinite(amount) || switching) {
+    if (amount === 0 || !Number.isFinite(amount) || journey?.switching) {
       return;
     }
     cancelGlide();
@@ -902,8 +890,7 @@ export function createCameraPose(
   };
 
   const travelTo = (point: Xyz) => {
-    cancelGlide();
-    endFollow();
+    takeWheel();
     remember();
     const p = camera.position;
     const aim = aimDeg();
@@ -922,7 +909,6 @@ export function createCameraPose(
           y: p.y + (point.y - p.y) * FLY_TRAVEL_SHARE,
           z: p.z + (point.z - p.z) * FLY_TRAVEL_SHARE,
         });
-    const dist = Math.hypot(pos.x - p.x, pos.y - p.y, pos.z - p.z);
     glideTo(
       {
         pos,
@@ -932,18 +918,13 @@ export function createCameraPose(
         pitchDeg: walking ? 0 : aim.pitchDeg,
         fov: camera.fov,
       },
-      walking,
-      {
-        arc: walking ? Math.min(dist * TRAVEL_ARC_RATIO, TRAVEL_MAX_ARC) : 0,
-        duration: travelSeconds(dist),
-      }
+      { goal: walking ? pos : point, look: walking },
+      tripTo(pos, walking)
     );
-    goal = walking ? pos : point;
   };
 
   const glideToSpot = (epsgX: number, epsgY: number) => {
-    cancelGlide();
-    endFollow();
+    takeWheel();
     remember();
     const p = camera.position;
     const w = epsgToWorld(epsgX, epsgY, offset);
@@ -958,9 +939,8 @@ export function createCameraPose(
         pitchDeg: walking ? 0 : aim.pitchDeg,
         fov: camera.fov,
       },
-      walking
+      { goal: { x: w.x, y: ground, z: w.z }, look: walking }
     );
-    goal = { x: w.x, y: ground, z: w.z };
   };
 
   const back = () => {
@@ -968,8 +948,7 @@ export function createCameraPose(
     if (!to) {
       return;
     }
-    cancelGlide();
-    endFollow();
+    takeWheel();
     settle("fly");
     glideTo(
       {
@@ -978,24 +957,19 @@ export function createCameraPose(
         pitchDeg: to.pitchDeg,
         fov: to.fov,
       },
-      false
+      { look: false, mode: to.mode }
     );
-    pendingMode = to.mode;
     opts.onBack?.(views.length > 0);
   };
 
   const north = () => {
-    cancelGlide();
-    endFollow();
-    camera.getWorldDirection(dir);
-    const { heading } = headingPitchOf(dir);
-    // the shorter way round
-    const turn = Math.atan2(Math.sin(heading), Math.cos(heading));
+    takeWheel();
     grip.swing(
       movement.getMode() === "walk"
         ? camera.position.clone()
         : grip.pivotAt(CENTRE),
-      turn,
+      // (−180…180: the shorter way round)
+      aimDeg().headingDeg * DEG2RAD,
       NORTH_S
     );
   };
@@ -1043,8 +1017,7 @@ export function createCameraPose(
     // the GPS follow would otherwise ease the camera back 1–3 s later.
     // placeAt is the one that puts the player at the GPS fix — not these.
     applyCameraState: (s) => {
-      cancelGlide();
-      endFollow();
+      takeWheel();
       // Fly first so the ground clamp doesn't yank an aerial pose down to eye
       // height before the frame even renders.
       settle(s.mode);
@@ -1058,23 +1031,18 @@ export function createCameraPose(
       poseJumped();
     },
     teleportTo: (epsgX, epsgY) => {
-      cancelGlide();
-      endFollow();
+      takeWheel();
       const w = epsgToWorld(epsgX, epsgY, offset);
       camera.position.set(w.x, groundAt(epsgX, epsgY) + EYE_HEIGHT, w.z);
       // Level the view (keep the compass heading, drop pitch/roll) — after
       // an aerial pose the player would otherwise stare at the ground.
-      euler.setFromQuaternion(camera.quaternion);
-      euler.x = 0;
-      euler.z = 0;
-      camera.quaternion.setFromEuler(euler);
+      lookAlong(aimDeg().headingDeg * DEG2RAD, 0);
       // A teleport stands the player there, whichever the mode.
       keepClear(true);
       poseJumped();
     },
     flyTo: (position, lookAt) => {
-      cancelGlide();
-      endFollow();
+      takeWheel();
       settle("fly");
       camera.position.set(position.x, position.y, position.z);
       camera.lookAt(lookAt.x, lookAt.y, lookAt.z);
@@ -1082,42 +1050,31 @@ export function createCameraPose(
       poseJumped();
     },
     captureViewpoint: () => {
-      camera.getWorldDirection(dir);
-      const { heading, pitch } = headingPitchOf(dir);
-      const epsg = worldToEpsg(camera.position.x, camera.position.z, offset);
-      return {
-        epsg: { x: epsg.x, y: epsg.y },
-        aboveGround: camera.position.y - groundAt(epsg.x, epsg.y),
-        headingDeg: heading * RAD2DEG,
-        pitchDeg: pitch * RAD2DEG,
-        fov: camera.fov,
-        mode: movement.getMode(),
-      };
+      const { pos, ...view } = cameraState();
+      const { x, y } = view.epsg;
+      return { ...view, aboveGround: pos.y - groundAt(x, y) };
     },
     flyToViewpoint: (
       viewpoint,
       { circle, ground, lookAround = false, onProgress, pace } = {}
     ) => {
-      cancelGlide();
-      endFollow();
+      takeWheel();
       // a told walk goes on and on; everything else is a jump to come back from
       if (!lookAround) {
         remember();
       }
       // Fly during the glide so the ground clamp can't fight the vertical arc;
-      // pendingMode restores walk (and snaps to the ground) once it settles.
+      // the journey's mode restores walk (and snaps to the ground) once it lands.
       settle("fly");
-      const seconds = flight.start(targetOf(viewpoint, ground), glideFloor, {
-        onProgress,
-        pace,
-      });
-      pendingMode = viewpoint.mode;
-      pendingCircle = circle ? new Vector3(circle.x, circle.y, circle.z) : null;
-      lookAbout = lookAround;
-      movement.rest();
-      zoom.reset();
-      grip.loosen();
-      return seconds;
+      return glideTo(
+        targetOf(viewpoint, ground),
+        {
+          circle: circle && new Vector3(circle.x, circle.y, circle.z),
+          look: lookAround,
+          mode: viewpoint.mode,
+        },
+        { onProgress, pace }
+      );
     },
     placeAt: (viewpoint) => {
       cancelGlide();
@@ -1141,15 +1098,13 @@ export function createCameraPose(
         keepClear(false);
         return;
       }
-      lookAbout = false;
-      switching = false;
-      if (pendingMode) {
-        settle(pendingMode);
-        pendingMode = null;
+      const landed = journey;
+      journey = null;
+      if (landed?.mode) {
+        settle(landed.mode);
       }
-      if (pendingCircle) {
-        grip.circle(pendingCircle, CIRCLE_RADIANS_PER_S);
-        pendingCircle = null;
+      if (landed?.circle) {
+        grip.circle(landed.circle, CIRCLE_RADIANS_PER_S);
       }
       if (followAim) {
         followStep(followAim, dt);
@@ -1201,8 +1156,7 @@ export function createCameraPose(
       setMovementMode(movement.getMode() === "walk" ? "fly" : "walk"),
     press: (code) => {
       if (MOVEMENT_KEYS.has(code)) {
-        cancelGlide();
-        endFollow();
+        takeWheel();
         movement.press(code);
       }
     },
@@ -1210,8 +1164,7 @@ export function createCameraPose(
     releaseAll: movement.releaseAll,
     setMoveInput: (x, y, fast) => {
       if (x !== 0 || y !== 0) {
-        cancelGlide();
-        endFollow();
+        takeWheel();
       }
       movement.setAnalog(x, y, fast);
     },
@@ -1229,7 +1182,7 @@ export function createCameraPose(
       movement.rest();
     },
     grab: (at, hand) => {
-      const lookOnly = lookAbout || movement.getMode() === "walk";
+      const lookOnly = journey?.look === true || movement.getMode() === "walk";
       takeView();
       movement.rest();
       zoom.reset();
@@ -1241,43 +1194,34 @@ export function createCameraPose(
     letGo: (stillMs) =>
       grip.release(flight.isActive() ? Number.POSITIVE_INFINITY : stillMs),
     beginPair: (at) => {
-      pinchSpent = false;
-      pairTurn = 0;
-      pairAt = at;
-      pairPivot = null;
+      pair = { at, pivot: null, spent: false, turn: 0 };
     },
     pinch: (units, at) => {
-      if (!pinchSpent) {
+      if (!pair.spent) {
         dolly(units, at);
       }
     },
     orbitPair: (turn, tilt) => {
-      if (lookAbout || movement.getMode() === "walk") {
+      if (journey?.look || movement.getMode() === "walk") {
         return;
       }
       // Live, two fingers change the height; only a turn that is meant
       // takes the view back.
-      pairTurn += turn;
+      pair.turn += turn;
       const live = followAim !== null || followPos !== null;
-      if (live && tilt === 0 && Math.abs(pairTurn) < LIVE_TURN) {
+      if (live && tilt === 0 && Math.abs(pair.turn) < LIVE_TURN) {
         return;
       }
-      cancelGlide();
-      endFollow();
-      pairPivot ??= grip.pivotAt(pairAt);
-      grip.orbit(pairPivot, turn, tilt);
+      takeWheel();
+      pair.pivot ??= grip.pivotAt(pair.at);
+      grip.orbit(pair.pivot, turn, tilt);
     },
     back,
     north,
-    moving: () =>
-      flight.isActive() ||
-      grip.moving() ||
-      movement.moving() ||
-      keyCircle !== 0,
     dolly,
     travelTo,
     standBefore,
-    goal: () => (flight.isActive() ? goal : null),
+    goal: () => (flight.isActive() ? (journey?.goal ?? null) : null),
     zoomBy: (ratio) => setFov(nextFov(camera.fov, ratio)),
   };
 }

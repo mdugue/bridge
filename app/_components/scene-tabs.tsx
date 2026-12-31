@@ -11,12 +11,12 @@ import { cn } from "cn";
  * as a segmented control: a muted track, the selected tab a raised pill.
  */
 
-export type SceneTabId = "erkunden" | "erweitert" | "szene";
+export type SceneTabId = "darstellung" | "karte" | "mehr";
 
 const TABS: { id: SceneTabId; label: string }[] = [
-  { id: "erkunden", label: "Karte" },
-  { id: "szene", label: "Darstellung" },
-  { id: "erweitert", label: "Mehr" },
+  { id: "karte", label: "Karte" },
+  { id: "darstellung", label: "Darstellung" },
+  { id: "mehr", label: "Mehr" },
 ];
 
 export const SceneTabs = ({

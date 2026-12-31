@@ -44,14 +44,14 @@ export const SceneOverlays = ({
   /** a told walk runs: on a phone its sheet owns the bottom */
   walking: boolean;
 }) => {
-  const { open, isMobile, openMobile } = useSidebar();
+  const { open, isMobile } = useSidebar();
   const mode = useSceneStatus("mode");
   const inquiry = useSceneStatus("inquiry");
   const asking = askOver.open;
   const sheetUp =
     coarse &&
     (walking || detailShows(inquiry, askOver) || (asking && askRaised));
-  if (sheetUp || (isMobile && openMobile)) {
+  if (sheetUp || (isMobile && open)) {
     return null;
   }
   // on a phone clear of the hints while they stand, of the question's bar
@@ -70,7 +70,7 @@ export const SceneOverlays = ({
       {!(asking || panelOpen || inquiry) && (
         <ControlHintBar coarse={coarse} key={mode} mode={mode} />
       )}
-      <ThresholdHint coarse={coarse} />
+      <ThresholdHint asking={asking} coarse={coarse} />
       <div className={cn("absolute left-4", foot)}>
         {mode === "model" && <LiveScaleBar />}
         {coarse && mode === "walk" && <VirtualJoystick onChange={onMove} />}
@@ -100,7 +100,13 @@ const LiveScaleBar = () => {
  * The zoom stands at the edge between flying and walking and pushes: a
  * little further changes over. Said while it is so, with how far it is.
  */
-const ThresholdHint = ({ coarse }: { coarse: boolean }) => {
+const ThresholdHint = ({
+  asking,
+  coarse,
+}: {
+  asking: boolean;
+  coarse: boolean;
+}) => {
   const threshold = useSceneStatus("threshold");
   if (!threshold) {
     return null;
@@ -110,7 +116,9 @@ const ThresholdHint = ({ coarse }: { coarse: boolean }) => {
   return (
     <div
       className={cn(
-        "pointer-events-none absolute bottom-24 left-1/2 z-20 flex w-52 -translate-x-1/2 flex-col gap-1.5 rounded-2xl px-3.5 py-2.5 text-center text-xs transition-opacity duration-150 starting:opacity-0",
+        "pointer-events-none absolute left-1/2 z-20 flex w-52 -translate-x-1/2 flex-col gap-1.5 rounded-2xl px-3.5 py-2.5 text-center text-xs transition-opacity duration-150 starting:opacity-0",
+        // (clear of the phone's question bar, as the controls are)
+        coarse && asking ? "bottom-32" : "bottom-24",
         HUD_GLASS
       )}
       data-testid="zoom-threshold"

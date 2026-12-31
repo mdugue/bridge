@@ -4,8 +4,9 @@
  * The scene's settings panel: on a desktop a card over the scene, left of
  * the rail (`--hud-rail` wide), so the button that opens it closes it from
  * the same place; on a phone a drawer from the same edge, which a swipe
- * puts away. One open state for each, since a phone's starts closed
- * whatever the desktop's is.
+ * puts away. Each has its own open state, so turning a phone opens nothing;
+ * `open` is the one that applies. Closed at first: the city comes first
+ * (ADR 0071).
  */
 import { cn } from "cn";
 import {
@@ -25,16 +26,14 @@ import {
 } from "@/components/ui/drawer";
 import { useIsMobile } from "@/components/ui/use-media-query";
 
-const SIDEBAR_WIDTH = "16rem";
+const SIDEBAR_WIDTH = "21.5rem";
 const SIDEBAR_WIDTH_MOBILE = "20rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 
 interface SidebarContextProps {
   isMobile: boolean;
   open: boolean;
-  openMobile: boolean;
   setOpen: (open: boolean) => void;
-  setOpenMobile: (open: boolean) => void;
   toggleSidebar: () => void;
 }
 
@@ -51,22 +50,15 @@ function useSidebar() {
 /** Holds the open state (no cookie: the site sets none, ADR 0043) and
  *  toggles it on Ctrl/⌘ B. */
 function SidebarProvider({
-  defaultOpen = true,
   className,
-  style,
   ...props
-}: ComponentProps<"div"> & { defaultOpen?: boolean }) {
+}: Omit<ComponentProps<"div">, "style">) {
   const isMobile = useIsMobile();
-  const [openMobile, setOpenMobile] = useState(false);
-  const [open, setOpen] = useState(defaultOpen);
+  const [drawer, setDrawer] = useState(false);
+  const [card, setCard] = useState(false);
+  const [open, setOpen] = isMobile ? [drawer, setDrawer] : [card, setCard];
 
-  const toggleSidebar = useCallback(() => {
-    if (isMobile) {
-      setOpenMobile((was) => !was);
-    } else {
-      setOpen((was) => !was);
-    }
-  }, [isMobile]);
+  const toggleSidebar = useCallback(() => setOpen((was) => !was), [setOpen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -83,15 +75,8 @@ function SidebarProvider({
   }, [toggleSidebar]);
 
   const context = useMemo<SidebarContextProps>(
-    () => ({
-      isMobile,
-      open,
-      openMobile,
-      setOpen,
-      setOpenMobile,
-      toggleSidebar,
-    }),
-    [isMobile, open, openMobile, toggleSidebar]
+    () => ({ isMobile, open, setOpen, toggleSidebar }),
+    [isMobile, open, setOpen, toggleSidebar]
   );
 
   return (
@@ -105,9 +90,8 @@ function SidebarProvider({
             // card at the left ends before it
             "--right-room":
               open && !isMobile
-                ? "calc(var(--hud-rail, 0px) + var(--sidebar-width))"
-                : "var(--hud-rail, 0px)",
-            ...style,
+                ? "calc(var(--hud-rail) + var(--sidebar-width))"
+                : "var(--hud-rail)",
           } as CSSProperties
         }
         {...props}
@@ -125,11 +109,11 @@ function Sidebar({
   children,
   ...props
 }: ComponentProps<"div"> & { description: string; title: string }) {
-  const { isMobile, open, openMobile, setOpenMobile } = useSidebar();
+  const { isMobile, open, setOpen } = useSidebar();
 
   if (isMobile) {
     return (
-      <Drawer onOpenChange={setOpenMobile} open={openMobile} side="right">
+      <Drawer onOpenChange={setOpen} open={open} side="right">
         <DrawerContent
           className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground"
           // (opened from outside, it cannot tell a finger from a key: the
@@ -151,7 +135,7 @@ function Sidebar({
   return (
     <div
       className={cn(
-        "absolute inset-y-0 right-(--hud-rail,0px) z-10 hidden w-(--sidebar-width) p-3 pr-0 text-sidebar-foreground transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:transition-none md:flex md:py-4",
+        "absolute inset-y-0 right-(--hud-rail) z-10 hidden w-(--sidebar-width) p-3 pr-0 text-sidebar-foreground transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:transition-none md:flex md:py-4",
         !open && "invisible translate-x-3 opacity-0",
         className
       )}

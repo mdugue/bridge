@@ -14,6 +14,8 @@
 }
 /* a phone held sideways: no height for a column of buttons */
 @custom-variant landscape-short (@media (orientation: landscape) and (max-height: 36rem));
+/* under a finger, as the scripts mean it (MOBILE_MEDIA_QUERY, scene-profile.ts) */
+@custom-variant pointer-coarse (@media (pointer: coarse) and (hover: none));
 
 @theme inline {
   --color-background: var(--background);
@@ -74,6 +76,10 @@
      through. Over a night it is the dark theme's in both. */
   --hud: oklch(0.99 0.003 260.66);
   --hud-foreground: oklch(0.25 0.014 260.66);
+  /* what a finger moves on it: a pale stone */
+  --hud-thumb: oklch(1 0 0 / 0.85);
+  /* the room the rail's buttons take at the right edge */
+  --hud-rail: 5.5rem;
   /* The loading screen's clay and ink (load-screen.tsx): the city not yet
      there as unfired clay, progress in the brand's magenta — the scene's
      own loading veil (load-veil.ts) at screen size. */
@@ -131,6 +137,7 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --hud: oklch(0.195 0.011 260.66);
   --hud-foreground: oklch(0.941 0.01 252.81);
+  --hud-thumb: oklch(1 0 0 / 0.55);
   --paper: oklch(0.17 0.01 260.66);
 }
 @media (prefers-color-scheme: dark) {

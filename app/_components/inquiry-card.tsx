@@ -243,7 +243,7 @@ const SHEET_SNAP_POINTS: DrawerSnapPoint[] = ["13.5rem", 0.75];
  * fold. Its first row holds the selection's tools: nothing of the
  * selection floats beside it. It follows the finger itself (`driver="pointer"`): the browser's
  * own scroll would lay a scroller over the scene. The scene's joystick
- * and toolbar step aside while it is open (city-walk.tsx).
+ * and rail step aside while it is open (scene-overlays.tsx).
  */
 const InquirySheet = ({
   ask,

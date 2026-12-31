@@ -14,7 +14,7 @@ const MAX_DURATION = 3.8;
 const SECONDS_PER_METRE = 0.0012;
 const BASE_DURATION = 0.9;
 /** s — with reduced motion a flight is a cut: one frame. */
-const CALM_DURATION = 0.001;
+export const CALM_DURATION = 0.001;
 /** fraction of the travel distance the path bows upward at its midpoint… */
 const ARC_RATIO = 0.12;
 /** …clamped here so a long flight doesn't balloon into the stratosphere (m). */
