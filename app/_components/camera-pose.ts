@@ -21,7 +21,7 @@ import {
   ROOF_CLEARANCE,
 } from "@/lib/city/clearance";
 import { openHeading, placeBefore } from "@/lib/city/landing";
-import type { LandingProbe } from "@/lib/city/landing";
+import type { LandingFront, LandingProbe } from "@/lib/city/landing";
 import { createCameraFlight } from "./camera-flight";
 import type { FlightTarget, GlideOptions } from "./camera-flight";
 import { createCameraGrip } from "./camera-grip";
@@ -100,6 +100,11 @@ const TAKEOFF_DURATION = 1.1;
 const TAKEOFF_PITCH_DEG = -24;
 /** deg — landed before a front, the view lifts a little up it. */
 const FRONT_PITCH_DEG = 8;
+/** The view's pitch before a building of a known height: up to its middle,
+ *  not into the sky (deg). */
+const FRONT_PITCH_MAX_DEG = 24;
+/** deg of street below its foot that stay in the picture. */
+const FRONT_STREET_DEG = 2;
 /** s — a landing (fly → walk): this, plus LANDING_S_PER_SQRT_M · √drop… */
 const LANDING_BASE = 0.35;
 const LANDING_S_PER_SQRT_M = 0.12;
@@ -111,6 +116,12 @@ const TRAVEL_BASE = 0.6;
 const TRAVEL_S_PER_M = 0.004;
 const TRAVEL_MIN = 0.8;
 const TRAVEL_MAX = 2.6;
+/** How long the glide over `metres` takes (s). */
+const travelSeconds = (metres: number) =>
+  Math.min(
+    Math.max(TRAVEL_BASE + metres * TRAVEL_S_PER_M, TRAVEL_MIN),
+    TRAVEL_MAX
+  );
 /** …bowing up by this share of the distance on foot (a hop, not a flight). */
 const TRAVEL_ARC_RATIO = 0.06;
 const TRAVEL_MAX_ARC = 25;
@@ -286,6 +297,15 @@ export interface CameraPose {
    * air part of the way along the line of sight.
    */
   travelTo: (point: Xyz) => void;
+  /** On foot before a building, its front in view (the card's
+   *  *Davorstellen*); from the air it lands there. `aim` turns the view
+   *  it ends in (clear of the card). */
+  standBefore: (
+    front: LandingFront,
+    aim?: (view: FlightTarget) => Pick<FlightTarget, "headingDeg" | "pitchDeg">
+  ) => void;
+  /** Where on the ground the player's own journey ends; null without one. */
+  goal: () => Xyz | null;
   /** Wheel zoom (FOV): `ratio` > 1 zooms in, relative to the current FOV. */
   zoomBy: (ratio: number) => void;
 }
@@ -536,6 +556,10 @@ export function createCameraPose(
     return { headingDeg: heading * RAD2DEG, pitchDeg: pitch * RAD2DEG };
   };
 
+  /** the spot on the ground the player's own glide goes to, for the ring
+   *  there (goal-ring.ts) */
+  let goal: Xyz | null = null;
+
   /** Starts one of the player's own glides; `look`: see lookAbout. */
   const glideTo = (
     target: FlightTarget,
@@ -544,6 +568,7 @@ export function createCameraPose(
   ) => {
     flight.start(target, glideFloor, shape);
     lookAbout = look;
+    goal = null;
     // A pinch still coasting would otherwise resume once the glide lands.
     movement.rest();
     zoom.reset();
@@ -573,26 +598,41 @@ export function createCameraPose(
     },
   };
 
+  /** On foot before a front, looking at it; null: nowhere near to stand. */
+  const beforeFront = (front: LandingFront): FlightTarget | null => {
+    const spot = placeBefore(landing, front, aimDeg().headingDeg * DEG2RAD);
+    if (!spot) {
+      return null;
+    }
+    const { away, facing, x, z } = spot;
+    const middle =
+      front.height === undefined
+        ? FRONT_PITCH_DEG
+        : Math.atan2(front.height / 2 - EYE_HEIGHT, away) * RAD2DEG;
+    // its foot and the street before it stay in the picture
+    const foot = Math.atan2(EYE_HEIGHT, away) * RAD2DEG;
+    const up = Math.min(
+      middle,
+      FRONT_PITCH_MAX_DEG,
+      camera.fov / 2 - foot - FRONT_STREET_DEG
+    );
+    return {
+      pos: liftClear({ x, y: groundWorld(x, z) + EYE_HEIGHT, z }),
+      headingDeg: spot.heading * RAD2DEG,
+      pitchDeg: facing ? Math.max(up, 0) : 0,
+      fov: camera.fov,
+    };
+  };
+
   /** Where a landing ends: before a front the zoom pushed onto, at the
    *  ground it pointed at, else right below. Null: nowhere near to stand. */
   const landingAt = (
     at: { point: Vector3; front: boolean } | null
   ): FlightTarget | null => {
     const heading = aimDeg().headingDeg * DEG2RAD;
-    const before = at?.front
-      ? placeBefore(landing, at.point, heading)
-      : null;
+    const before = at?.front ? beforeFront(at.point) : null;
     if (before) {
-      return {
-        pos: liftClear({
-          x: before.x,
-          y: groundWorld(before.x, before.z) + EYE_HEIGHT,
-          z: before.z,
-        }),
-        headingDeg: before.heading * RAD2DEG,
-        pitchDeg: before.facing ? FRONT_PITCH_DEG : 0,
-        fov: camera.fov,
-      };
+      return before;
     }
     const { x, z } = at?.point ?? camera.position;
     const spot = standOutside({ x, y: groundWorld(x, z) + EYE_HEIGHT, z });
@@ -631,7 +671,37 @@ export function createCameraPose(
         LANDING_MAX
       ),
     });
+    goal = target.pos;
     switching = true;
+  };
+
+  /** Down before a building, or on foot over to it. */
+  const standBefore: CameraPose["standBefore"] = (front, aim) => {
+    cancelGlide();
+    endFollow();
+    const place = beforeFront(front);
+    if (!place) {
+      return;
+    }
+    remember();
+    const target = { ...place, ...aim?.(place) };
+    const p = camera.position;
+    const way = Math.hypot(
+      p.x - target.pos.x,
+      p.y - target.pos.y,
+      p.z - target.pos.z
+    );
+    const fromAir = movement.getMode() === "fly";
+    if (fromAir) {
+      movement.setMode("walk");
+      opts.onModeChange?.("walk");
+    }
+    glideTo(target, true, {
+      arc: Math.min(way * TRAVEL_ARC_RATIO, TRAVEL_MAX_ARC),
+      duration: travelSeconds(way),
+    });
+    goal = target.pos;
+    switching = fromAir;
   };
 
   /**
@@ -853,12 +923,10 @@ export function createCameraPose(
       walking,
       {
         arc: walking ? Math.min(dist * TRAVEL_ARC_RATIO, TRAVEL_MAX_ARC) : 0,
-        duration: Math.min(
-          Math.max(TRAVEL_BASE + dist * TRAVEL_S_PER_M, TRAVEL_MIN),
-          TRAVEL_MAX
-        ),
+        duration: travelSeconds(dist),
       }
     );
+    goal = walking ? pos : point;
   };
 
   const glideToSpot = (epsgX: number, epsgY: number) => {
@@ -880,6 +948,7 @@ export function createCameraPose(
       },
       walking
     );
+    goal = { x: w.x, y: ground, z: w.z };
   };
 
   const back = () => {
@@ -1176,6 +1245,8 @@ export function createCameraPose(
       keyCircle !== 0,
     dolly,
     travelTo,
+    standBefore,
+    goal: () => (flight.isActive() ? goal : null),
     zoomBy: (ratio) => setFov(nextFov(camera.fov, ratio)),
   };
 }

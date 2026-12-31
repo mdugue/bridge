@@ -263,15 +263,17 @@ test("Q and E turn on foot and circle in the air; neither climbs", () => {
   expect(movement.circleInput()).toBe(-1);
 });
 
+/** m flown ahead in one second after `go`. */
+const way = (go: (m: ReturnType<typeof rig>["movement"]) => void) => {
+  const { camera, movement } = rig(UNKNOWN_GROUND);
+  camera.position.y = 100;
+  movement.setMode("fly");
+  go(movement);
+  movement.update(1);
+  return -camera.position.z;
+};
+
 test("Shift flies faster, and so does the stick beyond its rim", () => {
-  const way = (go: (m: ReturnType<typeof rig>["movement"]) => void) => {
-    const { camera, movement } = rig(UNKNOWN_GROUND);
-    camera.position.y = 100;
-    movement.setMode("fly");
-    go(movement);
-    movement.update(1);
-    return -camera.position.z;
-  };
   const cruising = way((m) => m.press("KeyW"));
   expect(
     way((m) => {

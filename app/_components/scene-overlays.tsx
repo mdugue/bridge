@@ -5,7 +5,8 @@
  * (scene-rail.tsx), the walk's stick on a phone, Modell's scale bar, the
  * hints and the zoom's threshold. A phone's sheet takes the bottom of the
  * screen, so there all of it steps aside while one is up; on a desktop the
- * panel opens beside the rail and only the hints yield.
+ * panel opens beside the rail and only the hints yield, as they do to a
+ * card.
  */
 import { cn } from "cn";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -28,6 +29,7 @@ export const SceneOverlays = ({
   live,
   locate,
   onMove,
+  walking,
 }: {
   askOver: AskOver;
   /** a phone's question sheet stands above its bar (ask-sheet.tsx) */
@@ -37,26 +39,30 @@ export const SceneOverlays = ({
   live: ReturnType<typeof useLiveMode>;
   locate: ReturnType<typeof useLocateMe>;
   onMove: (x: number, y: number, run: boolean) => void;
+  /** a told walk runs: on a phone its sheet owns the bottom */
+  walking: boolean;
 }) => {
   const { open, isMobile, openMobile } = useSidebar();
   const mode = useSceneStatus("mode");
   const inquiry = useSceneStatus("inquiry");
   const asking = askOver.open;
   const sheetUp =
-    coarse && (detailShows(inquiry, askOver) || (asking && askRaised));
+    coarse &&
+    (walking || detailShows(inquiry, askOver) || (asking && askRaised));
   if (sheetUp || (isMobile && openMobile)) {
     return null;
   }
   // on a phone clear of the hints, and of the question's bar
   let foot = "bottom-4";
   if (coarse) {
-    foot = asking ? "bottom-32" : "bottom-24 landscape-short:bottom-16";
+    foot = asking ? "bottom-32" : "bottom-24 landscape-short:bottom-4";
   }
   const panelOpen = open && !isMobile;
   return (
     <>
-      {/* the question's place is the hints' while Frag die Stadt is open */}
-      {!(asking || panelOpen) && (
+      {/* the question's place is the hints' while Frag die Stadt is open,
+          and who has a card open has found the click */}
+      {!(asking || panelOpen || inquiry) && (
         <ControlHintBar coarse={coarse} key={mode} mode={mode} />
       )}
       <ThresholdHint coarse={coarse} />
@@ -105,7 +111,10 @@ const ThresholdHint = ({ coarse }: { coarse: boolean }) => {
       <output>
         {further}: {land ? "landen" : "abheben"}
       </output>
-      <span aria-hidden className="h-0.75 overflow-hidden rounded-full bg-white/20">
+      <span
+        aria-hidden
+        className="h-0.75 overflow-hidden rounded-full bg-white/20"
+      >
         <span
           className="block h-full origin-left rounded-full bg-white/90 transition-[scale] duration-100"
           style={{ scale: `${threshold.share} 1` }}

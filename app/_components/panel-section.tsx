@@ -79,7 +79,10 @@ export const PanelFold = ({
 );
 
 /** The small action beside a heading. */
-export const PanelAction = ({ className, ...props }: ComponentProps<"button">) => (
+export const PanelAction = ({
+  className,
+  ...props
+}: ComponentProps<"button">) => (
   <button
     className={cn(
       "-mx-1 inline-flex items-center gap-1 rounded px-1 text-[11px] text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",

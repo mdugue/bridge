@@ -76,21 +76,21 @@ export function freeRect(
   return best;
 }
 
+/** Where a view looks (°), and its lens's vertical opening. */
+type Aim = Pick<ViewpointGeometry, "fov" | "headingDeg" | "pitchDeg">;
+
 /**
- * `view` (whose aim lies on its axis) turned about its eye so the aim
- * stands in the middle of `free` on a screen of `aspect`, through a lens
- * of the view's vertical opening.
+ * The heading and pitch (°) of `view` (whose aim lies on its axis) turned
+ * about its eye so the aim stands in the middle of `free` on a screen of
+ * `aspect`, through a lens of the view's vertical opening.
  */
-export function aimInto(
-  view: ViewpointGeometry,
+export function aimClear(
+  view: Aim,
   free: FreeRect,
   aspect: number
-): ViewpointGeometry {
+): { headingDeg: number; pitchDeg: number } {
   const cx = (free.x0 + free.x1) / 2;
   const cy = (free.y0 + free.y1) / 2;
-  if (Math.abs(cx) < 1e-3 && Math.abs(cy) < 1e-3) {
-    return view;
-  }
   const tanV = Math.tan(((view.fov ?? 60) / 2) * RAD);
   // turning right moves the picture left: the aim left of the middle
   // wants the eye turned right; looking lower lifts the aim
@@ -99,10 +99,22 @@ export function aimInto(
   const heading = wrapDeg((view.headingDeg ?? 0) - turn);
   const pitch = Math.max(-89, Math.min(60, (view.pitchDeg ?? 0) - tilt));
   return {
-    ...view,
     headingDeg: Math.round(heading * 10) / 10,
     pitchDeg: Math.round(pitch * 10) / 10,
   };
+}
+
+/** `view` turned so (`aimClear`); as it is where nothing covers it. */
+export function aimInto(
+  view: ViewpointGeometry,
+  free: FreeRect,
+  aspect: number
+): ViewpointGeometry {
+  const cx = (free.x0 + free.x1) / 2;
+  const cy = (free.y0 + free.y1) / 2;
+  return Math.abs(cx) < 1e-3 && Math.abs(cy) < 1e-3
+    ? view
+    : { ...view, ...aimClear(view, free, aspect) };
 }
 
 /** The lens's half-openings a framing fits into: the screen's, narrowed

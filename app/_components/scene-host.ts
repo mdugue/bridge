@@ -14,7 +14,7 @@ import { calmQuery, pageState } from "./page-view";
 import type { PageEventType, PageState } from "./page-view";
 import type { PageEventMessage } from "./scene-protocol";
 import { attachTouchControls } from "./touch-controls";
-import type { TouchControls, TouchControlsCallbacks } from "./touch-controls";
+import type { TouchControls, ScenePointer } from "./touch-controls";
 
 /** The canvas the scene draws into, made by the page and styled here. */
 export function sceneCanvas(container: HTMLElement): HTMLCanvasElement {
@@ -52,9 +52,12 @@ export function watchCanvasSize(
   return () => observer.disconnect();
 }
 
+/** How often the pointer's place is told while it moves (ms). */
+const HOVER_MS = 90;
+
 /** What the input adapters drive on the scene (scene-client.ts's calls). */
 export interface SceneInputSink {
-  touch: TouchControlsCallbacks;
+  touch: ScenePointer;
   keys: SceneKeys;
 }
 
@@ -73,13 +76,6 @@ export function attachSceneInput(
   look: LookState
 ): { detach: () => void; lockPointer: TouchControls["lockPointer"] } {
   let hover: { x: number; y: number } | undefined;
-  const onHover = (e: PointerEvent) => {
-    hover =
-      e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : undefined;
-  };
-  const onLeave = () => {
-    hover = undefined;
-  };
   const aim = (): { x: number; y: number } | undefined => {
     if (!hover || document.pointerLockElement === canvas) {
       return undefined;
@@ -90,7 +86,34 @@ export function attachSceneInput(
       y: -(((hover.y - r.top) / r.height) * 2 - 1),
     };
   };
+  // What the mouse points at (hover-mark.ts), a few times a second and
+  // only what changed: gone at once when a button goes down or it leaves.
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  let told = false;
+  const tell = (at: { x: number; y: number } | undefined) => {
+    clearTimeout(telling);
+    telling = undefined;
+    if (at || told) {
+      told = at !== undefined;
+      sink.touch.onHover(at ?? null);
+    }
+  };
+  const onHover = (e: PointerEvent) => {
+    hover =
+      e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : undefined;
+    if (!hover || e.buttons !== 0) {
+      tell(undefined);
+    } else {
+      telling ??= setTimeout(() => tell(aim()), HOVER_MS);
+    }
+  };
+  const onDown = () => tell(undefined);
+  const onLeave = () => {
+    hover = undefined;
+    tell(undefined);
+  };
   canvas.addEventListener("pointermove", onHover);
+  canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointerleave", onLeave);
   const touch = attachTouchControls(canvas, sink.touch);
   const { keys } = sink;
@@ -115,7 +138,9 @@ export function attachSceneInput(
   );
   return {
     detach: () => {
+      clearTimeout(telling);
       canvas.removeEventListener("pointermove", onHover);
+      canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerleave", onLeave);
       touch.detach();
       stopKeys();

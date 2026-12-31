@@ -90,6 +90,13 @@ export interface TouchControlsCallbacks {
   onWheelZoom: (ratio: number) => void;
 }
 
+/** All the page's pointer tells the scene (scene-host.ts): the gestures
+ *  above, and what the mouse points at while no button is down. */
+export interface ScenePointer extends TouchControlsCallbacks {
+  /** its place on the canvas (NDC), a few times a second; null: gone */
+  onHover: (at: { x: number; y: number } | null) => void;
+}
+
 /** FOV factor per Alt+wheel notch. */
 const WHEEL_ZOOM_STEP = 1.05;
 /**
@@ -156,6 +163,10 @@ export interface TouchControls {
   lockPointer: () => void;
 }
 
+/** The right button, or Ctrl/⌘ with the primary one (a Mac's one button). */
+const isSecondHand = (e: PointerEvent): boolean =>
+  e.pointerType === "mouse" && (e.button === 2 || e.ctrlKey || e.metaKey);
+
 export function attachTouchControls(
   element: HTMLElement,
   callbacks: TouchControlsCallbacks
@@ -176,8 +187,10 @@ export function attachTouchControls(
   let dragged = false;
   let lastTap: TapSample | null = null;
   /** a finger's tap waiting for a second one */
-  let waiting: { fire: () => void; timer: ReturnType<typeof setTimeout> } | null =
-    null;
+  let waiting: {
+    fire: () => void;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
   let pressTimer: ReturnType<typeof setTimeout> | null = null;
   // The release that ends a long press is not a tap.
   let longPressed = false;
@@ -244,10 +257,6 @@ export function attachTouchControls(
     // (immersive).
     return !locked() && (e.button === 0 || e.button === 2);
   };
-
-  /** the right button, or Ctrl/⌘ with the primary one (a Mac's one button) */
-  const isSecondHand = (e: PointerEvent): boolean =>
-    e.pointerType === "mouse" && (e.button === 2 || e.ctrlKey || e.metaKey);
 
   const grab = (state: PointerState) => {
     movedAt = state.time;

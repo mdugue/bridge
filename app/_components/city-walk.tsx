@@ -14,7 +14,6 @@ import {
 } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
-import { cn } from "cn";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useCoarsePointer } from "./use-coarse-pointer";
 import { loadPercent, loadStageStates } from "@/lib/city/load-stages";
@@ -97,6 +96,8 @@ import { missingPrerequisite } from "./gpu-support";
 import { useLatch, useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
 import { CardAsk } from "./card-ask";
+import { CardViews } from "./card-views";
+import type { PickView } from "./card-views";
 import type { CardAnswer, CardNarration, CardQuestion } from "./card-ask";
 import { askSelection, sameSelection } from "@/lib/city/ask-selection";
 import type { AskSelection } from "@/lib/city/ask-selection";
@@ -1050,7 +1051,9 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             trail.note(arrival.note.event, arrival.note.detail);
           }
           if (arrival.sayLighter) {
-            sayHud("Mit weniger Details neu geladen – Mehr › Qualität und Statistik");
+            sayHud(
+              "Mit weniger Details neu geladen – Mehr › Qualität und Statistik"
+            );
           }
         } else {
           if (linked && !linked.ok) {
@@ -1410,29 +1413,28 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 onShowAll={() => {
                   void showAllPicks();
                 }}
+                onDemolish={() => handleRef.current?.demolishPick()}
+                onView={(how) => handleRef.current?.viewPick(how)}
               />
-              {/* a phone's walk sheet owns the bottom: the stick and the
-                  rail would stand under it (a drag still looks about) */}
-              {!(coarse && walking) && (
-                <SceneOverlays
-                  askOver={askOver}
-                  askRaised={askSheet.raised}
-                  calls={{
-                    onBack: () => handleRef.current?.goBack(),
-                    onMode: (m) => handleRef.current?.setMovementMode(m),
-                    onNorth: () => handleRef.current?.turnNorth(),
-                    onToggleModel: () => handleRef.current?.toggleModel(),
-                    onTurn: (deg) => handleRef.current?.turnModel(deg),
-                    onZoom: (way) => handleRef.current?.zoomStep(way),
-                  }}
-                  coarse={coarse}
-                  live={live}
-                  locate={locate}
-                  onMove={(x, y, run) =>
-                    handleRef.current?.setMoveInput(x, y, run)
-                  }
-                />
-              )}
+              <SceneOverlays
+                askOver={askOver}
+                askRaised={askSheet.raised}
+                calls={{
+                  onBack: () => handleRef.current?.goBack(),
+                  onMode: (m) => handleRef.current?.setMovementMode(m),
+                  onNorth: () => handleRef.current?.turnNorth(),
+                  onToggleModel: () => handleRef.current?.toggleModel(),
+                  onTurn: (deg) => handleRef.current?.turnModel(deg),
+                  onZoom: (way) => handleRef.current?.zoomStep(way),
+                }}
+                coarse={coarse}
+                live={live}
+                locate={locate}
+                onMove={(x, y, run) =>
+                  handleRef.current?.setMoveInput(x, y, run)
+                }
+                walking={walking !== null}
+              />
             </>
           )}
         </div>
@@ -1557,6 +1559,8 @@ const InquiryPanel = ({
   onRemove,
   onSelect,
   onShowAll,
+  onDemolish,
+  onView,
 }: {
   /** what Frag die Stadt asks of the card while it is open */
   askOver: AskOver;
@@ -1571,6 +1575,10 @@ const InquiryPanel = ({
   onRemove: (index: number) => void;
   onSelect: (index: number) => void;
   onShowAll: () => void;
+  /** the open card's building goes */
+  onDemolish: () => void;
+  /** the open card's thing seen another way */
+  onView: (how: PickView) => void;
 }) => {
   const asked = useSceneStatus("inquiry");
   const provenanceUrl = useSceneStatus("site")?.provenanceUrl ?? null;
@@ -1640,6 +1648,9 @@ const InquiryPanel = ({
             sheet
           />
         )
+      }
+      views={
+        <CardViews inquiry={inquiry} onDemolish={onDemolish} onView={onView} />
       }
     />
   );

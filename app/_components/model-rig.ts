@@ -70,6 +70,9 @@ const SWITCH_S = 0.7;
 const TURN_S = 0.35;
 const CENTRE_S = 0.6;
 const SCALE_S = 0.35;
+/** s any of them takes where the visitor asked for reduced motion: over
+ *  in the next frame. */
+const CALM_S = 0.001;
 /** CSS px a held key pans per second (Shift: × PAN_FAST). */
 const PAN_PX_PER_S = 520;
 const PAN_FAST = 2.5;
@@ -101,6 +104,8 @@ export const ZOOM_IN_KEYS = new Set(["Equal", "NumpadAdd", "BracketRight"]);
 export const ZOOM_OUT_KEYS = new Set(["Minus", "NumpadSubtract", "Slash"]);
 
 export interface ModelRigOptions {
+  /** the visitor asked for reduced motion: no dolly zoom, no glide */
+  calm?: () => boolean;
   /** the walk/fly camera: the dolly zoom moves it */
   camera: PerspectiveCamera;
   /** the perspective pose's owner (camera-pose.ts) */
@@ -305,11 +310,14 @@ export function createModelRig(opts: ModelRigOptions): ModelRig {
     dirty = true;
   };
 
+  const lasting = (seconds: number): number =>
+    opts.calm?.() ? CALM_S : seconds;
+
   const glideTo = (to: ModelView, duration: number) => {
     if (!view) {
       return;
     }
-    glide = { from: view, to, t: 0, duration };
+    glide = { from: view, to, t: 0, duration: lasting(duration) };
   };
 
   const cancelGlide = () => {
@@ -775,7 +783,7 @@ export function createModelRig(opts: ModelRigOptions): ModelRig {
           return;
         }
         case "entering": {
-          phase.t = Math.min(phase.t + dt / ENTER_S, 1);
+          phase.t = Math.min(phase.t + dt / lasting(ENTER_S), 1);
           if (view) {
             applyFrame(phase.from, phase.lookDistance, view, phase.t);
           }
@@ -787,7 +795,7 @@ export function createModelRig(opts: ModelRigOptions): ModelRig {
           return;
         }
         case "leaving": {
-          phase.t = Math.max(phase.t - dt / LEAVE_S, 0);
+          phase.t = Math.max(phase.t - dt / lasting(LEAVE_S), 0);
           if (view) {
             applyFrame(phase.to, phase.to.lookDistance, view, phase.t);
           }

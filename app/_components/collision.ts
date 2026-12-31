@@ -196,9 +196,7 @@ export function createCityCollider(
       }
       const ready =
         unbuilt === "pass" ? Boolean(mesh.geometry.boundsTree) : withBvh(mesh);
-      const hit = ready
-        ? raycaster.intersectObject(mesh, false)[0]
-        : undefined;
+      const hit = ready ? raycaster.intersectObject(mesh, false)[0] : undefined;
       if (hit && (!best || hit.distance < best.distance)) {
         best = hit;
       }

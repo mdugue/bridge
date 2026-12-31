@@ -282,24 +282,16 @@ export function createCameraGrip(
     step: GripStep,
     hold: NonNullable<typeof held>
   ): Omit<Moved, "ms"> => {
-    switch (hold.how) {
-      case "look": {
-        return look(step, hold.last);
-      }
-      case "orbit": {
-        const a = -step.dx * ORBIT_TURN_PER_PX;
-        const b = -step.dy * ORBIT_TILT_PER_PX;
-        orbit(hold.point, a, b);
-        return { a, b, by: new Vector3() };
-      }
-      default: {
-        return slideTo(
-          step,
-          hold.point,
-          hold.how === "plane" ? hold.depth : null
-        );
-      }
+    if (hold.how === "look") {
+      return look(step, hold.last);
     }
+    if (hold.how === "orbit") {
+      const a = -step.dx * ORBIT_TURN_PER_PX;
+      const b = -step.dy * ORBIT_TILT_PER_PX;
+      orbit(hold.point, a, b);
+      return { a, b, by: new Vector3() };
+    }
+    return slideTo(step, hold.point, hold.how === "plane" ? hold.depth : null);
   };
 
   /** Carries the drag's last speed on, fading. */

@@ -14,7 +14,12 @@ import { Input } from "@/components/ui/input";
 import { filterPlaces, PLACES_FIRST } from "@/lib/city/places";
 import type { Place } from "@/lib/city/places";
 import { cn } from "cn";
-import { PANEL_ROW, PanelAction, PanelKey, PanelSection } from "./panel-section";
+import {
+  PANEL_ROW,
+  PanelAction,
+  PanelKey,
+  PanelSection,
+} from "./panel-section";
 
 /** What a row's icon says: on foot, from the air, or a landmark. */
 const PlaceIcon = ({ place }: { place: Place }) => {
@@ -65,9 +70,7 @@ const PlaceRow = ({
     >
       <PlaceIcon place={place} />
       <span className="min-w-0 flex-1 truncate font-medium">{place.label}</span>
-      {showKey && place.key !== undefined && (
-        <PanelKey>{place.key}</PanelKey>
-      )}
+      {showKey && place.key !== undefined && <PanelKey>{place.key}</PanelKey>}
     </button>
   </li>
 );

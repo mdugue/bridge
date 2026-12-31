@@ -101,7 +101,7 @@ const StreamingHint = ({ busy }: { busy: boolean }) => {
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute top-4 left-1/2 z-20 flex h-7 -translate-x-1/2 items-center gap-2 rounded-full px-3 text-[11px] text-hud-foreground transition-opacity duration-400",
+        "pointer-events-none absolute top-4 left-1/2 z-20 landscape-short:top-16 flex h-7 -translate-x-1/2 items-center gap-2 rounded-full px-3 text-[11px] text-hud-foreground transition-opacity duration-400",
         shown ? "opacity-100" : "opacity-0"
       )}
     >
@@ -158,7 +158,7 @@ export const StreamPill = ({
   return (
     <div
       className={cn(
-        "pointer-events-none absolute top-4 left-1/2 z-20 flex h-9 -translate-x-1/2 items-center gap-3 rounded-full pr-3.5 pl-3 text-hud-foreground transition-opacity duration-400",
+        "pointer-events-none absolute top-4 left-1/2 z-20 landscape-short:top-16 flex h-9 -translate-x-1/2 items-center gap-3 rounded-full pr-3.5 pl-3 text-hud-foreground transition-opacity duration-400",
         phase === "leaving" && "opacity-0"
       )}
     >

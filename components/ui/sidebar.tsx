@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * The scene's settings panel: beside the scene on a desktop, where it
- * slides off the canvas when closed, and a drawer from the same edge on
- * a phone, which a swipe puts away. One open state for each, since a
- * phone's starts closed whatever the desktop's is.
+ * The scene's settings panel: on a desktop a card over the scene, left of
+ * the rail (`--hud-rail` wide), so the button that opens it closes it from
+ * the same place; on a phone a drawer from the same edge, which a swipe
+ * puts away. One open state for each, since a phone's starts closed
+ * whatever the desktop's is.
  */
 import { cn } from "cn";
 import {
@@ -25,12 +26,8 @@ import {
 import { useIsMobile } from "@/components/ui/use-media-query";
 
 const SIDEBAR_WIDTH = "16rem";
-const SIDEBAR_WIDTH_MOBILE = "18rem";
+const SIDEBAR_WIDTH_MOBILE = "20rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
-
-/** A section's label in the panel: small, spaced capitals, quiet. */
-const SECTION_LABEL =
-  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
 
 interface SidebarContextProps {
   isMobile: boolean;
@@ -139,22 +136,20 @@ function Sidebar({
 
   return (
     <div
-      className="group hidden text-sidebar-foreground md:block"
-      data-state={open ? "expanded" : "collapsed"}
+      className={cn(
+        "absolute inset-y-0 right-(--hud-rail,0px) z-10 hidden w-(--sidebar-width) p-3 pr-0 text-sidebar-foreground transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:transition-none md:flex md:py-4",
+        !open && "invisible translate-x-3 opacity-0",
+        className
+      )}
+      inert={!open}
+      {...props}
     >
-      {/* the room the panel takes beside the scene */}
-      <div className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[state=collapsed]:w-0" />
-      <div
-        className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) right-0 p-3 transition-[right] duration-200 ease-linear group-data-[state=collapsed]:right-[calc(var(--sidebar-width)*-1)] md:flex",
-          className
-        )}
-        {...props}
+      <section
+        aria-label={title}
+        className="flex size-full flex-col overflow-hidden rounded-2xl bg-sidebar shadow-xl ring-1 ring-sidebar-border"
       >
-        <div className="flex size-full flex-col rounded-xl bg-sidebar shadow-xl ring-1 ring-sidebar-border">
-          {children}
-        </div>
-      </div>
+        {children}
+      </section>
     </div>
   );
 }
@@ -184,7 +179,6 @@ function SidebarContent({ className, ...props }: ComponentProps<"div">) {
 }
 
 export {
-  SECTION_LABEL,
   Sidebar,
   SidebarContent,
   SidebarFooter,

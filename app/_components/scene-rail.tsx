@@ -112,7 +112,7 @@ export const ViewRail = ({
           <RailButton
             icon={Undo2Icon}
             label="Zurück"
-            onPress={calls.onBack}
+            onPress={() => calls.onBack()}
             title="Zurück zur vorigen Ansicht (Rücktaste)"
           />
         </RailGroup>
@@ -123,7 +123,7 @@ export const ViewRail = ({
             busy={locate.locating}
             icon={LocateFixedIcon}
             label="Standort"
-            onPress={locate.locate}
+            onPress={() => locate.locate()}
             title="Zu meinem Standort springen, Blick in Telefonrichtung"
           />
         )}
@@ -131,7 +131,7 @@ export const ViewRail = ({
           <RailButton
             icon={NavigationIcon}
             label="Live"
-            onPress={live.toggle}
+            onPress={() => live.toggle()}
             pressed={live.on}
             title="Blick und Position folgen dir und deinem Telefon, bis du ziehst oder gehst"
           />
@@ -146,7 +146,7 @@ export const ViewRail = ({
         <RailButton
           icon={BoxIcon}
           label="Modell"
-          onPress={calls.onToggleModel}
+          onPress={() => calls.onToggleModel()}
           pressed={model}
           title="Die Stadt in Parallelprojektion: Isometrie, Lageplan, Ansicht (M)"
         />
@@ -161,7 +161,7 @@ export const ViewRail = ({
             title="Um 90° nach links drehen (Q)"
           />
         )}
-        <Compass model={model} onNorth={calls.onNorth} />
+        <Compass model={model} onNorth={() => calls.onNorth()} />
         {model && (
           <RailButton
             icon={RotateCwIcon}

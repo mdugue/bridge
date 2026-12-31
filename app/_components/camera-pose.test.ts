@@ -432,7 +432,11 @@ test("Q and E circle the middle of the picture in the air, and N turns it north"
 
 test("Zurück returns to the view before each jump, the latest first", () => {
   const back: boolean[] = [];
-  const { camera, pose } = rig({ onBack: (there) => back.push(there) });
+  const { camera, pose } = rig({
+    onBack: (there) => {
+      back.push(there);
+    },
+  });
   pose.travelTo({ x: 0, y: GROUND, z: -80 });
   settle(pose);
   pose.flyToViewpoint({ ...VIEW, mode: "fly", aboveGround: 60 });
@@ -452,6 +456,27 @@ test("Zurück returns to the view before each jump, the latest first", () => {
   expect(camera.position.z).toBeCloseTo(0, 6);
 });
 
+test("standing before a building: down on foot, looking at it, and back", () => {
+  const { camera, modes, pose } = rig();
+  pose.flyToViewpoint({ ...VIEW, mode: "fly", aboveGround: 60 });
+  settle(pose);
+  modes.length = 0;
+  pose.standBefore({ x: 0, z: 0, height: 20, wallAt: () => 8 });
+  // the HUD follows the press, not the landing
+  expect(modes).toEqual(["walk"]);
+  settle(pose);
+  const { x, y, z } = camera.position;
+  expect(y).toBeCloseTo(GROUND + EYE_HEIGHT, 6);
+  const { heading } = pose.getPose();
+  const off = Math.hypot(x, z);
+  expect(Math.sin(heading)).toBeCloseTo(-x / off, 6);
+  expect(Math.cos(heading)).toBeCloseTo(z / off, 6);
+  pose.back();
+  settle(pose);
+  expect(pose.getMode()).toBe("fly");
+  expect(camera.position.y).toBeCloseTo(GROUND + 60, 6);
+});
+
 test("a view's glide can end in a circle round its subject, until any input", () => {
   const { camera, pose } = rig();
   const subject = { x: 300, y: GROUND + 10, z: -300 };
@@ -462,7 +487,7 @@ test("a view's glide can end in a circle round its subject, until any input", ()
   settle(pose);
   const far = () =>
     Math.hypot(camera.position.x - subject.x, camera.position.z - subject.z);
-  const heading = pose.getPose().heading;
+  const { heading } = pose.getPose();
   const away = far();
   for (let i = 0; i < 60; i += 1) {
     pose.step(1 / 60);
@@ -552,7 +577,9 @@ function notches(
 test("zooming in all the way lands, after a push the HUD can show", () => {
   const seenPush: (ZoomThreshold | null)[] = [];
   const r = flyer(190, -35, undefined, {
-    onThreshold: (at) => seenPush.push(at),
+    onThreshold: (at) => {
+      seenPush.push(at);
+    },
   });
   // a mouse wheel's notch is a seventh of a unit
   const n = notches(r, 1 / 7);
@@ -582,7 +609,11 @@ test("zooming out on foot takes off, looking down on where one stood", () => {
 
 test("a push that stopped is forgotten", () => {
   const push: (ZoomThreshold | null)[] = [];
-  const { pose } = rig({ onThreshold: (at) => push.push(at) });
+  const { pose } = rig({
+    onThreshold: (at) => {
+      push.push(at);
+    },
+  });
   pose.dolly(-0.3);
   expect(push).toHaveLength(1);
   settle(pose);
@@ -679,9 +710,9 @@ test("a wheel or a pinch heads for the spot under the pointer, not the centre", 
   airborne.pose.dolly(0.5, at);
   settle(airborne.pose);
   camera.updateMatrixWorld();
-  const seen = ground.clone().project(camera);
-  expect(seen.x).toBeCloseTo(at.x, 4);
-  expect(seen.y).toBeCloseTo(at.y, 4);
+  const onScreen = ground.clone().project(camera);
+  expect(onScreen.x).toBeCloseTo(at.x, 4);
+  expect(onScreen.y).toBeCloseTo(at.y, 4);
   expect(camera.position.y).toBeLessThan(GROUND + 200);
 });
 

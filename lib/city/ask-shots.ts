@@ -11,8 +11,9 @@
 export const SHOTS = ["markieren", "fassade", "ueberblick", "blick"] as const;
 export type Shot = (typeof SHOTS)[number];
 
-/** The shots a framing computes (markieren flies nowhere). */
-export type FramedShot = Exclude<Shot, "markieren">;
+/** The shots a framing computes (markieren flies nowhere); *oben*, a look
+ *  down from steep above, is the Detailansicht's own (pick-views.ts). */
+export type FramedShot = Exclude<Shot, "markieren"> | "oben";
 
 /** A `bild` value checked, or null. */
 export function shotOf(value: unknown): Shot | null {

@@ -187,7 +187,7 @@ const StylePicker = ({
     >
       {RENDER_STYLES.map((def) => (
         <ToggleGroupItem
-          className="h-auto min-w-0 flex-col gap-1.5 rounded-lg p-1 pb-1.5 text-[10px] text-muted-foreground leading-none data-pressed:border-ring data-pressed:bg-background data-pressed:text-foreground data-pressed:ring-1 data-pressed:ring-ring"
+          className="h-auto min-w-0 flex-col gap-1.5 rounded-lg p-1 pb-1.5 text-[10px] text-muted-foreground leading-none tracking-tight data-pressed:border-ring data-pressed:bg-background data-pressed:text-foreground data-pressed:ring-1 data-pressed:ring-ring"
           data-style={def.id}
           key={def.id}
           title={def.description}
@@ -510,16 +510,16 @@ const LookTab = (props: SceneSidebarProps) => {
           />
         </PanelSection>
       )}
-      <PanelFold hint="Nebel, Kronen" title="Feinheiten">
+      <PanelFold hint="Nebel" title="Feinheiten">
         <FieldGroup className="gap-3">
           <LookSliders look={look} onLook={onLook} />
         </FieldGroup>
         <PanelAction
           className="self-start"
           onClick={handleResetLook}
-          title="Nebel und Kronen zurück auf ihren Startwert; der Bildstil bleibt"
+          title="Der Nebel zurück auf seinen Startwert; der Bildstil bleibt"
         >
-          Auf Startwerte zurücksetzen
+          Zurücksetzen
         </PanelAction>
       </PanelFold>
       <PanelFold hint="Stichtage, Blatt" title="Verschattungsstudie">
@@ -561,7 +561,9 @@ const MoreTab = (props: SceneSidebarProps) => {
           </div>
         </PanelRows>
         {props.snapshotMsg && (
-          <PanelNote role="status">{props.snapshotMsg}</PanelNote>
+          <output className="block text-[11px] leading-snug text-muted-foreground">
+            {props.snapshotMsg}
+          </output>
         )}
       </PanelSection>
 
