@@ -29,6 +29,12 @@ on the page.
   `setMode`, `select`, `show`. It is mounted with the scene, so a step
   finds it on every screen, drawer open or not. Its words are read by one
   module (`lib/city/city-view-model.ts`) on both sides.
+- **The closed panel.** *Erkunden* starts closed (ADR 0071), and what a
+  person cannot reach the bridge leaves out. The chat names its steps in
+  one go, with no second look after opening the panel, so on a computer
+  its snapshot and its steps reach into the closed panel, unseen
+  (`reachPanel`); a phone's closed drawer is not on the page. The
+  browser's own agent opens it, as a person does.
 - **The server stays quick.** With each question the card sends what the
   bridge sees (`bedienung`: the controls outside the card, and what the
   visitor changed since the last question). The server checks `bediene`
@@ -47,8 +53,8 @@ on the page.
   `data-agent-confirm` is refused (the snapshot section, which copies a
   link with the camera's place); a visitor's design is
   `data-agent-hidden` (ADR 0054).
-- **One input.** A palette (`city-palette.tsx`, ⌘K / Strg+K, the
-  toolbar's *Suchen*) lists the landmarks, the Stadtansicht's settings,
+- **One input.** A palette (`city-palette.tsx`, ⌘K / Strg+K)
+  lists the landmarks, the Stadtansicht's settings,
   and *Frag die Stadt* with what was typed. Its places come from a
   key-free read route, `GET /api/wissen` (`lib/city/wissen-read.ts`),
   which keeps and logs nothing.

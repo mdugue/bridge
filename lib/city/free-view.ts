@@ -76,16 +76,19 @@ export function freeRect(
   return best;
 }
 
+/** Where a view looks (°), and its lens's vertical opening. */
+type Aim = Pick<ViewpointGeometry, "fov" | "headingDeg" | "pitchDeg">;
+
 /**
  * `view` (whose aim lies on its axis) turned about its eye so the aim
  * stands in the middle of `free` on a screen of `aspect`, through a lens
  * of the view's vertical opening.
  */
-export function aimInto(
-  view: ViewpointGeometry,
+export function aimInto<T extends Aim>(
+  view: T,
   free: FreeRect,
   aspect: number
-): ViewpointGeometry {
+): T {
   const cx = (free.x0 + free.x1) / 2;
   const cy = (free.y0 + free.y1) / 2;
   if (Math.abs(cx) < 1e-3 && Math.abs(cy) < 1e-3) {

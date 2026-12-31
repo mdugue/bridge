@@ -4,15 +4,6 @@ import { ARRIVAL_PARAM, arrivalOf, placementOf } from "@/lib/city/geolocation";
 import { EYE_HEIGHT } from "@/lib/city/pose";
 import type { Site, ViewpointGeometry } from "@/lib/city/site";
 import {
-  BoxIcon,
-  LocateFixedIcon,
-  MessageCircleQuestionIcon,
-  SearchIcon,
-  NavigationIcon,
-  PlaneIcon,
-  SlidersHorizontalIcon,
-} from "lucide-react";
-import {
   lazy,
   Suspense,
   useCallback,
@@ -21,10 +12,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
-import { cn } from "cn";
-import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useCoarsePointer } from "./use-coarse-pointer";
 import { loadPercent, loadStageStates } from "@/lib/city/load-stages";
@@ -32,6 +21,7 @@ import { dataLayersOf, siteDataLayers } from "@/lib/city/data-layers";
 import { LOOK_DEFAULTS } from "@/lib/city/look-controls";
 import { createLookState } from "@/lib/city/look-state";
 import type { CameraState } from "@/lib/city/pose";
+import { RENDER_STYLE_BY_ID } from "@/lib/city/render-style";
 import type { RenderStyle } from "@/lib/city/render-style";
 import { stopCamera, stopDate, stopView } from "@/lib/city/walks";
 import type { Walk } from "@/lib/city/walks";
@@ -46,10 +36,8 @@ import {
 import type { Snapshot } from "@/lib/city/snapshot";
 import { arrivalOf as recoveryArrival } from "@/lib/city/gpu-recovery";
 import { lossSeenByPage, restoresLook } from "@/lib/city/gpu-safety";
-import { AltitudeStick } from "./altitude-stick";
 import { BootError } from "./boot-error";
 import { flyIntoLine } from "./prompt-flight";
-import { ControlHintBar } from "./control-hints";
 import { CrashReport } from "./crash-report";
 import { startCrashReports } from "./crash-reports";
 import { startCrashTrail } from "./crash-trail";
@@ -61,8 +49,6 @@ import { VEIL_HOLD_MS } from "./handover";
 import { createScenePace, settle, startScene } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import { LoadScreen } from "./load-screen";
-import { HudToolbar } from "./hud-toolbar";
-import type { HudTool } from "./hud-toolbar";
 import type { ExportContext } from "./image-export";
 import { InquiryCard } from "./inquiry-card";
 import { PickTools } from "./pick-tools";
@@ -71,8 +57,6 @@ import { PickSwipe } from "./pick-swipe-area";
 import { useLiveMode } from "./live-mode";
 import { LocateMessage, useHudMessage, useLocateMe } from "./locate-button";
 import type { Say } from "./locate-button";
-import { ModelInstruments } from "./model-instruments";
-import type { ViewMode } from "./model-rig";
 import { updatePocDebug } from "./poc-debug";
 import type { SceneBudget } from "./scene-profile";
 import { overlook, spawnViewpoint } from "@/lib/city/site";
@@ -81,6 +65,8 @@ import {
   TrafficHourLine,
   TramStatusLine,
 } from "./data-layers-panel";
+import { SceneOverlays } from "./scene-overlays";
+import { MenuRail } from "./scene-rail";
 import { SceneSidebar } from "./scene-sidebar";
 import { WalkCard } from "./walk-player";
 import { useAskScene } from "./ask-scene";
@@ -106,12 +92,14 @@ import type { SceneTabId } from "./scene-tabs";
 import { StreamPill } from "./stream-pill";
 import { readStoredStyle, rememberStyle } from "./style-memory";
 import { INITIAL_MINUTES, summerDay, useSceneTime } from "./scene-time";
+import type { SunState } from "./sun-rig";
 import { useSite } from "./site-context";
-import { VirtualJoystick } from "./virtual-joystick";
 import { missingPrerequisite } from "./gpu-support";
 import { useLatch, useOnce } from "./use-once";
 import { TEARDOWN_WAIT_MS } from "./scene-protocol";
 import { CardAsk } from "./card-ask";
+import { CardViews } from "./card-views";
+import type { PickView } from "./card-views";
 import type { CardAnswer, CardNarration, CardQuestion } from "./card-ask";
 import { askSelection, sameSelection } from "@/lib/city/ask-selection";
 import type { AskSelection } from "@/lib/city/ask-selection";
@@ -285,260 +273,6 @@ function usePointerLocked(): boolean {
   );
 }
 
-/** Floating button that opens the sidebar; hidden while it is open. */
-const SettingsToggle = () => {
-  const { toggleSidebar, open, isMobile, openMobile } = useSidebar();
-  if (isMobile ? openMobile : open) {
-    return null;
-  }
-  return (
-    <Button
-      aria-label="Szeneneinstellungen"
-      className="absolute top-4 right-4 z-40 size-9 rounded-full border-0 bg-hud/85 text-hud-foreground shadow-lg backdrop-blur-lg hover:bg-hud/95"
-      onClick={toggleSidebar}
-      size="icon"
-      variant="secondary"
-    >
-      <SlidersHorizontalIcon />
-    </Button>
-  );
-};
-
-/**
- * The tools the floating toolbar offers here: "take me to where I am"
- * wherever the browser can locate the player (locate-button.tsx), live mode
- * while a compass is reporting (live-mode.ts), on a touch screen walk/
- * fly, the F key's stand-in, and everywhere Modell (plan 055), the M key's.
- */
-function sceneTools({
-  asking,
-  coarse,
-  live,
-  locate,
-  mode,
-  onAsk,
-  onSearch,
-  onToggleMode,
-  onToggleModel,
-}: {
-  asking: boolean;
-  coarse: boolean;
-  live: ReturnType<typeof useLiveMode>;
-  locate: ReturnType<typeof useLocateMe>;
-  mode: ViewMode;
-  onAsk: () => void;
-  onSearch: () => void;
-  onToggleMode: () => void;
-  onToggleModel: () => void;
-}): HudTool[] {
-  const tools: HudTool[] = [];
-  if (locate.available && mode !== "model") {
-    tools.push({
-      id: "locate",
-      label: "Standort",
-      icon: LocateFixedIcon,
-      busy: locate.locating,
-      onClick: locate.locate,
-      title: "Zu meinem Standort springen, Blick in Telefonrichtung",
-    });
-  }
-  if (live.available && mode !== "model") {
-    tools.push({
-      id: "live",
-      label: "Live",
-      icon: NavigationIcon,
-      pressed: live.on,
-      onClick: live.toggle,
-      title:
-        "Live: Blick und Position folgen dir und deinem Telefon — ziehen oder gehen beendet es",
-    });
-  }
-  if (coarse) {
-    tools.push({
-      id: "fly",
-      label: "Fliegen",
-      icon: PlaneIcon,
-      pressed: mode === "fly",
-      onClick: onToggleMode,
-      title: "Zwischen Gehen und Fliegen wechseln",
-    });
-  }
-  tools.push(
-    {
-      id: "model",
-      label: "Modell",
-      icon: BoxIcon,
-      pressed: mode === "model",
-      onClick: onToggleModel,
-      title:
-        "Modell: die Stadt in Parallelprojektion — Isometrie, Lageplan, Ansicht (M)",
-    },
-    {
-      id: "ask",
-      label: "Fragen",
-      icon: MessageCircleQuestionIcon,
-      pressed: asking,
-      onClick: onAsk,
-      title:
-        "Frag die Stadt: Fragen zur Stadt, mit deinem eigenen KI-Schlüssel",
-    },
-    {
-      id: "search",
-      label: "Suchen",
-      icon: SearchIcon,
-      onClick: onSearch,
-      title: "Orte, Ansichten und Bildstile suchen, oder die Stadt fragen (⌘K)",
-    }
-  );
-  return tools;
-}
-
-/**
- * The overlays that belong to the scene, not to the panel: the key hints, the
- * joystick and, opposite it, the toolbar (sceneTools) with — in fly mode —
- * the altitude stick above it. All of it
- * steps aside while a sheet covers the bottom (touch) and while
- * the sidebar is open — on a phone the sidebar is a sheet,
- * so a joystick left mounted underneath would be a dead control the player
- * can still see.
- */
-const SceneOverlays = ({
-  askOver,
-  askRaised,
-  coarse,
-  live,
-  locate,
-  onAsk,
-  onClimb,
-  onMovementMode,
-  onMove,
-  onNorth,
-  onSearch,
-  onToggleModel,
-  onTurn,
-}: {
-  /** a phone's question sheet stands above its bar (ask-sheet.tsx) */
-  askRaised: boolean;
-  askOver: AskOver;
-  coarse: boolean;
-  onSearch: () => void;
-  live: ReturnType<typeof useLiveMode>;
-  locate: ReturnType<typeof useLocateMe>;
-  /** opens or closes Frag die Stadt */
-  onAsk: () => void;
-  onClimb: (v: number) => void;
-  /** walk or fly (the touch toolbar's switch) */
-  onMovementMode: (mode: "fly" | "walk") => void;
-  onMove: (x: number, y: number) => void;
-  onNorth: () => void;
-  onToggleModel: () => void;
-  onTurn: (deg: number) => void;
-}) => {
-  const { open, isMobile, openMobile } = useSidebar();
-  const asking = askOver.open;
-  const mode = useSceneStatus("mode");
-  const inquiry = useSceneStatus("inquiry");
-  const model = mode === "model";
-  // (a sheet covers the bottom of the screen on touch: the inquiry's,
-  // or the question's once it stands above its bar)
-  const sheetUp =
-    coarse && (detailShows(inquiry, askOver) || (asking && askRaised));
-  if (sheetUp || (isMobile && openMobile)) {
-    return null;
-  }
-  // over the question's bar on a phone
-  const lift = coarse && asking;
-  // On a desktop the open panel floats at the right: Modell's instruments
-  // (bottom left) are its legend and stay; the walker's controls step
-  // aside as before.
-  if (!isMobile && open) {
-    return model ? (
-      <LiveModelInstruments
-        className="absolute bottom-6 left-5"
-        onNorth={onNorth}
-        onTurn={onTurn}
-      />
-    ) : null;
-  }
-  const flying = mode === "fly";
-  return (
-    <>
-      {/* keyed: Modell's bar is its own, dismissed on its own */}
-      {/* the bar's place is the question's while Frag die Stadt is open */}
-      {!asking && (
-        <ControlHintBar
-          coarse={coarse}
-          key={mode}
-          lifted={!coarse}
-          model={model}
-        />
-      )}
-      {/* Clear of the hint bar even when it wraps to two rows on a phone.
-          In Modell the joystick's place holds the instruments: the scale
-          bar and the north arrow between the two quarter turns. */}
-      <div className={cn("absolute left-5", lift ? "bottom-32" : "bottom-24")}>
-        {model ? (
-          <LiveModelInstruments onNorth={onNorth} onTurn={onTurn} />
-        ) : (
-          <VirtualJoystick onChange={onMove} />
-        )}
-      </div>
-      {/* Bottom-anchored with the toolbar last, so it stays put when fly
-          mode brings the altitude stick in above it. */}
-      <div
-        className={cn(
-          "absolute right-5 flex flex-col items-center gap-3",
-          lift ? "bottom-32" : "bottom-24"
-        )}
-      >
-        {flying && <AltitudeStick onChange={onClimb} />}
-        <HudToolbar
-          tools={sceneTools({
-            asking,
-            coarse,
-            live,
-            locate,
-            mode,
-            onAsk,
-            onSearch,
-            onToggleMode: () => onMovementMode(flying ? "walk" : "fly"),
-            onToggleModel,
-          })}
-        />
-      </div>
-    </>
-  );
-};
-
-/**
- * Modell's scale bar and north arrow, at its view's rate (the pose tick):
- * the only part of the overlays that follows the view. Nothing until the
- * first view is in.
- */
-const LiveModelInstruments = ({
-  className,
-  onNorth,
-  onTurn,
-}: {
-  /** a box of their own to stand in */
-  className?: string;
-  onNorth: () => void;
-  onTurn: (deg: number) => void;
-}) => {
-  const view = useSceneStatus("modelView");
-  if (!view) {
-    return null;
-  }
-  const instruments = (
-    <ModelInstruments onNorth={onNorth} onTurn={onTurn} view={view} />
-  );
-  return className ? (
-    <div className={className}>{instruments}</div>
-  ) : (
-    instruments
-  );
-};
-
 /** The effect's cleanup when nothing was started. */
 const nothingToClean = (): void => {
   // the boot has not begun: no scene, no listeners, no timers
@@ -597,7 +331,7 @@ const OffsiteDialog = ({
   locate: ReturnType<typeof useLocateMe>;
   onTab: (tab: SceneTabId) => void;
 }) => {
-  const { isMobile, setOpen, setOpenMobile } = useSidebar();
+  const { setOpen } = useSidebar();
   const handleDismiss = locate.dismissOffsite;
   // mounted from the first off-site fix on, so it can fade out when closed
   if (!useLatch(locate.offsite !== null)) {
@@ -608,12 +342,8 @@ const OffsiteDialog = ({
       offsite={locate.offsite}
       onClose={handleDismiss}
       onShowMap={() => {
-        onTab("erkunden");
-        if (isMobile) {
-          setOpenMobile(true);
-        } else {
-          setOpen(true);
-        }
+        onTab("karte");
+        setOpen(true);
       }}
       onTravel={(view) => {
         handleRef.current?.flyToViewpoint(view);
@@ -663,9 +393,9 @@ function standsAt(h: CityWalkHandle, view: ViewpointGeometry): boolean {
 }
 
 /**
- * The loading screen inside the shell: the panel is open over it on a
- * desktop, so its text keeps clear of the panel, and a place picked there
- * is named — the scene starts at it.
+ * The loading screen inside the shell: opened over it on a desktop, the
+ * panel leaves its text room, and a place picked there is named — the
+ * scene starts at it.
  */
 const ShellLoadScreen = (props: {
   destination?: string;
@@ -698,7 +428,7 @@ const StreamErrorLine = () => {
   return message ? (
     <output
       aria-live="polite"
-      className="pointer-events-none absolute top-15 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-destructive/90 px-3 py-1 text-[11px] text-white"
+      className="pointer-events-none absolute top-15 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-destructive/90 px-3 py-1 text-[11px] text-white dark:text-background"
     >
       {message}
     </output>
@@ -734,6 +464,16 @@ const GpuFailure = ({
     <GpuFailureCard detail={detail} onLighter={onLighter} onReload={onReload} />
   );
 };
+
+/** Marks the scene's box once the night is nearer than the day. A style
+ *  with its own light draws a day at every hour. */
+function duskMark(sun: SunState | null, style: RenderStyle): "" | undefined {
+  const night =
+    sun !== null &&
+    sun.nightFactor > 0.5 &&
+    RENDER_STYLE_BY_ID[style].ownLight === null;
+  return night ? "" : undefined;
+}
 
 /** The landmarks' questions stand on a desktop while no walk is under
  *  way, asked or not: they follow the view (stand-ins.tsx). */
@@ -1117,7 +857,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   };
   const [snapshotText, setSnapshotText] = useState("");
   const [snapshotMsg, setSnapshotMsg] = useState<string | null>(null);
-  const [tab, setTab] = useState<SceneTabId>("erkunden");
+  const [tab, setTab] = useState<SceneTabId>("karte");
   const [rememberedView, setRememberedView] =
     useState<ViewpointGeometry | null>(null);
   // A place picked while the scene loads: the boot starts over there.
@@ -1328,7 +1068,9 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             trail.note(arrival.note.event, arrival.note.detail);
           }
           if (arrival.sayLighter) {
-            sayHud("Mit weniger Details neu geladen – Erweitert › Qualität");
+            sayHud(
+              "Mit weniger Details neu geladen – Mehr › Qualität und Statistik"
+            );
           }
         } else {
           if (linked && !linked.ok) {
@@ -1535,21 +1277,23 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
   return (
     <SceneStatusContext value={sceneStatus}>
       <SidebarProvider
-        className="relative h-full overflow-hidden"
-        // Open on a desktop, where there is room beside the scene, and closed on
-        // a touch device, where the panel would cover the view it describes.
-        defaultOpen={!coarse}
-        style={{ "--sidebar-width": "21.25rem" } as CSSProperties}
+        // `--stack-w`: the cards' column at the left, which Frag die Stadt's
+        // question stands beside (ask-stage.ts)
+        className="relative h-full overflow-hidden [--stack-w:min(22rem,100%-var(--right-room)-2rem)] lg:[--stack-w:min(28rem,100%-2rem)] 2xl:[--stack-w:32rem]"
       >
         {/* Scene is full-bleed and never resized by the sidebar (which overlays
           it), so toggling the panel can't flash the canvas. */}
         {/* No text selection or callout over the scene: a long press asks a
           building (ADR 0042), it must not also mark the HUD's text. Its own
           stacking context (isolate): the loading screen covers the scene,
-          never the panel, which is open while the city loads. The cards
+          never the panel. The cards
           that stop the page (a failed boot, a lost GPU, the crash report)
           stand outside it, over the panel too. */}
-        <div className="absolute inset-0 isolate overflow-hidden bg-[image:var(--hud-scrim)] select-none [-webkit-touch-callout:none]">
+        <div
+          className="absolute inset-0 isolate overflow-hidden bg-[image:var(--hud-scrim)] select-none [-webkit-touch-callout:none]"
+          // (the glass over a night is dark: hud-glass.ts)
+          data-dusk={duskMark(time.sun, lookValues.style)}
+        >
           <div className="absolute inset-0" ref={mountRef} />
 
           {/* Not over a failure: its card is what there is to read, and to
@@ -1561,7 +1305,11 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
             />
           )}
 
-          <SettingsToggle />
+          <MenuRail
+            asking={asking}
+            onAsk={toggleAsk}
+            ready={booted && !(coarse && walking)}
+          />
           <SidebarPace pace={pace} />
 
           {exportVeil && (
@@ -1678,26 +1426,29 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 onShowAll={() => {
                   void showAllPicks();
                 }}
+                onDemolish={() => handleRef.current?.demolishPick()}
+                onView={(how) => handleRef.current?.viewPick(how)}
               />
-              {/* a phone's walk sheet owns the bottom: the stick and the
-                  toolbar would stand under it (a drag still looks about) */}
-              {!(coarse && walking) && (
-                <SceneOverlays
-                  askOver={askOver}
-                  askRaised={askSheet.raised}
-                  coarse={coarse}
-                  onAsk={toggleAsk}
-                  live={live}
-                  locate={locate}
-                  onClimb={(v) => handleRef.current?.setClimbInput(v)}
-                  onMovementMode={(m) => handleRef.current?.setMovementMode(m)}
-                  onMove={(x, y) => handleRef.current?.setMoveInput(x, y)}
-                  onNorth={() => handleRef.current?.turnModelTo(0)}
-                  onSearch={() => setSearching(true)}
-                  onToggleModel={() => handleRef.current?.toggleModel()}
-                  onTurn={(deg) => handleRef.current?.turnModel(deg)}
-                />
-              )}
+              <SceneOverlays
+                askOver={askOver}
+                askRaised={askSheet.raised}
+                calls={{
+                  onBack: () => handleRef.current?.goBack(),
+                  onMode: (m) => handleRef.current?.setMovementMode(m),
+                  onNorth: () => handleRef.current?.turnNorth(),
+                  onToggleModel: () => handleRef.current?.toggleModel(),
+                  onTurn: (deg) => handleRef.current?.turnModel(deg),
+                  onZoom: (way) => handleRef.current?.zoomStep(way),
+                }}
+                coarse={coarse}
+                live={live}
+                locate={locate}
+                onClimb={(climb) => handleRef.current?.setClimbInput(climb)}
+                onMove={(x, y, run) =>
+                  handleRef.current?.setMoveInput(x, y, run)
+                }
+                walking={walking !== null}
+              />
             </>
           )}
         </div>
@@ -1748,12 +1499,6 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
           onLook={handleLook}
           onResetQuality={resetQuality}
           onStartWalk={(walk) => showStop(walk, 0)}
-          onAsk={() => {
-            if (walking) {
-              endWalk();
-            }
-            setAsking(true);
-          }}
           onDefaultTime={() => time.set(INITIAL_DATE, INITIAL_MINUTES)}
           onExport={exportImage}
           onNow={() => time.setInstant(new Date())}
@@ -1828,6 +1573,8 @@ const InquiryPanel = ({
   onRemove,
   onSelect,
   onShowAll,
+  onDemolish,
+  onView,
 }: {
   /** what Frag die Stadt asks of the card while it is open */
   askOver: AskOver;
@@ -1842,6 +1589,10 @@ const InquiryPanel = ({
   onRemove: (index: number) => void;
   onSelect: (index: number) => void;
   onShowAll: () => void;
+  /** the open card's building goes */
+  onDemolish: () => void;
+  /** the open card's thing seen another way */
+  onView: (how: PickView) => void;
 }) => {
   const asked = useSceneStatus("inquiry");
   const provenanceUrl = useSceneStatus("site")?.provenanceUrl ?? null;
@@ -1912,6 +1663,9 @@ const InquiryPanel = ({
           />
         )
       }
+      views={
+        <CardViews inquiry={inquiry} onDemolish={onDemolish} onView={onView} />
+      }
     />
   );
   return (
@@ -1932,9 +1686,9 @@ const InquiryPanel = ({
         </>
       ) : (
         <div
-          // Frag die Stadt's question stands beside this column (its
-          // ASK_DOCK takes these widths): neither moves for the other
-          className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-[min(22rem,calc(100%-2rem))] flex-col items-stretch gap-2 lg:w-[min(28rem,calc(100%-2rem))] 2xl:w-[32rem]"
+          // Frag die Stadt's question stands beside this column: neither
+          // moves for the other
+          className="pointer-events-none absolute inset-y-4 left-4 z-20 flex w-(--stack-w) flex-col items-stretch gap-2"
         >
           {stack(card)}
           {strip}

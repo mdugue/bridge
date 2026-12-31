@@ -21,7 +21,7 @@ server.
 2. **Provenance is published** as `provenance.json` per site: label,
    credit, licence per source, edition per tile. The card fetches it with
    its first question.
-3. **Text appears only on demand.** A click, a long press or `I` asks
+3. **Text appears only on demand.** A click, a tap or `I` asks
    what is under the pointer; the answer is a non-modal card in the HUD
    (a bottom sheet on touch), its name repeated in the scene (point 4). It shows only measured or mapped
    facts, never an estimate, with a source line per source. The one
@@ -33,9 +33,10 @@ server.
    silhouette — and named beside it while the question stands: one
    nameplate, set in the picture style, saying what the card's title and
    address say (a landmark's name with its Wikidata facts, a name, an
-   address, what a tree, a lamp or a bench is) and nothing else. It keeps clear of what hides it and of the
-   HUD, and goes with the question. Nothing in the scene is labelled
-   unasked.
+   address, what a tree, a lamp or a bench is) and nothing else. It
+   keeps clear of what hides it and of the HUD, and goes with the
+   question. Nothing in the scene is labelled unasked; a mouse resting on
+   a building outlines it faintly, without a word (ADR 0071).
 5. **An ensemble is asked as one:** LoD2 objects under one named OSM
    outline answer together, across tile edges.
 6. **Several things can be asked at once.** A selection holds up to eight
