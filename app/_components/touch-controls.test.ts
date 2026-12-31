@@ -612,6 +612,34 @@ test("a finger held still is a long press, and its release is no tap", () => {
   expect(calls.tap).toHaveLength(1);
 });
 
+test("a tap just before a long press elsewhere asks first, not after it", () => {
+  const { fire, calls } = harness();
+  fire("pointerdown", { pointerId: 1, clientX: 200, clientY: 400 });
+  fire("pointerup", {
+    pointerId: 1,
+    clientX: 200,
+    clientY: 400,
+    timeStamp: 80,
+  });
+  fire("pointerdown", {
+    pointerId: 2,
+    clientX: 100,
+    clientY: 200,
+    timeStamp: 200,
+  });
+  elapse(LONG_PRESS_MS);
+  expect(calls.longPress).toHaveLength(1);
+  expect(calls.tap).toHaveLength(1);
+  fire("pointerup", {
+    pointerId: 2,
+    clientX: 100,
+    clientY: 200,
+    timeStamp: 900,
+  });
+  elapse();
+  expect(calls.tap).toHaveLength(1);
+});
+
 test("a mouse held still is no long press: the desktop asks by a click", () => {
   const { fire, calls } = harness();
   fire("pointerdown", {

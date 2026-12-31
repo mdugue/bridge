@@ -136,9 +136,12 @@ function Sidebar({
     <div
       className={cn(
         "absolute inset-y-0 right-(--hud-rail) z-10 hidden w-(--sidebar-width) p-3 pr-0 text-sidebar-foreground transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:transition-none md:flex md:py-4",
-        !open && "invisible translate-x-3 opacity-0",
+        // (`data-reached`: the chat works in it, unseen: agent-bridge.ts)
+        !open &&
+          "pointer-events-none invisible translate-x-3 opacity-0 data-reached:visible data-reached:transition-none",
         className
       )}
+      data-panel={open ? "open" : "closed"}
       inert={!open}
       {...props}
     >

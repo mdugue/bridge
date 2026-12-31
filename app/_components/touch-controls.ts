@@ -228,6 +228,8 @@ export function attachTouchControls(
       pressTimer = null;
       if (pointers.size === 1 && !dragged) {
         longPressed = true;
+        // a tap before it, elsewhere, was a tap: it asks first
+        settleTap(true);
         callbacks.onLongPress?.(at(state.startX, state.startY));
       }
     }, LONG_PRESS_MS);

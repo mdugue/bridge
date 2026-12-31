@@ -486,13 +486,21 @@ export function createCameraPose(
     };
   };
 
+  /** The camera goes elsewhere: what a hand holds there, and what the keys
+   *  circle, stays behind. */
+  const leaveHold = () => {
+    grip.loosen();
+    keyPivot = null;
+    keyCircle = 0;
+  };
+
   /** After a jump: callers may raycast (demolish) before the next frame. */
   const poseJumped = () => {
     // A push still coasting, and what a hand holds, belong to where the
     // camera was.
     movement.rest();
     grip.stop();
-    grip.loosen();
+    leaveHold();
     camera.updateMatrixWorld(true);
     opts.onPose?.(getPose());
   };
@@ -571,7 +579,7 @@ export function createCameraPose(
     // and a hand still down would pull the camera back to what it held.
     movement.rest();
     zoom.reset();
-    grip.loosen();
+    leaveHold();
     return seconds;
   };
 
@@ -755,7 +763,7 @@ export function createCameraPose(
     }
     movement.setMode(mode);
     opts.onModeChange?.(mode);
-    grip.loosen();
+    leaveHold();
     if (mode === "walk") {
       land(at);
     } else {
@@ -990,14 +998,14 @@ export function createCameraPose(
   };
 
   /** Keys, stick and the zoom move the camera; what a hand holds in the
-   *  air comes along with the keys (flying on while one drags). */
+   *  air comes along with the keys (flying on while one drags), and comes
+   *  nearer by the zoom's share of the step. */
   const moveByKeys = (dt: number) => {
-    const zooming = movement.pendingDolly(level).lengthSq() > 0;
-    level.copy(camera.position);
+    const from = camera.position.clone();
+    const zoomed = movement.pendingDolly(new Vector3());
     movement.update(dt);
-    if (!zooming) {
-      grip.carry(level.subVectors(camera.position, level));
-    }
+    zoomed.sub(movement.pendingDolly(level));
+    grip.carry(level.subVectors(camera.position, from).sub(zoomed), zoomed);
   };
 
   return {
@@ -1188,7 +1196,13 @@ export function createCameraPose(
       zoom.reset();
       grip.grab(at, hand, lookOnly);
     },
-    drag: grip.drag,
+    drag: (step) => {
+      // a glide that began under the hand: it takes the view as a new one
+      if (flight.isActive()) {
+        takeView();
+      }
+      grip.drag(step);
+    },
     // (a look about during a glide has nothing to run out in: the glide
     // carries the camera on, and once it lands the view stands)
     letGo: (stillMs) =>

@@ -1679,9 +1679,20 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
           json: { ok: true, token: "", expires: Date.now() + 60_000 },
         })
     );
+    // a control in the closed panel is the chat's to set as well
     const input = {
-      schritte: [{ ref: "Stadtansicht", action: "setStyle", args: ["comic"] }],
+      schritte: [
+        { ref: "Stadtansicht", action: "setStyle", args: ["comic"] },
+        { ref: "Orte durchsuchen", action: "setValue", args: ["Zwinger"] },
+      ],
     };
+    await openMenu(page);
+    await page.getByRole("tab", { name: "Karte" }).click();
+    await closeMenu(page);
+    const search = page.getByRole("searchbox", {
+      name: "Orte durchsuchen",
+      includeHidden: true,
+    });
     const events = [
       { type: "RUN_STARTED", runId: "r1", threadId: "t" },
       { type: "TOOL_CALL_START", toolCallId: "b1", toolCallName: "bediene" },
@@ -1726,6 +1737,8 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await card.getByTestId("ask-input").press("Enter");
       await expect(card).toContainText("So, im Comic.");
       await expect.poll(styleNow).toBe("comic");
+      await expect(search).toHaveValue("Zwinger");
+      await expect(search).toBeHidden();
       // the Stadtansicht and the HUD's parts went with the question, the
       // card's own controls did not
       // one summary per question, the last one this question's
@@ -1736,6 +1749,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       )?.forwardedProps?.bedienung?.at(-1);
       const labels = bedienung?.regler.map((c) => c.label) ?? [];
       expect(labels).toContain("Stadtansicht");
+      expect(labels).toContain("Orte durchsuchen");
       expect(labels).not.toContain("Deine Frage");
       // the notice at the top of the screen (ask-notices.tsx) offers the
       // visitor's own view back
@@ -1744,6 +1758,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
         .getByRole("button", { name: "Zurück zu meiner Ansicht" })
         .click();
       await expect.poll(styleNow).toBe(before);
+      await expect(search).toHaveValue("");
       await expect(page.getByTestId("ask-operated")).toHaveCount(0);
       await card
         .getByRole("button", { name: "Frag die Stadt schließen" })

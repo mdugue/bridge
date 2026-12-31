@@ -61,8 +61,9 @@ export interface CameraGrip {
    *  foot, or while a glide carries the camera). */
   grab: (at: Ndc, hand: "first" | "second", lookOnly: boolean) => void;
   drag: (step: GripStep) => void;
-  /** The keys moved the camera by `by` meanwhile: what is held comes along. */
-  carry: (by: Vector3) => void;
+  /** The camera moved meanwhile: what is held comes along with the keys'
+   *  part (`by`) and is nearer by the zoom's (`zoomed`). */
+  carry: (by: Vector3, zoomed: Vector3) => void;
   /** The camera goes elsewhere under the hand (a landing, a jump): what it
    *  held is left behind, and from here on it looks about. */
   loosen: () => void;
@@ -367,8 +368,11 @@ export function createCameraGrip(
         trail.shift();
       }
     },
-    carry: (by) => {
-      held?.point.add(by);
+    carry: (by, zoomed) => {
+      if (held) {
+        held.point.add(by);
+        held.depth -= zoomed.dot(axis());
+      }
     },
     loosen: () => {
       trail = [];

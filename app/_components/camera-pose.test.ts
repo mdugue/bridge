@@ -427,6 +427,28 @@ test("Q and E circle the middle of the picture in the air, and N turns it north"
   expect(seen(camera, spot).y).toBeCloseTo(0, 3);
 });
 
+test("a key's circle stays where the camera leaves from", () => {
+  const { camera, pose } = rig();
+  pose.setMovementMode("fly");
+  settle(pose);
+  pose.press("KeyE");
+  settle(pose, 30);
+  // let go of while the camera jumps: nothing of the old circle runs out
+  pose.release("KeyE");
+  pose.flyTo(new Vector3(2000, GROUND + 60, 0), new Vector3(2000, GROUND, -80));
+  const there = camera.position.clone();
+  settle(pose, 60);
+  expect(camera.position.distanceTo(there)).toBeLessThan(1e-6);
+  // held through a landing it turns the walker on the spot
+  pose.press("KeyE");
+  settle(pose, 30);
+  pose.setMovementMode("walk");
+  settle(pose);
+  const stood = camera.position.clone();
+  settle(pose, 30);
+  expect(camera.position.distanceTo(stood)).toBeLessThan(1e-6);
+});
+
 test("Zurück returns to the view before each jump, the latest first", () => {
   const back: boolean[] = [];
   const { camera, pose } = rig({
@@ -1282,6 +1304,54 @@ test("a hand that holds the city through a landing looks about from there", () =
   pose.drag({ x: 0.3, y: 0, dx: 80, dy: 0, ms: 100 });
   expect(camera.position.distanceTo(stood)).toBeLessThan(1e-6);
   expect(pose.getPose().heading).not.toBeCloseTo(heading, 3);
+});
+
+test("a hand that drags on while a glide begins takes the view from it", () => {
+  const { camera, pose } = rig();
+  pose.setMovementMode("fly");
+  settle(pose);
+  drag(pose, 40, 0, { stillMs: null });
+  // a trip somewhere else: the drag stops it, as a new one would
+  pose.travelTo({ x: 600, y: GROUND, z: 0 });
+  pose.step(0.2);
+  pose.drag({ x: 0.3, y: 0, dx: 80, dy: 0, ms: 100 });
+  const stopped = camera.position.clone();
+  settle(pose);
+  expect(camera.position.distanceTo(stopped)).toBeLessThan(1e-6);
+  // a landing goes on, and the look is the hand's
+  pose.setMovementMode("walk");
+  pose.step(0.2);
+  pose.drag({ x: 0.6, y: 0, dx: 120, dy: 0, ms: 100 });
+  const { heading } = pose.getPose();
+  settle(pose);
+  expect(camera.position.y).toBeCloseTo(GROUND + EYE_HEIGHT, 6);
+  expect(pose.getPose().heading).toBeCloseTo(heading, 6);
+});
+
+test("zooming in with the hand on a front is kept when it drags on", () => {
+  const { camera, pose } = rig({
+    solids: {
+      // a front 100 m ahead, seen level
+      along: (o, d) => (d.z < 0 ? (o.z + 100) / -d.z : null),
+      roofAbove: () => null,
+      topAt: () => null,
+    },
+  });
+  pose.applyCameraState({
+    mode: "fly",
+    pos: { x: 0, y: GROUND + 30, z: 0 },
+    epsg: { x: 0, y: 0 },
+    headingDeg: 0,
+    pitchDeg: 0,
+    fov: 55,
+  });
+  drag(pose, 10, 0, { stillMs: null });
+  pose.dolly(0.3, { x: 0, y: 0 });
+  settle(pose, 60);
+  const near = camera.position.z;
+  expect(near).toBeLessThan(-5);
+  pose.drag({ x: 0.04, y: 0, dx: 6, dy: 0, ms: 20 });
+  expect(camera.position.z).toBeCloseTo(near, 6);
 });
 
 test("live over the city a pinch that turns a little stays live, a turn does not", () => {
