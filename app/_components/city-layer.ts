@@ -101,7 +101,7 @@ export interface CityLayer {
    *  page's process (bytes): the mark writes into the texture's data */
   tableBytes: number;
   /** what the tile holds beyond its glTF as the tile cache estimates that
-   *  (tile-stream.ts `calculateBytesUsed`): the table and its texture's
+   *  (tile-stream.ts `bytesBeyondGltf`): the table and its texture's
    *  data on the page, the texture on the GPU, and the two bytes a vertex
    *  the quantised positions are padded with there (`paddedPositionBytes`) */
   heldBytes: number;
@@ -213,20 +213,20 @@ export function dressCity(
   /** an index set here that the GPU may not have yet (`indexUploaded`) */
   let fresh = false;
   const featureIds = geometry.getAttribute("featureId");
-  /** `again`: a BVH there was is built again now (else when a ray or the
-   *  worker gets to it) */
-  const rebuild = (again = true) => {
-    const index = geometry.getIndex();
-    if (!index) {
-      return;
-    }
+  /** puts `triangles` in the place of the index `old`; `again`: a BVH
+   *  there was is built again now (else when a ray or the worker gets to
+   *  it) */
+  const replaceIndex = (
+    old: BufferAttribute,
+    triangles: Uint32Array,
+    again: boolean
+  ) => {
     const had = again && Boolean(geometry.boundsTree);
-    geometry.setIndex(
-      new BufferAttribute(
-        liveTriangles(index.array, featureIds.array, (i) => alive[i] === 1),
-        1
-      )
-    );
+    geometry.setIndex(new BufferAttribute(triangles, 1));
+    // the old index's GPU buffer: a geometry's dispose frees only the
+    // index it holds then (three's Geometries), so a replaced one stayed
+    // on the GPU until its attribute was collected
+    old.dispose();
     fresh = true;
     // A BVH is built over its index: a new index needs a new one — now
     // where there was one (a demolish picks through it), else when a ray
@@ -236,13 +236,25 @@ export function dressCity(
       geometry.computeBoundsTree();
     }
   };
+  /** `again` as `replaceIndex`'s */
+  const rebuild = (again = true) => {
+    const index = geometry.getIndex();
+    if (!index) {
+      return;
+    }
+    replaceIndex(
+      index,
+      liveTriangles(index.array, featureIds.array, (i) => alive[i] === 1),
+      again
+    );
+  };
   /** what a design hides (wanted), what is out of the index now, and
    *  the triangles kept aside */
   let hidden: ReadonlySet<number> = new Set();
   const applied = new Set<number>();
   const stashed = new Map<number, Uint32Array>();
   /** brings the index to `hidden`: triangles aside and back; `again` as
-   *  `rebuild`'s */
+   *  `replaceIndex`'s */
   const applyHidden = (again = true) => {
     const index = geometry.getIndex();
     const hide = new Set([...hidden].filter((i) => !applied.has(i)));
@@ -250,7 +262,6 @@ export function dressCity(
     if (!index || (hide.size === 0 && show.length === 0)) {
       return;
     }
-    const had = again && Boolean(geometry.boundsTree);
     const { kept, taken } = takeTriangles(index.array, featureIds.array, (i) =>
       hide.has(i)
     );
@@ -270,12 +281,7 @@ export function dressCity(
         back.push(list);
       }
     }
-    geometry.setIndex(new BufferAttribute(appendTriangles(kept, back), 1));
-    fresh = true;
-    geometry.disposeBoundsTree();
-    if (had) {
-      geometry.computeBoundsTree();
-    }
+    replaceIndex(index, appendTriangles(kept, back), again);
   };
   const replayed =
     replayDemolitions(alive, table.group, demolished, demolishedGroups) > 0;
@@ -289,7 +295,11 @@ export function dressCity(
   let disposed = false;
   /** what waited on the worker, once it is done */
   const settle = () => {
-    if (disposed) {
+    // a worker that died with the index left its array empty: an index
+    // made from it would draw none of the tile (as `demolish` and
+    // `setHidden` refuse such a tile)
+    if (disposed || bvhLost(geometry)) {
+      demolishWaits = false;
       return;
     }
     if (demolishWaits) {

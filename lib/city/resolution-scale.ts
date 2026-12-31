@@ -18,7 +18,10 @@
  *   the finer step fits with room to spare for two windows; where there is
  *   none (Safari), a tentative step up after a calm stretch, which waits
  *   twice as long each time it had to come back down (up to two minutes)
- *   and is short again once a step up held.
+ *   and is short again once a step up held. A GPU time that only bounds
+ *   the GPU's own from above (it kept pace with the main thread, and the
+ *   timer counted its waits too) can say a step fits, never that it does
+ *   not: then it is as if there were none.
  * - A still scene (drawn at the still pace) steps up by the GPU's time
  *   alone, and without it holds its step.
  * - The window after a change is not judged (its frames and GPU times are
@@ -72,8 +75,9 @@ export function resolutionTargetsFor(
 export interface ResolutionScale {
   /** a drawn frame: the interval since the frame before, its main-thread time (ms) */
   frame: (intervalMs: number, cpuMs: number) => void;
-  /** a GPU time read back for one frame (ms) */
-  gpu: (ms: number) => void;
+  /** a GPU time read back for one frame (ms); `paced`: the GPU kept pace
+   *  with the main thread, so `ms` is at most its own time */
+  gpu: (ms: number, paced?: boolean) => void;
   /**
    * At `now` (ms): the new scale when the step changes, else undefined.
    * Called every frame; it decides once per WINDOW_MS. `still`: the scene
@@ -85,6 +89,12 @@ export interface ResolutionScale {
   reset: () => void;
   /** the scale now */
   scale: () => number;
+}
+
+/** A window's GPU time (ms); `bound`: most of it only an upper bound. */
+interface GpuWord {
+  ms: number;
+  bound: boolean;
 }
 
 const median = (values: number[]): number => {
@@ -101,6 +111,7 @@ export function createResolutionScale(
   const intervals: number[] = [];
   const cpus: number[] = [];
   const gpus: number[] = [];
+  let pacedGpus = 0;
   let slow = 0;
   let fits = 0;
   let calmSince: number | undefined;
@@ -123,6 +134,9 @@ export function createResolutionScale(
     fits = 0;
     calmSince = undefined;
     settling = true;
+    // a step down's gain is judged against the step it left: any change
+    // since (a still scene's step up) leaves nothing to judge
+    downFrom = undefined;
     return SCALE_STEPS[step];
   };
 
@@ -155,11 +169,22 @@ export function createResolutionScale(
     }
     probedAt = undefined;
     downAt = now;
+    const scale = change(step + 1);
     downFrom = interval;
-    return change(step + 1);
+    return scale;
   };
 
-  const stepUp = (now: number, gpu: number | undefined): number | undefined => {
+  /** The window's GPU time, and whether it is only an upper bound. */
+  const gpuWord = (): GpuWord | undefined =>
+    gpus.length > 0
+      ? { ms: median(gpus), bound: pacedGpus * 2 > gpus.length }
+      : undefined;
+
+  const stepUp = (
+    now: number,
+    gpu: GpuWord | undefined,
+    probe = true
+  ): number | undefined => {
     if (probedAt !== undefined && now - probedAt >= 4 * WINDOW_MS) {
       // the last probe held: the next may come sooner again
       probedAt = undefined;
@@ -171,8 +196,15 @@ export function createResolutionScale(
     // the finer step's pixels, against this one's
     const growth = (SCALE_STEPS[step - 1] / SCALE_STEPS[step]) ** 2;
     if (gpu !== undefined) {
-      fits = gpu * growth < floorMs * 0.75 ? fits + 1 : 0;
-      return fits >= FIT_WINDOWS ? change(step - 1) : undefined;
+      const fit = gpu.ms * growth < floorMs * 0.75;
+      fits = fit ? fits + 1 : 0;
+      if (fit || !gpu.bound) {
+        return fits >= FIT_WINDOWS ? change(step - 1) : undefined;
+      }
+      // a bound that does not fit says nothing of the GPU's own time
+    }
+    if (!probe) {
+      return undefined;
     }
     calmSince ??= now;
     if (now - calmSince < probeWait) {
@@ -189,7 +221,7 @@ export function createResolutionScale(
       settling = false;
       return undefined;
     }
-    return gpus.length > 0 ? stepUp(now, median(gpus)) : undefined;
+    return gpus.length > 0 ? stepUp(now, gpuWord(), false) : undefined;
   };
 
   const decide = (now: number): number | undefined => {
@@ -222,13 +254,14 @@ export function createResolutionScale(
       return undefined;
     }
     slow = 0;
-    return stepUp(now, gpus.length > 0 ? median(gpus) : undefined);
+    return stepUp(now, gpuWord());
   };
 
   const clear = () => {
     intervals.length = 0;
     cpus.length = 0;
     gpus.length = 0;
+    pacedGpus = 0;
   };
 
   return {
@@ -236,9 +269,10 @@ export function createResolutionScale(
       intervals.push(intervalMs);
       cpus.push(cpuMs);
     },
-    gpu: (ms) => {
+    gpu: (ms, paced = false) => {
       if (Number.isFinite(ms) && ms > 0) {
         gpus.push(ms);
+        pacedGpus += paced ? 1 : 0;
       }
     },
     update: (now, still = false): number | undefined => {

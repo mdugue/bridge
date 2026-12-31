@@ -220,6 +220,21 @@ def test_a_quarter_that_still_fails_at_the_deepest_split_raises(monkeypatch):
         facades._search("images", {"fields": "id"}, (X0, Y0, X0 + 200, Y0 + 200), to_wgs)
 
 
+def test_a_request_that_keeps_failing_waits_only_between_its_tries(monkeypatch):
+    import urllib.error
+
+    waits = []
+
+    def refused(url, headers):
+        raise urllib.error.HTTPError(url, 503, "busy", None, None)
+
+    monkeypatch.setattr(facades, "_request", refused)
+    monkeypatch.setattr(facades.time, "sleep", waits.append)
+    with pytest.raises(facades.Transient):
+        facades._get("https://example.org", auth=False, tries=3)
+    assert waits == [2, 4]
+
+
 def test_an_openings_head_reads_straight_segmental_or_round():
     from bake.facade_traits import openings
 

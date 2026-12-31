@@ -760,9 +760,12 @@ export function summaryReport(
       measurements[name] = { value, unit };
     }
   };
+  // A stretch after the first starts past the last summary's last entry:
+  // a milestone at that very moment went out with it.
   const milestone = (name: string, kind: string) => {
     const t = firstAt(trail, kind);
-    measure(name, t !== undefined && t >= part.from ? t : undefined, "second");
+    const inStretch = t !== undefined && (part.index === 0 || t > part.from);
+    measure(name, inStretch ? t : undefined, "second");
   };
   milestone("first_frame", "first frame");
   milestone("loaded", "loaded");

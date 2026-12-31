@@ -67,7 +67,7 @@ Put it in the PR description (not a comment, so it stays at the top as
 the PR evolves), under `## Snapshots`:
 
 1. One line on how to use them: open the preview at the site's route
-   (`/dresden`, …), sidebar **Erweitert → Snapshot**, paste one JSON,
+   (`/dresden`, …), **Erkunden → Mehr → Snapshot**, paste one JSON,
    **Anwenden**. Link the preview deployment when it exists.
 2. Two to five views, each named after the place in a few words
    (*Königsbrücker Straße, schräg von oben*), with one sentence on what to
@@ -99,7 +99,7 @@ A snapshot is `{ v: 1, camera, date, look? }` (`lib/city/snapshot.ts`,
 checked by `parseSnapshot`; `camera` needs `pos` in the Y-up scene frame
 *and* `epsg`, so capture it rather than writing it by hand):
 
-- In a running viewer: sidebar **Erweitert → Snapshot → Kopieren**, or
+- In a running viewer: **Erkunden → Mehr → Snapshot → Kopieren**, or
   `__poc.handle.getCameraState()` (the page needs a build with
   `NEXT_PUBLIC_POC_DEBUG=1` or the dev server). *Link kopieren* gives the
   same view as a link (`?snap=…`): put it next to the JSON, with the

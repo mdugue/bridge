@@ -30,10 +30,9 @@ import { cn } from "cn";
 import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import type { DesignStatus } from "./design-layer";
+import { PanelNote, PanelSection } from "./panel-section";
+import { saveFile } from "./save-file";
 import { useSceneStatus } from "./scene-status";
-
-const SECTION_LABEL =
-  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
 
 /** What the files a planner may pick end in: the glTF, a .gltf's
  *  resources, a placement file. */
@@ -64,6 +63,10 @@ const UNITS: readonly [DesignUnit, string][] = [
 
 function sizeLabel([w, d, h]: [number, number, number]): string {
   return `${decimal.format(w)} × ${metres(d)}, ${metres(h)} hoch`;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function weightLabel(status: DesignStatus): string {
@@ -128,14 +131,10 @@ const NumberField = ({
 
 /** Hands the placement file to the browser to save. */
 function savePlacement(text: string, design: string): void {
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "application/json" })
+  saveFile(
+    new Blob([text], { type: "application/json" }),
+    `${design.replace(/\.(?:glb|gltf)$/iu, "")}.lage.json`
   );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${design.replace(/\.(?:glb|gltf)$/iu, "")}.lage.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**
@@ -167,14 +166,19 @@ export const DesignPanel = ({
     setError(null);
     const onlyPlacement = files.every((f) => /\.json$/iu.test(f.name));
     if (onlyPlacement && status) {
-      setError(await c.applyPlacementFile(await files[0].text()));
+      // the file may not read, the scene may have ended: said, not thrown
+      try {
+        setError(await c.applyPlacementFile(await files[0].text()));
+      } catch (error_) {
+        setError(messageOf(error_));
+      }
       return;
     }
     setBusy(true);
     try {
       await c.load(files);
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : String(error_));
+      setError(messageOf(error_));
     }
     setBusy(false);
   };
@@ -194,11 +198,8 @@ export const DesignPanel = ({
 
   return (
     // a visitor's design stays in the page (ADR 0054): no agent reads it
-    <div
-      className={cn(
-        "flex flex-col gap-2 border-t px-4 pt-3 pb-3.5",
-        over && "bg-accent/40"
-      )}
+    <PanelSection
+      className={cn("transition-colors", over && "bg-accent/60")}
       data-agent-hidden=""
       onDragLeave={() => setOver(false)}
       onDragOver={(e) => {
@@ -206,12 +207,12 @@ export const DesignPanel = ({
         setOver(true);
       }}
       onDrop={onDrop}
+      title="Eigener Entwurf"
     >
-      <span className={SECTION_LABEL}>Entwurf</span>
-      <p className="text-[11px] text-muted-foreground leading-snug">
-        Eigenen Entwurf als glTF (.glb), IFC, OBJ oder Rhino (.3dm) in die Stadt
-        laden, auch hierher ziehen. Die Datei bleibt auf diesem Gerät.
-      </p>
+      <PanelNote>
+        Als glTF (.glb), IFC, OBJ oder Rhino (.3dm) in die Stadt stellen, auch
+        hierher ziehen. Die Datei bleibt auf diesem Gerät.
+      </PanelNote>
       <input
         accept={ACCEPT}
         className="hidden"
@@ -226,9 +227,9 @@ export const DesignPanel = ({
       <Button
         disabled={!ready || busy}
         onClick={() => input.current?.click()}
-        size="sm"
+        size="lg"
         type="button"
-        variant={status ? "outline" : "default"}
+        variant="outline"
       >
         <FileUpIcon data-icon="inline-start" />
         {pickLabel}
@@ -246,7 +247,7 @@ export const DesignPanel = ({
           status={status}
         />
       )}
-    </div>
+    </PanelSection>
   );
 };
 

@@ -330,14 +330,14 @@ def curved_surface(h: np.ndarray, mine: np.ndarray, res: float = 1.0) -> np.ndar
 
 def _wide(lab: np.ndarray, planes: dict, res: float) -> list[int]:
     """The facets that hold a disk FACET_W_M across."""
-    disk = _disk(FACET_W_M, res)
+    kernel = disk(FACET_W_M, res)
     objs = ndi.find_objects(lab)
     out = []
     for k in planes:
         sl = objs[k - 1] if k - 1 < len(objs) else None
         if (
             sl is not None
-            and ndi.binary_opening(np.pad(lab[sl] == k, disk.shape[0]), structure=disk).any()
+            and ndi.binary_opening(np.pad(lab[sl] == k, kernel.shape[0]), structure=kernel).any()
         ):
             out.append(k)
     return out
@@ -1196,7 +1196,8 @@ def plausible_fit(
     return None if curve is None else Fit(curve)
 
 
-def _disk(width_m: float, res: float) -> np.ndarray:
+def disk(width_m: float, res: float) -> np.ndarray:
+    """A disk `width_m` across on a grid of `res` m cells."""
     r = width_m / res / 2
     k = int(np.floor(r))
     return np.hypot(*np.mgrid[-k : k + 1, -k : k + 1]) <= r

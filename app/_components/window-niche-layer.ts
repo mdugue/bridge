@@ -114,6 +114,21 @@ function cornersOf(
   return { corners, triangles };
 }
 
+/**
+ * `mesh`'s frame → `root`'s parent's: the nodes between composed, then the
+ * content root's own matrix, which the renderer hands over exact (its
+ * auto-update off: composed again from position, rotation and scale it
+ * could lose a shear).
+ */
+export function toRootFrame(mesh: Object3D, root: Object3D): Matrix4 {
+  const m = new Matrix4();
+  for (let o: Object3D | null = mesh; o && o !== root; o = o.parent) {
+    o.updateMatrix();
+    m.premultiply(o.matrix);
+  }
+  return m.premultiply(root.matrix);
+}
+
 /** The tile's mesh and table, copied for the worker (window-niche-client.ts):
  *  places in the Y-up scene frame, `_FACADE` codes, objects, triangles. */
 export function nicheInput(
@@ -131,13 +146,7 @@ export function nicheInput(
     return null;
   }
   // mesh → content root (the data frame: the tileset's frame), then Y-up
-  const toData = new Matrix4();
-  for (let o: Object3D | null = mesh; o && o !== scene; o = o.parent) {
-    o.updateMatrix();
-    toData.premultiply(o.matrix);
-  }
-  scene.updateMatrix();
-  toData.premultiply(scene.matrix);
+  const toData = toRootFrame(mesh, scene);
   // only the triangles that may carry windows (as lib/city/window-niches.ts
   // gathers them, by their first corner): a wall of an object with a
   // window row, not a party wall, not a roof — the copy a phone makes is

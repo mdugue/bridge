@@ -764,15 +764,11 @@ def run(tile: Tile, px: int = 2048) -> None:
     built = np.array([b is not None for b in column(afields, "building", areas)], dtype=bool)
     buildings = shapely.STRtree(areas[built]) if built.any() else None
     areas, afields = areas[~built], {k: v[~built] for k, v in afields.items()}
-    road_lines, bands, ways, seeds = line_shapes(
-        lines, column(lfields, "highway", lines), column(lfields, "other_tags", lines), buildings
-    )
-    walk_lines = bands + ways
-    road_areas, walk_areas = classify_areas(
-        areas, column(afields, "amenity", areas), column(afields, "other_tags", areas)
-    )
     highways, line_tags = column(lfields, "highway", lines), column(lfields, "other_tags", lines)
     amenities, area_tags = column(afields, "amenity", areas), column(afields, "other_tags", areas)
+    road_lines, bands, ways, seeds = line_shapes(lines, highways, line_tags, buildings)
+    walk_lines = bands + ways
+    road_areas, walk_areas = classify_areas(areas, amenities, area_tags)
     road = burn(road_lines + road_areas, tile, px)
     walk = burn(walk_areas + walk_lines, tile, px)
     defaults = path_defaults(tile, px, burn(seeds, tile, px), walk)

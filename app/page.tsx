@@ -54,7 +54,7 @@ const StartPage = () => {
           {backdrop ? (
             <Image
               alt=""
-              className="start-hero-map -z-20 object-cover"
+              className="start-hero-map -z-20 object-cover dark:brightness-75"
               fill
               sizes="100vw"
               src={backdrop}

@@ -267,8 +267,9 @@ function ringUniforms(): ShadowRingNodes {
  * three is patched (ADR 0027).
  */
 class RingShadowNode extends ShadowNodeBase {
-  /** the map's depth, once the first lit material made it */
-  depth: DepthTexture | null = null;
+  /** the map's depth, once the first lit material made it (not `depth`:
+   *  since r188 every node has a `depth()` of TSL's) */
+  mapDepth: DepthTexture | null = null;
   readonly #nodes: ShadowRingNodes;
   readonly #drawNext: () => { every: boolean; index: number } | null;
 
@@ -299,7 +300,7 @@ class RingShadowNode extends ShadowNodeBase {
       useArrayDepthTexture: true,
     });
     shadowMap.depthTexture = depthTexture;
-    this.depth = depthTexture;
+    this.mapDepth = depthTexture;
     return { shadowMap, depthTexture };
   }
 
@@ -316,7 +317,7 @@ class RingShadowNode extends ShadowNodeBase {
     const nodes = this.#nodes;
     const reversed = renderer.reversedDepthBuffer;
     const filter = this.getShadowFilterFn(renderer.shadowMap.type);
-    const { depth: depthTexture } = this;
+    const { mapDepth: depthTexture } = this;
     if (!depthTexture) {
       throw new Error("three's setup made no shadow map");
     }
@@ -562,7 +563,7 @@ export function createSunRings(
           now - Math.max(ring.dirtySince, lastDraw) < RING_STALL_MS
       );
     },
-    depth: () => node.depth,
+    depth: () => node.mapDepth,
     due: () => nextRingDue(rings, performance.now(), !tiled) >= 0,
     dispose: () => {
       node.dispose();

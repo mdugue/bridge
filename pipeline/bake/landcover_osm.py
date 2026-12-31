@@ -190,7 +190,7 @@ def _area_class(values: dict[str, str | None]) -> int | None:
     # amenity (schools, hospitals, car parks) reads as settlement, like the
     # DLM's sie02 areas that cover every block.
     if values.get("building") or values.get("amenity"):
-        return 4
+        return BUILTUP
     return None
 
 

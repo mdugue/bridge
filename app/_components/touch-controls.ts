@@ -1,73 +1,93 @@
-import { isDoubleTap } from "@/lib/city/touch";
-import type { TapSample } from "@/lib/city/touch";
+import {
+  DOUBLE_TAP_MAX_DELAY_MS,
+  isDoubleTap,
+  pairIntent,
+} from "@/lib/city/touch";
+import type { PairIntent, TapSample } from "@/lib/city/touch";
+import { clamp } from "@/lib/city/math";
+import type { GripStep, Ndc } from "./camera-grip";
 import { isLassoPress } from "./lasso-press";
 
 /**
- * Street-view-style canvas gestures via Pointer Events, for touch AND mouse:
- *  - one-pointer drag: look around ("grab the world")
- *  - two-finger pinch: move forward (spread) or back (pinch) — touch only;
- *    the fingers' midpoint comes along, and their twist (`onTwist`)
+ * The canvas's gestures via Pointer Events, for touch AND mouse; what they
+ * do to the view is the scene's (scene-gestures.ts, ADR 0071):
+ *  - a press (`onPress`): whatever moves by itself stops
+ *  - one pointer dragging takes hold where it came down (`onGrab`, the
+ *    first hand), moves (`onDrag`) and lets go (`onRelease`, with how long
+ *    it had stood still: a moving hand lets the view coast)
+ *  - a right-button drag, or Ctrl/⌘ + drag, is the second hand of the same
+ *  - two fingers (`onPair…`): their middle, spread and twist, and what
+ *    they mean (`pairIntent`); the finger left over drags on
  *  - a left-button drag with Shift: nothing here — it draws the stand-ins'
  *    selection rectangle over the canvas (stand-ins-primitive.ts); its
  *    click without a drag is still a Shift+click
- *  - a right-button drag, or Ctrl/⌘ + drag (`onAltDrag`, Shift held or not):
- *    Modell turns (and tilts) by it; `onDragEnd` when it, or a two-finger
- *    gesture, ends
- *  - mouse wheel / trackpad pinch (Safari's gesture events too): the same;
- *    with Alt, zoom (FOV); the pointer's NDC comes along — the move heads
- *    for what is under the pointer, as a map zooms about the cursor
+ *  - mouse wheel / trackpad pinch (Safari's gesture events too): a zoom;
+ *    with Alt, the lens (FOV); the pointer's NDC comes along — the move
+ *    heads for what is under the pointer, as a map zooms about the cursor
  *  - the mouse cursor is a hand: open over the canvas, closed while it
  *    drags (the grab convention of maps and Street View)
+ *  - a single tap or click: `onTap`; it asks what is there. A click asks at once, a tap waits out the double tap.
  *  - double-tap / double-click: travel to the tapped spot
- *  - a single tap / click: `onTap`, with the pointer's type (a click asks
- *    what is there; the first tap of a double one fires it too)
  *  - a long press (one finger or pen held still for LONG_PRESS_MS):
- *    `onLongPress` — asks what is there; the release after it is no tap.
- *    Not for the mouse: a desktop drag often starts with a pause, and the
- *    desktop asks by a click.
+ *    `onLongPress` — asks too; the release after it is no tap. Not for the
+ *    mouse: a desktop drag often starts with a pause.
  *  - pointer lock (immersive mode, opt-in via `lockPointer`): mouse motion
  *    is mouse-look; Esc exits natively. Clicks/drags are ignored meanwhile.
  * The element must have `touch-action: none` so the browser doesn't consume
  * the gestures.
  */
 
+/** One step of a drag, and whether Shift is held (Modell's tilt). */
+export interface DragStep extends GripStep {
+  shift: boolean;
+}
+
+/** One step of two fingers. */
+export interface PairStep extends Ndc {
+  /** CSS px their middle moved since the last step */
+  dx: number;
+  dy: number;
+  /** ln(distance ratio) since the last step, > 0: spreading */
+  zoom: number;
+  /** rad they turned since the last step (counter-clockwise on screen) */
+  twist: number;
+  /** what the gesture means; null while that is open */
+  intent: PairIntent | null;
+}
+
 export interface TouchControlsCallbacks {
-  /** ndc coordinates of the tap (-1..1, three.js raycaster convention) */
-  onDoubleTap: (ndcX: number, ndcY: number) => void;
-  /** one finger or pen held still for LONG_PRESS_MS, in ndc */
-  onLongPress?: (ndcX: number, ndcY: number) => void;
-  /** a single tap or click, in ndc (every tap, before any double), and
-   *  what made it: "mouse", "touch" or "pen" */
-  /** `shift`: the click held Shift (it adds to what is picked) */
-  onTap?: (
-    ndcX: number,
-    ndcY: number,
-    pointerType: string,
-    shift?: boolean
-  ) => void;
-  /** drag delta in CSS pixels since the last event */
-  onLook: (dxPx: number, dyPx: number) => void;
+  /** a pointer came down on the canvas */
+  onPress: () => void;
+  /** a drag begins, at the point it came down on */
+  onGrab: (at: Ndc, hand: "first" | "second") => void;
+  onDrag: (step: DragStep) => void;
+  /** the drag ended, `stillMs` after its last move */
+  onRelease: (stillMs: number) => void;
+  onPairStart: (at: Ndc) => void;
+  onPair: (step: PairStep) => void;
+  onPairEnd: () => void;
+  onDoubleTap: (at: Ndc) => void;
+  /** one finger or pen held still for LONG_PRESS_MS */
+  onLongPress?: (at: Ndc) => void;
+  /** a single tap (once no second one came) or click (before any double
+   *  one); `shift`: the click held Shift (it adds to what is picked) */
+  onTap?: (at: Ndc, shift?: boolean) => void;
   /** pointer-locked mouse motion in CSS pixels */
   onMouseLook: (dxPx: number, dyPx: number) => void;
-  /** current finger distance / distance at pinch start, and the fingers'
-   *  midpoint in NDC */
-  onPinch: (ratio: number, midNdcX: number, midNdcY: number) => void;
-  onPinchStart: () => void;
-  /** two fingers turned by `radians` since the last event (counter-clockwise on screen) */
-  onTwist?: (radians: number) => void;
-  /** two fingers moved together by (dx, dy) CSS px since the last event */
-  onTwoFingerPan?: (dxPx: number, dyPx: number) => void;
-  /** a right-button (or Ctrl/⌘) drag: delta in CSS px, and whether Shift is held */
-  onAltDrag?: (dxPx: number, dyPx: number, shift: boolean) => void;
-  /** a right-button drag or a two-finger gesture ended */
-  onDragEnd?: () => void;
   /**
-   * The wheel (or a trackpad pinch) as a dolly, in the pinch's units:
-   * ln(zoom ratio), > 0 moves forward; the pointer in NDC
+   * The wheel (or a trackpad pinch) as a zoom, in the pinch's units:
+   * ln(zoom ratio), > 0 moves nearer; towards the pointer
    */
-  onWheelDolly: (amount: number, ndcX: number, ndcY: number) => void;
+  onWheelDolly: (amount: number, at: Ndc) => void;
   /** one Alt+wheel notch, as a pinch-style ratio: > 1 zooms in */
   onWheelZoom: (ratio: number) => void;
+}
+
+/** All the page's pointer tells the scene (scene-host.ts): the gestures
+ *  above, and what the mouse points at while no button is down. */
+export interface ScenePointer extends TouchControlsCallbacks {
+  /** its place on the canvas (NDC), a few times a second; null: gone */
+  onHover: (at: Ndc | null) => void;
 }
 
 /** FOV factor per Alt+wheel notch. */
@@ -106,20 +126,26 @@ interface GestureEventLike extends UIEvent {
   scale: number;
 }
 
-/** Drags beyond this no longer count as a tap. */
-const TAP_SLOP_PX = 12;
+/** A press that moved this far drags and is no tap any more (CSS px): a
+ *  mouse is steady, a finger rolls. */
+const MOUSE_SLOP_PX = 4;
+const TOUCH_SLOP_PX = 10;
 const TAP_MAX_DURATION_MS = 350;
 /** A press held this long without moving past the slop is a long press. */
 export const LONG_PRESS_MS = 450;
 
 interface PointerState {
-  /** a right-button / Ctrl drag (`onAltDrag`), not a look */
-  alt: boolean;
-  /** a Shift + left-button mouse drag: the lasso's, not a look */
+  /** the right button's or a Ctrl drag's hand */
+  hand: "first" | "second";
+  /** a Shift + left-button mouse drag: the lasso's, no hand's */
   lasso: boolean;
+  /** CSS px it may move and still be a tap */
+  slop: number;
   startTime: number;
   startX: number;
   startY: number;
+  /** when it was last heard of */
+  time: number;
   x: number;
   y: number;
 }
@@ -130,29 +156,60 @@ export interface TouchControls {
   lockPointer: () => void;
 }
 
+/** A client point on the canvas, in normalised device coordinates. */
+export function ndcOf(element: HTMLElement, x: number, y: number): Ndc {
+  const rect = element.getBoundingClientRect();
+  return {
+    x: ((x - rect.left) / rect.width) * 2 - 1,
+    y: -(((y - rect.top) / rect.height) * 2 - 1),
+  };
+}
+
+/** The right button, or Ctrl/⌘ with the primary one (a Mac's one button). */
+const isSecondHand = (e: PointerEvent): boolean =>
+  e.pointerType === "mouse" && (e.button === 2 || e.ctrlKey || e.metaKey);
+
 export function attachTouchControls(
   element: HTMLElement,
   callbacks: TouchControlsCallbacks
 ): TouchControls {
   const pointers = new Map<number, PointerState>();
-  let pinchStartDistance = 0;
-  /** the two fingers' line's angle and midpoint at the last event */
-  let pairAngle = 0;
-  let pairMid = { x: 0, y: 0 };
+  /** the two fingers' line at the last step, and what they did so far */
+  let pair: {
+    angle: number;
+    distance: number;
+    intent: PairIntent | null;
+    mid: { x: number; y: number };
+    so: { rise: number; spread: number; twist: number };
+  } | null = null;
+  /** when the drag that has hold of the city last moved; null: none has */
+  let movedAt: number | null = null;
   /** a right-button drag just ended: its context menu is no menu */
-  let altEndedAt = Number.NEGATIVE_INFINITY;
+  let secondEndedAt = Number.NEGATIVE_INFINITY;
   let dragged = false;
   let lastTap: TapSample | null = null;
+  /** a finger's tap waiting for a second one */
+  let waiting: {
+    fire: () => void;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
   let pressTimer: ReturnType<typeof setTimeout> | null = null;
   // The release that ends a long press is not a tap.
   let longPressed = false;
 
-  const ndcOf = (clientX: number, clientY: number): [number, number] => {
-    const rect = element.getBoundingClientRect();
-    return [
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -(((clientY - rect.top) / rect.height) * 2 - 1),
-    ];
+  const at = (clientX: number, clientY: number): Ndc =>
+    ndcOf(element, clientX, clientY);
+
+  /** The waiting tap is dropped (a second one came, or a drag), or counts. */
+  const settleTap = (counts: boolean) => {
+    if (waiting) {
+      clearTimeout(waiting.timer);
+      const { fire } = waiting;
+      waiting = null;
+      if (counts) {
+        fire();
+      }
+    }
   };
 
   const cancelPress = () => {
@@ -171,7 +228,9 @@ export function attachTouchControls(
       pressTimer = null;
       if (pointers.size === 1 && !dragged) {
         longPressed = true;
-        callbacks.onLongPress?.(...ndcOf(state.startX, state.startY));
+        // a tap before it, elsewhere, was a tap: it asks first
+        settleTap(true);
+        callbacks.onLongPress?.(at(state.startX, state.startY));
       }
     }, LONG_PRESS_MS);
   };
@@ -188,55 +247,87 @@ export function attachTouchControls(
     if (e.pointerType === "touch" || e.pointerType === "pen") {
       return true;
     }
-    // Mouse: primary button (and the secondary, where something turns by
-    // it), never while pointer-locked (immersive).
-    if (locked()) {
-      return false;
-    }
-    return (
-      e.button === 0 || (e.button === 2 && callbacks.onAltDrag !== undefined)
-    );
+    // Mouse: primary or secondary button, never while pointer-locked
+    // (immersive).
+    return !locked() && (e.button === 0 || e.button === 2);
   };
 
-  /** a right-button drag, or Ctrl/⌘ with the primary one (a Mac's one button) */
-  const isAltDrag = (e: PointerEvent): boolean =>
-    callbacks.onAltDrag !== undefined &&
-    e.pointerType === "mouse" &&
-    (e.button === 2 || e.ctrlKey || e.metaKey);
+  const grab = (state: PointerState) => {
+    movedAt = state.time;
+    callbacks.onGrab(at(state.startX, state.startY), state.hand);
+    state.x = state.startX;
+    state.y = state.startY;
+  };
 
-  const isLassoDrag = (e: PointerEvent): boolean =>
-    !isAltDrag(e) && isLassoPress(e);
+  const letGo = (stillMs: number) => {
+    if (movedAt !== null) {
+      movedAt = null;
+      callbacks.onRelease(stillMs);
+    }
+  };
 
-  /** the two pointers' line: its angle and midpoint (client px) */
-  const pairOf = (): { angle: number; mid: { x: number; y: number } } => {
+  /** the two pointers' line: its angle, length and midpoint (client px) */
+  const pairOf = () => {
     const [a, b] = [...pointers.values()];
     return {
       angle: Math.atan2(b.y - a.y, b.x - a.x),
+      distance: Math.max(Math.hypot(a.x - b.x, a.y - b.y), 1),
       mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
     };
   };
 
-  const pinchDistance = (): number => {
-    const [a, b] = [...pointers.values()];
-    return Math.hypot(a.x - b.x, a.y - b.y);
+  /**
+   * Re-anchors the gesture whenever the number of pointers changes. A pair
+   * is measured from the moment it is one: when a third finger lifts, the
+   * two left would else keep measuring against another pair's distance and
+   * the view would jump. The one finger a pair leaves drags on from where
+   * it is.
+   */
+  const anchor = () => {
+    if (pair) {
+      pair = null;
+      callbacks.onPairEnd();
+    }
+    if (pointers.size === 2) {
+      // (the first finger's drag ends here, without a swing)
+      letGo(Number.POSITIVE_INFINITY);
+      pair = {
+        ...pairOf(),
+        intent: null,
+        so: { rise: 0, spread: 0, twist: 0 },
+      };
+      callbacks.onPairStart(at(pair.mid.x, pair.mid.y));
+    }
+    for (const state of pointers.values()) {
+      state.startX = state.x;
+      state.startY = state.y;
+    }
   };
 
-  /**
-   * Re-anchors the pinch whenever exactly two pointers remain. Capturing the
-   * baseline only on the second pointerdown left a stale one behind when a
-   * third finger lifted: the surviving pair kept measuring against a distance
-   * that belonged to a different pair, and the FOV jumped.
-   */
-  const syncPinchBaseline = () => {
-    if (pointers.size === 2) {
-      pinchStartDistance = pinchDistance();
-      const pair = pairOf();
-      pairAngle = pair.angle;
-      pairMid = pair.mid;
-      callbacks.onPinchStart();
-    } else {
-      pinchStartDistance = 0;
+  const pairMoved = () => {
+    if (!pair) {
+      return;
     }
+    const now = pairOf();
+    const { so } = pair;
+    const dx = now.mid.x - pair.mid.x;
+    const dy = now.mid.y - pair.mid.y;
+    const zoom = Math.log(now.distance / pair.distance);
+    // wrapped to the short way round; y points down on the screen
+    const turned = pair.angle - now.angle;
+    const twist = Math.atan2(Math.sin(turned), Math.cos(turned));
+    so.rise += dy;
+    so.spread += zoom;
+    so.twist += twist;
+    pair = { ...now, so, intent: pair.intent ?? pairIntent(so) };
+    callbacks.onPair({
+      ...at(now.mid.x, now.mid.y),
+      dx,
+      dy,
+      zoom,
+      twist,
+      intent: pair.intent,
+    });
   };
 
   const onPointerDown = (e: PointerEvent) => {
@@ -248,12 +339,15 @@ export function attachTouchControls(
     } catch {
       // Synthetic events (tests) carry pointer ids unknown to the browser.
     }
+    callbacks.onPress();
     pointers.set(e.pointerId, {
-      alt: isAltDrag(e),
-      lasso: isLassoDrag(e),
+      hand: isSecondHand(e) ? "second" : "first",
+      lasso: isLassoPress(e),
+      slop: e.pointerType === "mouse" ? MOUSE_SLOP_PX : TOUCH_SLOP_PX,
       startTime: e.timeStamp,
       startX: e.clientX,
       startY: e.clientY,
+      time: e.timeStamp,
       x: e.clientX,
       y: e.clientY,
     });
@@ -261,19 +355,20 @@ export function attachTouchControls(
     if (e.pointerType === "mouse") {
       setGrabbing(true);
     }
-    syncPinchBaseline();
-    if (pointers.size === 1) {
-      longPressed = false;
-      if (e.pointerType === "mouse") {
-        cancelPress();
-      } else {
-        const pressed = pointers.get(e.pointerId);
-        if (pressed) {
-          armPress(pressed);
-        }
-      }
-    } else {
-      cancelPress();
+    if (waiting) {
+      // this press may make it a double tap: it settles when it is over
+      clearTimeout(waiting.timer);
+    }
+    cancelPress();
+    if (pointers.size > 1) {
+      settleTap(false);
+      anchor();
+      return;
+    }
+    longPressed = false;
+    const pressed = pointers.get(e.pointerId);
+    if (pressed && e.pointerType !== "mouse") {
+      armPress(pressed);
     }
   };
 
@@ -282,40 +377,59 @@ export function attachTouchControls(
     if (!state) {
       return;
     }
-    const dx = e.clientX - state.x;
-    const dy = e.clientY - state.y;
-    state.x = e.clientX;
-    state.y = e.clientY;
     if (
+      !dragged &&
       Math.hypot(e.clientX - state.startX, e.clientY - state.startY) >
-      TAP_SLOP_PX
+        state.slop
     ) {
       dragged = true;
       cancelPress();
+      settleTap(false);
     }
-    if (pointers.size === 1) {
-      if (state.alt) {
-        callbacks.onAltDrag?.(dx, dy, e.shiftKey);
-      } else if (!state.lasso) {
-        callbacks.onLook(dx, dy);
+    if (pointers.size === 1 && dragged && !state.lasso) {
+      if (movedAt === null) {
+        grab(state);
       }
-    } else if (pointers.size === 2 && pinchStartDistance > 0) {
-      const pair = pairOf();
-      const [midX, midY] = ndcOf(pair.mid.x, pair.mid.y);
-      callbacks.onPinch(pinchDistance() / pinchStartDistance, midX, midY);
-      // the twist, wrapped to the short way round
-      let turn = pair.angle - pairAngle;
-      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      if (turn !== 0) {
-        callbacks.onTwist?.(-turn);
+      const dx = e.clientX - state.x;
+      const dy = e.clientY - state.y;
+      const ms = e.timeStamp - (movedAt ?? e.timeStamp);
+      if (dx !== 0 || dy !== 0) {
+        movedAt = e.timeStamp;
+        callbacks.onDrag({
+          ...at(e.clientX, e.clientY),
+          dx,
+          dy,
+          ms,
+          shift: e.shiftKey,
+        });
       }
-      const mx = pair.mid.x - pairMid.x;
-      const my = pair.mid.y - pairMid.y;
-      if (mx !== 0 || my !== 0) {
-        callbacks.onTwoFingerPan?.(mx, my);
-      }
-      pairAngle = pair.angle;
-      pairMid = pair.mid;
+    }
+    state.x = e.clientX;
+    state.y = e.clientY;
+    state.time = e.timeStamp;
+    if (pointers.size === 2) {
+      pairMoved();
+    }
+  };
+
+  const onTapEnd = (e: PointerEvent) => {
+    const tap: TapSample = { timeMs: e.timeStamp, x: e.clientX, y: e.clientY };
+    const spot = at(e.clientX, e.clientY);
+    const { pointerType, shiftKey } = e;
+    const fire = () => callbacks.onTap?.(spot, shiftKey);
+    const double = isDoubleTap(lastTap, tap);
+    settleTap(!double);
+    lastTap = double ? null : tap;
+    if (pointerType === "mouse") {
+      fire();
+    }
+    if (double) {
+      callbacks.onDoubleTap(spot);
+    } else if (pointerType !== "mouse") {
+      waiting = {
+        fire,
+        timer: setTimeout(() => settleTap(true), DOUBLE_TAP_MAX_DELAY_MS),
+      };
     }
   };
 
@@ -324,55 +438,36 @@ export function attachTouchControls(
     if (!state) {
       return;
     }
-    const wasPair = pointers.size === 2;
+    // the browser took the pointer (a system gesture, palm rejection), or
+    // the stand-ins' lasso did: the press is over, but it was no tap — nor
+    // the first of a double — and no swing
+    const taken = e.type !== "pointerup";
     pointers.delete(e.pointerId);
-    if (pointers.size === 0) {
-      setGrabbing(false);
-    }
-    syncPinchBaseline();
     cancelPress();
-    if (state.alt) {
-      altEndedAt = e.timeStamp;
-      callbacks.onDragEnd?.();
-      if (pointers.size === 0) {
-        dragged = false;
-      }
+    letGo(
+      taken ? Number.POSITIVE_INFINITY : e.timeStamp - (movedAt ?? e.timeStamp)
+    );
+    anchor();
+    if (pointers.size > 0) {
       return;
     }
-    if (wasPair) {
-      callbacks.onDragEnd?.();
-    }
-    // the browser or the stand-ins' lasso took the pointer: no tap
-    if (e.type === "pointercancel" || e.type === "lostpointercapture") {
-      // The browser took the pointer (a system gesture, palm rejection):
-      // the press is over, but it was no tap — nor the first of a double.
-      lastTap = null;
-      if (pointers.size === 0) {
-        dragged = false;
-      }
-      return;
+    setGrabbing(false);
+    if (state.hand === "second") {
+      secondEndedAt = e.timeStamp;
     }
     const isTap =
-      !(dragged || longPressed) &&
-      pointers.size === 0 &&
+      !(dragged || longPressed || taken) &&
+      state.hand === "first" &&
       e.timeStamp - state.startTime <= TAP_MAX_DURATION_MS;
+    dragged = false;
     if (isTap) {
-      const tap: TapSample = {
-        timeMs: e.timeStamp,
-        x: e.clientX,
-        y: e.clientY,
-      };
-      const [ndcX, ndcY] = ndcOf(e.clientX, e.clientY);
-      callbacks.onTap?.(ndcX, ndcY, e.pointerType, e.shiftKey);
-      if (isDoubleTap(lastTap, tap)) {
-        lastTap = null;
-        callbacks.onDoubleTap(ndcX, ndcY);
-      } else {
-        lastTap = tap;
-      }
+      onTapEnd(e);
+      return;
     }
-    if (pointers.size === 0) {
-      dragged = false;
+    // a tap before it (one that waited for this one) was a tap
+    settleTap(!taken);
+    if (taken) {
+      lastTap = null;
     }
   };
 
@@ -381,8 +476,8 @@ export function attachTouchControls(
    * while it is locked (its client position then stays where the lock
    * began, and the crosshair is what aims).
    */
-  const aimOf = (clientX: number, clientY: number): [number, number] =>
-    locked() ? [0, 0] : ndcOf(clientX, clientY);
+  const aimOf = (clientX: number, clientY: number): Ndc =>
+    locked() ? { x: 0, y: 0 } : at(clientX, clientY);
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -399,8 +494,8 @@ export function attachTouchControls(
     const units =
       -px / (e.ctrlKey ? TRACKPAD_PINCH_PX_PER_UNIT : WHEEL_PX_PER_UNIT);
     callbacks.onWheelDolly(
-      Math.min(Math.max(units, -MAX_WHEEL_UNITS), MAX_WHEEL_UNITS),
-      ...aimOf(e.clientX, e.clientY)
+      clamp(units, -MAX_WHEEL_UNITS, MAX_WHEEL_UNITS),
+      aimOf(e.clientX, e.clientY)
     );
   };
 
@@ -421,8 +516,8 @@ export function attachTouchControls(
     const units = Math.log(g.scale / gestureScale);
     gestureScale = g.scale;
     callbacks.onWheelDolly(
-      Math.min(Math.max(units, -MAX_WHEEL_UNITS), MAX_WHEEL_UNITS),
-      ...aimOf(g.clientX, g.clientY)
+      clamp(units, -MAX_WHEEL_UNITS, MAX_WHEEL_UNITS),
+      aimOf(g.clientX, g.clientY)
     );
   };
 
@@ -439,7 +534,7 @@ export function attachTouchControls(
   const onContextMenu = (e: Event) => {
     // (a right-button drag ends on the menu on Windows: it fires after the
     // release)
-    if (pointers.size > 0 || longPressed || e.timeStamp - altEndedAt < 400) {
+    if (pointers.size > 0 || longPressed || e.timeStamp - secondEndedAt < 400) {
       e.preventDefault();
     }
   };
@@ -473,6 +568,7 @@ export function attachTouchControls(
     },
     detach: () => {
       cancelPress();
+      settleTap(false);
       element.removeEventListener("pointerdown", onPointerDown);
       element.removeEventListener("contextmenu", onContextMenu);
       element.removeEventListener("pointermove", onPointerMove);

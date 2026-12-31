@@ -8,7 +8,6 @@ import {
   FootprintsIcon,
   MapPinIcon,
   Maximize2Icon,
-  MessageCircleQuestionIcon,
   RouteIcon,
   Volume2Icon,
   VolumeXIcon,
@@ -46,6 +45,7 @@ import {
 import { useSidebar } from "@/components/ui/sidebar";
 import { cn } from "cn";
 import { useSpeech } from "./ask-voice";
+import { PANEL_ROW, PanelNote, PanelSection } from "./panel-section";
 import { useSceneStatus } from "./scene-status";
 import { useSite } from "./site-context";
 import { useLatch, useOnce } from "./use-once";
@@ -76,7 +76,7 @@ const VoicePicker = dynamic(
 
 /**
  * Erzählte Spaziergänge in the viewer (lib/city/walks.ts, ADR 0055): the
- * Erkunden panel's list, and the card that tells a stop while the scene
+ * Karte tab's list, and the card that tells a stop while the scene
  * shows it. The narration is Claude's and says so on every stop; each
  * claim it rests on links its source.
  */
@@ -90,9 +90,6 @@ const story = Newsreader({
   axes: ["opsz"],
   preload: false,
 });
-
-const SECTION_LABEL =
-  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
 
 /** One fetch per URL for the page's life (the file is content-hashed). */
 const bundles = new Map<string, Promise<Walk[]>>();
@@ -138,7 +135,7 @@ function dotWidth(i: number, index: number): string {
 }
 
 /** The site's walks, once the tileset has named them; [] until then. */
-export function useWalks(): Walk[] {
+function useWalks(): Walk[] {
   const url = useSceneStatus("site")?.walksUrl ?? null;
   const [walks, setWalks] = useState<{ url: string; walks: Walk[] } | null>(
     null
@@ -162,7 +159,7 @@ export function useWalks(): Walk[] {
   return walks?.url === url ? walks.walks : [];
 }
 
-/** The Erkunden panel's section: one row per walk. Nothing without walks. */
+/** The Karte tab's section: one row per walk. Nothing without walks. */
 export const WalksList = ({
   disabled,
   onStart,
@@ -171,28 +168,24 @@ export const WalksList = ({
   onStart: (walk: Walk) => void;
 }) => {
   const walks = useWalks();
-  const { isMobile, setOpenMobile } = useSidebar();
+  const { isMobile, setOpen } = useSidebar();
   if (walks.length === 0) {
     return null;
   }
   return (
-    <section
-      aria-label="Spaziergänge"
-      className="flex flex-col gap-1.5 border-t px-4 pt-3 pb-3.5"
-    >
-      <span className={SECTION_LABEL}>Spaziergänge</span>
+    <PanelSection className="gap-1.5" title="Spaziergänge">
       <ul className="-mx-2 flex flex-col">
         {walks.map((walk) => (
           <li key={walk.id}>
             <button
-              className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+              className={cn(PANEL_ROW, "flex-col items-stretch gap-0.5 py-1.5")}
               data-walk={walk.id}
               disabled={disabled}
               onClick={() => {
                 onStart(walk);
                 // on a phone the panel is a sheet over the view: out of the way
                 if (isMobile) {
-                  setOpenMobile(false);
+                  setOpen(false);
                 }
               }}
               type="button"
@@ -216,56 +209,10 @@ export const WalksList = ({
           </li>
         ))}
       </ul>
-      <p className="text-[10px] text-muted-foreground leading-snug">
+      <PanelNote className="text-[10px]">
         Erzählt von Claude (KI), jede Angabe mit ihrer Quelle.
-      </p>
-    </section>
-  );
-};
-
-/**
- * The Erkunden panel's way into *Frag die Stadt* (ask-city.tsx, ADR 0056),
- * beside the written walks: the same city, asked instead of told.
- */
-export const AskEntry = ({
-  disabled,
-  onAsk,
-}: {
-  disabled: boolean;
-  onAsk: () => void;
-}) => {
-  const { isMobile, setOpenMobile } = useSidebar();
-  return (
-    <section
-      aria-label="Frag die Stadt"
-      className="flex flex-col gap-1.5 border-t px-4 pt-3 pb-3.5"
-    >
-      <span className={SECTION_LABEL}>Frag die Stadt</span>
-      <button
-        className="-mx-2 flex items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
-        data-testid="ask-open"
-        disabled={disabled}
-        onClick={() => {
-          onAsk();
-          if (isMobile) {
-            setOpenMobile(false);
-          }
-        }}
-        type="button"
-      >
-        <MessageCircleQuestionIcon
-          aria-hidden
-          className="size-3.5 shrink-0 opacity-60"
-        />
-        <span className="min-w-0 flex-1">
-          Fragen stellen, die Antwort zeigt den Ort
-        </span>
-      </button>
-      <p className="text-[10px] text-muted-foreground leading-snug">
-        Mit deinem eigenen KI-Schlüssel (Anthropic, OpenAI, Google, OpenRouter,
-        Vercel).
-      </p>
-    </section>
+      </PanelNote>
+    </PanelSection>
   );
 };
 
@@ -828,7 +775,7 @@ export const WalkCard = ({
   const [folded, setFolded] = useState(coarse);
   // the visitor's day: the notes for today and the season
   const today = useOnce(visitDay);
-  const { isMobile, openMobile } = useSidebar();
+  const { isMobile, open } = useSidebar();
   const walksUrl = useSceneStatus("site")?.walksUrl ?? null;
   const stop = walk.stops[index];
   const notes = useMemo(
@@ -837,7 +784,7 @@ export const WalkCard = ({
   );
   const { reading, setReading, speech } = useStopReading(stop, notes);
   // the phone's panel sheet covers the scene, and the card with it
-  if (!stop || (isMobile && openMobile)) {
+  if (!stop || (isMobile && open)) {
     return null;
   }
   const last = index === walk.stops.length - 1;
@@ -851,7 +798,7 @@ export const WalkCard = ({
         "pointer-events-auto absolute z-30 flex flex-col",
         coarse
           ? "inset-x-0 bottom-0 max-h-[62dvh]"
-          : "bottom-6 left-5 max-h-[min(44rem,calc(100%-3rem))] w-[min(28rem,calc(100%-2.5rem))] lg:w-[30rem]"
+          : "bottom-6 left-5 max-h-[min(44rem,calc(100%-3rem))] w-[min(28rem,calc(100%-var(--right-room)-2.5rem))] lg:w-[30rem]"
       )}
       data-folded={low ? "" : undefined}
       data-testid="walk-card"

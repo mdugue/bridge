@@ -49,6 +49,7 @@ import type {
   LifecycleEffect,
   LifecycleSignal,
 } from "@/lib/city/page-lifecycle";
+import { wallsRound } from "@/lib/city/landing";
 import type { Landmark } from "@/lib/city/landmarks";
 import type { StandInPlace, StandInView } from "@/lib/city/stand-ins";
 import type { LoadStageId, LoadStageUpdate } from "@/lib/city/load-stages";
@@ -81,6 +82,7 @@ import {
 } from "@/lib/city/shadow-rings";
 import { cutOutFromView } from "@/lib/city/section";
 import { epsgToWorld, worldToEpsg } from "@/lib/city/ground-clamp";
+import { DEG2RAD } from "@/lib/city/pose";
 import type { CameraState, PlayerPose, Xyz } from "@/lib/city/pose";
 import type { FeatureInquiry } from "@/lib/city/inquiry-features";
 import { createRegressionState, stepRegression } from "@/lib/city/regression";
@@ -125,8 +127,10 @@ import { stopGroundWorker } from "./ground-prep-client";
 import { stopNicheWorker } from "./window-niche-client";
 import type { GlideOptions } from "./camera-flight";
 import { createCameraPose } from "./camera-pose";
+import type { ZoomThreshold } from "./camera-zoom";
 import type { FollowAim } from "./camera-pose";
 import { createModelRig, MODEL_KEY_ZOOM } from "./model-rig";
+import { createSceneGestures } from "./scene-gestures";
 import type { ModelHud, ModelRig, ViewMode } from "./model-rig";
 import { setViewDirection } from "./view-direction";
 import { siteMurals } from "./mural-layer";
@@ -254,7 +258,8 @@ import {
   traceRequested,
 } from "./stream-timing";
 import { attachInspector } from "./inspector";
-import type { TouchControlsCallbacks } from "./touch-controls";
+import type { Ndc } from "./camera-grip";
+import type { ScenePointer } from "./touch-controls";
 import { pageView } from "./page-view";
 import type { PageEvent } from "./page-view";
 import { setFlagTime } from "./flag-cloth";
@@ -270,6 +275,9 @@ import { createModelCuts } from "./model-cuts";
 import { runCleanups } from "./cleanups";
 import { startDataLayers } from "./data-layers-feature";
 import { createCrosshairFocus } from "./crosshair-focus";
+import { createGoalRing } from "./goal-ring";
+import { createHoverMark } from "./hover-mark";
+import { createHoverPick } from "./hover-pick";
 import { createStandInWatch } from "./stand-in-watch";
 import { createFrameMeter } from "./frame-meter";
 import { createLoadVeilFollow } from "./load-veil-follow";
@@ -309,6 +317,9 @@ const BVH_NEAR_M = 400;
 /** How long the camera stands before the dressings take longer slices
  *  (ms; lib/city/build-steps.ts). */
 const CAMERA_REST_MS = 300;
+/** How strong the outline of what the mouse points at gets, of a
+ *  selection's: a hint, not a choice. */
+const HOVER_STRENGTH = 0.34;
 /** How long a frame's slice budget holds without the next frame (ms). */
 const SLICE_BUDGET_HOLD_MS = 150;
 
@@ -373,6 +384,9 @@ export interface GpuDebug {
   /** the tile cache: bytes it counts against its budget, tiles in it, in use */
   tileCache: {
     bytes: number;
+    /** the same by what holds them: the glTF's `geometry` and `texture`
+     *  as the renderer tracks them, the plugin's `dressing` */
+    byLabel: Record<string, number>;
     maxBytes: number;
     items: number;
     used: number;
@@ -565,6 +579,11 @@ export interface CityWalkOptions {
   onBusy?: (busy: boolean) => void;
   /** a manual look or move ended live mode (camera-pose.ts) */
   onFollowEnd?: () => void;
+  /** whether there is a view to go back to (`goBack`) */
+  onBack?: (available: boolean) => void;
+  /** a further push of the zoom lands or takes off (camera-zoom.ts); null:
+   *  the push is over */
+  onZoomThreshold?: (at: ZoomThreshold | null) => void;
   /**
    * What was asked last ("Befragen", ADR 0042): a click, a long press or
    * `I` under the pointer, or a candidate chosen from the strip; null when
@@ -719,6 +738,14 @@ export interface SceneApp {
   selectPick: (index: number) => void;
   /** takes a pick out of the selection */
   removePick: (index: number) => void;
+  /**
+   * The open card's thing seen another way: `round` flies up to it and
+   * circles it, `front` stands on foot before it, `above` looks down on it.
+   * Nothing in Modell, whose view has its own turning.
+   */
+  viewPick: (how: "above" | "front" | "round") => void;
+  /** Demolishes the open card's building and closes the card. */
+  demolishPick: () => void;
   /** every pick as a place to frame (site CRS; its foot, height and
    *  footprint radius), in the selection's order */
   pickTargets: () => (AskTarget & { pick: number })[];
@@ -751,7 +778,7 @@ export interface SceneApp {
    *  names one: the inquiry card's source lines. */
   provenanceUrl: string | null;
   /** The site's walks (lib/city/walks.ts), when the tileset names them:
-   *  the Erkunden panel's Spaziergänge. */
+   *  the Karte tab's Spaziergänge. */
   walksUrl: string | null;
   /** Frag die Stadt's answers told ahead (lib/city/konserve.ts), when the
    *  tileset names them. */
@@ -775,7 +802,7 @@ export interface SceneApp {
   /** The visitor only listens (the Hörmodus): the scene barely draws. */
   setListening: (listening: boolean) => void;
   /** What the page's pointer adapter (touch-controls.ts) drives. */
-  touch: TouchControlsCallbacks;
+  touch: ScenePointer;
   /** What the page's keyboard adapter (keyboard-controls.ts) drives. */
   keys: SceneKeys;
   /**
@@ -908,10 +935,18 @@ export interface SceneApp {
   mapPicture: MapPicture | null;
   /** recenter offset, lets callers map EPSG coords -> world coords */
   offset: { cx: number; cy: number };
-  /** analog altitude-stick input (fly mode): +1 climbs, −1 sinks */
+  /** analog joystick input: x = strafe right, y = forward, both [-1, 1];
+   *  `fast`: pushed beyond its rim, it runs */
+  setMoveInput: (x: number, y: number, fast?: boolean) => void;
+  /** analog height-slider input (in the air), [-1, 1]: + climbs */
   setClimbInput: (v: number) => void;
-  /** analog joystick input: x = strafe right, y = forward, both [-1, 1] */
-  setMoveInput: (x: number, y: number) => void;
+  /** The HUD's + (1) and − (−1): nearer to the middle of the picture, or
+   *  back from it, in every view. */
+  zoomStep: (way: 1 | -1) => void;
+  /** The HUD's compass: the view turns north, in every view. */
+  turnNorth: () => void;
+  /** Back to the view before the last jump. */
+  goBack: () => void;
   setMovementMode: (mode: MovementMode) => void;
   /** walk, fly or Modell — a switch into or out of Modell is a dolly zoom */
   setViewMode: (mode: ViewMode) => void;
@@ -987,9 +1022,7 @@ export interface SceneApp {
 async function createRenderer(
   canvas: HTMLCanvasElement | OffscreenCanvas,
   size: CanvasSize,
-  budget: SceneBudget,
-  /** the heartbeat will take the GPU's frame times (a trail is kept) */
-  timed: boolean
+  budget: SceneBudget
 ): Promise<WebGPURenderer> {
   // No MSAA: the scene renders into the post stack's own target and SMAA
   // carries the AA (post-stack.ts); a multisampled canvas would only be
@@ -1000,10 +1033,6 @@ async function createRenderer(
     canvas,
     antialias: false,
     powerPreference: "high-performance",
-    // The GPU's time per frame for the heartbeat (lib/city/frame-timing.ts):
-    // three asks for `timestamp-query` only where the adapter has it
-    // (Chromium; not Safari) and writes two timestamps per pass.
-    trackTimestamp: timed,
     // Depth from 1 at the near plane to 0 at the far one, in floats: the
     // float's precision then grows with the distance the 1/z mapping loses,
     // so surfaces kilometres off stop fighting. three turns the depth test,
@@ -1233,16 +1262,9 @@ function probeGpu(renderer: WebGPURenderer): string | null {
  * upload failed, which threw. Settles within RELEASE_WAIT_MS either way.
  */
 async function releaseGpu(renderer: WebGPURenderer): Promise<void> {
-  let released: Promise<void>;
-  try {
-    released = disposeAndDestroy(renderer).catch(() => {
-      // a dispose that fails still lets the reload go on
-    });
-  } catch {
-    released = Promise.resolve();
-  }
+  // (a dispose that fails still lets the reload go on)
   await Promise.race([
-    released,
+    releaseRenderer(renderer),
     new Promise<void>((resolve) => {
       setTimeout(resolve, RELEASE_WAIT_MS);
     }),
@@ -1303,10 +1325,8 @@ function streamByKind(
   for (const terrain of stream.terrains) {
     fine += terrain.level === 0 ? 1 : 0;
   }
-  // (Both are public in 3DTilesRendererJS's code, missing from its types.)
-  const cache = stream.tiles.lruCache as typeof stream.tiles.lruCache & {
-    cachedBytes: number;
-  };
+  const cache = stream.tiles.lruCache;
+  // (public in 3DTilesRendererJS's code, missing from its types)
   const { stats } = stream.tiles as unknown as {
     stats: { downloading: number; parsing: number; failed: number };
   };
@@ -1359,8 +1379,7 @@ export async function createCityWalkApp(
   const renderer = await createRenderer(
     opts.canvas,
     opts.size,
-    opts.budget,
-    opts.trail !== undefined
+    opts.budget
   ).catch((error: unknown) => {
     ahead.release();
     throw error;
@@ -1454,7 +1473,8 @@ async function teardown(
  * its splat, NDVI, sky view: tens of MB on a phone) free in a promise's
  * turn (shared-rasters.ts `clear`), so the renderer goes a task later;
  * after its dispose only the device's own destroy would reach them. Never
- * rejects: a cleanup that throws still lets the renderer and its device go.
+ * rejects: a cleanup that throws still lets the renderer and its device go,
+ * and its error goes to the reports once they have (as `teardown`'s).
  */
 async function teardownWhole(
   cleanups: (() => void)[],
@@ -1467,6 +1487,7 @@ async function teardownWhole(
     total: number;
   }) => void
 ): Promise<void> {
+  let failed: { error: unknown } | null = null;
   try {
     try {
       runCleanups(cleanups);
@@ -1477,12 +1498,16 @@ async function teardownWhole(
       setTimeout(resolve, 0);
     });
     onSceneGone(renderer.info.memory);
-  } catch {
-    // The renderer and its device go regardless (below).
+  } catch (error) {
+    // The renderer and its device go regardless (below), then the error.
+    failed = { error };
   } finally {
     stopWorkers();
   }
   await releaseRenderer(renderer);
+  if (failed) {
+    reportTeardown(failed.error);
+  }
 }
 
 /** Before a reload, once the stream is gone: the ground, BVH and niche workers
@@ -1507,8 +1532,9 @@ async function releaseRenderer(renderer: WebGPURenderer): Promise<void> {
 
 /**
  * three's dispose with its device destroyed at once — upstream workaround
- * (docs/rendering.md, "Workarounds for upstream bugs"): three r187 waits
- * for the GPU's last timestamps before it destroys the device, behind every
+ * (docs/rendering.md, "Workarounds for upstream bugs"): three (r187, r188)
+ * waits for the GPU's last timestamps before it destroys the device — once
+ * a `GPUTimer` has timed a frame (the frame meter's) — behind every
  * queued frame and compile (26 s on SwiftShader), while the device and its
  * memory stay and the page waits. The device goes first; three's frees run
  * a turn later, on a destroyed device, where freeing is allowed; the
@@ -1570,6 +1596,17 @@ const signalTime = () => ({
 const bodyOf = (shape: OutlineSelection | null): NameplateBody | null =>
   shape && "positions" in shape ? nameplateBody(shape.positions) : null;
 
+/** Triangle soups end to end, in one array. */
+function joinedPositions(parts: readonly Float32Array[]): Float32Array {
+  const joined = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    joined.set(p, at);
+    at += p.length;
+  }
+  return joined;
+}
+
 /** Every pick's shape in one mask (a counted flow is drawn alone: its
  *  program is the layer's, not the triangles'). */
 const outlineShapes = (
@@ -1581,19 +1618,12 @@ const outlineShapes = (
     return flow ?? shapes[0] ?? null;
   }
   const solid = shapes as { positions: Float32Array; reach: number }[];
-  let length = 0;
-  for (const o of solid) {
-    length += o.positions.length;
-  }
-  const positions = new Float32Array(length);
-  let at = 0;
-  for (const o of solid) {
-    positions.set(o.positions, at);
-    at += o.positions.length;
-  }
-  // the most lenient stand-in's depth: a building's own triangles
-  // still meet the scene's surface where they show
-  return { positions, reach: Math.max(...solid.map((o) => o.reach)) };
+  return {
+    positions: joinedPositions(solid.map((o) => o.positions)),
+    // the most lenient stand-in's depth: a building's own triangles
+    // still meet the scene's surface where they show
+    reach: Math.max(...solid.map((o) => o.reach)),
+  };
 };
 
 async function bootApp(
@@ -2339,6 +2369,16 @@ async function bootApp(
     queueChange();
   };
   void joinPlate();
+  // The ring where a journey ends: built off the frame like the plate.
+  const goalRing = createGoalRing((x, z) => {
+    const at = worldToEpsg(x, z, offset);
+    return siteHeightAt(at.x, at.y) ?? siteGround.floor() ?? 0;
+  });
+  cleanups.push(goalRing.dispose);
+  scene.add(goalRing.mesh);
+  postStack.compile(goalRing.mesh).catch(() => {
+    // it builds when first drawn
+  });
   sunToStyles = postStack.setSunAltitude;
   // The data layers (lib/city/data-layers.ts, data-layers-feature.ts):
   // started with the first switch-on of any of them — the tiles' traffic
@@ -2350,7 +2390,7 @@ async function bootApp(
   const dataLayers = startOnce(() =>
     startDataLayers(hooks, {
       bikeFeed: opts.site.dataLayers?.bikes?.feed,
-      bounds: unionBounds(extras),
+      bounds: siteBounds,
       bridgeUrls: extras.tiles.flatMap((t) =>
         t.bridges ? [new URL(t.bridges, tilesetUrl).href] : []
       ),
@@ -2507,10 +2547,13 @@ async function bootApp(
     groundFloor: () => siteGround.floor() ?? 0,
     heightAt,
     coarseHeightAt: (x, y) => groundPlate?.heightAt(x, y) ?? null,
+    calm: () => pageView.calm,
     offset,
     resolveStep: collider.resolveStep,
     solids: collider,
     onFollowEnd: opts.onFollowEnd,
+    onBack: opts.onBack,
+    onThreshold: opts.onZoomThreshold,
     onModeChange: (mode) => {
       if (!quietPose) {
         modeChanged(mode);
@@ -2558,6 +2601,7 @@ async function bootApp(
     opts.trail?.note("camera", parallel ? "parallel" : "perspective");
   };
   rig = createModelRig({
+    calm: () => pageView.calm,
     camera,
     pose,
     groundAt: (x, z) => siteGround.underWorld(x, z),
@@ -2601,7 +2645,9 @@ async function bootApp(
   const stageInPicture = (s: LayerStage, free: FreeRect): boolean =>
     pointInPicture(s.x, s.y, null, free);
   /** Whether a point (site CRS; its height, else 3 m over the ground)
-   *  stands in the free part of the picture, in front and within reach. */
+   *  stands in the free part of the picture the frame draws, in front and
+   *  within reach — Modell's parallel camera stands kilometres back and
+   *  shows all it holds at its scale: there no reach. */
   const pointInPicture = (
     x: number,
     y: number,
@@ -2610,20 +2656,39 @@ async function bootApp(
   ): boolean => {
     const g = groundPoint(x, y);
     const v = new Vector3(g.x, z ?? g.y + 3, g.z);
-    if (v.distanceTo(camera.position) > AERIAL_REACH) {
+    const view = activeCamera();
+    if (!modelRig.parallel() && v.distanceTo(view.position) > AERIAL_REACH) {
       return false;
     }
-    const facing = camera.getWorldDirection(new Vector3());
-    if (v.clone().sub(camera.position).dot(facing) <= 0) {
+    const facing = view.getWorldDirection(new Vector3());
+    if (v.clone().sub(view.position).dot(facing) <= 0) {
       return false;
     }
-    v.project(camera);
+    v.project(view);
     return v.x >= free.x0 && v.x <= free.x1 && v.y >= free.y0 && v.y <= free.y1;
   };
-  /** The camera's eye in the site's CRS, its height above the sea. */
+  /** The walk/fly camera's eye in the site's CRS, its height above the sea. */
   const cameraEye = (): SitePoint => {
     const e = worldToEpsg(camera.position.x, camera.position.z, offset);
     return { x: e.x, y: e.y, z: camera.position.y };
+  };
+  /** Where a sight line to `point` (site CRS) starts: the eye of the
+   *  camera drawing the frame — Modell's stands kilometres back, so its
+   *  line starts within reach of the point, on the way to that eye (as
+   *  stand-in-watch.ts does). */
+  const eyeFor = (point: SitePoint): SitePoint => {
+    if (!modelRig.parallel()) {
+      return cameraEye();
+    }
+    const w = epsgToWorld(point.x, point.y, offset);
+    const at = new Vector3(w.x, point.z, w.z);
+    const from = activeCamera()
+      .position.clone()
+      .sub(at)
+      .setLength(AERIAL_REACH)
+      .add(at);
+    const e = worldToEpsg(from.x, from.z, offset);
+    return { x: e.x, y: e.y, z: from.y };
   };
   /** Where a vantage looks: its axis on the ground, else its own spot. */
   const vantageTarget = (view: ViewpointGeometry): Xyz => {
@@ -2729,8 +2794,27 @@ async function bootApp(
     if (redraw) {
       plateAsk.reshape(pickBody(probe.picks().active));
     }
+    // a selection's outline is whole, and the only one
+    outlined = subjects !== null;
+    hoverMark.yield();
+    postStack.shadeSelection(1);
     postStack.setSelection(outlineShapes(shapes), flash);
   };
+  let outlined = false;
+  // What the mouse points at, faintly (hover-mark.ts, hover-pick.ts).
+  const hoverMark = createHoverMark({
+    hitAt: createHoverPick({
+      camera: activeCamera,
+      cities: () => stream.visibleCities(),
+      groundAlong,
+      buildingOf: (layer, object) => probe.buildingOf(layer, object),
+      thingBefore: (ray, far) => focus.thingBefore(ray, far),
+      shapeOf: (subject) => outlineShape(subject),
+      outline: (shape) => postStack.setSelection(outlineShapes([shape]), false),
+    }),
+    shade: (share) => postStack.shadeSelection(share * HOVER_STRENGTH),
+    clear: () => postStack.setSelection(null, false),
+  });
   const outlineShape = (
     subject: OutlineSubject | null
   ): OutlineSelection | null => {
@@ -2739,17 +2823,9 @@ async function bootApp(
     }
     if ("building" in subject) {
       // an ensemble a tile edge cuts in two: both tiles' triangles
-      const shapes = subject.building.map((p) =>
-        buildingShape(p.layer, p.objects)
+      const positions = joinedPositions(
+        subject.building.map((p) => buildingShape(p.layer, p.objects))
       );
-      const positions = new Float32Array(
-        shapes.reduce((n, s) => n + s.length, 0)
-      );
-      let at = 0;
-      for (const s of shapes) {
-        positions.set(s, at);
-        at += s.length;
-      }
       return { positions, reach: 0 };
     }
     const { target, solids } = subject.thing;
@@ -2945,16 +3021,28 @@ async function bootApp(
     }
     return undefined;
   };
+  const clearInquiry = () => {
+    pendingPlaces = null;
+    addingPicks = false;
+    probe.clear();
+    plateAsk.ask(null, null);
+  };
+  /** A subject's triangles, their box (world) and what a framing aims at. */
+  const placeOf = (subject: OutlineSubject | null) => {
+    const shape = outlineShape(subject);
+    const positions = shape && "positions" in shape ? shape.positions : null;
+    const box = positions && boundsTarget(positions);
+    if (!(positions && box)) {
+      return null;
+    }
+    const { x, y } = worldToEpsg(box.x, box.z, offset);
+    const target: AskTarget = { x, y, z: box.foot, h: box.h, r: box.r };
+    return { box, positions, target };
+  };
   const pickTargets = (): (AskTarget & { pick: number })[] =>
     probe.subjects().flatMap((subject, pick) => {
-      const shape = outlineShape(subject);
-      const b =
-        shape && "positions" in shape ? boundsTarget(shape.positions) : null;
-      if (!b) {
-        return [];
-      }
-      const e = worldToEpsg(b.x, b.z, offset);
-      return [{ x: e.x, y: e.y, z: b.foot, h: b.h, r: b.r, pick }];
+      const place = placeOf(subject);
+      return place ? [{ ...place.target, pick }] : [];
     });
   const removePick = (index: number) => {
     probe.remove(index);
@@ -3011,87 +3099,40 @@ async function bootApp(
     pickPending(!add, true);
   };
   /** Modell: centres the picture on the ground under a screen point. */
-  const centreAt = (ndcX: number, ndcY: number) => {
-    const reach = setPickRay(
-      tapRaycaster,
-      { x: ndcX, y: ndcY },
-      modelRig.current()
-    );
+  const centreAt = (at: Ndc) => {
+    const reach = setPickRay(tapRaycaster, at, modelRig.current());
     const t = groundAlong(tapRaycaster, reach);
     if (t !== null) {
       const p = tapRaycaster.ray.at(t, new Vector3());
       modelRig.centreOn({ x: p.x, y: p.y, z: p.z });
     }
   };
-  // Modell's pinch zooms by the change since the last event.
-  let lastPinch = 1;
-  // The pointer's gestures on the canvas (touch-controls.ts on the page).
-  const touch: TouchControlsCallbacks = {
-    // A click asks (a drag looks, a double click glides there); a finger's
-    // tap does not — on glass a tap is too easily a missed drag.
-    // Shift adds it to what is picked, or takes it out again.
-    onTap: (ndcX, ndcY, pointerType, shift) => {
-      if (pointerType === "mouse") {
-        inquireAt({ x: ndcX, y: ndcY }, shift === true || addingPicks);
-      }
+  // The pointer's gestures on the canvas (touch-controls.ts on the page):
+  // what moves the view is scene-gestures.ts's.
+  const gestures = createSceneGestures(pose, modelRig);
+  const touch: ScenePointer = {
+    ...gestures.touch,
+    // A click or a tap asks what is there (a drag moves the view, a double
+    // one glides there, ADR 0042). Shift, or the card's *Mehrere*, adds it
+    // to what is picked, or takes it out again.
+    onTap: (at, shift) => {
+      inquireAt(at, shift === true || addingPicks);
     },
-    // A finger or a pen asks by holding still (the phone's way, ADR 0042);
-    // with the card's *Mehrere* on, it adds.
-    onLongPress: (ndcX, ndcY) => {
-      inquireAt({ x: ndcX, y: ndcY }, addingPicks);
+    // A finger or a pen held still asks too.
+    onLongPress: (at) => {
+      inquireAt(at, addingPicks);
     },
-    // In Modell a drag grabs the ground; on foot and in the air it looks.
-    onLook: (dx, dy) =>
-      modelRig.owns() ? modelRig.pan(dx, dy) : pose.turn(dx, dy),
-    onAltDrag: (dx, dy, shift) =>
-      modelRig.owns() ? modelRig.rotateDrag(dx, dy, shift) : pose.turn(dx, dy),
-    onDragEnd: () => modelRig.endDrag(),
-    onTwist: (radians) => {
+    onHover: hoverMark.point,
+    onDoubleTap: (at) => {
       if (modelRig.owns()) {
-        modelRig.twist(radians);
-      }
-    },
-    onTwoFingerPan: (dx, dy) => {
-      if (modelRig.owns()) {
-        modelRig.pan(dx, dy);
-      }
-    },
-    onMouseLook: (dx, dy) => {
-      if (!modelRig.owns()) {
-        pose.look(dx, dy);
-      }
-    },
-    onPinchStart: () => {
-      lastPinch = 1;
-      pose.beginPinch();
-    },
-    onPinch: (ratio, midX, midY) => {
-      if (modelRig.owns()) {
-        modelRig.zoomAt({ x: midX, y: midY }, ratio / lastPinch);
-        lastPinch = ratio;
-      } else {
-        pose.pinchTo(ratio, { x: midX, y: midY });
-      }
-    },
-    onWheelDolly: (amount, ndcX, ndcY) =>
-      modelRig.owns()
-        ? modelRig.zoomAt({ x: ndcX, y: ndcY }, Math.exp(amount))
-        : pose.dolly(amount, { x: ndcX, y: ndcY }),
-    onWheelZoom: (ratio) => {
-      if (!modelRig.owns()) {
-        pose.zoomBy(ratio);
-      }
-    },
-    onDoubleTap: (ndcX, ndcY) => {
-      if (modelRig.owns()) {
-        centreAt(ndcX, ndcY);
+        centreAt(at);
         return;
       }
       // Glide to the tapped spot on the terrain — or, when a building is
       // in front of it, to the foot of the building on this side (the
       // pose sets a spot inside one out beside it). In the air the glide
       // goes part of the way along the line of sight (camera-pose.ts).
-      tapRaycaster.setFromCamera(new Vector2(ndcX, ndcY), camera);
+      tapRaycaster.setFromCamera(new Vector2(at.x, at.y), camera);
       // The ground first: no building tile past it needs its BVH for this
       // (`nearestCityHit` builds the ones the ray reaches before).
       const groundDist = groundAlong(tapRaycaster, 6000);
@@ -3473,11 +3514,17 @@ async function bootApp(
   /** Demolishes the building at a screen point (NDC; the centre without). */
   const demolishAt = (ndc?: { x: number; y: number }) => {
     const chosen = pickCityObject(activeCamera(), stream.visibleCities(), ndc);
-    if (!(chosen && demolitions.demolish(chosen.layer, chosen.objectIndex))) {
+    if (chosen) {
+      demolish(chosen.layer, chosen.objectIndex);
+    }
+  };
+  const demolish = (layer: CityLayer, objectIndex: number) => {
+    if (!demolitions.demolish(layer, objectIndex)) {
       return;
     }
-    // the demolished house's niches go with it
+    // the demolished house's niches go with it, and the outline round it
     niches?.invalidate();
+    hoverMark.forget();
     mapped = null;
     invalidateShadows();
     scheduleStats();
@@ -3495,24 +3542,23 @@ async function bootApp(
     }
   };
   const demolishAtCrosshair = () => demolishAt();
+  /** The open card's building: gone, and its card with it. */
+  const demolishPick = () => {
+    const { active } = probe.picks();
+    const subject = probe.subjects()[active];
+    const [part] = subject && "building" in subject ? subject.building : [];
+    const [object] = part?.objects ?? [];
+    if (!part || object === undefined) {
+      return;
+    }
+    demolish(part.layer, object);
+    removePick(active);
+  };
 
   // The keys (keyboard-controls.ts on the page): `I` and `R` act under
   // the pointer, which the page knows (NDC; the centre without one).
   const keys: SceneKeys = {
-    // Modell takes the keys while it owns the frame (pan, turn, scale)
-    press: (code) =>
-      modelRig.owns() ? modelRig.press(code) : pose.press(code),
-    release: (code) => {
-      pose.release(code);
-      modelRig.release(code);
-    },
-    releaseAll: () => {
-      pose.releaseAll();
-      modelRig.releaseAll();
-    },
-    toggleMode: () =>
-      modelRig.owns() ? modelRig.leave("fly") : pose.toggleMode(),
-    toggleModel: () => (modelRig.owns() ? modelRig.leave() : modelRig.enter()),
+    ...gestures.keys,
     demolish: (ndc) => demolishAt(ndc),
     inquire: (ndc, add) => {
       inquireAt(ndc, add === true || addingPicks);
@@ -3554,19 +3600,25 @@ async function bootApp(
   // where no ground is loaded: the framing's slopes
   const siteHeightAt = (x: number, y: number): number | null =>
     siteGround.heightAt(x, y) ?? groundPlate?.heightAt(x, y) ?? null;
-  // the first loaded building a sight line meets between two points of
-  // the site (EPSG, `z` m a.s.l.): of the tiles whose BVH is built only
+  // the first loaded building a sight line meets between two world points
+  // (Y-up): of the tiles whose BVH is built only — a sight line never
+  // builds one
+  const sightBlocked = (from: Vector3, to: Vector3): Vector3 | null => {
+    sightRaycaster.set(from, to.clone().sub(from).normalize());
+    sightRaycaster.far = from.distanceTo(to);
+    return (
+      nearestCityHit(sightRaycaster, stream.visibleCities(), false)?.hit
+        .point ?? null
+    );
+  };
+  // the same between two points of the site (EPSG, `z` m a.s.l.)
   const sightHit = (from3: SitePoint, point: SitePoint): SitePoint | null => {
     const a = epsgToWorld(from3.x, from3.y, offset);
     const b = epsgToWorld(point.x, point.y, offset);
-    const from = new Vector3(a.x, from3.z, a.z);
-    const to = new Vector3(b.x, point.z, b.z);
-    const length = from.distanceTo(to);
-    sightRaycaster.set(from, to.sub(from).normalize());
-    sightRaycaster.far = length;
-    // the tiles whose BVH is built: a sight line never builds one
-    const hit = nearestCityHit(sightRaycaster, stream.visibleCities(), false)
-      ?.hit.point;
+    const hit = sightBlocked(
+      new Vector3(a.x, from3.z, a.z),
+      new Vector3(b.x, point.z, b.z)
+    );
     if (!hit) {
       return null;
     }
@@ -3579,15 +3631,7 @@ async function bootApp(
     camera: activeCamera,
     offset,
     heightAt: siteHeightAt,
-    blocked: (from, to) => {
-      const length = from.distanceTo(to);
-      sightRaycaster.set(from, to.clone().sub(from).normalize());
-      sightRaycaster.far = length;
-      return (
-        nearestCityHit(sightRaycaster, stream.visibleCities(), false)?.hit
-          .point ?? null
-      );
-    },
+    blocked: sightBlocked,
     covers: () => covers,
     report: (view) => opts.onStandIns?.(view),
   });
@@ -3917,6 +3961,23 @@ async function bootApp(
       }
     );
   };
+  /** Modell's pose: its pivot and its turn. */
+  const modelPose = (hud: ModelHud): PlayerPose => {
+    const epsg = worldToEpsg(hud.pivot.x, hud.pivot.z, offset);
+    return {
+      epsgX: epsg.x,
+      epsgY: epsg.y,
+      heading: (hud.turnDeg * Math.PI) / 180,
+    };
+  };
+  /** The pose the view stands for: Modell's pivot and turn, else the
+   *  walker's (whose camera Modell leaves where its dolly zoom landed). */
+  const viewPose = (): PlayerPose => {
+    const hud = modelRig.hud();
+    return hud ? modelPose(hud) : pose.getPose();
+  };
+  /** A glide is under way: the pose's, or Modell's (its centring, a dolly). */
+  const viewMoving = () => pose.getGlideTarget() !== null || modelRig.moving();
   /** Modell's pose for the minimap (the pivot, the turn) and its HUD. */
   let modelHudShown = false;
   const tickModel = () => {
@@ -3926,11 +3987,8 @@ async function bootApp(
     }
     modelHudShown = true;
     opts.onModelView?.(hud);
-    const epsg = worldToEpsg(hud.pivot.x, hud.pivot.z, offset);
     opts.onPose?.({
-      epsgX: epsg.x,
-      epsgY: epsg.y,
-      heading: (hud.turnDeg * Math.PI) / 180,
+      ...modelPose(hud),
       footprint: hud.footprint.map((p) => {
         const e = worldToEpsg(p.x, p.z, offset);
         return [e.x, e.y] as const;
@@ -4098,24 +4156,18 @@ async function bootApp(
     });
   // One frame: the scene steps, streams and renders.
   const timeBootFrame = bootFrames(streamTimings);
-  // The GPU's time comes from three's timestamp queries. Not under three's
-  // Inspector (`?inspect=1`): it turns the timestamps on and resolves them
-  // every frame itself, so a readback here would get its leftovers and
-  // steer the resolution by them.
-  const timedBackend = renderer.backend as {
-    isWebGPUBackend?: boolean;
-    trackTimestamp?: boolean;
-  };
+  // The GPU's time per frame for the heartbeat (lib/city/frame-timing.ts):
+  // three's `GPUTimer` times a sampled frame, its passes alone writing
+  // timestamps, where the adapter has `timestamp-query` (Chromium; on
+  // Safari it answers null). Only while a trail is kept, and not under
+  // three's Inspector (`?inspect=1`), which times every frame itself.
   // Where each frame's time goes (for the heartbeat, below) and the
   // render's resolution as the frame rate allows (frame-meter.ts).
   const meter = createFrameMeter({
     renderer,
     tier: budget.tier,
     scales: budget.profile !== "lite",
-    timesGpu:
-      timedBackend.isWebGPUBackend === true &&
-      timedBackend.trackTimestamp === true &&
-      !inspectRequested(pageView.search),
+    timesGpu: opts.trail !== undefined && !inspectRequested(pageView.search),
     basePixelRatio: capture.basePixelRatio,
     pace,
     resized: () => postStack.setSize(),
@@ -4170,6 +4222,19 @@ async function bootApp(
     lensWasWanted = wanted;
     if (wanted && !walkMovedNow && (poseTick || back)) {
       focus.update();
+    }
+  };
+  /** What fades in and out over the view: the hover's outline, the ring
+   *  at a journey's end. Drawn at the full rate while it does. */
+  const stepMarks = (f: Frame) => {
+    if (f.poseTick) {
+      const stands = f.time - cameraMovedAt >= CAMERA_REST_MS;
+      hoverMark.tick(stands && !outlined && !f.exporting);
+    }
+    const goal = modelRig.owns() || f.exporting ? null : pose.goal();
+    const hovering = hoverMark.frame(f.dt);
+    if (goalRing.update(goal, camera.position, f.dt) || hovering) {
+      wakeStill();
     }
   };
   /** One frame's state, from its clock on (the later steps fill the rest). */
@@ -4267,7 +4332,9 @@ async function bootApp(
       // timetable trams), once they are here.
       frameHook.emit(pocPhase(elapsed), performance.now());
     },
-    tick: ({ elapsed, poseTick }) => {
+    tick: (f) => {
+      const { elapsed, poseTick } = f;
+      stepMarks(f);
       if (poseTick) {
         tickDue = elapsed + 0.1;
         prepareBvhNear();
@@ -4281,9 +4348,7 @@ async function bootApp(
       }
       tickFocus(poseTick);
       if (poseTick) {
-        standIns.tick(
-          pose.getGlideTarget() !== null || modelRig.moving() || walkMovedNow
-        );
+        standIns.tick(viewMoving() || walkMovedNow);
       }
       // FPS at ~2 Hz on its own channel — must NOT churn the heavier stats
       // emit (a whole-scene walk; it also hands the HUD the footprints).
@@ -4315,6 +4380,7 @@ async function bootApp(
       // loop's own reset also ran on held frames, which read back as zero).
       renderer.info.reset();
       f.renderStart = streamTimings.now();
+      meter.rendering(f.renderStart);
       // the lens's fade and focus on the clock up to `LENS_STEP_MAX_MS`,
       // not the capped step: a paced frame (Hörmodus, 2 fps) grows it in
       // within a few frames, and a stall as the stream lands still does
@@ -4667,6 +4733,69 @@ async function bootApp(
     return true;
   };
 
+  const flyToViewpoint: SceneApp["flyToViewpoint"] = (view, glide) => {
+    wakeStill();
+    // the rig's own phase: the view mode can lag it (a snapshot's
+    // perspective settles to walk while Modell stays)
+    if (modelRig.staying()) {
+      modelRig.centreOn(vantageTarget(view));
+      glide?.onProgress?.(1);
+      return 0;
+    }
+    // Modell still animating out: land it at once, then glide from there
+    if (modelRig.owns()) {
+      modelRig.exitNow();
+    }
+    return pose.flyToViewpoint(view, glide);
+  };
+  const frameView: SceneApp["frameView"] = (places, from, sun, shot) =>
+    frameTargets(places, {
+      facing: facingOf(places),
+      aspect: camera.aspect,
+      shot,
+      eye: cameraEye(),
+      free: freeRect(covers),
+      from,
+      sun,
+      sightHit,
+      groundAt: siteHeightAt,
+    });
+  // The open card's views of its thing (inquiry-card.tsx): framed like an
+  // answer's places, from the side the visitor sees it from now.
+  const viewPick: SceneApp["viewPick"] = (how) => {
+    const { active } = probe.picks();
+    const shown = placeOf(probe.subjects()[active] ?? null);
+    if (!shown || modelRig.owns()) {
+      return;
+    }
+    wakeStill();
+    const { x, z, foot, h } = shown.box;
+    if (how === "front") {
+      const body = pickBody(active);
+      pose.standBefore(
+        {
+          x,
+          z,
+          height: h,
+          wallAt: wallsRound(shown.positions, x, z),
+          square: body ? squareHeadings(body.u)[0] * DEG2RAD : undefined,
+        },
+        (view) => aimInto(view, freeRect(covers), camera.aspect)
+      );
+      return;
+    }
+    const here = viewPose();
+    const framed = frameView(
+      [shown.target],
+      { x: here.epsgX, y: here.epsgY },
+      null,
+      how === "above" ? "oben" : undefined
+    );
+    flyToViewpoint(framed.view, {
+      ground: framed.ground,
+      ...(how === "round" && { circle: { x, y: foot + h / 2, z } }),
+    });
+  };
   /** A spot asked for: Modell centres on it, the perspective goes. */
   const toSpot = (x: number, y: number, perspective: () => void) => {
     wakeStill();
@@ -4685,12 +4814,9 @@ async function bootApp(
       wakeStill();
       return setSun(date, preview);
     },
-    clearInquiry: () => {
-      pendingPlaces = null;
-      addingPicks = false;
-      probe.clear();
-      plateAsk.ask(null, null);
-    },
+    clearInquiry,
+    viewPick,
+    demolishPick,
     selectCandidate,
     selectPick,
     removePick,
@@ -4762,43 +4888,17 @@ async function bootApp(
       pose.flyTo(position, lookAt);
     },
     // In Modell a place is where the picture is centred (plan 055).
-    flyToViewpoint: (view, glide) => {
-      wakeStill();
-      // the rig's own phase: the view mode can lag it (a snapshot's
-      // perspective settles to walk while Modell stays)
-      if (modelRig.staying()) {
-        modelRig.centreOn(vantageTarget(view));
-        glide?.onProgress?.(1);
-        return 0;
-      }
-      // Modell still animating out: land it at once, then glide from there
-      if (modelRig.owns()) {
-        modelRig.exitNow();
-      }
-      return pose.flyToViewpoint(view, glide);
-    },
+    flyToViewpoint,
     captureViewpoint: pose.captureViewpoint,
-    frameView: (places, from, sun, shot) =>
-      frameTargets(places, {
-        facing: facingOf(places),
-        aspect: camera.aspect,
-        shot,
-        eye: cameraEye(),
-        free: freeRect(covers),
-        from,
-        sun,
-        sightHit,
-        groundAt: siteHeightAt,
-      }),
+    frameView,
     inPicture: (places) => {
       const free = freeRect(covers);
-      const at = cameraEye();
       return (
         places.length > 0 &&
         places.every((p) => {
           const foot = p.z ?? siteHeightAt(p.x, p.y) ?? 0;
           const mid = { x: p.x, y: p.y, z: foot + (p.h ?? 12) * 0.6 };
-          const hit = sightHit(at, mid);
+          const hit = sightHit(eyeFor(mid), mid);
           const own = Math.max(p.r ?? 8, 2) * 1.2 + 3;
           return (
             pointInPicture(p.x, p.y, mid.z, free) &&
@@ -4809,15 +4909,13 @@ async function bootApp(
     },
     layerStage: (key) => {
       const stages = layerStages(key);
-      const here = pose.getPose();
+      const here = viewPose();
       const best = bestStage(stages, { x: here.epsgX, y: here.epsgY });
       if (!best) {
         return null;
       }
       const free = freeRect(covers);
-      const seen =
-        pose.getGlideTarget() !== null ||
-        stages.some((s) => stageInPicture(s, free));
+      const seen = viewMoving() || stages.some((s) => stageInPicture(s, free));
       return { name: best.name, seen, x: best.x, y: best.y };
     },
     streetViewOf: (place, from) =>
@@ -4832,22 +4930,11 @@ async function bootApp(
     glideToSpot: (x, y) => toSpot(x, y, () => pose.glideToSpot(x, y)),
     getGlideTarget: pose.getGlideTarget,
     focusNdc: modelRig.focusNdc,
-    viewMoving: () => pose.getGlideTarget() !== null || modelRig.moving(),
+    viewMoving,
     streamBusy: () => !sceneSettled,
     shadowBusy: sunRig.shadowBusy,
     stopGlide: pose.cancelGlide,
-    getPose: () => {
-      const hud = modelRig.hud();
-      if (!hud) {
-        return pose.getPose();
-      }
-      const epsg = worldToEpsg(hud.pivot.x, hud.pivot.z, offset);
-      return {
-        epsgX: epsg.x,
-        epsgY: epsg.y,
-        heading: (hud.turnDeg * Math.PI) / 180,
-      };
-    },
+    getPose: viewPose,
     // In Modell: the perspective pose it would leave to (what a reader
     // without Modell shows), and the parallel view itself.
     getCameraState: () => {
@@ -4890,14 +4977,13 @@ async function bootApp(
     getPipelineBudget: async (query) =>
       await pipelineBudget(renderer, postStack, scene, activeCamera(), query),
     getGpuDebug: () => {
-      const cache = stream.tiles.lruCache as unknown as {
-        cachedBytes: number;
-        maxBytesSize: number;
+      // (the sets are public in 3DTilesRendererJS's code, not its types)
+      const cache = stream.tiles.lruCache as typeof stream.tiles.lruCache & {
         itemSet: Map<{ content?: { uri?: string } }, unknown>;
         usedSet: Set<unknown>;
         loadedSet: Set<unknown>;
-        bytesMap: Map<unknown, number>;
       };
+      const bytesOf = (item: object) => cache.resourceTracker.getBytes(item);
       const cpu = cpuBytesOf(stream);
       return {
         ...sceneBuffers(scene),
@@ -4912,17 +4998,18 @@ async function bootApp(
         tier: budget.tier,
         tileCache: {
           bytes: cache.cachedBytes,
+          byLabel: cache.resourceTracker.getBytesByLabel(),
           maxBytes: cache.maxBytesSize,
           items: cache.itemSet.size,
           used: cache.usedSet.size,
           loaded: cache.loadedSet.size,
           sizes: [...cache.itemSet.keys()].map(
             (item) =>
-              `${Math.round((cache.bytesMap.get(item) ?? 0) / 1_048_576)}${cache.usedSet.has(item) ? "u" : ""}`
+              `${Math.round(bytesOf(item) / 1_048_576)}${cache.isUsed(item) ? "u" : ""}`
           ),
           tiles: [...cache.itemSet.keys()].map((item) => ({
             uri: item.content?.uri ?? "",
-            bytes: cache.bytesMap.get(item) ?? 0,
+            bytes: bytesOf(item),
             loaded: cache.loadedSet.has(item),
           })),
         },
@@ -4947,7 +5034,7 @@ async function bootApp(
     getViewMode: () => viewMode,
     setCutOut,
     captureImage: capture.request,
-    toggleModel: () => (modelRig.owns() ? modelRig.leave() : modelRig.enter()),
+    toggleModel: keys.toggleModel,
     setModelPreset: (preset) =>
       modelRig.owns() ? modelRig.setPreset(preset) : modelRig.enter(preset),
     setModelScale: modelRig.setScale,
@@ -4972,8 +5059,11 @@ async function bootApp(
       wakeStill();
       pose.setFollowPosition(epsg);
     },
-    setClimbInput: pose.setClimbInput,
     setMoveInput: pose.setMoveInput,
+    setClimbInput: pose.setClimbInput,
+    zoomStep: gestures.zoomStep,
+    turnNorth: gestures.keys.north,
+    goBack: gestures.keys.back,
     startStreaming,
     getFootprints: currentFootprints,
     ...siteInfo,

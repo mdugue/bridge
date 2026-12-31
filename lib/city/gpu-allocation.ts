@@ -1,13 +1,15 @@
 /**
  * Whether an error a compile, an upload or a frame threw is the GPU (or the
  * page's process) failing to give memory — as opposed to a bug. What Safari
- * on an iPhone throws through three.js r186 when it runs out:
+ * on an iPhone throws through three.js when it runs out:
  *
  * - a RangeError "Range consisting of offset and length are out of
- *   bounds" from three's createAttribute: it fills a buffer made with
- *   `mappedAtCreation`, and WebKit hands back an empty mapping when the
- *   buffer could not be allocated (or the device is gone); a RangeError
- *   for a typed array or ArrayBuffer the page's process could not make;
+ *   bounds" from three's createAttribute up to r187: it filled a buffer
+ *   made with `mappedAtCreation`, and WebKit hands back an empty mapping
+ *   when the buffer could not be allocated (since r188 it writes through
+ *   the queue, and the GPU's word comes as an uncaptured
+ *   GPUOutOfMemoryError instead); a RangeError for a typed array or
+ *   ArrayBuffer the page's process could not make;
  * - an InvalidStateError "… Unable to …" ("Unable to create buffer",
  *   "Unable to make command encoder", "Unable to finish"): WebKit's word
  *   for a request the GPU process never got, the connection to it gone;

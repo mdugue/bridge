@@ -27,6 +27,7 @@ import {
   lockedVersions,
   moduleGraph,
   packageImports,
+  pinnedBun,
   readLockfile,
 } from "./bake-sources";
 import { hashedName, writeWhole } from "./publisher";
@@ -72,11 +73,7 @@ export function siteKey(site: string, root = process.cwd()): string {
         readLockfile(readFileSync(path.join(root, "bun.lock"), "utf-8")),
         [...packages].toSorted()
       ),
-      (
-        JSON.parse(readFileSync(path.join(root, "package.json"), "utf-8")) as {
-          packageManager?: string;
-        }
-      ).packageManager,
+      pinnedBun(root),
     ]
   );
 }
@@ -150,7 +147,7 @@ async function put(file: string, body: Uint8Array<ArrayBuffer>): Promise<void> {
 async function each<T>(items: T[], work: (item: T) => Promise<void>) {
   const queue = [...items];
   const lane = async () => {
-    for (let item = queue.shift(); item; item = queue.shift()) {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
       await work(item);
     }
   };

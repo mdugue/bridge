@@ -146,7 +146,7 @@ import {
 } from "./ask-sheet";
 import type { AskSheetPorts, AskSnap, SheetNotice } from "./ask-sheet";
 import { detailShows, useSceneStatus } from "./scene-status";
-import { leftTaken, stageClass } from "./ask-stage";
+import { askRight, leftTaken, stageClass } from "./ask-stage";
 import type { AskOver } from "./scene-status";
 import type { Notices } from "./ask-notices";
 import { VoicePicker } from "./voice-picker";
@@ -500,7 +500,7 @@ const AskHead = ({
         </p>
         <h2 className="font-heading text-base leading-tight">
           {askKey
-            ? `${ASK_PROVIDER_BY_ID[askKey.provider].label} · ${askModel(askKey.provider, askKey.model)?.label ?? askKey.model}`
+            ? `${ASK_PROVIDER_BY_ID[askKey.provider].label} · ${modelLabel(askKey)}`
             : "Mit deinem eigenen Schlüssel"}
         </h2>
       </div>
@@ -631,8 +631,7 @@ const AskMenu = ({
       Frag die Stadt schließen
     </SheetMenuItem>
     <p className="mt-1 border-t px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground leading-snug">
-      {ASK_PROVIDER_BY_ID[askKey.provider].label} ·{" "}
-      {askModel(askKey.provider, askKey.model)?.label ?? askKey.model}.{" "}
+      {ASK_PROVIDER_BY_ID[askKey.provider].label} · {modelLabel(askKey)}.{" "}
       {AI_NOTE}
     </p>
   </div>
@@ -662,13 +661,12 @@ const HearingVeil = ({ onEnd }: { onEnd: () => void }) => (
 
 /**
  * Where the question stands on a desktop: at the bottom, beside the
- * selection's cards (`--stack-w`: city-walk.tsx's column, the same
- * widths), so neither moves for the other; clear of the toolbar or the
+ * selection's cards (`--stack-w`: city-walk.tsx's column), so neither moves for the other; clear of the rail or the
  * open sidebar (`--ask-right`); at least 24rem wide, over the cards'
  * column only where the screen has no room beside it.
  */
 const ASK_DOCK =
-  "bottom-6 right-(--ask-right) left-[max(1rem,min(calc(var(--stack-w)+2rem),calc(100%-var(--ask-right)-24rem)))] max-w-[36rem] [--stack-w:min(22rem,100%-2rem)] lg:[--stack-w:min(28rem,100%-2rem)] 2xl:[--stack-w:32rem]";
+  "bottom-6 right-(--ask-right) left-[max(1rem,min(calc(var(--stack-w)+2rem),calc(100%-var(--ask-right)-24rem)))] max-w-[36rem]";
 
 /** A desktop's frame, the dock (a phone's is its sheet, ask-sheet.tsx). */
 function dockClass(aside: boolean, verlauf: boolean): string {
@@ -677,8 +675,7 @@ function dockClass(aside: boolean, verlauf: boolean): string {
     ASK_DOCK,
     // the whole conversation: the dock rises to the top of the screen
     verlauf ? "top-16" : "max-h-[min(30rem,calc(100%-3rem))]",
-    // the open sidebar's width (city-walk.tsx) and a gap
-    aside ? "[--ask-right:22.75rem]" : "[--ask-right:6rem]"
+    askRight(aside)
   );
 }
 
@@ -1280,8 +1277,7 @@ const Conversation = ({
       detach();
     };
   }, [session, bridge, surfaces, selectedBefore, cardAsked]);
-  const modelName =
-    askModel(askKey.provider, askKey.model)?.label ?? askKey.model;
+  const modelName = modelLabel(askKey);
   // the view the answer changed: its notice is set before the loading
   // edge's below (effects run in order), so an answer's selection notice,
   // the newer, stands in front for its while and this one shows after it
@@ -1502,14 +1498,7 @@ const Conversation = ({
                   )}
                   {(t.answer.length > 0 || pending) && (
                     <Answer
-                      briefing={
-                        t.question
-                          ? briefings.get(
-                              turns.slice(0, k + 1).filter((u) => u.question)
-                                .length - 1
-                            )
-                          : undefined
-                      }
+                      briefing={t.question ? briefings.get(asked) : undefined}
                       messages={t.answer}
                       onPlace={
                         chat.isLoading
@@ -1907,6 +1896,10 @@ const SendButton = ({
     </Button>
   );
 
+/** A key's model by its name in the catalogue, else by its id. */
+const modelLabel = (key: AskKey): string =>
+  askModel(key.provider, key.model)?.label ?? key.model;
+
 /** The note every answer stands under. */
 const AI_NOTE =
   "Antworten sind von einer KI generiert und können irren; die Zeile über jeder Antwort zeigt, was sie nachgeschlagen hat.";
@@ -2148,11 +2141,11 @@ function triedOut(answer: readonly UIMessage[]): boolean {
   );
 }
 
-/** Keeps what is selected now, for the answer to offer back; nothing
- *  where the scene cannot say (it is gone). */
 /** How long a question waits for the scene to say what is selected (ms). */
 const PICKED_WAIT_MS = 400;
 
+/** Keeps what is selected now, for the answer to offer back; nothing
+ *  where the scene cannot say (it is gone). */
 async function rememberPicked(
   scene: AskScene,
   into: { set: (value: readonly AskTarget[]) => void }

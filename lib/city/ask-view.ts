@@ -190,6 +190,8 @@ const FACADE_WEIGHTS = { ...WEIGHTS, sun: 1.5, beside: 0 };
 const PITCH_FACADE = 14;
 /** An overview's steepest pitch (°): flatter than a plan. */
 const PITCH_OVERVIEW = 40;
+/** *Von oben*: the roof and the ground round it, the facades still there. */
+const PITCH_FROM_ABOVE = 64;
 /** The share of a heading's sight lines that must be clear for it to
  *  win over one more of them are: past it, the next best direction. */
 const SEEN_ENOUGH = 0.6;
@@ -611,6 +613,9 @@ function shotPitch(shot: FramedShot | undefined, shaped: number): number {
   if (shot === "fassade") {
     return PITCH_FACADE;
   }
+  if (shot === "oben") {
+    return PITCH_FROM_ABOVE;
+  }
   return shot === "ueberblick" ? Math.min(shaped, PITCH_OVERVIEW) : shaped;
 }
 
@@ -629,7 +634,7 @@ function lookFrom(
   const above = under === null ? EYE : Math.max(eye.z - under, EYE);
   const view: ViewpointGeometry = {
     epsg: { x: round1(eye.x), y: round1(eye.y) },
-    aboveGround: Math.round(above * 10) / 10,
+    aboveGround: round1(above),
     headingDeg: round1(wrapDeg(Math.atan2(dx, dy) * DEG)),
     pitchDeg: round1(
       Math.max(-60, Math.min(35, Math.atan2(aim.z - eye.z, flat) * DEG))

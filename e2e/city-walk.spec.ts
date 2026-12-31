@@ -39,8 +39,8 @@ const SITE = "/dresden";
 const LITE = `${SITE}?scene=lite`;
 
 /**
- * Wide enough to stay above the sidebar's 768 px mobile breakpoint (below it
- * the sidebar becomes an off-canvas drawer and the minimap isn't
+ * Wide enough to stay above the menu's 768 px mobile breakpoint (below it
+ * the menu becomes an off-canvas drawer and the minimap isn't
  * reachable), small enough that the post stack isn't rasterizing a megapixel
  * per frame on the CPU.
  */
@@ -61,7 +61,7 @@ const CLAY_SPARE_VARIABLES = { parallel: 3, perspective: 2 } as const;
 const CLAY_VERTEX_BUFFERS = 4;
 
 /**
- * The whole-site spec's viewport. It needs no sidebar, and with several tiles
+ * The whole-site spec's viewport. It needs no menu, and with several tiles
  * in view a SwiftShader frame is bound by its pixels: at 400×300 the site
  * reaches `ready` in about a third of the time it takes at 800×600 (54 s vs
  * 156 s on four cores), with the same tiles, buildings and trees loaded —
@@ -239,16 +239,17 @@ async function designBlock3dm(
   const { default: rhino3dm } = await import("rhino3dm");
   const rhino = await rhino3dm();
   const doc = new rhino.File3dm();
-  doc.settings().modelUnitSystem = rhino.UnitSystem.Millimeters;
-  const anchor = doc.settings().earthAnchorPoint;
+  doc.settings.modelUnitSystem = rhino.UnitSystem.Millimeters;
+  // (rhino3dm 9: the anchor is the file's, its points { X, Y, Z })
+  const anchor = doc.earthAnchorPoint;
   const ll = utmToLatLng(25_833, east, north);
   anchor.earthBasepointLatitude = ll?.lat ?? 0;
   anchor.earthBasepointLongitude = ll?.lng ?? 0;
   anchor.earthBasepointElevation = height;
-  anchor.modelBasePoint = [0, 0, 0];
-  anchor.modelNorth = [0, 1, 0];
-  anchor.modelEast = [1, 0, 0];
-  doc.settings().earthAnchorPoint = anchor;
+  anchor.modelBasePoint = { X: 0, Y: 0, Z: 0 };
+  anchor.modelNorth = { X: 0, Y: 1, Z: 0 };
+  anchor.modelEast = { X: 1, Y: 0, Z: 0 };
+  doc.earthAnchorPoint = anchor;
   const c = [
     [-20_000, -15_000, 0],
     [20_000, -15_000, 0],
@@ -267,19 +268,24 @@ async function designBlock3dm(
     [2, 3, 7, 6],
     [3, 0, 4, 7],
   ];
-  // (createFromThreejsJSON takes three's Y-up and turns it to Rhino's Z-up)
+  // (createFromThreejsBuffers, rotated, takes three's Y-up to Rhino's Z-up)
   const array = quads.flatMap((q) =>
     [q[0], q[1], q[2], q[0], q[2], q[3]].flatMap((i) => {
       const [x, y, z] = c[i];
       return [x, z, -y];
     })
   );
-  const mesh = rhino.Mesh.createFromThreejsJSON({
-    data: { attributes: { position: { itemSize: 3, array } } },
-  });
-  doc.objects().add(mesh, new rhino.ObjectAttributes());
+  const mesh = rhino.Mesh.createFromThreejsBuffers({ position: array }, true);
+  if (!mesh) {
+    throw new Error("rhino3dm made no mesh of the block");
+  }
+  doc.objects.add(mesh, new rhino.ObjectAttributes());
   if (dot) {
-    doc.objects().addTextDot("A", [0, 0, 0], new rhino.ObjectAttributes());
+    doc.objects.addTextDot(
+      "A",
+      { X: 0, Y: 0, Z: 0 },
+      new rhino.ObjectAttributes()
+    );
   }
   return [...doc.toByteArray()];
 }
@@ -413,7 +419,7 @@ async function waitForFrames(page: Page, count: number): Promise<void> {
  * Runs steps that only touch the HUD with the render loop held (poc-debug.ts
  * `hold`). Every Playwright action waits on animation frames — a click on
  * two, to see the target stand still — and under SwiftShader each scene frame
- * holds the main thread for half a second or more, so one sidebar click cost
+ * holds the main thread for half a second or more, so one click in the menu cost
  * several seconds (up to ten on a shared runner). Held, the same steps run
  * about three times faster. Nothing inside may wait on scene frames.
  */
@@ -489,17 +495,35 @@ async function dragAcrossCanvas(
 }
 
 /**
- * Opens the scene sidebar if it is closed. It boots closed by design — the
- * first frame is meant to be unobstructed — so every spec that reads a
- * control inside it opens it first. Idempotent: the toggle button only
- * exists while the sidebar is shut.
+ * Opens the menu if it is closed. It boots closed by design — the first
+ * frame is meant to be unobstructed (ADR 0071) — so every spec that reads a
+ * control inside it opens it first. Idempotent.
  */
-async function openSidebar(target: Page): Promise<void> {
-  const toggle = target.getByRole("button", { name: "Szeneneinstellungen" });
-  if (await toggle.isVisible()) {
+async function openMenu(target: Page): Promise<void> {
+  await turnMenu(target, true);
+}
+
+/** Closes it: in DESKTOP_VIEWPORT the open panel covers the picture's
+ *  middle, so a spec that clicks there closes it first. Idempotent. */
+async function closeMenu(target: Page): Promise<void> {
+  await turnMenu(target, false);
+}
+
+async function turnMenu(target: Page, open: boolean): Promise<void> {
+  const toggle = target.getByRole("button", { name: "Erkunden", exact: true });
+  if ((await toggle.getAttribute("aria-pressed")) !== String(open)) {
     await toggle.click();
   }
 }
+
+test("a device set to dark gets dark pages", async ({ page }) => {
+  const paper = async () =>
+    await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.goto("/");
+  const light = await paper();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(paper).not.toBe(light);
+});
 
 test("the start page leads to a city", async ({ page }) => {
   const errors = watchErrors(page);
@@ -621,28 +645,64 @@ async function aimAtBuilding(page: Page): Promise<void> {
   // scene graph the render loop maintains; demolishing in the same tick as
   // the fly has been seen to pick nothing on a loaded runner.
   await waitForFrames(page, 1);
-  // The fly glides and brings other quarters near (ADR 0068): once the
-  // glide has ended and the stream settled, a pick finds the building —
-  // none answers while a building layer on its ray has its index in the
-  // BVH worker (`nearestCityHit`), and the quarter under the aim is the
-  // next it builds. The probe's selection is taken back. (Polled from
-  // here: a page function's promise would pass waitForFunction at once.)
+  // The fly glides and brings other quarters near (ADR 0068). The renderer
+  // asks for them in a frame after the glide ends, and the stats count
+  // them a moment later (create-app.ts `scheduleStats`): a count read in
+  // between missed them, and a demolish then did not bring it below the
+  // count that came after. So the view has settled once the glide is over
+  // and nothing streamed for `SETTLED_FRAMES` frames and `SETTLED_MS`,
+  // each read after a `sync` (the mirror is a turn behind without, ADR
+  // 0061). Then a pick finds the building — none answers while a building
+  // layer on its ray has its index in the BVH worker (`nearestCityHit`),
+  // and the quarter under the aim is the next it builds. The probe's
+  // selection is taken back. (Polled from here: a page function's promise
+  // would pass waitForFunction at once.)
+  let quiet: { frame: number; at: number } | null = null;
   await expect
     .poll(
-      async () =>
-        await page.evaluate(async () => {
+      async () => {
+        const now = await page.evaluate(async () => {
           const api = window.__poc?.handle;
-          if (!api || api.viewMoving() || api.streamBusy()) {
+          if (!api) {
+            return null;
+          }
+          await api.sync();
+          return {
+            settled: !(api.viewMoving() || api.streamBusy()),
+            frame: window.__poc?.frames ?? 0,
+          };
+        });
+        if (!now?.settled) {
+          quiet = null;
+          return false;
+        }
+        quiet ??= { frame: now.frame, at: Date.now() };
+        if (
+          now.frame - quiet.frame < SETTLED_FRAMES ||
+          Date.now() - quiet.at < SETTLED_MS
+        ) {
+          return false;
+        }
+        return await page.evaluate(async () => {
+          const api = window.__poc?.handle;
+          if (!api) {
             return false;
           }
           const found = await api.inquireAt();
           api.clearInquiry();
           return found?.kind === "building";
-        }),
+        });
+      },
       { intervals: [500], timeout: slow(90_000) }
     )
     .toBe(true);
 }
+
+/** How long the stream must have stood still before the aim counts it as
+ *  settled: frames (a traversal asks for what the view needs in one) and
+ *  ms (the stats follow a change after 250 ms, create-app.ts). */
+const SETTLED_FRAMES = 2;
+const SETTLED_MS = 1000;
 
 /**
  * WebGPU's per-pipeline limits, counted (plan 094): past eight vertex
@@ -858,9 +918,9 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     const expectedX = minX + (maxX - minX) / 4;
     const expectedY = maxY - (maxY - minY) / 4;
 
-    // The sidebar starts closed so the first frame is unobstructed; the
-    // minimap lives in its Erkunden tab.
-    await openSidebar(page);
+    // The menu starts closed so the first frame is unobstructed; the
+    // minimap lives in its Karte tab.
+    await openMenu(page);
     const minimap = page.getByTestId("minimap");
     const minimapBox = await minimap.boundingBox();
     await minimap.click({
@@ -945,11 +1005,6 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     );
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude, longitude, accuracy: 8 });
-    // The floating controls step aside while the sidebar is open.
-    const close = page.getByRole("button", { name: "Seitenleiste schließen" });
-    if (await close.isVisible()) {
-      await close.click();
-    }
     await page.getByRole("button", { name: "Standort", exact: true }).waitFor();
     // No compass has reported yet, so live mode is not offered.
     await expect(
@@ -1099,37 +1154,42 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     expectNoErrors(errors);
   });
 
-  test("the sidebar tabs reach every group of controls", async () => {
-    // The controls are no longer one long list: Erkunden holds the map and
-    // the places, Szene the sun, the picture style and the fog, and
-    // Erweitert the tools, the quality and the counters. A slider is only
-    // two taps away, and this is what proves the three panels are actually
-    // wired.
+  test("the menu's tabs reach every group of controls", async () => {
+    // Karte holds the map and the places, Darstellung the sun, the
+    // picture style, the layers and the fog, Mehr what one takes along, the
+    // tools and the counters; what is rarely needed is folded.
     await withFramesHeld(page, async () => {
-      await openSidebar(page);
+      await openMenu(page);
       const places = page.getByRole("region", { name: "Orte" });
       await expect(places).toBeVisible({ timeout: slow(30_000) });
       // Vantages and landmarks are one list: the first few, the rest on
-      // demand, with a search over every name (the folded landmarks too).
+      // demand, and a search over every name (the folded landmarks too).
       const rows = places.locator("[data-place]");
       await expect(rows).toHaveCount(6);
-      const more = places.getByRole("button", { name: /^Alle \d+ Orte/u });
-      await more.click();
-      await places
-        .getByRole("searchbox", { name: "Orte durchsuchen" })
-        .fill("semper");
+      const search = places.getByRole("searchbox", {
+        name: "Orte durchsuchen",
+      });
+      await search.fill("semper");
       await expect(rows).toHaveCount(1);
       await expect(places.locator('[data-place="zwinger"]')).toBeVisible();
+      await search.fill("");
+      await expect(rows).toHaveCount(6);
+      await places.getByRole("button", { name: /^Alle \d+ Orte/u }).click();
+      await expect(rows).not.toHaveCount(6);
       await places.getByRole("button", { name: "Weniger zeigen" }).click();
       await expect(rows).toHaveCount(6);
 
-      await page.getByRole("tab", { name: "Szene" }).click();
-      await expect(page.getByText("Sonne & Zeit")).toBeVisible();
-      // The look is fixed: under the picture style only the fog's slider
-      // is left, in plain view.
-      await expect(page.locator("#atmosphere")).toBeVisible();
+      await page.getByRole("tab", { name: "Darstellung" }).click();
+      await expect(
+        page.getByRole("region", { name: "Sonne und Zeit" })
+      ).toBeVisible();
+      // The look is fixed: only the fog's slider is left, folded away.
+      const fog = page.locator("#atmosphere");
+      await expect(fog).toBeHidden();
+      await page.getByRole("button", { name: /^Feinheiten/u }).click();
+      await expect(fog).toBeVisible();
       // The page opens on the summer day; *Jetzt* sets today, and
-      // *Standardzeit* the summer day again.
+      // *Sommertag* the summer day again.
       const sunDate = page.locator("#sun-date");
       await expect(sunDate).toContainText("18. Juli");
       await page.locator("#sun-now").click();
@@ -1150,8 +1210,13 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await expect(page.getByTestId("own-light")).toHaveCount(0);
       await expect(page.locator("#sun-date")).toBeEnabled();
 
-      await page.getByRole("tab", { name: "Erweitert" }).click();
-      await expect(page.getByText("Statistik")).toBeVisible();
+      await page.getByRole("tab", { name: "Mehr" }).click();
+      await page
+        .getByRole("button", { name: /^Qualität und Statistik/u })
+        .click();
+      await expect(
+        page.getByRole("region", { name: "Statistik" })
+      ).toBeVisible();
       // The device's safety level, in words: nothing ever ran out here.
       const quality = page.getByRole("region", { name: "Qualität" });
       await expect(
@@ -1164,12 +1229,46 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     expectNoErrors(errors);
   });
 
-  test("grab-look drag turns the view", async () => {
-    // Desktop grab-look: a primary-button mouse drag turns the view — no
-    // pointer lock needed by default (immersive mode is opt-in).
-    const headingBefore = await page.evaluate(
-      () => window.__poc?.handle?.getPose().heading ?? 0
-    );
+  test("a drag moves the city from the air and turns the view on foot", async () => {
+    // ADR 0071: what is grabbed stays under the pointer. In the air that is
+    // the city, on foot the view (no pointer lock: immersive mode is
+    // opt-in).
+    const poseAfter = async (mode: "fly" | "walk") =>
+      await page.evaluate(async (to) => {
+        const h = window.__poc?.handle;
+        const now = h?.getCameraState();
+        if (h && now && to === "fly") {
+          h.applyCameraState({
+            ...now,
+            mode: "fly",
+            pos: { ...now.pos, y: now.pos.y + 120 },
+            pitchDeg: -40,
+          });
+        }
+        if (to === "walk") {
+          h?.setMovementMode("walk");
+          // the landing's glide would turn the view too
+          h?.stopGlide();
+        }
+        await h?.sync();
+        return h?.getPose();
+      }, mode);
+    const above = await poseAfter("fly");
+    await dragAcrossCanvas(page, "mouse", 300);
+    const moved = await page.evaluate(async () => {
+      await window.__poc?.handle?.sync();
+      return window.__poc?.handle?.getPose();
+    });
+    expect(
+      Math.hypot(
+        (moved?.epsgX ?? 0) - (above?.epsgX ?? 0),
+        (moved?.epsgY ?? 0) - (above?.epsgY ?? 0)
+      )
+    ).toBeGreaterThan(5);
+    expect(moved?.heading).toBeCloseTo(above?.heading ?? Number.NaN, 3);
+
+    const standing = await poseAfter("walk");
+    const headingBefore = standing?.heading ?? 0;
     await dragAcrossCanvas(page, "mouse", 300);
     const headingAfter = await page.evaluate(async () => {
       // the drag's turns reached the scene
@@ -1184,8 +1283,8 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     // It is a removable item, not a one-shot: clearing it is also how you
     // re-assign it, so the whole loop has to work from the UI alone.
     await withFramesHeld(page, async () => {
-      await openSidebar(page);
-      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await openMenu(page);
+      await page.getByRole("tab", { name: "Karte" }).click();
       const save = page.getByRole("button", { name: "Aktuelle Sicht merken" });
       await expect(save).toBeVisible({ timeout: slow(15_000) });
       await save.click();
@@ -1210,8 +1309,8 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       window.__poc?.handle?.getCameraState()
     );
     await withFramesHeld(page, async () => {
-      await openSidebar(page);
-      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await openMenu(page);
+      await page.getByRole("tab", { name: "Karte" }).click();
       const walks = page.getByRole("region", { name: "Spaziergänge" });
       await expect(walks).toBeVisible({ timeout: slow(15_000) });
       await walks.locator('[data-walk="augusts-buehne"]').click();
@@ -1384,9 +1483,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       );
     });
     await withFramesHeld(page, async () => {
-      await openSidebar(page);
-      await page.getByRole("tab", { name: "Erkunden" }).click();
-      await page.getByTestId("ask-open").click();
+      await page.getByRole("button", { name: "Fragen", exact: true }).click();
       const card = page.getByTestId("ask-card");
       await expect(card).toBeVisible();
       await card
@@ -1490,6 +1587,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     await aimAtBuilding(page);
     const box = await page.locator("canvas[data-engine]").boundingBox();
     await withFramesHeld(page, async () => {
+      await closeMenu(page);
       await page.mouse.click(
         (box?.x ?? 0) + (box?.width ?? 0) / 2,
         (box?.y ?? 0) + (box?.height ?? 0) / 2
@@ -1537,9 +1635,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     );
     expect(home).not.toBeNull();
     await withFramesHeld(page, async () => {
-      await openSidebar(page);
-      await page.getByRole("tab", { name: "Erkunden" }).click();
-      await page.getByTestId("ask-open").click();
+      await page.getByRole("button", { name: "Fragen", exact: true }).click();
       const card = page.getByTestId("ask-card");
       const offered = card.getByTestId("ask-konserve-question");
       await expect(offered).toHaveCount(4);
@@ -1583,9 +1679,20 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
           json: { ok: true, token: "", expires: Date.now() + 60_000 },
         })
     );
+    // a control in the closed panel is the chat's to set as well
     const input = {
-      schritte: [{ ref: "Stadtansicht", action: "setStyle", args: ["comic"] }],
+      schritte: [
+        { ref: "Stadtansicht", action: "setStyle", args: ["comic"] },
+        { ref: "Orte durchsuchen", action: "setValue", args: ["Zwinger"] },
+      ],
     };
+    await openMenu(page);
+    await page.getByRole("tab", { name: "Karte" }).click();
+    await closeMenu(page);
+    const search = page.getByRole("searchbox", {
+      name: "Orte durchsuchen",
+      includeHidden: true,
+    });
     const events = [
       { type: "RUN_STARTED", runId: "r1", threadId: "t" },
       { type: "TOOL_CALL_START", toolCallId: "b1", toolCallName: "bediene" },
@@ -1620,9 +1727,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     const before = await styleNow();
     expect(before).not.toBe("comic");
     await withFramesHeld(page, async () => {
-      await openSidebar(page);
-      await page.getByRole("tab", { name: "Erkunden" }).click();
-      await page.getByTestId("ask-open").click();
+      await page.getByRole("button", { name: "Fragen", exact: true }).click();
       const card = page.getByTestId("ask-card");
       await card
         .getByTestId("ask-key")
@@ -1632,6 +1737,8 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await card.getByTestId("ask-input").press("Enter");
       await expect(card).toContainText("So, im Comic.");
       await expect.poll(styleNow).toBe("comic");
+      await expect(search).toHaveValue("Zwinger");
+      await expect(search).toBeHidden();
       // the Stadtansicht and the HUD's parts went with the question, the
       // card's own controls did not
       // one summary per question, the last one this question's
@@ -1642,6 +1749,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       )?.forwardedProps?.bedienung?.at(-1);
       const labels = bedienung?.regler.map((c) => c.label) ?? [];
       expect(labels).toContain("Stadtansicht");
+      expect(labels).toContain("Orte durchsuchen");
       expect(labels).not.toContain("Deine Frage");
       // the notice at the top of the screen (ask-notices.tsx) offers the
       // visitor's own view back
@@ -1650,6 +1758,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
         .getByRole("button", { name: "Zurück zu meiner Ansicht" })
         .click();
       await expect.poll(styleNow).toBe(before);
+      await expect(search).toHaveValue("");
       await expect(page.getByTestId("ask-operated")).toHaveCount(0);
       await card
         .getByRole("button", { name: "Frag die Stadt schließen" })
@@ -1702,7 +1811,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     expectNoErrors(errors);
   });
 
-  test("the data layers switch on and off from the sidebar", async () => {
+  test("the data layers switch on and off from the menu", async () => {
     // The live bicycle counts come from the city's WFS; the spec answers
     // for it (two counters on the spawn tile), so CI never waits on the
     // city's server and the counts are known.
@@ -1741,8 +1850,8 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       name: "Straßenbahnen (Fahrplan)",
     });
     await withFramesHeld(page, async () => {
-      await openSidebar(page);
-      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await openMenu(page);
+      await page.getByRole("tab", { name: "Darstellung" }).click();
       await expect(traffic).not.toBeChecked({ timeout: slow(15_000) });
       await traffic.click();
       await expect(traffic).toBeChecked();
@@ -2093,10 +2202,28 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       [east, north]
     );
     await waitForFrames(page, 1);
-    const asked = await page.evaluate(
-      async () => await window.__poc?.handle?.inquireAt()
-    );
-    expect(asked?.kind).toBe("tree");
+    // Asked until the stream has settled, as aimAtBuilding does: a crown
+    // stands in for what is under it, and while a building tile there has
+    // its index in the BVH worker the pick answers nothing (ADR 0068: the
+    // flight brings other quarters near). A miss's selection is taken back;
+    // the tree's card stays for the steps below.
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(async () => {
+            const api = window.__poc?.handle;
+            if (!api || api.viewMoving() || api.streamBusy()) {
+              return null;
+            }
+            const found = await api.inquireAt();
+            if (found?.kind !== "tree") {
+              api.clearInquiry();
+            }
+            return found?.kind ?? null;
+          }),
+        { intervals: [500], timeout: slow(90_000) }
+      )
+      .toBe("tree");
     await withFramesHeld(page, async () => {
       const card = page.getByTestId("inquiry-card");
       await expect(card).toBeVisible();
@@ -2656,9 +2783,11 @@ test.describe("a view link", { tag: "@desktop-look" }, () => {
     expect((((turned % 360) + 540) % 360) - 180).toBeCloseTo(0, 0);
 
     await withFramesHeld(linkPage, async () => {
-      await openSidebar(linkPage);
-      await linkPage.getByRole("tab", { name: "Erweitert" }).click();
-      await linkPage.getByRole("button", { name: "Link kopieren" }).click();
+      await openMenu(linkPage);
+      await linkPage.getByRole("tab", { name: "Mehr" }).click();
+      await linkPage
+        .getByRole("button", { name: /^Link zu dieser Ansicht kopieren/u })
+        .click();
       await expect(
         linkPage.getByText("Link in die Zwischenablage kopiert")
       ).toBeVisible();
@@ -2696,7 +2825,8 @@ test.describe("a view link", { tag: "@desktop-look" }, () => {
         (window as { leftMs?: number }).leftMs = performance.now() - started;
       };
     });
-    await linkPage.getByRole("link", { name: "Andere Stadt wählen" }).click();
+    await openMenu(linkPage);
+    await linkPage.getByRole("link", { name: "Andere Stadt" }).click();
     await linkPage.waitForURL((at) => at.pathname === "/");
     const left = await linkPage.waitForFunction(
       () => (window as { leftMs?: number }).leftMs,
@@ -2711,7 +2841,8 @@ test.describe("a view link", { tag: "@desktop-look" }, () => {
     expect(linkErrors.page).toEqual([]);
     expect(
       linkErrors.console.filter(
-        (line) => !line.includes("THREE.Error resolving queries")
+        (line) =>
+          !line.includes("WebGPUTimestampQueryPool: Error resolving queries")
       )
     ).toEqual([]);
     await linkPage.locator(`a[href="${SITE}"]`).first().click();
@@ -2731,7 +2862,7 @@ test.describe("mobile", { tag: "@phone" }, () => {
     isMobile: true,
   });
 
-  test("touch UI: joystick, drawer, drag-look, double-tap travel, long-press ask", async ({
+  test("touch UI: joystick, sheets, drag-look, double-tap travel, a tap asks", async ({
     page: phonePage,
   }) => {
     const phoneErrors = watchErrors(phonePage);
@@ -2753,15 +2884,17 @@ test.describe("mobile", { tag: "@phone" }, () => {
 
     // Everything up to the drag is the HUD alone: no scene frames needed.
     await withFramesHeld(phonePage, async () => {
-      // Touch chrome instead of keyboard hints.
-      await expect(phonePage.getByTestId("joystick")).toBeVisible();
+      // Touch chrome instead of keyboard hints. The start view is aerial:
+      // two fingers and the height slider; the joystick is for walking.
       await expect(
-        phonePage.getByRole("button", { name: "Szeneneinstellungen" })
+        phonePage.getByRole("button", { name: "Erkunden", exact: true })
       ).toBeVisible();
+      await expect(phonePage.getByTestId("height-slider")).toBeVisible();
+      await expect(phonePage.getByTestId("joystick")).toHaveCount(0);
       await expect(phonePage.getByText("WASD")).toHaveCount(0);
 
-      // Demolish/insert live in the sidebar's Werkzeuge section; they used to
-      // float over the scene as well, on the screens with the least room.
+      // Demolish/insert live in the menu and on the card; they used to float
+      // over the scene as well, on the screens with the least room.
       await expect(
         phonePage.getByRole("button", { name: "Abreißen" })
       ).toHaveCount(0);
@@ -2770,8 +2903,8 @@ test.describe("mobile", { tag: "@phone" }, () => {
       ).toHaveCount(0);
 
       // The hint bar fits the viewport (it wraps rather than being cut off) and
-      // can be waved away — everything it says is in the sidebar too.
-      const hintBar = phonePage.getByText("umsehen").first();
+      // can be waved away — everything it says is in the menu too.
+      const hintBar = phonePage.getByText("heran, umrunden").first();
       const hintBox = await hintBar.boundingBox();
       const viewport = phonePage.viewportSize();
       expect(hintBox && viewport).toBeTruthy();
@@ -2783,39 +2916,27 @@ test.describe("mobile", { tag: "@phone" }, () => {
       await dismiss.tap();
       await expect(dismiss).toHaveCount(0);
 
-      // The start view is aerial, so the altitude stick stands opposite the
-      // joystick; the plane button — the F key's stand-in — lands you on foot
-      // and takes the stick away with fly mode.
-      await expect(phonePage.getByTestId("altitude-stick")).toBeVisible();
+      // The plane button — the F key's stand-in — lands you on foot, and the
+      // joystick comes with it.
       const flyButton = phonePage.getByRole("button", { name: "Fliegen" });
       await expect(flyButton).toHaveAttribute("aria-pressed", "true");
-      const toolbar = phonePage.getByRole("toolbar", { name: "Werkzeuge" });
-      const flyingBox = await toolbar.boundingBox();
-      // a hidden toolbar has no box, and two missing boxes compare equal
-      expect(flyingBox).not.toBeNull();
       await flyButton.tap();
       // the mode is the scene's: it answers once its turn comes, which a
       // software-rendered compile in the worker can hold for seconds
-      await expect(phonePage.getByTestId("altitude-stick")).toHaveCount(0, {
+      await expect(phonePage.getByTestId("joystick")).toBeVisible({
         timeout: slow(30_000),
       });
-      // The stick sits above the toolbar, so the toolbar doesn't jump.
-      const walkingBox = await toolbar.boundingBox();
-      expect(walkingBox?.y).toBe(flyingBox?.y);
+      await expect(phonePage.getByTestId("height-slider")).toHaveCount(0);
       await expect(flyButton).toHaveAttribute("aria-pressed", "false");
       expect(
         await phonePage.evaluate(
           () => window.__poc?.handle?.getCameraState().mode
         )
       ).toBe("walk");
-
-      // The toolbar folds away into one button and back.
-      await phonePage
-        .getByRole("button", { name: "Werkzeuge einklappen" })
-        .tap();
-      await expect(flyButton).toHaveCount(0);
-      await phonePage.getByRole("button", { name: "Werkzeuge zeigen" }).tap();
-      await expect(flyButton).toBeVisible();
+      // walking has hints of its own
+      await expect(phonePage.getByText("umsehen").first()).toBeVisible();
+      await dismiss.tap();
+      await expect(dismiss).toHaveCount(0);
     });
 
     // One-finger drag turns the view (synthetic touch pointer events; the
@@ -2873,21 +2994,20 @@ test.describe("mobile", { tag: "@phone" }, () => {
       { timeout: slow(15_000) }
     );
 
-    // A long press asks the building under the finger, no mode needed
-    // (ADR 0042): aim the screen centre at a roof, hold a touch there until
-    // the answer comes — under software rendering the press timer fires
-    // late, so the release waits for it — and the answer is a bottom sheet
-    // that folds the joystick away.
+    // A tap asks the building under the finger, no mode needed (ADR 0042):
+    // aim the screen centre at a roof and tap there. It asks once no second
+    // tap can follow, which under software rendering comes late. The answer
+    // is a bottom sheet the joystick makes room for.
     await aimAtBuilding(phonePage);
-    const hold = async (type: "pointerdown" | "pointerup") =>
-      await phonePage.evaluate((event) => {
-        const canvas = document.querySelector("canvas[data-engine]");
-        if (!canvas) {
-          throw new Error("no scene canvas");
-        }
-        const rect = canvas.getBoundingClientRect();
+    await phonePage.evaluate(() => {
+      const canvas = document.querySelector("canvas[data-engine]");
+      if (!canvas) {
+        throw new Error("no scene canvas");
+      }
+      const rect = canvas.getBoundingClientRect();
+      for (const type of ["pointerdown", "pointerup"]) {
         canvas.dispatchEvent(
-          new PointerEvent(event, {
+          new PointerEvent(type, {
             pointerId: 60,
             pointerType: "touch",
             isPrimary: true,
@@ -2896,17 +3016,31 @@ test.describe("mobile", { tag: "@phone" }, () => {
             clientY: rect.top + rect.height / 2,
           })
         );
-      }, type);
-    await hold("pointerdown");
+      }
+    });
     const sheet = phonePage.getByTestId("inquiry-card");
     await expect(sheet).toHaveAttribute("data-variant", "sheet", {
       timeout: slow(30_000),
     });
-    await hold("pointerup");
     await withFramesHeld(phonePage, async () => {
+      // on foot again: the joystick waits until the sheet is gone
+      await phonePage.evaluate(() =>
+        window.__poc?.handle?.setMovementMode("walk")
+      );
+      await expect
+        .poll(
+          async () =>
+            await phonePage.evaluate(
+              () => window.__poc?.handle?.getCameraState().mode
+            ),
+          { timeout: slow(30_000) }
+        )
+        .toBe("walk");
       await expect(phonePage.getByTestId("joystick")).toHaveCount(0);
-      // Folded: what it is; "Angaben und Quellen" unfolds the rest (the
-      // drawer's snap point, as a swipe up would).
+      // Folded: what it is and what one can do with it; "Angaben und
+      // Quellen" unfolds the rest (the drawer's snap point, as a swipe up
+      // would).
+      await expect(sheet.getByTestId("card-views")).toBeVisible();
       const unfold = phonePage.getByRole("button", {
         name: "Angaben und Quellen",
       });
@@ -2955,12 +3089,12 @@ test.describe("mobile", { tag: "@phone" }, () => {
       await expect(phonePage.getByTestId("joystick")).toBeVisible();
     });
 
-    // Drawer opens with the scene settings.
+    // The menu comes in as a sheet.
     await withFramesHeld(phonePage, async () => {
       await phonePage
-        .getByRole("button", { name: "Szeneneinstellungen" })
+        .getByRole("button", { name: "Erkunden", exact: true })
         .tap();
-      // The Erkunden tab is what a drawer opens on; the tabbed structure
+      // The Karte tab is what a drawer opens on; the tabbed structure
       // itself is asserted on the desktop page, which is already booted.
       await expect(phonePage.getByRole("region", { name: "Orte" })).toBeVisible(
         {

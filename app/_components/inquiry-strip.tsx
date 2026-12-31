@@ -46,7 +46,7 @@ const whole = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 const tenths = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 
 /** "12 m", "1,4 km": how far the ray went to meet it. */
-export function distanceLabel(m: number): string {
+function distanceLabel(m: number): string {
   return m < 1000 ? `${whole.format(m)} m` : `${tenths.format(m / 1000)} km`;
 }
 
@@ -95,20 +95,19 @@ export const InquiryStrip = ({
   sheet?: boolean;
 }) => {
   const site = useSite();
-  const items = useMemo(
-    () =>
-      along.candidates.map((c) => {
-        const label = kindLabel(c.inquiry, cardCredits(site));
-        return {
-          icon: ICONS[label.icon],
-          key: c.key,
-          kicker: label.kicker,
-          label: label.title,
-          distance: distanceLabel(c.distance),
-        };
-      }),
-    [along, site]
-  );
+  const items = useMemo(() => {
+    const credits = cardCredits(site);
+    return along.candidates.map((c) => {
+      const label = kindLabel(c.inquiry, credits);
+      return {
+        icon: ICONS[label.icon],
+        key: c.key,
+        kicker: label.kicker,
+        label: label.title,
+        distance: distanceLabel(c.distance),
+      };
+    });
+  }, [along, site]);
   // the chips scroll sideways: the chosen one into view
   const chips = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -169,7 +168,7 @@ export const InquiryStrip = ({
     "pointer-events-auto bg-card/65 text-card-foreground shadow-sm ring-1 ring-foreground/[0.06] backdrop-blur-md";
   if (sheet) {
     return (
-      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(10.5rem+0.75rem)] z-20 flex justify-center px-3">
+      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(13.5rem+0.75rem)] z-20 flex justify-center px-3">
         <nav
           aria-label="Was hier noch gemeint sein kann, vorn zuerst"
           className={cn(

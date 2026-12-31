@@ -219,13 +219,12 @@ class Dgm:
     def __init__(self, tile: Tile):
         xmin, ymin, xmax, ymax = tile.bounds
         bounds = (xmin - SEAM_M, ymin - SEAM_M, xmax + SEAM_M, ymax + SEAM_M)
-        self.z, self.transform = mosaic(dgm_paths(tile, bounds), bounds)
-        if self.z is None:
+        z, self.transform = mosaic(dgm_paths(tile, bounds), bounds)
+        if z is None:
             raise SystemExit(f"no DGM1 for {tile.id}")
+        self.z = z
 
     def at(self, x: float, y: float) -> float | None:
-        if self.z is None:
-            return None
         r, c = rowcol(self.transform, x, y)
         rows, cols = self.z.shape
         if not (0 <= r < rows and 0 <= c < cols):

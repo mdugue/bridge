@@ -1021,20 +1021,18 @@ function clayGlow(
   const askedLight = ASKED_PALE.mul(
     askedFlag(flags).mul(d.uNight.mul(0.08).add(0.06))
   );
-  return (
-    rim
-      .add(nightLight(d, build, h, wall, flags, wn))
-      .add(vec3(0.55, 0.68, 0.85).mul(sheen.mul(0.5)))
-      // a glass wall mirrors the street (city-mirror.ts), sharp; metal the
-      // same, blurred
-      .add(
-        mirror
-          .colour(mix(0.22, GLASS_MIRROR.roughness, glass))
-          .mul(facadeMirror(flags, wall, sn, glass))
-      )
-      .add(paneSky(d, h, fres).mul(paneShade(h, build.z)).mul(pane))
-      .add(askedLight)
-  );
+  return rim
+    .add(nightLight(d, build, h, wall, flags, wn))
+    .add(vec3(0.55, 0.68, 0.85).mul(sheen.mul(0.5)))
+    // a glass wall mirrors the street (city-mirror.ts), sharp; metal the
+    // same, blurred
+    .add(
+      mirror
+        .colour(mix(0.22, GLASS_MIRROR.roughness, glass))
+        .mul(facadeMirror(flags, wall, sn, glass))
+    )
+    .add(paneSky(d, h, fres).mul(paneShade(h, build.z)).mul(pane))
+    .add(askedLight);
 }
 
 /** A hash of a light's cell along the wall, 0…1 (`k` picks the stream). */

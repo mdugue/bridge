@@ -22,6 +22,7 @@ import type { QaResult } from "@/lib/city/ask-qa-report";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import type { AskKey } from "./ask-key";
+import { saveFile } from "./save-file";
 
 /** How many cases run at once: a provider's rate limit is the visitor's. */
 const AT_ONCE = 2;
@@ -36,6 +37,8 @@ interface Props {
 interface CaseReply {
   antwort?: QaAnswer;
   urteil?: QaVerdict | null;
+  /** why the judge gave no verdict (a failed or late call) */
+  urteil_fehler?: string;
   message?: string;
 }
 
@@ -59,12 +62,7 @@ async function pool<T>(
 }
 
 function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveFile(new Blob([text], { type }), name);
 }
 
 const CALL_STYLE = {
@@ -91,6 +89,8 @@ const AskQa = ({ askKey, city, site }: Props) => {
   const [results, setResults] = useState<QaResult[]>([]);
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // why verdicts are missing: an answer left unjudged says so
+  const [unjudged, setUnjudged] = useState<string[]>([]);
   const stop = useRef<AbortController | null>(null);
   // a closed panel stops its run: nothing spends the key unseen
   useEffect(() => () => stop.current?.abort(), []);
@@ -98,6 +98,7 @@ const AskQa = ({ askKey, city, site }: Props) => {
   const loadPlan = async () => {
     setProblem(null);
     setResults([]);
+    setUnjudged([]);
     try {
       const res = await fetch("/api/frag/pruefen", {
         method: "POST",
@@ -180,10 +181,15 @@ const AskQa = ({ askKey, city, site }: Props) => {
             antwort: answer,
           })
         : null;
-    setResults((r) => [
-      ...r,
-      { case: c, model, answer, verdict: judgedBy?.body.urteil ?? null },
-    ]);
+    const verdict = judgedBy?.body.urteil ?? null;
+    if (judgedBy && !verdict) {
+      const why =
+        judgedBy.body.urteil_fehler ??
+        judgedBy.body.message ??
+        `Bewertung ${judgedBy.status}`;
+      setUnjudged((list) => [...list, why]);
+    }
+    setResults((r) => [...r, { case: c, model, answer, verdict }]);
     return true;
   };
 
@@ -196,6 +202,7 @@ const AskQa = ({ askKey, city, site }: Props) => {
     setRunning(true);
     setProblem(null);
     setResults([]);
+    setUnjudged([]);
     const jobs = plan.cases.flatMap((c) =>
       models.map((model) => ({ c, model }))
     );
@@ -343,6 +350,17 @@ const AskQa = ({ askKey, city, site }: Props) => {
       {problem && (
         <p className="text-destructive" role="alert">
           {problem}
+        </p>
+      )}
+      {unjudged.length > 0 && (
+        <p
+          className="text-amber-700 dark:text-amber-400"
+          data-testid="ask-qa-unjudged"
+        >
+          {unjudged.length === 1
+            ? "Eine Bewertung schlug fehl"
+            : `${unjudged.length} Bewertungen schlugen fehl`}
+          , zuletzt: {unjudged.at(-1)}
         </p>
       )}
       {results.length > 0 && (

@@ -112,7 +112,12 @@ class DomHeights:
         self.res = (bounds[2] - bounds[0]) / self.n
         k = int(round(DOM_REACH_M / self.res))
         y, x = np.mgrid[-k : k + 1, -k : k + 1]
-        self.top = ndi.maximum_filter(np.nan_to_num(ndom, nan=0.0), footprint=np.hypot(x, y) <= k)
+        # DOM1's NoData is no sample (NaN), not a 0 m one: a hedge across a
+        # gap in the scan would read low and be dropped as not there.
+        top = ndi.maximum_filter(
+            np.where(np.isnan(ndom), -np.inf, ndom), footprint=np.hypot(x, y) <= k
+        )
+        self.top = np.where(np.isneginf(top), np.nan, top)
 
     @classmethod
     def read(cls, tile: Tile) -> DomHeights | None:
@@ -142,7 +147,7 @@ class DomHeights:
 
     def samples(self, line: shapely.LineString) -> np.ndarray:
         """The local nDOM maximum every DOM_STEP_M along the line (NaN off
-        the tile)."""
+        the tile or where DOM1 has no data)."""
         d = np.arange(0, line.length + 1e-6, DOM_STEP_M)
         pts = shapely.line_interpolate_point(line, d)
         xy = shapely.get_coordinates(pts)

@@ -285,6 +285,20 @@ def test_an_orchards_trees_stand_where_dom1_shows_them(tmp_path):
     assert parts["stats"]["orchardTrees"] == 4
 
 
+def test_dom1s_nodata_beside_an_orchard_tree_does_not_drown_it(tmp_path):
+    tile = _orchard_tile(tmp_path, [(X0 + 120.5, Y0 + 120.5, 5.0)])
+    with rasterio.open(tile.raw_raster("dom1"), "r+") as ds:
+        dom = ds.read(1)
+        dom[76:84, 123] = -9999.0  # a gap in the survey 3 m east of the crown
+        ds.write(dom, 1)
+        ds.nodata = -9999.0
+    orchard = shapely.box(X0 + 100, Y0 + 110, X0 + 150, Y0 + 130)
+    built = np.zeros((SIZE, SIZE), bool)
+    feats, _ = build(tile, [orchard], ["orchard"], [None], [], [], built=built)
+    trees = [f for f in feats if f["properties"]["k"] == "tree"]
+    assert [f["geometry"]["coordinates"][0] for f in trees] == [pytest.approx(X0 + 120.5, abs=0.05)]
+
+
 def test_an_orchard_dom1_shows_no_tree_in_gets_none(tmp_path):
     # Dresden's rail-embankment "orchard": four trees on the grid, none there
     tile = _orchard_tile(tmp_path, [])

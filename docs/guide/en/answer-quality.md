@@ -85,7 +85,8 @@ could reach.
   about the moment, most kinds have only two to six cases. Nothing can be
   said about them yet.
 - **Only two models of one maker.** The other models *Frag die Stadt*
-  offers are not measured in this run.
+  offers are not measured in this run. Nor is Claude Sonnet 5.6, which
+  has since replaced Sonnet 5.5 in the picker.
 
 ## What comes next
 

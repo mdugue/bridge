@@ -2114,7 +2114,7 @@ visual-variable codebook is in
   colours are signal swatches (`#0000ff`), so the mapped colours are a
   rough check, not the truth. Grey-world and white-patch balance per
   panorama were tried and did no better.
-- **Landmarks from Wikidata** `◎ detected` `❝ taken` (HUD *Erkunden* → *Orte*; plan 050)
+- **Landmarks from Wikidata** `◎ detected` `❝ taken` (HUD *Karte* → *Orte*; plan 050)
   — `bun run fetch` asks Wikidata per tile (`wikibase:box`, instance of a
   subclass of *architectural structure* Q811979, ≥ 2 sitelinks, all of
   them — a top 80 left the pick among equal sitelinks to the endpoint;
@@ -2186,7 +2186,7 @@ visual-variable codebook is in
 
 ### The twin: identity, facts and provenance (asked on demand)
 
-The scene says nothing on its own; asked (a click, a long press, `I` under
+The scene says nothing on its own; asked (a click, a tap, `I` under
 the pointer), it answers in a card ([ADR 0042](./adr/0042-inquiry-cards-on-demand-facts-in-the-tileset.md),
 [plan 052](./plans/052-queryable-twin.md)).
 
@@ -2279,7 +2279,7 @@ the pointer), it answers in a card ([ADR 0042](./adr/0042-inquiry-cards-on-deman
   35 % lift) was checked headless: the wash and the lift cancelled, and
   from 100 m the building looked unchanged. Not in *Papier* (its override
   material). **Not yet judged on a real GPU.**
-- **The inquiry card** `❝ taken` (asked by a click, a long press on touch, or `I`
+- **The inquiry card** `❝ taken` (asked by a click, a tap on touch, or `I`
   under the pointer — at the centre without one — no mode since 2026-10-01; the HUD's card surface, no
   longer a warm paper sheet; a tap slightly off a small house still finds it — two rings of
   rays vote; a bottom sheet on touch screens) — `lib/city/inquiry.ts` →
@@ -2343,7 +2343,7 @@ the pointer), it answers in a card ([ADR 0042](./adr/0042-inquiry-cards-on-deman
   (a stand-in only where the scene's own surface lies inside it), the
   mask is blurred at half resolution, and the band of the blur between
   0.07 and 0.66 is the line: 4.5 CSS px in the HUD's accent pink
-  (`SELECTION_ACCENT`, the theme's `--sidebar-primary`; the hatch on a
+  (`SELECTION_ACCENT`, the theme's `--selection`; the hatch on a
   building is `--primary`), on a hair of its pale outside (0.012–0.07,
   55 %), anti-aliased by its own gradient. The selection leaves the
   city's palette on purpose: it is the interface's, and the card's
@@ -5263,7 +5263,7 @@ to the measured step instead (`lib/city/wall-snap.ts`, "Terrain TIN" above).
   buildings and coarse ground, tiles in use the memory governor cannot
   free): at a seam with the sun behind the player, the neighbour's
   buildings cast no shadow until the view loads that tile;
-  the map has no colour target (`RingShadowNode`, three r187's
+  the map has no colour target (`RingShadowNode`, three's
   depth-only render target). Full recipe and dead-ends in the
   [city-walker skill](../.claude/skills/city-walker/SKILL.md).
 - **Sky-view factor** `= computed` (*Himmelslicht*, plan 033) — the committed DGM1 with
@@ -5390,7 +5390,7 @@ to the measured step instead (`lib/city/wall-snap.ts`, "Terrain TIN" above).
   under a pale, drifting band that read as a smear on the screen). The
   strength is the *Flussnebel* slider's old default (60 % of 0.4) since the
   slider went (🗃️ below). `water-layer.ts` `createWaterMist`.
-- **Drifting clouds** `≈ assumed` — `SkyMesh`'s procedural clouds drift on TSL `time`
+- **Drifting clouds** `≈ assumed` — `SkyMesh`'s procedural clouds (a noise texture three bakes once, r188) drift on TSL `time`
   (slow `cloudSpeed`), lit by the sun instant. `sun-rig.ts`.
 - **Golden/blue-hour palette stops** `= computed` `≈ assumed` — sun altitude → sky/fog/hemisphere colours
   from a palette with stops at −2° (blue hour) and +6° (golden hour).
@@ -5406,7 +5406,7 @@ to the measured step instead (`lib/city/wall-snap.ts`, "Terrain TIN" above).
 
 ### Traffic (the data layers)
 Overlays on the city, each switched on and off on its own in the HUD
-(*Erkunden* → *Verkehrsdaten*; `lib/city/data-layers.ts`, one flag per
+(*Darstellung* → *Verkehr und Daten*; `lib/city/data-layers.ts`, one flag per
 layer in the look store and the snapshot, all **off** at boot): nothing is
 drawn, fetched or polled for a layer that is off (the counted sections'
 features, 37 KB a tile, are fetched with their tile's dressing; the glass
@@ -5652,9 +5652,10 @@ GPU**.
   Rhino .3dm (its unit, Z up turned to Y up, its textures and text dots
   left out — three's loader draws them through the DOM, which the
   worker has not; the panel says so —, placed `◎ detected` by its
-  earth anchor where one is set — its elevation as NHN unless it says
-  ground level or the earth's centre, or is unread and Rhino's default
-  0, then set on the ground; hidden
+  earth anchor where one is set — its elevation as NHN where it counts
+  from mean sea level or the geoid (EGM2008), or says nothing and is not
+  Rhino's default 0; from the ground, the ellipsoid (WGS 84) or the
+  earth's centre it is set on the ground; hidden
   layers left out; breps by
   their saved render meshes) are read alike
   (`design-formats.ts`). A place more than 2 km beyond the site's tiles,

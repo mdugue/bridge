@@ -679,7 +679,7 @@ export function qaViewsIndex(
     "`bun run shots -- --grep qa-<name>`). The link opens the view: put the",
     "origin of the preview or production in front (`https://…/dresden?snap=…`);",
     "a check's own knobs are already in its link, before `snap`. The",
-    "sidebar's *Erweitert › Snapshot › Anwenden* takes the JSON instead.",
+    "menu's *Mehr › Snapshot › Anwenden* takes the JSON instead.",
     "",
   ];
   for (const view of views) {
@@ -733,13 +733,13 @@ async function main(check: boolean): Promise<void> {
   let stale = 0;
   for (const [file, text] of files) {
     const path = nodePath.join(QA_VIEWS_DIR, file);
-    const same = existsSync(path) && readFileSync(path, "utf-8") === text;
+    if (existsSync(path) && readFileSync(path, "utf-8") === text) {
+      continue;
+    }
     if (check) {
-      if (!same) {
-        stale += 1;
-        process.stdout.write(`differs: qa/views/${file}\n`);
-      }
-    } else if (!same) {
+      stale += 1;
+      process.stdout.write(`differs: qa/views/${file}\n`);
+    } else {
       writeFileSync(path, text);
     }
   }

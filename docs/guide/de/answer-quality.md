@@ -88,7 +88,9 @@ und zeigt, was eine perfekte Weiche erreichen könnte.
   meisten Arten nur zwei bis sechs Fälle. Für sie lässt sich noch nichts
   sagen.
 - **Nur zwei Modelle eines Anbieters.** Die anderen Modelle, die
-  *Frag die Stadt* anbietet, sind in diesem Lauf nicht gemessen.
+  *Frag die Stadt* anbietet, sind in diesem Lauf nicht gemessen. Auch
+  Claude Sonnet 5.6 nicht, das Sonnet 5.5 in der Auswahl seither
+  abgelöst hat.
 
 ## Wie es weitergeht
 

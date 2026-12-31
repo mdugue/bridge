@@ -120,6 +120,9 @@ export interface SelectionOutline {
   /** what to outline, or null for nothing; a new question flashes
    *  (`flash`, by default), a hover over a candidate does not */
   set: (selection: OutlineSelection | null, flash?: boolean) => void;
+  /** how much of it shows, 0…1: a hover's outline fades in and out and
+   *  stays faint (hover-mark.ts), a selection's is whole */
+  shade: (share: number) => void;
   /** draws the mask and its blur after the scene pass (nothing when
    *  nothing is asked) */
   renderMask: (renderer: WebGPURenderer, camera: Camera) => void;
@@ -355,6 +358,8 @@ export function createSelectionOutline(deps: {
   const spread = uniform(outlineSpread(1));
   // the flash of a new question (OUTLINE_PULSE), and when it was asked
   const pulse = uniform(0);
+  // (`shade`)
+  const shaded = uniform(1);
   let askedAt = Number.NEGATIVE_INFINITY;
   const texel = uniform(
     new Vector2(1 / halved(deps.width), 1 / halved(deps.height))
@@ -400,15 +405,14 @@ export function createSelectionOutline(deps: {
       mix(float(OUTLINE_HALO.from), float(OUTLINE_PULSE.from), pulse),
       float(OUTLINE_HALO.to)
     );
+    // (a faint outline is the line alone, nearly: the halo fades twice)
     const onHalo = mix(
       colour.rgb,
       mix(HALO, LINE, pulse.mul(OUTLINE_PULSE.glow)),
-      halo.mul(mix(float(OUTLINE_HALO.strength), float(1), pulse))
+      halo.mul(mix(float(OUTLINE_HALO.strength), float(1), pulse)).mul(shaded)
     );
-    return vec4(
-      mix(onHalo, LINE, line.mul(ink).mul(OUTLINE_BAND.strength)),
-      colour.a
-    );
+    const drawn = mix(onHalo, LINE, line.mul(ink).mul(OUTLINE_BAND.strength));
+    return vec4(mix(colour.rgb, drawn, shaded), colour.a);
   };
 
   /** A new question restarts the flash; nothing asked ends it. */
@@ -459,6 +463,9 @@ export function createSelectionOutline(deps: {
       flow.visible = flowShared;
       selected = shape.visible || flow.visible;
       flashFrom(flash);
+    },
+    shade: (share) => {
+      shaded.value = share;
     },
     renderMask: (renderer, camera) => {
       if (!selected) {

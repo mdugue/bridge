@@ -152,7 +152,7 @@ function git(root: string, args: string[]): string {
 /** `code.product` (lib/city/ledger.ts): each tracked file's lines that are
  *  code — in the work tree, or at `ref` — summed by area. */
 export function codeProduct(root: string, ref?: string): CodeLines {
-  const count = (notCode: string, extension: string) =>
+  const count = (notCode: string, extensions: readonly string[]) =>
     git(root, [
       "grep",
       "-c",
@@ -161,7 +161,9 @@ export function codeProduct(root: string, ref?: string): CodeLines {
       notCode,
       ...(ref ? [ref] : []),
       "--",
-      ...CODE_AREAS.map((area) => `${area}/*.${extension}`),
+      ...CODE_AREAS.flatMap((area) =>
+        extensions.map((extension) => `${area}/*.${extension}`)
+      ),
     ])
       .split("\n")
       .filter((line) => line !== "")
@@ -170,9 +172,8 @@ export function codeProduct(root: string, ref?: string): CodeLines {
         return [path, Number(lines)] as const;
       });
   return productCode([
-    ...count(NOT_CODE.ts, "ts"),
-    ...count(NOT_CODE.ts, "tsx"),
-    ...count(NOT_CODE.py, "py"),
+    ...count(NOT_CODE.ts, ["ts", "tsx"]),
+    ...count(NOT_CODE.py, ["py"]),
   ]);
 }
 

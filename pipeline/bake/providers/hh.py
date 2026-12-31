@@ -78,10 +78,12 @@ def dop(ctx: Ctx, tile: Tile) -> list[Path]:
 def flight(ctx: Ctx, tile: Tile) -> list[str]:
     """The days the tile's 1 km DOP files were flown, from the edition's
     metadata CSV (the year in `DOP`)."""
-    year = re.search(r"DOP(\d{4})_", DOP)
+    edition = re.search(r"DOP\d{4}_", DOP)
     archive = download(DOP_META, ctx.downloads / "dop_meta" / DOP_META.rsplit("/", 1)[-1])
     with zipfile.ZipFile(archive) as z:
-        name = next(m for m in z.namelist() if year and f"DOP{year[1]}_" in m)
+        name = next((m for m in z.namelist() if edition and edition[0] in m), None)
+        if name is None:
+            raise RuntimeError(f"{archive.name} holds no metadata CSV for the edition of {DOP}")
         rows = z.read(name).decode("latin-1").splitlines()
     wanted = {f"dop20rgbi_32_{e}_{n}_1_hh" for e, n in own_cells(tile, 1)}
     days: list[str] = []
