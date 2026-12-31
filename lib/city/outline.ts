@@ -25,8 +25,9 @@ export const OUTLINE_HALO = { from: 0.012, to: 0.07, strength: 0.55 };
  * The selection's colours: the HUD's accent, so the outline, the mark on
  * the asked building and the card are one thing — the one place the
  * scene leaves its palette, since a choice is the interface's, not the
- * city's. Linear sRGB of app/globals.css: `line` is `--sidebar-primary`,
- * `ink` (the hatch) `--primary`, `halo` `--primary-foreground`.
+ * city's. Linear sRGB of app/globals.css, the light theme's in both: `line`
+ * is `--selection`, `ink` (the hatch) `--primary`, `halo`
+ * `--primary-foreground`.
  */
 export const SELECTION_ACCENT = {
   line: [0.576, 0, 0.732],

@@ -50,12 +50,13 @@ how it is built.
 | [0068](./0068-a-tiles-buildings-come-in-quarters.md) | A tile's buildings come in its four quarters, each a far/near pair with its own box; the quarters keep the tile's feature ids and draw with one object table per tile, a file of its own, shared in the viewer by every quarter and level |
 | [0069](./0069-frag-die-stadt-directs-a-scene.md) | Frag die Stadt directs a scene: framed into the picture the HUD leaves free, shots (mark, facade, overview, view from here), layers' stages, fixed ways on, the course under each question, first questions only with evidence |
 | [0070](./0070-facade-hue-read-from-street-panoramas.md) | A facade's hue and saturation are read from street panoramas where OSM maps no colour; its lightness stays the palette's, baked into the tint |
+| [0071](./0071-the-hand-holds-the-city.md) | The hand holds the city: a drag keeps the point it took, zooming lands and lifts off, a click or tap asks, pointing answers quietly; every button stands in one rail, the panel is closed at the start |
 
 ## Numbering
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0070), checked against main and the open PRs' branches.
+highest ever used (0071), checked against main and the open PRs' branches.
 
 ## Format
 

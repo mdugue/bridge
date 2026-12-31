@@ -106,7 +106,12 @@ test("a mesh pack the boot fetched ahead comes back as the plain glb it stands f
   });
   const pack = packMesh(glb);
   // (the tests run without a document: the page a worker's scene is fed)
-  feedPageView({ hidden: false, href: "https://city.test/", onLine: true });
+  feedPageView({
+    calm: false,
+    hidden: false,
+    href: "https://city.test/",
+    onLine: true,
+  });
   const plugin = new ContentFetchPlugin(() => ({
     abort: () => {
       // (nothing to stop: it has answered)

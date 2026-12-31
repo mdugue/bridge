@@ -4,8 +4,7 @@ import type { RenderStyle } from "@/lib/city/render-style";
 import { STORAGE_KEYS } from "./storage-keys";
 
 /**
- * The picture style (Bildstil) is remembered per viewer, like the folded
- * toolbar: whoever picked Papier comes back to Papier. Only the style — the
+ * The picture style (Bildstil) is remembered per viewer: whoever picked Papier comes back to Papier. Only the style — the
  * fog and the crowns' switch stay a session's tuning, and a snapshot still
  * carries its own style. Storage can be missing or throw (private mode, blocked site data);
  * then the style simply is not remembered.

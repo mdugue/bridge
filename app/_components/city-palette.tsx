@@ -1,11 +1,10 @@
 "use client";
 /**
  * One input for the city (ADR 0064): a command palette over the scene
- * (⌘K / Strg+K, or the toolbar's *Suchen*). It lists the city's
- * landmarks (the key-free `GET /api/wissen`), the Stadtansicht's own
- * actions — the way of seeing, the picture style, the data layers — and,
- * for whatever is typed, *Frag die Stadt* with it. Loaded when first
- * opened, never with the first frame.
+ * (⌘K / Strg+K). It lists the city's landmarks (the key-free
+ * `GET /api/wissen`), the Stadtansicht's own actions — the way of seeing,
+ * the picture style, the data layers — and, for whatever is typed, *Frag
+ * die Stadt* with it. Loaded when first opened, never with the first frame.
  */
 import {
   Command,

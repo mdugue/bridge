@@ -44,6 +44,12 @@ function harness() {
     releaseAll: () => {
       calls.push("releaseAll");
     },
+    back: () => {
+      calls.push("back");
+    },
+    north: () => {
+      calls.push("north");
+    },
     cycleStyle: () => {
       calls.push("cycleStyle");
     },
@@ -156,17 +162,17 @@ const focused = (...matches: string[]) => ({
     selectors.split(",").some((s) => matches.includes(s.trim())) ? {} : null,
 });
 
-test("a toggle group's item keeps its arrows; a toolbar's plain button does not", () => {
+test("a toggle group's item keeps its arrows; a rail's plain button does not", () => {
   const { fire, calls } = harness();
   // walk/fly/Modell in the panel: its arrows move between the items
   fire("keydown", {
     code: "ArrowRight",
     target: focused("[data-group-item]", "[role=group] button"),
   });
-  // the HUD's toolbar after a click on Modell: the arrows still pan
+  // the HUD's rail after a click on Modell: the arrows still pan
   fire("keydown", {
     code: "ArrowLeft",
-    target: focused("[role=toolbar] button", "button"),
+    target: focused("[role=group] button", "button"),
   });
   expect(calls).toEqual(["press:ArrowLeft"]);
 });
@@ -212,4 +218,18 @@ test("the digit keys glide to the numbered viewpoints, not with a modifier", () 
     "viewpoint:0",
     "viewpoint:8",
   ]);
+});
+
+test("N turns north and Backspace goes back; Space on a button is the button's", () => {
+  const { fire, calls } = harness();
+  fire("keydown", { code: "KeyN" });
+  fire("keydown", { code: "Backspace" });
+  expect(calls).toContain("north");
+  expect(calls).toContain("back");
+  calls.length = 0;
+  const button = { closest: (s: string) => (s.includes("button") ? {} : null) };
+  fire("keydown", { code: "Space", target: button });
+  expect(calls).toEqual([]);
+  fire("keydown", { code: "KeyW", target: button });
+  expect(calls).toEqual(["press:KeyW"]);
 });
