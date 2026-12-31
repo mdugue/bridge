@@ -148,6 +148,7 @@ export const InquiryCard = ({
   provenanceUrl,
   sheet = false,
   tools,
+  views,
 }: {
   /** what the card asks *Frag die Stadt* about it (card-ask.tsx) */
   ask?: ReactNode;
@@ -158,6 +159,8 @@ export const InquiryCard = ({
   provenanceUrl: string | null;
   /** a bottom sheet (touch screens) instead of the card top left */
   sheet?: boolean;
+  /** what can be done with the thing (card-views.tsx) */
+  views?: ReactNode;
 }) => {
   const provenance = useProvenance(provenanceUrl);
   const treeFacts = useTreeFacts(inquiry);
@@ -184,6 +187,7 @@ export const InquiryCard = ({
         onClose={onClose}
         provenance={provenance}
         tools={tools}
+        views={views}
       />
     );
   }
@@ -204,6 +208,7 @@ export const InquiryCard = ({
         className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4"
         data-inquiry-scroll
       >
+        {views}
         {ask}
         <CardDetails card={card} inquiry={inquiry} provenance={provenance} />
       </div>
@@ -224,20 +229,21 @@ function inquiryKey(inquiry: Inquiry): number {
   return key;
 }
 
-/** Folded: the selection's tools, what and where; unfolded: three
- *  quarters of the screen. (inquiry-strip.tsx stands above the fold.) */
-const SHEET_SNAP_POINTS: DrawerSnapPoint[] = ["10.5rem", 0.75];
+/** Folded: the selection's tools, what and where, and what to do with it;
+ *  unfolded: three quarters of the screen. (inquiry-strip.tsx stands above
+ *  the fold.) */
+const SHEET_SNAP_POINTS: DrawerSnapPoint[] = ["13.5rem", 0.75];
 
 /**
  * The card as a bottom sheet for thumbs: a drawer the page stays live
  * behind, so the next long press asks the next building. Folded, it
- * shows what the thing is and where (the building stays in view above
- * it); a swipe up, the grip or "Angaben und Quellen" unfolds the facts,
+ * shows what the thing is and where, and its views (the building stays
+ * in view above it); a swipe up, the grip or "Angaben und Quellen" unfolds the facts,
  * the id and the sources; a swipe down folds it, and closes it from the
  * fold. Its first row holds the selection's tools: nothing of the
  * selection floats beside it. It follows the finger itself (`driver="pointer"`): the browser's
  * own scroll would lay a scroller over the scene. The scene's joystick
- * and toolbar step aside while it is open (city-walk.tsx).
+ * and rail step aside while it is open (scene-overlays.tsx).
  */
 const InquirySheet = ({
   ask,
@@ -246,6 +252,7 @@ const InquirySheet = ({
   onClose,
   provenance,
   tools,
+  views,
 }: {
   ask?: ReactNode;
   card: InquiryCardModel;
@@ -253,6 +260,7 @@ const InquirySheet = ({
   onClose: () => void;
   provenance: SiteProvenance | null;
   tools?: ReactNode;
+  views?: ReactNode;
 }) => {
   // mounted closed and opened a frame later: a drawer that is open when
   // it mounts skips its rise
@@ -303,6 +311,7 @@ const InquirySheet = ({
             closeSlot={<SheetClose />}
             titleAs={DrawerTitle}
           />
+          {views}
           <button
             aria-expanded={unfolded}
             className="mt-1 self-start text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2"

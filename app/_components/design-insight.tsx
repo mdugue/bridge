@@ -17,6 +17,7 @@ import type { DesignBrief } from "@/lib/city/design-brief";
 import { whole } from "@/lib/city/card-lines";
 import { variantMark } from "@/lib/city/design-variants";
 import type { DesignStatus } from "./design-layer";
+import { PanelNote } from "./panel-section";
 import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import { useSceneStatus } from "./scene-status";
@@ -32,7 +33,6 @@ import type { DesignVariant } from "./design-variants-store";
 
 type Controls = () => CityWalkHandle["design"] | null;
 
-const NOTE = "text-[11px] text-muted-foreground leading-snug";
 const SIGHT_NOTE =
   "Von der Kamera aus, mit den Gebäuden in der Nähe und dem Gelände; fernere Gebäude und Bäume zählen nicht. Nur auf diesem Gerät gerechnet.";
 
@@ -49,7 +49,7 @@ const BriefView = ({ brief }: { brief: DesignBrief }) => (
         ))}
       </dl>
     )}
-    {brief.copyright && <span className={NOTE}>{brief.copyright}</span>}
+    {brief.copyright && <PanelNote>{brief.copyright}</PanelNote>}
   </div>
 );
 
@@ -127,7 +127,7 @@ const SightView = ({
         {busy ? "Rechnet …" : "Sichtachsen von hier"}
       </Button>
       {lines && lines.length === 0 && (
-        <span className={NOTE}>Kein Wahrzeichen in Reichweite.</span>
+        <PanelNote>Kein Wahrzeichen in Reichweite.</PanelNote>
       )}
       {lines && lines.length > 0 && (
         <>
@@ -136,11 +136,11 @@ const SightView = ({
               <SightRow key={line.name} line={line} />
             ))}
           </ul>
-          <span className={NOTE}>
+          <PanelNote>
             {SIGHT_NOTE}
             {hidden > 0 &&
               ` Die ${hidden} ausgeblendeten Gebäude im Umriss des Entwurfs fehlen in beiden Rechnungen.`}
-          </span>
+          </PanelNote>
         </>
       )}
     </div>
@@ -257,9 +257,9 @@ const VariantsView = ({
               </li>
             ))}
           </ul>
-          <span className={NOTE}>
+          <PanelNote>
             Höhen über dem Fuß des Wahrzeichens. {SIGHT_NOTE}
-          </span>
+          </PanelNote>
         </>
       )}
     </div>

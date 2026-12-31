@@ -14,11 +14,11 @@ The phone's sheets (ADR 0066) stay as they are.
 
 - **One place, bottom centre.** Frag die Stadt stands in the middle of
   the city's free width (`ask-stage.ts`): between the selection's cards,
-  when they show, and the toolbar or the open sidebar. The cards and the
+  when they show, and the rail or the open sidebar. The cards and the
   sidebar never move for it; it moves for them.
 - **Hidden until asked for.** While Frag die Stadt is closed nothing of
-  it stands in the picture: no field, no flags. The toolbar's *Fragen*
-  (or the sidebar's entry) shows the field and the flags, and hides them
+  it stands in the picture: no field, no flags. The rail's *Fragen*
+  shows the field and the flags, and hides them
   again.
 - **Talking, a caption over a veil.** The last turn is a caption: the
   question as a quiet line, the answer large and white, its chips

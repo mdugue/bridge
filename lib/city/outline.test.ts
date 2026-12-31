@@ -84,7 +84,7 @@ test("the selection's colours are the HUD's accent", () => {
     return oklchLinear(Number(m[1]), Number(m[2]), Number(m[3]));
   };
   const pairs = [
-    [SELECTION_ACCENT.line, token("sidebar-primary")],
+    [SELECTION_ACCENT.line, token("selection")],
     [SELECTION_ACCENT.ink, token("primary")],
     [SELECTION_ACCENT.halo, token("primary-foreground")],
   ] as const;

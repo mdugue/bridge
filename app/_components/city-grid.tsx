@@ -53,7 +53,7 @@ const CityCard = ({
           {map ? (
             <Image
               alt={`Landnutzung von ${site.name}, so wie der Viewer den Boden einfärbt`}
-              className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+              className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] dark:brightness-75"
               fill
               preload={first}
               sizes="(min-width: 1280px) 400px, (min-width: 640px) 50vw, 100vw"

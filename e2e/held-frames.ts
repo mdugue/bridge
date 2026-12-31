@@ -3,8 +3,8 @@
  * the render loop held (poc-debug.ts `hold`). Every Playwright action
  * waits on animation frames — a click on two, to see the target stand
  * still — and under SwiftShader each scene frame holds the main thread for
- * half a second or more, so one sidebar click cost several seconds (up to
- * ten on a shared runner). Held, the same steps run about three times
+ * half a second or more, so one click in the menu cost several seconds
+ * (up to ten on a shared runner). Held, the same steps run about three times
  * faster. Nothing inside may wait on scene frames.
  */
 import type { Page } from "@playwright/test";
