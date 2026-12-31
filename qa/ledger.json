@@ -411,11 +411,11 @@
   "browser": {
     "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
-      "files": 50,
-      "gzip": 1152947,
+      "files": 51,
+      "gzip": 1152690,
       "workerOnly": {
-        "files": 8,
-        "gzip": 33733
+        "files": 9,
+        "gzip": 33886
       }
     },
     "phoneLiteSpawnCache": {
