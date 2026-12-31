@@ -2,8 +2,7 @@
 
 *English: [Using the viewer](../en/using-the-viewer.md)*
 
-Diese Seite geht das Einstellungsfeld Beschriftung für Beschriftung
-durch. Du brauchst einen Browser mit **WebGPU** (die neuere
+Diese Seite geht die Bedienung Beschriftung für Beschriftung durch. Du brauchst einen Browser mit **WebGPU** (die neuere
 Grafikschnittstelle: Chrome, Edge und Safari ab iOS und macOS 26 bieten
 sie) und für ein flüssiges Bild eine halbwegs aktuelle
 Grafikkarte. Handys werden unterstützt: Sie bekommen
@@ -17,7 +16,7 @@ Viewers, ihr Bundesland, die Fläche, die sie abdeckt, und wie viele
 Aussichtspunkte sie hat. Eine Karte öffnet den Viewer dieser Stadt, der
 eine eigene Adresse hat — `/dresden`, `/leipzig`, … —, sodass ein Link oder
 Lesezeichen direkt hineinführt. Im Viewer führt *Andere Stadt wählen*
-unter dem Namen der Stadt oben im Feld zurück zur Startseite. Die
+unter dem Namen der Stadt oben im Menü zurück zur Startseite. Die
 Startseite verlinkt außerdem die Wissensseiten (`/wissen`).
 
 Über den Karten ordnet *Sortieren* sie. *Empfohlen* stellt Dresden an den
@@ -55,53 +54,58 @@ ungebrannter Ton, grau und mit Höhenlinien, bis die Linie sie erreicht.
 Kommt nichts mehr, läuft die Linie bis zum Horizont, und die Farben
 folgen.
 
-Die Seitenleiste ist von Anfang an da, über dem Ladebildschirm. Schon
-während die Stadt lädt, kannst du einen Ort wählen, einen Punkt auf der
-Karte anklicken oder einen Snapshot anwenden: Das Laden beginnt dann
-dort neu (der Ladebildschirm nennt ihn als *Start*), und du kommst gleich
-dort an statt am üblichen Startpunkt mit anschließender Reise. Sonne,
-Uhrzeit und Look lassen sich ebenfalls schon einstellen; Modell, die
-Werkzeuge, *Sicht merken* und das Speichern eines Bildes warten, bis
-die Szene steht.
+Schon während die Stadt lädt, kannst du das *Menü* oben rechts öffnen und
+einen Ort wählen, einen Punkt auf der Karte anklicken oder einen Snapshot
+anwenden: Das Laden beginnt dann dort neu (der Ladebildschirm nennt ihn als
+*Start*), und du kommst gleich dort an statt am üblichen Startpunkt mit
+anschließender Reise. Sonne, Uhrzeit und Look lassen sich ebenfalls schon
+einstellen; die Werkzeuge, *Sicht merken* und das Speichern eines Bildes
+warten, bis die Szene steht.
 
 ## Bewegen
 
-| Eingabe (Desktop) | Wirkung |
+In der Luft hältst du die Stadt in der Hand, zu Fuß deinen Blick: Was du
+anfasst, bleibt unter dem Zeiger oder dem Finger.
+
+| Maus und Tasten | Im Flug | Zu Fuß |
+|---|---|---|
+| Ziehen | die Stadt verschieben | umsehen |
+| Rechts ziehen, oder ziehen mit `Strg` / `⌘` | umrunden (waagerecht) und neigen (senkrecht), um die Stelle unter dem Zeiger | umsehen |
+| Mausrad, zwei Finger oder Aufziehen auf dem Trackpad | zu der Stelle unter dem Zeiger hin oder von ihr weg; ganz heran: **landen** | vor und zurück, den Boden entlang; weit zurück: **abheben** |
+| `+` / `−`, *Näher* / *Weiter* | dasselbe, zur Bildmitte | dasselbe, geradeaus |
+| Klick | befragen, was dort steht | befragen, was dort steht |
+| Doppelklick | ein Stück darauf zu | dorthin gehen |
+| `W` `A` `S` `D` | fliegen | gehen |
+| `↑` `↓` / `←` `→` | vor und zurück / drehen | vor und zurück / drehen |
+| `Q` / `E` | umrunden, was in der Bildmitte liegt | drehen |
+| `Leertaste` / `C` | steigen / sinken | – |
+| `Shift` | schneller | laufen |
+| `F`, *Fliegen* | landen | abheben |
+
+| In jeder Ansicht | Wirkung |
 |---|---|
-| Mit der Maus ziehen | umsehen (der Zeiger ist eine Hand, die den Blick greift) |
-| `W` `A` `S` `D` | gehen (oder fliegen) |
-| `↑` `↓` / `←` `→` | vor und zurück gehen / nach links und rechts drehen |
-| `Shift` | sprinten |
-| `F` | zwischen Gehen und Fliegen wechseln (abheben / landen) |
-| `Leertaste` / `C` (oder `E` / `Q`) | hoch / runter im Flug |
-| `1` – `9` | zum ersten bis neunten Aussichtspunkt gleiten |
-| Mausrad (oder Zwei-Finger-Geste auf dem Trackpad, auch Aufziehen) | zu der Stelle unter dem Mauszeiger (im immersiven Modus: dem Fadenkreuz) hin oder von ihr weg: zu Fuß den Boden entlang, im Flug auf der Linie zu ihr, die Stelle bleibt unter dem Zeiger; jeder Schritt legt den Großteil des restlichen Wegs zurück, nie über sie hinaus, und über dem Himmel bleibt der Flug waagerecht |
-| `Alt` + Mausrad | zoomen (Blickwinkel enger oder weiter) |
-| Doppelklick auf den Boden | in einem kurzen Gleitflug dorthin; im Flug ein Stück darauf zu |
-| Klick auf die Minikarte | dorthin gleiten (zu Fuß landest du stehend, im Flug in gleicher Höhe) |
-| *Standort* (Werkzeugleiste unten rechts) | zu deinem echten Standort teleportieren |
-| Klick auf ein Gebäude | es befragen: eine Karte sagt, was die Daten darüber wissen |
+| `N`, ein Klick auf den **Kompass** | nach Norden drehen |
+| `Rücktaste`, *Zurück* | zur vorigen Ansicht, vor dem letzten Sprung |
+| `1` – `9` | zum ersten bis neunten Ort gleiten |
+| Klick auf die Minikarte (im Menü) | dorthin gleiten (zu Fuß landest du stehend, im Flug in gleicher Höhe) |
+| *Standort* | zu deinem echten Standort springen |
 | `I` | befragen, was unter dem Mauszeiger steht (immersiv: in der Bildmitte) |
-| `⌘K` / `Strg+K` oder *Suchen* (Werkzeugleiste) | eine Eingabe für alles: Wahrzeichen anfliegen, Ansicht, Bildstil und Datenebenen umstellen, oder das Getippte an *Frag die Stadt* geben |
 | `R` | Gebäude unter dem Mauszeiger abreißen (immersiv: in der Bildmitte) |
+| `⌘K` / `Strg+K`, *Suchen* | eine Eingabe für alles: Wahrzeichen anfliegen, Ansicht, Bildstil und Datenebenen umstellen, oder das Getippte an *Frag die Stadt* geben |
 | `V` | zum nächsten Bildstil wechseln (Pastell → Comic → Film noir → Sin City → Papier → Strich → Schwarzplan) |
-| `M` | ins *Modell* wechseln, die Stadt in Parallelprojektion, und zurück (siehe [Modell](#modell-die-stadt-als-planzeichnung)) |
+| `M`, *Modell* | in die Stadt in Parallelprojektion wechseln und zurück (siehe [Modell](#modell-die-stadt-als-planzeichnung)) |
+| `Alt` + Mausrad | Brennweite (Blickwinkel enger oder weiter) |
 | `Esc` | immersiven Modus verlassen |
 
-| Eingabe (Touch) | Wirkung |
-|---|---|
-| Ziehen | umsehen |
-| Joystick (unten links) | gehen |
-| *Standort* (Werkzeugleiste unten rechts) | zu deinem echten Standort teleportieren, Blick in die Richtung, in die das Telefon zeigt |
-| *Live* (Werkzeugleiste, nur mit Kompass) | Blick und Position folgen dir und deinem Telefon — auch im Flug —, bis du es ausschaltest, ziehst oder den Joystick nimmst |
-| *Fliegen* (Werkzeugleiste) | zwischen Gehen und Fliegen wechseln (abheben / landen) |
-| *Modell* (Werkzeugleiste) | zur Stadt in Parallelprojektion wechseln und zurück |
-| *Suchen* (Werkzeugleiste) | Wahrzeichen, Ansicht, Bildstil und Datenebenen suchen, oder die Stadt fragen |
-| Lange auf ein Gebäude drücken | es befragen |
-| ⌄ unter der Werkzeugleiste | die Leiste zu einem Knopf einklappen (⋮ klappt sie wieder auf) |
-| Höhenregler (über der Werkzeugleiste, nur im Flug) | nach oben schieben steigt, nach unten sinkt; loslassen hält die Höhe |
-| Doppeltippen auf den Boden | in einem kurzen Gleitflug dorthin; im Flug ein Stück darauf zu |
-| Zwei Finger auseinander / zusammen | zur Stelle zwischen den Fingern hin / von ihr weg: zu Fuß den Weg entlang, im Flug auf der Linie zu ihr (je höher, desto weiter) |
+| Finger | Im Flug | Zu Fuß |
+|---|---|---|
+| Ein Finger zieht | die Stadt verschieben | umsehen |
+| Zwei Finger auseinander / zusammen | zur Stelle zwischen den Fingern hin oder von ihr weg; ganz heran: **landen** | vor und zurück; weit zurück: **abheben** |
+| Zwei Finger drehen / gemeinsam hoch und runter | umrunden / neigen | – |
+| Antippen | befragen, was dort steht | befragen, was dort steht |
+| Doppeltippen | ein Stück darauf zu | dorthin gehen |
+| Joystick (unten links) | – | gehen; über den Rand hinaus geschoben: laufen |
+| *Live* (nur mit Kompass) | Blick und Position folgen dir und deinem Telefon, bis du es ausschaltest oder ziehst | dasselbe, auch bis du den Joystick nimmst |
 
 Beim Gehen bleibst du in Augenhöhe auf dem Gelände und stößt an Gebäuden
 und Mauern an. Auch im Flug stößt du an Fassaden, sinken kannst du nicht
@@ -110,20 +114,34 @@ hebt dich der Boden mit. In einem Gebäude oder unter der Erde landest du
 nie: Ein Doppelklick auf eine Fassade, ein Snapshot oder dein Standort in
 einem Haus setzt dich davor ab, in der Luft über das Dach, und ein
 Gleitflug steigt über das, was auf seinem Weg steht. Jede Eingabe bricht
-einen laufenden Gleitflug zu einem Aussichtspunkt ab.
+einen laufenden Gleitflug zu einem Aussichtspunkt ab. Am Ziel eines
+Gleitflugs, den du selbst auslöst, liegt so lange ein heller Ring auf dem
+Boden.
 
-Der Wechsel zwischen Gehen und Fliegen springt nicht, er gleitet: Beim
-Abheben steigst du auf rund 30 m über dem Boden und blickst leicht auf die
-Straße hinab; beim Landen sinkst du senkrecht auf den Boden unter dir (neben
-ein Gebäude, nicht auf sein Dach), und der Blick richtet sich wieder nach
-vorn, auch wenn du im Flug nach unten geschaut hast. Während des Landens
-oder eines Doppeltipp-Gleitflugs kannst du dich umsehen, ohne ihn
-abzubrechen. Im Flug wirst du umso schneller, je höher du bist.
+**Landen und abheben** geht ohne Knopf: Wer auf einen Platz oder eine
+Fassade zoomt, kommt am Ende dort zu Fuß an; wer zu Fuß weit genug
+zurückzoomt, hebt ab. Dazwischen liegt ein kleiner Widerstand, damit es
+nicht aus Versehen geschieht: Ein Hinweis unten in der Bildmitte füllt sich
+(*Weiter scrollen: landen*), und wer innehält, bleibt, wo er ist. Beim
+Landen sucht der Viewer eine Stelle neben den Gebäuden, von der aus zu
+sehen ist, worauf du gezoomt hast. Mit `F` oder *Fliegen* steigst du auf
+rund 30 m und blickst leicht auf die Straße hinab, oder sinkst auf den Boden
+unter dir. Während des Landens oder eines Doppeltipp-Gleitflugs kannst du
+dich umsehen, ohne ihn abzubrechen. Im Flug wirst du umso schneller, je
+höher du bist.
 
-Unten rechts liegt die **Werkzeugleiste**; jeder Knopf trägt seinen Namen
-unter dem Symbol. Mit dem ⌄ darunter klappst du sie zu einem kleinen Knopf
-ein, der Browser merkt sich das; ein grüner Punkt darauf zeigt, dass *Live*
-noch läuft.
+**Schwung:** Lässt du im Ziehen los, läuft die Bewegung eine Viertelsekunde
+aus; jede Berührung hält sie sofort an. Wer im Betriebssystem *Bewegung
+reduzieren* eingestellt hat, bekommt weder Auslaufen noch Gleitflüge: Die
+Ansicht steht gleich am Ziel.
+
+Rechts steht eine **Leiste** mit allen Knöpfen, jeder mit seinem Namen unter
+dem Symbol. Oben, was etwas öffnet: *Menü*, *Fragen*
+([Frag die Stadt](#frag-die-stadt)) und *Suchen*. Unten, was die Ansicht
+bewegt: *Zurück* (sobald es eine vorige Ansicht gibt), *Standort*, *Live*,
+*Fliegen* und *Modell*, der Kompass, dessen Nadel nach Norden zeigt, und am
+Rechner *Näher* und *Weiter*. Auf einem quer gehaltenen Telefon liegt sie
+waagerecht.
 
 *Standort* fragt den Browser nach
 deinem Standort und setzt dich dort auf Augenhöhe ab, zu Fuß. Auf einem
@@ -151,18 +169,18 @@ folgt deiner GPS-Position, sanft geglättet, damit die Streuung der Ortung
 nicht ruckelt. Stehst du außerhalb des Gebiets oder gibt es keinen
 Standort, folgt nur der Blick. Ein zweites Antippen, Ziehen zum Umsehen
 oder der Joystick geben dir die Steuerung zurück. *Live* und *Fliegen* gehen
-zusammen: Dann schwebst du wie eine Drohne über deiner Position, und mit
-dem Höhenregler steigst oder sinkst du, ohne dass *Live* endet.
+zusammen: Dann schwebst du wie eine Drohne über deiner Position, und zwei
+Finger auseinander oder zusammen bringen dich tiefer oder höher.
 
-Eine schwebende Leiste zeigt die vier wichtigsten Bedienungen, bis du sie
-mit *Verstanden* ausblendest; die vollständige Tabelle bleibt im Feld unter
-*Steuerung* erreichbar.
+Unten zeigt eine Zeile die wichtigsten Bedienungen der Ansicht, in der du
+gerade bist, bis du sie mit *Verstanden* ausblendest (zu Fuß, im Flug und im
+Modell je einmal); die vollständige Tabelle bleibt im Menü unter *Mehr ›
+Steuerung* erreichbar.
 
 ## Modell: die Stadt als Planzeichnung
 
-`M`, *Modell* in der Werkzeugleiste oder *Modell* neben *Gehen* und
-*Fliegen* im Feld wechseln ins **Modell**: die Stadt in Parallelprojektion,
-so wie Städtebauer sie zeichnen. Die Ansicht fährt in einem kurzen
+`M` oder *Modell* in der Leiste wechseln ins **Modell**: die Stadt in
+Parallelprojektion, so wie Städtebauer sie zeichnen. Die Ansicht fährt in einem kurzen
 Dolly-Zoom zurück und wird enger, bis die Perspektive verschwunden ist;
 `M` gleitet wieder dorthin zurück, wo du warst — oder, wenn du das Bild
 weit verschoben hast, in eine Ansicht aus der Luft über seiner Mitte.
@@ -179,22 +197,22 @@ tust — näher heran ändert nur den Maßstab:
 | `+` / `−` | eine Maßstabsstufe |
 | Rechts ziehen oder mit `Strg` ziehen / zwei Finger drehen | drehen (unter zwei Fingern dreht sich der Boden mit ihnen); losgelassen rastet es auf die nächsten 15° |
 | `Shift` + rechts ziehen | neigen (die Ansicht wird zur *Vogelschau*) |
-| `Q` / `E`, ⟲ ⟳ | um 90° drehen |
+| `Q` / `E`, *Links* / *Rechts* | um 90° drehen |
 | `W` `A` `S` `D`, Pfeiltasten | das Bild verschieben |
 | Doppelklick / Doppeltippen | das Bild dort zentrieren |
 | `1` – `9`, *Orte*, die Minikarte | das Bild auf diesen Ort zentrieren, Maßstab und Drehung bleiben |
-| Klick / lange drücken | befragen, wie immer |
+| Klick / antippen | befragen, wie immer |
 | `F` | das Modell in den Flug verlassen |
 
-Unten links, wo zu Fuß der Joystick sitzt, stehen die **Maßstabsleiste** —
+Unten links, wo zu Fuß der Joystick sitzt, steht die **Maßstabsleiste** —
 eine runde Länge in schwarzen und weißen Abschnitten, darunter der
 Maßstab („1 : 2 500 bei 96 dpi“: ein Bildschirmpixel als 0,26 mm
-gerechnet) — und der **Nordpfeil** zwischen zwei Vierteldrehungen; ein
-Klick auf den Pfeil dreht Norden nach oben. Die Minikarte zeichnet den
-Boden, den das Bild zeigt.
+gerechnet). Der **Kompass** in der Leiste zeigt Norden im Bild, zwischen
+zwei Vierteldrehungen; ein Klick darauf dreht Norden nach oben. Die
+Minikarte zeichnet den Boden, den das Bild zeigt.
 
-Unter *Gehen · Fliegen · Modell* im Feld bietet **Projektion** die
-Ansichten an, jede Karte mit dem Würfel, den sie zeichnet:
+Im Modell beginnt *Erkunden* im Menü mit der **Projektion**: den Ansichten,
+jede Karte mit dem Würfel, den sie zeichnet:
 
 | Ansicht | Was sie ist |
 |---|---|
@@ -213,7 +231,7 @@ beim ersten Mal steht dort kurz *Wird vorbereitet …*, während die Stadt
 für den Schnitt vorbereitet wird, und sie bewegt sich dabei weiter —
 Gebäude knapp außerhalb werfen ihren Schatten noch über seinen Rand;
 lässt er sich nicht vorbereiten, sagt das die Zeile darunter, mit *noch
-einmal versuchen*); und *Bild speichern*.
+einmal versuchen*).
 
 **Die Bäume stehen in jedem Maßstab.** Nah heran steht jeder Baum im
 Bild; wo die Stadt gröber gezeichnet wird — weit hinausgezoomt, die
@@ -229,7 +247,7 @@ gemacht. Tiefenschärfe, die warm/kalt-Tiefenfärbung und die Vignette ruhen
 im Modell, der Entfernungsdunst öffnet sich, und der Himmel weicht dem
 Papier des Stils.
 
-**Bild speichern** (auch unter *Erweitert*) speichert die aktuelle Ansicht
+**Bild speichern** (im Menü unter *Mehr*) speichert die aktuelle Ansicht
 als PNG mit einem Legendenstreifen darunter: Nordpfeil, Maßstabsleiste,
 die Ansicht und der Maßstab, den das Bild im Druck bei 300 dpi hat, Datum
 und Uhrzeit und die Quellenvermerke der Daten (ihre Lizenzen verlangen
@@ -242,8 +260,9 @@ Quellenvermerken.
 ## Ein Gebäude befragen
 
 Die Stadt trägt keine Beschriftung, bis du fragst. Frag sie:
-Mit der Maus genügt ein **Klick** auf ein Gebäude, auf einem Touchscreen
-**langes Drücken** (den Finger eine halbe Sekunde ruhig halten); `I`
+Ein **Klick** auf ein Gebäude genügt, auf einem Touchscreen ein
+**Antippen**; ruht die Maus auf einem Gebäude, zeigt ein dünner, blasser
+Umriss, wem die Frage gälte. `I`
 fragt, was unter dem Mauszeiger steht (im immersiven Modus, der den
 Zeiger ausblendet, was in der Bildmitte steht; nur dort markiert ein
 Punkt die Mitte). Das Gebäude bekommt eine feine
@@ -273,9 +292,18 @@ Gebäude, zu dem das meiste rund um die Stelle gehört. Auf dem Telefon ist
 die Karte ein Blatt am unteren Rand: eingeklappt sagt es, was das Gebäude
 ist und wo; nach oben wischen (oder *Angaben und Quellen* antippen)
 zeigt den Rest, nach unten wischen klappt es ein oder schließt es —
-Joystick und Werkzeugleiste treten so lange zur Seite, und die Stadt
-dahinter bleibt bedienbar. Langes Drücken markiert nie Text auf der
-Seite. Die Karte sagt nur, was die
+Joystick und Leiste treten so lange zur Seite, und die Stadt
+dahinter bleibt bedienbar.
+
+Unter dem Titel steht, was du mit dem Befragten tun kannst: **Umrunden**
+fliegt hin und zieht langsam einen Kreis darum, bis du etwas anfasst;
+**Davorstellen** stellt dich zu Fuß davor, mit Blick darauf; **Von oben**
+schaut steil hinab, mit der Umgebung; **Abreißen** nimmt ein Gebäude für
+diesen Besuch aus der Stadt. *Zurück* in der Leiste bringt dich an die
+Stelle davor. (Im Modell bleibt nur *Abreißen*: Dort drehst und verschiebst
+du das Bild selbst.) Darunter stehen Fragen dazu an *Frag die Stadt*.
+
+Die Karte sagt nur, was die
 Daten wissen:
 
 - den **Namen** des Gebäudes (aus OpenStreetMap) oder seine amtliche
@@ -345,7 +373,7 @@ wurden. Beide Karten nennen ihre Quelle mit Lizenz.
 das Befragte der Auswahl hinzu, statt sie zu ersetzen; ein zweites
 `Shift`+Klick auf dasselbe nimmt es wieder heraus. Auf dem Touchscreen,
 der kein `Shift` hat, schaltet *Mehrere* über der Karte das um: Dann fügt
-jedes lange Drücken hinzu. Alles Ausgewählte trägt Schraffur und Umriss
+jedes Antippen hinzu. Alles Ausgewählte trägt Schraffur und Umriss
 und liegt als Stapel leicht gedrehter, nummerierter Karten hinter der
 offenen (auf dem Telefon als kleine Karten über dem Blatt) — ein Klick
 holt eine nach vorn, das × nimmt sie heraus. Durch den Stapel blätterst
@@ -386,18 +414,104 @@ einen Meter in diese Richtung auf dem Bildschirm (mit `Umschalt` zehn).
 Im Modell zoomen `+` und `−` in der Liste um den Ort im Fokus, der
 stehen bleibt, und der neue Maßstab wird angesagt.
 
-## Das Feld
+## Frag die Stadt
 
-Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
+*Fragen* oben in der Leiste öffnet **Frag die Stadt**: Fragen zur Stadt in
+eigenen Worten („Wer hat die Frauenkirche gebaut?“, „Was steht hier vor
+mir?“, „Wie sieht es hier am Abend aus?“). Die vier ersten Vorschläge sind bei jedem neuen
+Gespräch neu gezogen und lesen den Moment: das Wahrzeichen, auf das du
+blickst, die eingestellte Uhrzeit, die Jahreszeit oder die
+Datenebenen der Stadt; der Stift oben beginnt ein neues Gespräch. Ein Sprachmodell sucht im Wissen des
+Stadtmodells — Namen, Adressen, Nutzung und Höhe der Gebäude, die
+Wahrzeichen mit dem, was Wikidata über sie sagt —, fliegt die Ansicht
+zum Ort, stellt bei Bedarf Uhrzeit, Bildstil, Ansicht, eine Datenebene
+oder einen Regler im Menü ein — mit denselben Bedienelementen,
+die du benutzt, und es sieht, was du seit der letzten Frage daran
+geändert hast — und antwortet in wenigen Sätzen mit ihrer Quelle. Hat es
+etwas umgestellt, sagt das ein Hinweis oben im Bild, und *Zurück zu
+meiner Ansicht* bringt deine Einstellungen zurück; „wie sähe es aus …“
+stellt es nur zur Probe um, mit *Übernehmen* oder *Zurück*. Hat die
+Antwort ihre Orte statt deiner Auswahl ausgewählt, holt *Vorherige
+Auswahl* im Hinweis deine zurück. Am Rechner blendet *Fragen* unten in der
+Mitte der freien Fläche das Feld *Frag die Stadt …* ein (und wieder
+aus); an bis zu drei Wahrzeichen im Bild hängt dann ein Fähnchen mit
+einer Frage, die ein Klick stellt: die Kamera fliegt sofort hin, das
+Fähnchen verwandelt sich ins Feld. Die Fähnchen folgen dem Blick. Geöffnet stehen über der Zeile ein paar erste Fragen.
+Die Antwort erscheint als Untertitel über einem weichen Schatten,
+nur die letzte; *Verlauf* im Menü (···) an der Zeile zeigt das ganze
+Gespräch, die älteren Wechsel blasser. Auf dem Telefon ist die Frage ein Blatt am unteren Rand:
+unten als Leiste mit dem Eingabefeld und einer Zeile, die sagt, was
+gerade geschieht oder was die Antwort umgestellt hat; eine Antwort
+hebt es zur halben Höhe, ganz oben zeigt es das ganze Gespräch, und
+ein Tipp in die Stadt senkt es wieder. *Mehr* (···) am Eingabefeld
+hat Vorlesen, ein neues Gespräch und den Schlüssel. Die Orte einer
+Antwort sind in der Stadt markiert; ein Tipp auf einen davon öffnet
+seine Karte als eigenes Blatt darüber, und ihr × führt zurück zur
+Antwort. Über jeder Antwort
+steht in einer Zeile, was es nachgeschlagen und getan hat (ein Klick
+listet jeden Schritt); jede Antwort ist als *KI* gekennzeichnet, und
+die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen.
+Ist die Antwort fertig, steht hinter jedem Satz, dessen Zahlen, Jahre
+oder Namen im Nachgeschlagenen stehen, klein die Quelle; ein Satz mit
+einer Zahl, die keine Quelle hält, ist gepunktet unterstrichen: Das hat
+das Modell aus sich heraus gesagt. In der Detailansicht eines Gebäudes,
+Denkmals, Baums oder einer Brücke stehen zwei Fragen dazu („Erzähl mir
+von diesem Gebäude.“, „Was steht daneben?“); ein Tipp fragt im
+Gespräch, das Modell bekommt das Ausgewählte mit seinen Fakten, und die
+Antwort steht gekürzt auch in der Karte, als „Erzählt von … (KI)“
+gekennzeichnet. Die Kamera rahmt die genannten Orte selbst in den Teil
+des Bildes, den keine Fläche verdeckt: was schon gut im Bild steht,
+wird nur markiert, ein Gebäude zeigt sie niedrig von vorn mit der Sonne
+im Rücken, mehrere Orte im Überblick, und „was sehe ich“ dreht nur den
+Blick. Schaltet eine Antwort eine Datenebene ein, fliegt die Kamera
+dorthin, wo man sie gut sieht (die Zählstelle mit den meisten
+Radfahrern, die am stärksten befahrene Straße). Darunter steht jeder Ort
+als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
+solange sie nah genug beieinander liegen), bei „in der Nähe“ der
+genommene Umkreis mit *enger* und *weiter*, nach einem neuen Stil,
+einer Ebene oder einer Uhrzeit feste Wege (zwei andere Stile, *Wie
+vorher*, *Ebene aus*, *Eine Stunde später*) und höchstens zwei
+Folgefragen, die nichts wiederholen, was schon gefragt war. Die ersten
+Fragen fragen nach dem, was man sieht, und nur, wo das Stadtwissen die
+Antwort kennt. Fragen nach Anzahl, Rang und Abstand („Wie
+viele Linden stehen hier?“, „Welches ist das höchste Gebäude?“, „Wie
+weit ist es zur Kreuzkirche?“) beantwortet es, indem es im
+Stadtmodell zählt, ordnet und misst — jedes LoD2-Gebäude, die Bäume
+des Baumkatasters, die Brücken, die Straßenbahnhaltestellen; eine
+Rangfolge steht unter der Antwort als Balken, jeder ein Knopf, der
+hinfliegt. Ohne Schlüssel stehen über dem
+Schlüsselfeld einige Fragen, die vorab beantwortet sind (die zum
+nächstgelegenen Wahrzeichen zuerst): Ein Tipp zeigt die Antwort mit
+ihren Quellen und fliegt hin, als „Vorab erzählt von … (KI)“
+gekennzeichnet; jeder Satz darin steht so bei Wikidata. Es läuft mit deinem eigenen Schlüssel eines Anbieters
+(Anthropic, OpenAI, Google Gemini, OpenRouter oder Vercel AI Gateway;
+die Auswahl nennt je Hersteller ein schnelles und ein gründliches
+Modell) und auf deine
+Kosten, meist unter einem Cent je Frage; der Schlüssel bleibt in
+deinem Browser ([Datenschutz](/datenschutz#frag-die-stadt)). Als **Sprachführer**: *Sprechen* nimmt
+eine Frage per Mikrofon an (wo der Browser Sprache erkennt),
+*Vorlesen* liest die Antworten vor (eingeschaltet gleich die letzte),
+und der *Hörmodus* dunkelt die Ränder leicht ab und lässt die Szene
+ruhen — für unterwegs, das Telefon in der Tasche, zusammen mit *Live*
+in der Leiste; endet er, endet auch das Vorlesen, das er
+eingeschaltet hat. Abbrechen hält eine Antwort an, und die Ansicht
+bleibt stehen, wo sie gerade ist.
+„Was ist das da vorne?“ fragt das Stadtmodell nach dem, was in der
+Bildmitte steht (im Modell: wo es ausgerichtet ist), und öffnet dessen
+Karte.
+
+## Das Menü
+
+*Menü* oben in der Leiste öffnet neben ihr ein Feld mit drei Reitern:
+*Erkunden* (wohin es gehen kann), *Darstellung* (wie die Stadt aussieht) und
+*Mehr* (was du mitnimmst, mitbringst und nachschlägst). Am Anfang ist es zu;
+auf dem Telefon kommt es als Blatt von rechts über das Bild.
 
 ### Erkunden
 
 - **Minikarte** — das ganze Gebiet von oben, mit den Landnutzungsfarben,
   den Brücken und den Grundrissen der gerade geladenen Gebäude. Deine Position und
   Blickrichtung sind eingezeichnet; ein Klick gleitet dorthin.
-- **Gehen / Fliegen / Modell** — gehen, fliegen oder die Stadt in
-  Parallelprojektion sehen ([Modell](#modell-die-stadt-als-planzeichnung));
-  im Modell folgt der Abschnitt **Projektion**.
 - **Orte** — wohin es gehen kann, als eine Liste: die handverlesenen
   Standpunkte und die Wahrzeichen der Stadt zusammen. Die ersten sechs
   stehen da; *Alle … Orte zeigen* öffnet den Rest mit einem Suchfeld über
@@ -440,34 +554,6 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   *Sicht merken* in der Kopfzeile der Liste merkt sich, wo du stehst:
   *Gemerkte Sicht* steht dann oben in der Liste und springt dorthin
   zurück, mit einem ✕ zum Vergessen.
-- **Verkehrsdaten** — bis zu drei Datenebenen über der Stadt, jede mit
-  eigenem Schalter, beim Start alle aus; eine Stadt zeigt nur die, für die
-  es offene Daten gibt (siehe [Quellen nach Stadt](./sources-by-city.md) und
-  [Woher die Daten kommen](./data-sources.md)):
-  - *Kfz-Verkehr*: die gezählten Fahrzeuge je Tag als gläserne Ströme auf
-    der Fahrbahn, je Richtung einer — breiter, höher und kräftiger gefärbt
-    (salbeigrün, pfirsich, koralle, rosé, weinrot), wo mehr fährt, mit
-    Licht, das in Fahrtrichtung hindurchläuft. Die Ströme folgen der
-    eingestellten Uhrzeit: Die Tageszählung wird nach einem gemessenen
-    typischen Tagesgang über den Tag verteilt (nachts schmal und fast
-    dunkel, im Berufsverkehr voll und gestaut); unter dem Schalter steht,
-    wie viel gerade los ist;
-  - *Radverkehr (live)*: an jeder Zählstelle der Stadt zwei Glassäulen, so hoch
-    wie die Räder der letzten Stunde je Richtung; darunter die Liste der
-    Zählstellen mit ihren Zahlen, ein Klick fliegt hin;
-  - *Straßenbahnen (Fahrplan)*: jede Straßenbahn der Stadt, wie der Fahrplan sie zur
-    eingestellten Zeit fahren lässt, jede in den Farben und der Länge ihres
-    Betreibers, mit einer Lichtspur dahinter — die Zeit läuft von dort an
-    weiter;
-    darunter, wie viele gerade unterwegs sind.
-
-  Aus der Luft werden Ströme, Säulen und Spuren breiter und satter, damit
-  sie lesbar bleiben. Jeder Bildstil zeichnet sie auf seine Art: *Pastell*
-  als Glas, *Comic* in Druckfarben (blau, gelb, rot nach der Menge) mit
-  schwarzer Kontur, *Film noir* als Lichtspuren wie bei langer
-  Belichtung, *Sin City* rot, *Papier* als farbiges Seidenpapier (nachts
-  von innen beleuchtet), *Strich* in Planfarben mit Tuschekante (nachts
-  als warmes Licht), der *Schwarzplan* als schwarz umrandetes Band.
 - **Spaziergänge** — Rundgänge durch die Stadt, erzählt von Claude,
   einer KI, und an jeder Station so gekennzeichnet. In Dresden vier:
   *Augusts Bühne* (die Altstadt als Theater der Macht), *Narben und
@@ -507,98 +593,12 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   und stellt Bildstil und Uhrzeit zurück. Auf dem Telefon ist die
   Karte ein Blatt am unteren Rand, das eingeklappt beginnt: Antippen oder
   Hochziehen am Griff öffnet es, Herunterziehen klappt es wieder ein;
-  Joystick und Werkzeugleiste weichen ihm, solange der Spaziergang läuft. Wie sie geschrieben werden:
+  Joystick und Leiste weichen ihm, solange der Spaziergang läuft. Wie sie geschrieben werden:
   [walks.md](../../walks.md).
-- **Frag die Stadt** — Fragen zur Stadt in eigenen Worten („Wer hat
-  die Frauenkirche gebaut?“, „Was steht hier vor mir?“, „Wie sieht es
-  hier am Abend aus?“). Die vier ersten Vorschläge sind bei jedem neuen
-  Gespräch neu gezogen und lesen den Moment: das Wahrzeichen, auf das du
-  blickst, die eingestellte Uhrzeit, die Jahreszeit oder die
-  Datenebenen der Stadt; der Stift oben beginnt ein neues Gespräch. Ein Sprachmodell sucht im Wissen des
-  Stadtmodells — Namen, Adressen, Nutzung und Höhe der Gebäude, die
-  Wahrzeichen mit dem, was Wikidata über sie sagt —, fliegt die Ansicht
-  zum Ort, stellt bei Bedarf Uhrzeit, Bildstil, Ansicht, eine Datenebene
-  oder einen Regler der Seitenleiste ein — mit denselben Bedienelementen,
-  die du benutzt, und es sieht, was du seit der letzten Frage daran
-  geändert hast — und antwortet in wenigen Sätzen mit ihrer Quelle. Hat es
-  etwas umgestellt, sagt das ein Hinweis oben im Bild, und *Zurück zu
-  meiner Ansicht* bringt deine Einstellungen zurück; „wie sähe es aus …“
-  stellt es nur zur Probe um, mit *Übernehmen* oder *Zurück*. Hat die
-  Antwort ihre Orte statt deiner Auswahl ausgewählt, holt *Vorherige
-  Auswahl* im Hinweis deine zurück. Am Rechner blendet *Fragen* unten in der
-  Mitte der freien Fläche das Feld *Frag die Stadt …* ein (und wieder
-  aus); an bis zu drei Wahrzeichen im Bild hängt dann ein Fähnchen mit
-  einer Frage, die ein Klick stellt: die Kamera fliegt sofort hin, das
-  Fähnchen verwandelt sich ins Feld. Die Fähnchen folgen dem Blick. Geöffnet stehen über der Zeile ein paar erste Fragen.
-  Die Antwort erscheint als Untertitel über einem weichen Schatten,
-  nur die letzte; *Verlauf* im Menü (···) an der Zeile zeigt das ganze
-  Gespräch, die älteren Wechsel blasser. Auf dem Telefon ist die Frage ein Blatt am unteren Rand:
-  unten als Leiste mit dem Eingabefeld und einer Zeile, die sagt, was
-  gerade geschieht oder was die Antwort umgestellt hat; eine Antwort
-  hebt es zur halben Höhe, ganz oben zeigt es das ganze Gespräch, und
-  ein Tipp in die Stadt senkt es wieder. *Mehr* (···) am Eingabefeld
-  hat Vorlesen, ein neues Gespräch und den Schlüssel. Die Orte einer
-  Antwort sind in der Stadt markiert; ein Tipp auf einen davon öffnet
-  seine Karte als eigenes Blatt darüber, und ihr × führt zurück zur
-  Antwort. Über jeder Antwort
-  steht in einer Zeile, was es nachgeschlagen und getan hat (ein Klick
-  listet jeden Schritt); jede Antwort ist als *KI* gekennzeichnet, und
-  die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen.
-  Ist die Antwort fertig, steht hinter jedem Satz, dessen Zahlen, Jahre
-  oder Namen im Nachgeschlagenen stehen, klein die Quelle; ein Satz mit
-  einer Zahl, die keine Quelle hält, ist gepunktet unterstrichen: Das hat
-  das Modell aus sich heraus gesagt. In der Detailansicht eines Gebäudes,
-  Denkmals, Baums oder einer Brücke stehen zwei Fragen dazu („Erzähl mir
-  von diesem Gebäude.“, „Was steht daneben?“); ein Tipp fragt im
-  Gespräch, das Modell bekommt das Ausgewählte mit seinen Fakten, und die
-  Antwort steht gekürzt auch in der Karte, als „Erzählt von … (KI)“
-  gekennzeichnet. Die Kamera rahmt die genannten Orte selbst in den Teil
-  des Bildes, den keine Fläche verdeckt: was schon gut im Bild steht,
-  wird nur markiert, ein Gebäude zeigt sie niedrig von vorn mit der Sonne
-  im Rücken, mehrere Orte im Überblick, und „was sehe ich“ dreht nur den
-  Blick. Schaltet eine Antwort eine Datenebene ein, fliegt die Kamera
-  dorthin, wo man sie gut sieht (die Zählstelle mit den meisten
-  Radfahrern, die am stärksten befahrene Straße). Darunter steht jeder Ort
-  als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
-  solange sie nah genug beieinander liegen), bei „in der Nähe“ der
-  genommene Umkreis mit *enger* und *weiter*, nach einem neuen Stil,
-  einer Ebene oder einer Uhrzeit feste Wege (zwei andere Stile, *Wie
-  vorher*, *Ebene aus*, *Eine Stunde später*) und höchstens zwei
-  Folgefragen, die nichts wiederholen, was schon gefragt war. Die ersten
-  Fragen fragen nach dem, was man sieht, und nur, wo das Stadtwissen die
-  Antwort kennt. Fragen nach Anzahl, Rang und Abstand („Wie
-  viele Linden stehen hier?“, „Welches ist das höchste Gebäude?“, „Wie
-  weit ist es zur Kreuzkirche?“) beantwortet es, indem es im
-  Stadtmodell zählt, ordnet und misst — jedes LoD2-Gebäude, die Bäume
-  des Baumkatasters, die Brücken, die Straßenbahnhaltestellen; eine
-  Rangfolge steht unter der Antwort als Balken, jeder ein Knopf, der
-  hinfliegt. Ohne Schlüssel stehen über dem
-  Schlüsselfeld einige Fragen, die vorab beantwortet sind (die zum
-  nächstgelegenen Wahrzeichen zuerst): Ein Tipp zeigt die Antwort mit
-  ihren Quellen und fliegt hin, als „Vorab erzählt von … (KI)“
-  gekennzeichnet; jeder Satz darin steht so bei Wikidata. Es läuft mit deinem eigenen Schlüssel eines Anbieters
-  (Anthropic, OpenAI, Google Gemini, OpenRouter oder Vercel AI Gateway;
-  die Auswahl nennt je Hersteller ein schnelles und ein gründliches
-  Modell) und auf deine
-  Kosten, meist unter einem Cent je Frage; der Schlüssel bleibt in
-  deinem Browser ([Datenschutz](/datenschutz#frag-die-stadt)). Auch über
-  *Fragen* in der Werkzeugleiste. Als **Sprachführer**: *Sprechen* nimmt
-  eine Frage per Mikrofon an (wo der Browser Sprache erkennt),
-  *Vorlesen* liest die Antworten vor (eingeschaltet gleich die letzte),
-  und der *Hörmodus* dunkelt die Ränder leicht ab und lässt die Szene
-  ruhen — für unterwegs, das Telefon in der Tasche, zusammen mit *Live*
-  in der Werkzeugleiste; endet er, endet auch das Vorlesen, das er
-  eingeschaltet hat. Abbrechen hält eine Antwort an, und die Ansicht
-  bleibt stehen, wo sie gerade ist.
-  „Was ist das da vorne?“ fragt das Stadtmodell nach dem, was in der
-  Bildmitte steht (im Modell: wo es ausgerichtet ist), und öffnet dessen
-  Karte.
-- **Steuerung** — die vollständige Tastentabelle, eingeklappt, bis du
-  sie öffnest (die Leiste über der Szene zeigt die ersten Tasten).
 
-### Szene
+### Darstellung
 
-- **Sonne & Zeit** — eine Datumsauswahl und ein Tageszeit-Regler. Das
+- **Sonne und Zeit** — eine Datumsauswahl und ein Tageszeit-Regler. Das
   Farbband des Reglers markiert den echten Sonnenauf- und -untergang
   dieses Tages. Der Sonnenstand wird für Dresden für den gewählten
   Zeitpunkt berechnet; Schatten, Himmel, Nebelfarben und das Abendlicht in
@@ -606,9 +606,44 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   18. Juli des laufenden Jahres, um 14:00: die Bäume stehen voll im Laub,
   die Sonne steht hoch, wirft aber noch lesbare Schatten, und sie geht
   erst nach 21 Uhr unter. *Jetzt* stellt das heutige Datum und die
-  aktuelle Uhrzeit ein; *Standardzeit* springt zurück auf den Sommertag
+  aktuelle Uhrzeit ein; *Sommertag* springt zurück auf den Sommertag
   um 14:00, auf den der Standard-Look abgestimmt ist.
-  Darunter die **Verschattungsstudie**: Chips für den 21. März, 21. Juni
+- **Bildstil** — die sieben Zeichnungen der Stadt (unten beschrieben).
+- **Verkehr und Daten** — bis zu drei Datenebenen über der Stadt, jede mit
+  eigenem Schalter, beim Start alle aus; eine Stadt zeigt nur die, für die
+  es offene Daten gibt (siehe [Quellen nach Stadt](./sources-by-city.md) und
+  [Woher die Daten kommen](./data-sources.md)):
+  - *Kfz-Verkehr*: die gezählten Fahrzeuge je Tag als gläserne Ströme auf
+    der Fahrbahn, je Richtung einer — breiter, höher und kräftiger gefärbt
+    (salbeigrün, pfirsich, koralle, rosé, weinrot), wo mehr fährt, mit
+    Licht, das in Fahrtrichtung hindurchläuft. Die Ströme folgen der
+    eingestellten Uhrzeit: Die Tageszählung wird nach einem gemessenen
+    typischen Tagesgang über den Tag verteilt (nachts schmal und fast
+    dunkel, im Berufsverkehr voll und gestaut); unter dem Schalter steht,
+    wie viel gerade los ist;
+  - *Radverkehr (live)*: an jeder Zählstelle der Stadt zwei Glassäulen, so hoch
+    wie die Räder der letzten Stunde je Richtung; darunter die Liste der
+    Zählstellen mit ihren Zahlen, ein Klick fliegt hin;
+  - *Straßenbahnen (Fahrplan)*: jede Straßenbahn der Stadt, wie der Fahrplan sie zur
+    eingestellten Zeit fahren lässt, jede in den Farben und der Länge ihres
+    Betreibers, mit einer Lichtspur dahinter — die Zeit läuft von dort an
+    weiter;
+    darunter, wie viele gerade unterwegs sind.
+
+  Aus der Luft werden Ströme, Säulen und Spuren breiter und satter, damit
+  sie lesbar bleiben. Jeder Bildstil zeichnet sie auf seine Art: *Pastell*
+  als Glas, *Comic* in Druckfarben (blau, gelb, rot nach der Menge) mit
+  schwarzer Kontur, *Film noir* als Lichtspuren wie bei langer
+  Belichtung, *Sin City* rot, *Papier* als farbiges Seidenpapier (nachts
+  von innen beleuchtet), *Strich* in Planfarben mit Tuschekante (nachts
+  als warmes Licht), der *Schwarzplan* als schwarz umrandetes Band.
+- **Feinheiten** (eingeklappt) — der eine verbliebene Regler, *Nebel*
+  (der Entfernungsdunst, eine Prozentzahl).
+  *Zurücksetzen* stellt ihn auf seinen Startwert zurück und lässt den
+  Bildstil, wie er ist. Der übrige Look ist fest (unten), auch die
+  Bäume: nahe der Kamera tragen sie immer ihre reiche Mehrbüschel-Krone,
+  soweit das Budget der Stadt reicht.
+- **Verschattungsstudie** (eingeklappt) — Chips für den 21. März, 21. Juni
   und 21. Dezember des gezeigten Jahres und für 9, 12, 15 und 18 Uhr
   setzen die Sonne mit einem Klick; *Als Blatt speichern* rendert die
   aktuelle Ansicht zu allen zwölf Zeitpunkten und speichert sie als ein
@@ -618,12 +653,6 @@ Der Knopf in der Ecke öffnet ein Feld mit drei Reitern.
   ruhen Datum, Uhrzeit und Studie (sie zeichnen in ihrem eigenen Licht);
   ein Hinweis sagt es, und beim Wechsel des Stils gilt die eingestellte
   Zeit wieder.
-- **Darstellung** — ganz oben der **Bildstil**, darunter der eine
-  verbliebene Regler, *Nebel* (der Entfernungsdunst, eine Prozentzahl).
-  *Zurücksetzen* stellt ihn auf seinen Startwert zurück und lässt den
-  Bildstil, wie er ist. Der übrige Look ist fest (unten), auch die
-  Bäume: nahe der Kamera tragen sie immer ihre reiche Mehrbüschel-Krone,
-  soweit das Budget der Stadt reicht.
 
 Der Bildstil zeichnet dieselbe Stadt auf eine andere Art; er lässt sich
 jederzeit wechseln, per Klick oder mit `V`. Der Browser merkt sich den
@@ -697,14 +726,16 @@ wie bei einer Kamera mit kurzer Belichtung; auch auf Telefonen, ohne
 zusätzlichen Speicher. Die anderen Bildstile und das Modell behalten ihre
 scharfen Linien.
 
-### Erweitert
+### Mehr
 
-- **Werkzeuge** — *Gebäude in der Bildmitte abreißen* entfernt das
-  Gebäude, das du anschaust (`R` das unter dem Mauszeiger), auf jeder Kachel im Blick; das
-  lässt sich nicht rückgängig machen. *Bild speichern* speichert die
-  Ansicht als PNG mit ihren Quellen (siehe [Modell](#modell-die-stadt-als-planzeichnung)). *Immersiver Modus* fängt den
-  Mauszeiger für ein Ego-Perspektive-Gefühl ein; `Esc` verlässt ihn.
-- **Entwurf** — lädt einen eigenen Entwurf in die Stadt: eine glTF-Datei
+- **Mitnehmen** — *Bild speichern* speichert die Ansicht als PNG mit ihren
+  Quellen (siehe [Modell](#modell-die-stadt-als-planzeichnung)); *Link zu
+  dieser Ansicht kopieren* kopiert einen Link auf diese Seite, der mit
+  derselben Ansicht öffnet (der Snapshot steht in den Parametern der
+  Adresse, `?snap=`, und landet so bei jedem Öffnen im Zugriffsprotokoll des
+  Hosters; Absturzberichte lassen ihn weg); er enthält den Ort der Kamera,
+  nach *Standort* oder *Live* also deinen.
+- **Eigener Entwurf** — lädt einen eigenen Entwurf in die Stadt: eine glTF-Datei
   (`.glb`, oder `.gltf` mit ihrer `.bin` und den Texturen zusammen
   ausgewählt), wie sie SketchUp, Rhino, Revit, Archicad, Vectorworks oder
   Blender exportieren, ein IFC-Modell (`.ifc`), ein OBJ (`.obj`, mit
@@ -758,27 +789,28 @@ scharfen Linien.
   Bauteil — ein IFC-Element mit Typ und GlobalId, eine Fläche des Plans
   nach ihrer Art, ein Objekt aus glTF oder OBJ mit seinem Namen — und wo
   der Entwurf steht.
-- **Snapshot** — *Kopieren* kopiert deine genaue Position, Datum und
+- **Werkzeuge** — *Gebäude abreißen* entfernt das Gebäude in der Bildmitte
+  (`R` das unter dem Mauszeiger), auf jeder Kachel im Blick; das
+  lässt sich nicht rückgängig machen. *Immersiver Modus* fängt den
+  Mauszeiger für ein Ego-Perspektive-Gefühl ein; `Esc` verlässt ihn.
+- **Steuerung** — die vollständige Tastentabelle, eingeklappt, bis du
+  sie öffnest (die Zeile über der Szene zeigt die ersten).
+- **Snapshot** (eingeklappt) — *Kopieren* kopiert deine genaue Position, Datum und
   Uhrzeit, den Bildstil, den *Nebel* und die
   Datenebenen als kleinen JSON-Text; einen solchen Text in das Feld
-  einfügen und *Anwenden* drücken stellt ihn wieder her. *Link kopieren*
-  kopiert einen Link auf diese Seite, der mit derselben Ansicht öffnet
-  (der Snapshot steht in den Parametern der Adresse, `?snap=`, und landet
-  so bei jedem Öffnen im Zugriffsprotokoll des Hosters; Absturzberichte
-  lassen ihn weg); er enthält den Ort der Kamera, nach *Standort* oder
-  *Live* also deinen. So wird eine
+  einfügen und *Anwenden* drücken stellt ihn wieder her. So wird eine
   bestimmte Ansicht geteilt oder für einen Screenshot reproduziert. Ein
   Snapshot von vor dem festen Look lädt weiter; die Regler, die er nennt,
   werden übergangen. Ein fehlerhafter Snapshot wird mit einer Meldung
   abgelehnt, statt die Szene zu zerstören.
-- **Qualität** — die Stufe, auf der der Viewer auf deinem Gerät zeichnet
+- **Qualität und Statistik** (eingeklappt) — die Stufe, auf der der Viewer auf deinem Gerät zeichnet
   (*Volle Qualität* oder *Sparstufe 1 bis 3*, siehe
   [Wenn es abstürzt](#wenn-es-abstürzt)), was sie hier bedeutet
   (Auflösung, Schattenkarte, Speicher für die Kacheln) und wann sie von
   selbst sinkt. *Volle Qualität* setzt sie zurück und lädt die Stadt mit
   allen Details neu, dort, wo du gerade bist; fällt die Grafik danach
   wieder aus, geht es wieder eine Stufe leichter weiter.
-- **Statistik** — Anzahl der Gebäude und Geländepunkte, die gerade im
+  Darunter die Anzahl der Gebäude und Geländepunkte, die gerade im
   Blick sind, geschätzter Grafikspeicher und die Bildrate.
 
 Die Fußzeile hat zwei Zeilen. Die erste nennt OpenStreetMap und die
@@ -824,8 +856,8 @@ und kehrt nach ein paar Tagen von selbst zu vollen Details zurück, alle
 drei Tage um eine Stufe. Fällt die Grafik auf der leichtesten Stufe
 wieder aus, sagt eine Karte *Die Grafik ist ausgefallen* und bietet
 *Leichter weiter* (eine Stufe leichter, zurück, wo du standest) und *Neu
-laden* an. Welche Stufe gerade gilt, steht in der Seitenleiste unter
-*Erweitert › Qualität*; dort geht es auch sofort zurück zu vollen
+laden* an. Welche Stufe gerade gilt, steht im Menü unter
+*Mehr › Qualität und Statistik*; dort geht es auch sofort zurück zu vollen
 Details. Auch einer Seite, die eine Weile im Hintergrund lag, kann ein
 Telefon die Grafik nehmen; dann lädt der Viewer einfach auf derselben
 Stufe neu.
@@ -851,7 +883,7 @@ der der Viewer auf deinem Gerät läuft, und diese Zahlen
 IP-Adresse und kein Cookie. Sendet dein Browser *Global Privacy Control*,
 wird nichts geschickt, und der Schalter auf der Datenschutzseite
 (*Datenschutz*, verlinkt am Fuß jeder Seite und der
-Seitenleiste) schaltet die Berichte für deinen Browser sofort aus. Dort
+des Menüs) schaltet die Berichte für deinen Browser sofort aus. Dort
 steht auch, wer die Seite betreibt, wo die Berichte liegen und wie lange.
 Ist kein Fehlerdienst eingerichtet, bietet die Karte das Protokoll
 stattdessen zum Kopieren an.

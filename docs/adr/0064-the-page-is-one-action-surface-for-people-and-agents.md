@@ -48,7 +48,7 @@ on the page.
   link with the camera's place); a visitor's design is
   `data-agent-hidden` (ADR 0054).
 - **One input.** A palette (`city-palette.tsx`, ⌘K / Strg+K, the
-  toolbar's *Suchen*) lists the landmarks, the Stadtansicht's settings,
+  rail's *Suchen*) lists the landmarks, the Stadtansicht's settings,
   and *Frag die Stadt* with what was typed. Its places come from a
   key-free read route, `GET /api/wissen` (`lib/city/wissen-read.ts`),
   which keeps and logs nothing.

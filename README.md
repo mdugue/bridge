@@ -151,22 +151,28 @@ described in the guide [Where the data comes from](docs/guide/en/data-sources.md
 
 Desktop:
 
-| Input | Action |
-|---|---|
-| Drag | Look around |
-| `W` `A` `S` `D` | Move (`Shift` sprints) |
-| `F` | Toggle walk / fly (an animated take-off / landing) |
-| `Space` / `Shift` | Up / down (fly mode) |
-| Scroll | Move forward / back |
-| `Alt` + scroll | Zoom (field of view) |
-| Double-click the ground | Glide there |
-| Click the minimap | Glide there |
-| `R` | Demolish the building under the crosshair |
-| "Immersive mode" | Pointer lock (`Esc` exits) |
+| Input | In the air | On foot |
+|---|---|---|
+| Drag | Move the city (the grabbed point stays under the pointer) | Look around |
+| Right-drag, or drag with `Ctrl` / `⌘` | Circle and tilt about the spot under the pointer | Look around |
+| Scroll, pinch, `+` / `−` | Closer / farther; all the way in: land | Forward / back; far enough back: take off |
+| Click | Ask what stands there | Ask what stands there |
+| Double-click | Part of the way there | Walk there |
+| `W` `A` `S` `D` (`Shift`: faster) | Fly | Walk |
+| `Q` / `E` | Circle the middle of the picture | Turn |
+| `Space` / `C` | Up / down | – |
+| `F` | Land | Take off |
 
-Touch: drag to look, joystick to walk, pinch to move forward / back, double-tap
-the ground to glide there, and the button in the corner opens the scene
-settings.
+In every view: `N` or the compass turns north, `Backspace` goes back to the
+view before the last jump, `M` switches to Modell, `Alt` + scroll changes the
+focal length, `R` demolishes the building under the pointer.
+
+Touch: one finger as the mouse drags, two fingers zoom, twist (circle) and
+slide (tilt), a tap asks, a double-tap goes there; on foot a joystick walks.
+The rail at the edge holds every button; *Menü* opens the places, the look and
+the rest. The guide has the whole table
+([English](docs/guide/en/using-the-viewer.md),
+[deutsch](docs/guide/de/using-the-viewer.md)).
 
 ## Architecture
 

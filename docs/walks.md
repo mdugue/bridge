@@ -133,7 +133,7 @@ A `source` is an https URL (Wikipedia, an institution's page, a paper) or
   screen high, that starts folded: the title and the way on, the scene
   above free. Its handle unfolds it by a tap or a drag up and folds it by
   a drag down; folded, it shows no photo and no story. The stick and
-  the toolbar step aside while it is up; a drag still looks about.
+  the rail step aside while it is up; a drag still looks about.
 
 ## Writing one
 
