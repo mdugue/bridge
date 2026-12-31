@@ -5,15 +5,15 @@
   "published": {
     "files": 772,
     "boot": {
-      "bytes": 43974,
+      "bytes": 43689,
       "files": 3
     },
     "tiles": {
-      "bytes": 189236700,
+      "bytes": 189234175,
       "files": 712
     },
     "site": {
-      "bytes": 3498514,
+      "bytes": 3498516,
       "files": 40
     },
     "server": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 9599,
+        "bytes": 9577,
         "files": 1
       },
       "minimap": {
@@ -53,7 +53,7 @@
       },
       "plate": {
         "class": "boot",
-        "bytes": 21260,
+        "bytes": 20982,
         "files": 1
       },
       "provenance": {
@@ -78,12 +78,12 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13115,
+        "bytes": 13130,
         "files": 1
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2390,
+        "bytes": 2392,
         "files": 1
       },
       "trams": {
@@ -107,62 +107,62 @@
     "far": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 4776732,
+        "bytes": 4778555,
         "files": 14
       },
       "median": {
         "tile": "33410_5654_2_sn",
-        "bytes": 4636630,
+        "bytes": 4638939,
         "files": 14
       },
       "largest": {
         "tile": "33414_5654_2_sn",
-        "bytes": 5903461,
+        "bytes": 5905983,
         "files": 14
       },
       "site": {
-        "bytes": 67519545,
+        "bytes": 67569395,
         "files": 208
       }
     },
     "fine": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 5341943,
+        "bytes": 5341769,
         "files": 27
       },
       "median": {
         "tile": "33410_5656_2_sn",
-        "bytes": 5513447,
+        "bytes": 5511600,
         "files": 27
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 7409944,
+        "bytes": 7421765,
         "files": 27
       },
       "site": {
-        "bytes": 82819068,
+        "bytes": 82843887,
         "files": 403
       },
       "phone": {
         "spawn": {
           "tile": "33412_5656_2_sn",
-          "bytes": 5231882,
+          "bytes": 5231708,
           "files": 26
         },
         "median": {
           "tile": "33410_5656_2_sn",
-          "bytes": 5351934,
+          "bytes": 5350087,
           "files": 26
         },
         "largest": {
           "tile": "33416_5656_2_sn",
-          "bytes": 7276639,
+          "bytes": 7288460,
           "files": 26
         },
         "site": {
-          "bytes": 81019397,
+          "bytes": 81044216,
           "files": 388
         }
       }
@@ -170,41 +170,41 @@
     "approached": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 7712307,
+        "bytes": 7712133,
         "files": 32
       },
       "median": {
         "tile": "33412_5658_2_sn",
-        "bytes": 7934035,
+        "bytes": 7937480,
         "files": 32
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 9862369,
+        "bytes": 9874190,
         "files": 32
       },
       "site": {
-        "bytes": 115933088,
+        "bytes": 115957907,
         "files": 476
       },
       "phone": {
         "spawn": {
           "tile": "33412_5656_2_sn",
-          "bytes": 7377525,
+          "bytes": 7377351,
           "files": 28
         },
         "median": {
           "tile": "33410_5656_2_sn",
-          "bytes": 7436625,
+          "bytes": 7434778,
           "files": 28
         },
         "largest": {
           "tile": "33416_5656_2_sn",
-          "bytes": 9549787,
+          "bytes": 9561608,
           "files": 28
         },
         "site": {
-          "bytes": 110581562,
+          "bytes": 110606381,
           "files": 418
         }
       }
@@ -212,21 +212,21 @@
     "near": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 2870736,
+        "bytes": 2867037,
         "files": 4
       },
       "median": {
         "tile": "33414_5656_2_sn",
-        "bytes": 2324564,
+        "bytes": 2321801,
         "files": 4
       },
       "largest": {
         "tile": "33414_5654_2_sn",
-        "bytes": 3968746,
+        "bytes": 3964941,
         "files": 4
       },
       "site": {
-        "bytes": 34684324,
+        "bytes": 34638438,
         "files": 58
       }
     },
@@ -254,42 +254,42 @@
     "all": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 13506752,
+        "bytes": 13500376,
         "files": 48
       },
       "median": {
         "tile": "33410_5658_2_sn",
-        "bytes": 13468390,
+        "bytes": 13471371,
         "files": 48
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 17176250,
+        "bytes": 17175534,
         "files": 48
       },
       "site": {
-        "bytes": 189236700,
+        "bytes": 189234175,
         "files": 712
       }
     },
     "unvisited": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 153077,
+        "bytes": 148751,
         "files": 1
       },
       "median": {
         "tile": "33414_5656_2_sn",
-        "bytes": 133590,
+        "bytes": 132652,
         "files": 1
       },
       "largest": {
         "tile": "33414_5654_2_sn",
-        "bytes": 207054,
+        "bytes": 205453,
         "files": 1
       },
       "site": {
-        "bytes": 1961910,
+        "bytes": 1930602,
         "files": 15
       }
     }
@@ -298,12 +298,12 @@
     "spawn": {
       "tile": "33412_5656_2_sn",
       "fine": {
-        "bytes": 176174,
+        "bytes": 176247,
         "files": 16,
         "kinds": {
           "bridge": 969,
           "cultivated": 744,
-          "dressing": 102491,
+          "dressing": 102564,
           "furniture": 22561,
           "lamps": 3379,
           "lowveg": 3782,
@@ -320,11 +320,11 @@
         }
       },
       "coarse": {
-        "bytes": 62923,
+        "bytes": 62987,
         "files": 3,
         "kinds": {
           "bridge": 969,
-          "dressingCoarse": 54395,
+          "dressingCoarse": 54459,
           "traffic": 7559
         }
       }
@@ -332,12 +332,12 @@
     "forest": {
       "tile": "33416_5658_2_sn",
       "fine": {
-        "bytes": 466404,
+        "bytes": 463873,
         "files": 16,
         "kinds": {
           "bridge": 162,
           "cultivated": 162,
-          "dressing": 461855,
+          "dressing": 459324,
           "furniture": 348,
           "lamps": 162,
           "lowveg": 197,
@@ -354,11 +354,11 @@
         }
       },
       "coarse": {
-        "bytes": 237976,
+        "bytes": 236392,
         "files": 3,
         "kinds": {
           "bridge": 162,
-          "dressingCoarse": 237219,
+          "dressingCoarse": 235635,
           "traffic": 595
         }
       }
@@ -366,12 +366,12 @@
     "yards": {
       "tile": "33410_5656_2_sn",
       "fine": {
-        "bytes": 214756,
+        "bytes": 214657,
         "files": 16,
         "kinds": {
           "bridge": 4746,
           "cultivated": 541,
-          "dressing": 85461,
+          "dressing": 85362,
           "furniture": 25497,
           "lamps": 5027,
           "lowveg": 1607,
@@ -388,11 +388,11 @@
         }
       },
       "coarse": {
-        "bytes": 56161,
+        "bytes": 56295,
         "files": 3,
         "kinds": {
           "bridge": 4746,
-          "dressingCoarse": 44098,
+          "dressingCoarse": 44232,
           "traffic": 7317
         }
       }
