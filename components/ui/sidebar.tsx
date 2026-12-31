@@ -1,10 +1,12 @@
 "use client";
 
 /**
- * The scene's settings panel: beside the scene on a desktop, where it
- * slides off the canvas when closed, and a drawer from the same edge on
- * a phone, which a swipe puts away. One open state for each, since a
- * phone's starts closed whatever the desktop's is.
+ * The scene's settings panel: on a desktop a card over the scene, left of
+ * the rail (`--hud-rail` wide), so the button that opens it closes it from
+ * the same place; on a phone a drawer from the same edge, which a swipe
+ * puts away. Each has its own open state, so turning a phone opens nothing;
+ * `open` is the one that applies. Closed at first: the city comes first
+ * (ADR 0071).
  */
 import { cn } from "cn";
 import {
@@ -24,20 +26,14 @@ import {
 } from "@/components/ui/drawer";
 import { useIsMobile } from "@/components/ui/use-media-query";
 
-const SIDEBAR_WIDTH = "16rem";
-const SIDEBAR_WIDTH_MOBILE = "18rem";
+const SIDEBAR_WIDTH = "21.5rem";
+const SIDEBAR_WIDTH_MOBILE = "20rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
-
-/** A section's label in the panel: small, spaced capitals, quiet. */
-const SECTION_LABEL =
-  "font-semibold text-[11px] uppercase leading-none tracking-widest text-muted-foreground";
 
 interface SidebarContextProps {
   isMobile: boolean;
   open: boolean;
-  openMobile: boolean;
   setOpen: (open: boolean) => void;
-  setOpenMobile: (open: boolean) => void;
   toggleSidebar: () => void;
 }
 
@@ -54,22 +50,15 @@ function useSidebar() {
 /** Holds the open state (no cookie: the site sets none, ADR 0043) and
  *  toggles it on Ctrl/⌘ B. */
 function SidebarProvider({
-  defaultOpen = true,
   className,
-  style,
   ...props
-}: ComponentProps<"div"> & { defaultOpen?: boolean }) {
+}: Omit<ComponentProps<"div">, "style">) {
   const isMobile = useIsMobile();
-  const [openMobile, setOpenMobile] = useState(false);
-  const [open, setOpen] = useState(defaultOpen);
+  const [drawer, setDrawer] = useState(false);
+  const [card, setCard] = useState(false);
+  const [open, setOpen] = isMobile ? [drawer, setDrawer] : [card, setCard];
 
-  const toggleSidebar = useCallback(() => {
-    if (isMobile) {
-      setOpenMobile((was) => !was);
-    } else {
-      setOpen((was) => !was);
-    }
-  }, [isMobile]);
+  const toggleSidebar = useCallback(() => setOpen((was) => !was), [setOpen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -86,22 +75,25 @@ function SidebarProvider({
   }, [toggleSidebar]);
 
   const context = useMemo<SidebarContextProps>(
-    () => ({
-      isMobile,
-      open,
-      openMobile,
-      setOpen,
-      setOpenMobile,
-      toggleSidebar,
-    }),
-    [isMobile, open, openMobile, toggleSidebar]
+    () => ({ isMobile, open, setOpen, toggleSidebar }),
+    [isMobile, open, setOpen, toggleSidebar]
   );
 
   return (
     <SidebarContext.Provider value={context}>
       <div
         className={cn("flex min-h-svh w-full", className)}
-        style={{ "--sidebar-width": SIDEBAR_WIDTH, ...style } as CSSProperties}
+        style={
+          {
+            "--sidebar-width": SIDEBAR_WIDTH,
+            // what the rail and the open panel take of the right edge: a
+            // card at the left ends before it
+            "--right-room":
+              open && !isMobile
+                ? "calc(var(--hud-rail) + var(--sidebar-width))"
+                : "var(--hud-rail)",
+          } as CSSProperties
+        }
         {...props}
       />
     </SidebarContext.Provider>
@@ -117,13 +109,16 @@ function Sidebar({
   children,
   ...props
 }: ComponentProps<"div"> & { description: string; title: string }) {
-  const { isMobile, open, openMobile, setOpenMobile } = useSidebar();
+  const { isMobile, open, setOpen } = useSidebar();
 
   if (isMobile) {
     return (
-      <Drawer onOpenChange={setOpenMobile} open={openMobile} side="right">
+      <Drawer onOpenChange={setOpen} open={open} side="right">
         <DrawerContent
           className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground"
+          // (opened from outside, it cannot tell a finger from a key: the
+          // first link would show a ring)
+          initialFocus="content"
           style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE } as CSSProperties}
           {...props}
         >
@@ -139,22 +134,23 @@ function Sidebar({
 
   return (
     <div
-      className="group hidden text-sidebar-foreground md:block"
-      data-state={open ? "expanded" : "collapsed"}
+      className={cn(
+        "absolute inset-y-0 right-(--hud-rail) z-10 hidden w-(--sidebar-width) p-3 pr-0 text-sidebar-foreground transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:transition-none md:flex md:py-4",
+        // (`data-reached`: the chat works in it, unseen: agent-bridge.ts)
+        !open &&
+          "pointer-events-none invisible translate-x-3 opacity-0 data-reached:visible data-reached:transition-none",
+        className
+      )}
+      data-panel={open ? "open" : "closed"}
+      inert={!open}
+      {...props}
     >
-      {/* the room the panel takes beside the scene */}
-      <div className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[state=collapsed]:w-0" />
-      <div
-        className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) right-0 p-3 transition-[right] duration-200 ease-linear group-data-[state=collapsed]:right-[calc(var(--sidebar-width)*-1)] md:flex",
-          className
-        )}
-        {...props}
+      <section
+        aria-label={title}
+        className="flex size-full flex-col overflow-hidden rounded-2xl bg-sidebar shadow-xl ring-1 ring-sidebar-border"
       >
-        <div className="flex size-full flex-col rounded-xl bg-sidebar shadow-xl ring-1 ring-sidebar-border">
-          {children}
-        </div>
-      </div>
+        {children}
+      </section>
     </div>
   );
 }
@@ -184,7 +180,6 @@ function SidebarContent({ className, ...props }: ComponentProps<"div">) {
 }
 
 export {
-  SECTION_LABEL,
   Sidebar,
   SidebarContent,
   SidebarFooter,

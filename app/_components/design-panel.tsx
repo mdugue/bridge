@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
-import { SECTION_LABEL } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -31,6 +30,7 @@ import { cn } from "cn";
 import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import type { DesignStatus } from "./design-layer";
+import { PanelNote, PanelSection } from "./panel-section";
 import { saveFile } from "./save-file";
 import { useSceneStatus } from "./scene-status";
 
@@ -198,11 +198,8 @@ export const DesignPanel = ({
 
   return (
     // a visitor's design stays in the page (ADR 0054): no agent reads it
-    <div
-      className={cn(
-        "flex flex-col gap-2 border-t px-4 pt-3 pb-3.5",
-        over && "bg-accent/40"
-      )}
+    <PanelSection
+      className={cn("transition-colors", over && "bg-accent/60")}
       data-agent-hidden=""
       onDragLeave={() => setOver(false)}
       onDragOver={(e) => {
@@ -210,12 +207,12 @@ export const DesignPanel = ({
         setOver(true);
       }}
       onDrop={onDrop}
+      title="Eigener Entwurf"
     >
-      <span className={SECTION_LABEL}>Entwurf</span>
-      <p className="text-[11px] text-muted-foreground leading-snug">
-        Eigenen Entwurf als glTF (.glb), IFC, OBJ oder Rhino (.3dm) in die Stadt
-        laden, auch hierher ziehen. Die Datei bleibt auf diesem Gerät.
-      </p>
+      <PanelNote>
+        Als glTF (.glb), IFC, OBJ oder Rhino (.3dm) in die Stadt stellen, auch
+        hierher ziehen. Die Datei bleibt auf diesem Gerät.
+      </PanelNote>
       <input
         accept={ACCEPT}
         className="hidden"
@@ -230,9 +227,9 @@ export const DesignPanel = ({
       <Button
         disabled={!ready || busy}
         onClick={() => input.current?.click()}
-        size="sm"
+        size="lg"
         type="button"
-        variant={status ? "outline" : "default"}
+        variant="outline"
       >
         <FileUpIcon data-icon="inline-start" />
         {pickLabel}
@@ -250,7 +247,7 @@ export const DesignPanel = ({
           status={status}
         />
       )}
-    </div>
+    </PanelSection>
   );
 };
 

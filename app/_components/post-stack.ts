@@ -281,6 +281,8 @@ export interface PostStack {
    * antialiasing, under the paper grain.
    */
   setSelection: (selection: OutlineSelection | null, flash?: boolean) => void;
+  /** How much of that outline shows, 0…1 (whole unless said). */
+  shadeSelection: (share: number) => void;
   /** The scene pass's depth (the nameplate reads what stands in front). */
   readonly sceneDepth: DepthTexture;
   /**
@@ -1606,6 +1608,7 @@ export function createPostStack(
     },
     sizing: () => sizeAsked,
     setSelection: (selection, flash) => outline.set(selection, flash),
+    shadeSelection: outline.shade,
     sceneDepth: depthTexture,
     setOverlay: (next) => {
       overlay = next;

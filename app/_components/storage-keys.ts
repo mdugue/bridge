@@ -8,10 +8,10 @@ export const STORAGE_KEYS = {
   style: "bildstil",
   /** the control hints closed (control-hints.tsx) */
   hintsDismissed: "city-walk:hints-dismissed",
+  /** the flight's hints closed (control-hints.tsx) */
+  flightHintsDismissed: "city-walk:flight-hints-dismissed",
   /** Modell's hints closed (control-hints.tsx) */
   modelHintsDismissed: "city-walk:model-hints-dismissed",
-  /** the toolbar folded (hud-toolbar.tsx) */
-  toolbarCollapsed: "hud-toolbar-collapsed",
   /** this page's crash trail (crash-trail.ts) */
   trail: "crash-trail",
   /** the previous page's trail (crash-trail.ts) */

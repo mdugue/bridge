@@ -17,9 +17,9 @@ import type { TramCarsStatus } from "./tram-cars";
 
 /**
  * The data layers' switches (lib/city/data-layers.ts): one per layer, a
- * small moving sample of what it draws (data-layer-swatch.tsx), its line
- * of explanation, and — while it is on — its credit and whatever the
- * layer has to say in words (`detail`; the scene itself carries no text).
+ * small moving sample of what it draws (data-layer-swatch.tsx) and, while
+ * it is on, its line of explanation, its credit and whatever the layer
+ * has to say in words (`detail`; the scene itself carries no text).
  */
 export const DataLayersPanel = ({
   detail,
@@ -33,7 +33,7 @@ export const DataLayersPanel = ({
   /** the site's layers (lib/city/data-layers.ts `siteDataLayers`) */
   rows: readonly DataLayerDef[];
 }) => (
-  <div className="flex flex-col gap-3">
+  <div className="flex flex-col gap-2.5">
     {rows.map((def) => (
       <div className="flex flex-col gap-1" key={def.key}>
         <Field orientation="horizontal">
@@ -54,11 +54,11 @@ export const DataLayersPanel = ({
             size="sm"
           />
         </Field>
-        <FieldDescription className="text-[11px] leading-snug">
-          {def.description}
-        </FieldDescription>
         {look[def.key] && (
           <>
+            <FieldDescription className="text-[11px] leading-snug">
+              {def.description}
+            </FieldDescription>
             {detail?.[def.key]}
             <span className="text-[10px] text-muted-foreground">
               {def.source}
