@@ -98,7 +98,18 @@ function SidebarProvider({
     <SidebarContext.Provider value={context}>
       <div
         className={cn("flex min-h-svh w-full", className)}
-        style={{ "--sidebar-width": SIDEBAR_WIDTH, ...style } as CSSProperties}
+        style={
+          {
+            "--sidebar-width": SIDEBAR_WIDTH,
+            // what the rail and the open panel take of the right edge: a
+            // card at the left ends before it
+            "--right-room":
+              open && !isMobile
+                ? "calc(var(--hud-rail, 0px) + var(--sidebar-width))"
+                : "var(--hud-rail, 0px)",
+            ...style,
+          } as CSSProperties
+        }
         {...props}
       />
     </SidebarContext.Provider>

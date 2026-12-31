@@ -798,7 +798,7 @@ export const WalkCard = ({
         "pointer-events-auto absolute z-30 flex flex-col",
         coarse
           ? "inset-x-0 bottom-0 max-h-[62dvh]"
-          : "bottom-6 left-5 max-h-[min(44rem,calc(100%-3rem))] w-[min(28rem,calc(100%-2.5rem))] lg:w-[30rem]"
+          : "bottom-6 left-5 max-h-[min(44rem,calc(100%-3rem))] w-[min(28rem,calc(100%-var(--right-room)-2.5rem))] lg:w-[30rem]"
       )}
       data-folded={low ? "" : undefined}
       data-testid="walk-card"

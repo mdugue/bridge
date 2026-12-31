@@ -500,8 +500,18 @@ async function dragAcrossCanvas(
  * control inside it opens it first. Idempotent.
  */
 async function openMenu(target: Page): Promise<void> {
+  await turnMenu(target, true);
+}
+
+/** Closes it: in DESKTOP_VIEWPORT the open panel covers the picture's
+ *  middle, so a spec that clicks there closes it first. Idempotent. */
+async function closeMenu(target: Page): Promise<void> {
+  await turnMenu(target, false);
+}
+
+async function turnMenu(target: Page, open: boolean): Promise<void> {
   const toggle = target.getByRole("button", { name: "Menü", exact: true });
-  if ((await toggle.getAttribute("aria-pressed")) !== "true") {
+  if ((await toggle.getAttribute("aria-pressed")) !== String(open)) {
     await toggle.click();
   }
 }
@@ -1565,6 +1575,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     await aimAtBuilding(page);
     const box = await page.locator("canvas[data-engine]").boundingBox();
     await withFramesHeld(page, async () => {
+      await closeMenu(page);
       await page.mouse.click(
         (box?.x ?? 0) + (box?.width ?? 0) / 2,
         (box?.y ?? 0) + (box?.height ?? 0) / 2
