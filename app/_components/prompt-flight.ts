@@ -9,6 +9,7 @@
  * now, so the morph lands on it even when the stage moves while it runs.
  * A fixed copy of the flag moves; the flag itself waits hidden.
  */
+import { pageView } from "./page-view";
 
 /** How long the morph takes (ms); the field's slide each way and the
  *  hand-over. */
@@ -102,11 +103,7 @@ let flying = false;
  *  for less motion, or a press while another morph runs sees none. */
 export async function flyIntoLine(flag: HTMLElement): Promise<void> {
   const field = fieldOf();
-  if (
-    flying ||
-    !field ||
-    matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
+  if (flying || !field || pageView.calm) {
     return;
   }
   flying = true;

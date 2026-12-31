@@ -4,7 +4,7 @@ How the *Erzählte Spaziergänge* are written, checked and shown
 ([ADR 0055](./adr/0055-stadtwissen-and-written-walks.md)). A walk is a
 file, `data/<site>/walks/<id>.json` (`lib/city/walks.ts` is its shape);
 the build bundles a site's walks into `walks.json`, and the viewer plays
-them from the panel's *Erkunden → Spaziergänge*.
+them from the panel's *Karte → Spaziergänge*.
 
 ## What makes a walk worth taking
 
@@ -133,7 +133,7 @@ A `source` is an https URL (Wikipedia, an institution's page, a paper) or
   screen high, that starts folded: the title and the way on, the scene
   above free. Its handle unfolds it by a tap or a drag up and folds it by
   a drag down; folded, it shows no photo and no story. The stick and
-  the toolbar step aside while it is up; a drag still looks about.
+  the rail step aside while it is up; a drag still looks about.
 
 ## Writing one
 

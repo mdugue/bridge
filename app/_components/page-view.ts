@@ -12,12 +12,15 @@
 export type PageEventType =
   | "online"
   | "offline"
+  | "calm"
   | "pagehide"
   | "pageshow"
   | "visibilitychange";
 
 /** What the page tells a worker's view: the state after an event. */
 export interface PageState {
+  /** the visitor asked for reduced motion */
+  calm: boolean;
   hidden: boolean;
   /** the page's address (a worker's own `location` is its script's) */
   href: string;
@@ -41,6 +44,8 @@ export class PageEvent extends Event {
 type Listener = (event: PageEvent) => void;
 
 export interface PageView {
+  /** the visitor asked for reduced motion (`prefers-reduced-motion`) */
+  readonly calm: boolean;
   readonly hidden: boolean;
   readonly visibilityState: DocumentVisibilityState;
   readonly onLine: boolean;
@@ -54,9 +59,17 @@ export interface PageView {
 /** Where the event comes from on a page with a document. */
 const onDocument = (type: PageEventType) => type === "visibilitychange";
 
+/** The media query behind `calm`; the page's side only. */
+export function calmQuery(): MediaQueryList | null {
+  return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+}
+
 /** The view over the page's own document. */
 function documentView(): PageView {
   return {
+    get calm() {
+      return calmQuery()?.matches ?? false;
+    },
     get hidden() {
       return document.hidden;
     },
@@ -90,6 +103,7 @@ function fedView(): PageView & {
   feed: (state: PageState, event?: PageEvent) => void;
 } {
   let state: PageState = {
+    calm: false,
     hidden: false,
     // a worker's own address until the page's first word: the query it
     // carries is the page's (the worker's URL keeps none)
@@ -98,6 +112,9 @@ function fedView(): PageView & {
   };
   const events = new EventTarget();
   return {
+    get calm() {
+      return state.calm;
+    },
     get hidden() {
       return state.hidden;
     },
@@ -152,6 +169,7 @@ export function feedPageView(
 /** The page's state now, for a worker (scene-host.ts). */
 export function pageState(): PageState {
   return {
+    calm: pageView.calm,
     hidden: pageView.hidden,
     href: pageView.href,
     onLine: pageView.onLine,

@@ -95,3 +95,35 @@
     -webkit-text-fill-color: currentColor;
   }
 }
+
+/* How the viewer came by a statement (lib/city/methods.ts): each method's
+   tone, mixed into the paper and the ink, so that it is as quiet on a dark
+   page as on a light one. Solid for the deterministic two, dashed for the
+   inferred two, so the family reads without the colour. */
+[data-method] {
+  color: color-mix(in oklab, var(--tone) 65%, var(--foreground));
+}
+
+.method-badge {
+  border-style: solid;
+  border-color: color-mix(in oklab, var(--tone) 50%, var(--background));
+  background: color-mix(in oklab, var(--tone) 7%, var(--background));
+}
+
+[data-method="taken"] {
+  --tone: oklch(0.6 0.04 257);
+}
+
+[data-method="computed"] {
+  --tone: oklch(0.6 0.11 185);
+}
+
+[data-method="detected"] {
+  --tone: oklch(0.7 0.16 75);
+  border-style: dashed;
+}
+
+[data-method="assumed"] {
+  --tone: oklch(0.6 0.2 293);
+  border-style: dashed;
+}

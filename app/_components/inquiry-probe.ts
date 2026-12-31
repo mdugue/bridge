@@ -64,6 +64,12 @@ export interface InquiryProbe {
   /** the active pick's candidates (what else its click met; none for a
    *  pick an answer made), and where it was clicked */
   candidates: () => Asked & { at: { x: number; y: number } | null };
+  /** the building an object belongs to, as a pick would outline it: what
+   *  a hover shows (hover-mark.ts). Marks nothing. */
+  buildingOf: (
+    layer: CityLayer,
+    objectIndex: number
+  ) => { key: string; subject: () => OutlineSubject };
   /** each pick's subject as outlined, in the selection's order */
   subjects: () => readonly OutlineSubject[];
   /** makes a pick the active one */
@@ -759,6 +765,10 @@ export function createInquiryProbe(deps: {
     ask,
     activate,
     candidates,
+    buildingOf: (layer, objectIndex) => ({
+      key: buildingKey(layer, objectIndex),
+      subject: () => ({ building: building(layer, objectIndex).parts }),
+    }),
     subjects: () => outlined,
     clear,
     pickAt,

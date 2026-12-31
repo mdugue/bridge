@@ -21,7 +21,10 @@ export const BootError = ({
   const network = isNetworkMessage(message);
   return (
     // (over the viewer's side panel, fixed at z-10, which stays open)
-    <Alert className="absolute inset-x-8 top-8 z-40" variant="destructive">
+    <Alert
+      className="absolute inset-x-8 top-8 z-40 w-auto"
+      variant="destructive"
+    >
       <AlertTitle>Der Stadt-Viewer konnte nicht starten</AlertTitle>
       <AlertDescription className="wrap-break-word">
         {network ? (
