@@ -6,7 +6,7 @@ never these files. Each view is a Snapshot (`<name>.json`, ADR 0018);
 `bun run shots -- --grep qa-<name>`). The link opens the view: put the
 origin of the preview or production in front (`https://…/dresden?snap=…`);
 a check's own knobs are already in its link, before `snap`. The
-sidebar's *Erweitert › Snapshot › Anwenden* takes the JSON instead.
+menu's *Mehr › Snapshot › Anwenden* takes the JSON instead.
 
 ## shore-eye
 

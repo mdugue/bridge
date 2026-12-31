@@ -32,6 +32,7 @@ import { DEG2RAD, directionOf, headingPitchOf, RAD2DEG } from "@/lib/city/pose";
 import type { CameraState, Xyz } from "@/lib/city/pose";
 import type { ModelStateJson } from "@/lib/city/snapshot";
 import { clamp } from "@/lib/city/math";
+import { CALM_DURATION } from "./camera-flight";
 import { ModelCamera } from "./model-camera";
 import type { MovementMode } from "./fps-movement";
 
@@ -96,10 +97,13 @@ const PAN_KEYS: Readonly<Record<string, [number, number]>> = {
   KeyD: [1, 0],
   ArrowRight: [1, 0],
 };
-const ZOOM_IN_KEYS = new Set(["Equal", "NumpadAdd", "BracketRight"]);
-const ZOOM_OUT_KEYS = new Set(["Minus", "NumpadSubtract", "Slash"]);
+/** + and −, by their place on a German and a US keyboard. */
+export const ZOOM_IN_KEYS = new Set(["Equal", "NumpadAdd", "BracketRight"]);
+export const ZOOM_OUT_KEYS = new Set(["Minus", "NumpadSubtract", "Slash"]);
 
 export interface ModelRigOptions {
+  /** the visitor asked for reduced motion: no dolly zoom, no glide */
+  calm?: () => boolean;
   /** the walk/fly camera: the dolly zoom moves it */
   camera: PerspectiveCamera;
   /** the perspective pose's owner (camera-pose.ts) */
@@ -304,11 +308,14 @@ export function createModelRig(opts: ModelRigOptions): ModelRig {
     dirty = true;
   };
 
+  const lasting = (seconds: number): number =>
+    opts.calm?.() ? CALM_DURATION : seconds;
+
   const glideTo = (to: ModelView, duration: number) => {
     if (!view) {
       return;
     }
-    glide = { from: view, to, t: 0, duration };
+    glide = { from: view, to, t: 0, duration: lasting(duration) };
   };
 
   const cancelGlide = () => {
@@ -774,7 +781,7 @@ export function createModelRig(opts: ModelRigOptions): ModelRig {
           return;
         }
         case "entering": {
-          phase.t = Math.min(phase.t + dt / ENTER_S, 1);
+          phase.t = Math.min(phase.t + dt / lasting(ENTER_S), 1);
           if (view) {
             applyFrame(phase.from, phase.lookDistance, view, phase.t);
           }
@@ -786,7 +793,7 @@ export function createModelRig(opts: ModelRigOptions): ModelRig {
           return;
         }
         case "leaving": {
-          phase.t = Math.max(phase.t - dt / LEAVE_S, 0);
+          phase.t = Math.max(phase.t - dt / lasting(LEAVE_S), 0);
           if (view) {
             applyFrame(phase.to, phase.to.lookDistance, view, phase.t);
           }

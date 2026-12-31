@@ -2,16 +2,8 @@ import { cn } from "cn";
 import { METHOD_ORDER, METHODS } from "@/lib/city/methods";
 import type { Method } from "@/lib/city/methods";
 
-/** Each method's colours: solid for the deterministic two, dashed for the
- *  inferred two, so the family reads without the colour. */
-const TONE: Record<Method, string> = {
-  taken: "border-slate-300 bg-slate-50 text-slate-600",
-  computed: "border-teal-300 bg-teal-50 text-teal-800",
-  detected: "border-dashed border-amber-400 bg-amber-50 text-amber-800",
-  assumed: "border-dashed border-violet-300 bg-violet-50 text-violet-700",
-};
-
-/** The badge saying how the viewer came by a statement (lib/city/methods.ts). */
+/** The badge saying how the viewer came by a statement (lib/city/methods.ts);
+ *  its colours are ui.css's, by `data-method`. */
 export const MethodBadge = ({
   method,
   className,
@@ -23,8 +15,7 @@ export const MethodBadge = ({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-px text-[9px] leading-tight font-semibold tracking-[0.02em] whitespace-nowrap",
-        TONE[method],
+        "method-badge inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-px text-[9px] leading-tight font-semibold tracking-[0.02em] whitespace-nowrap",
         className
       )}
       data-method={method}
@@ -43,10 +34,7 @@ export const MethodMark = ({ method }: { method: Method }) => {
   const info = METHODS[method];
   return (
     <span
-      className={cn(
-        "ml-1.5 text-[11px] font-bold",
-        method === "detected" ? "text-amber-600" : "text-violet-600"
-      )}
+      className="ml-1.5 text-[11px] font-bold"
       data-method={method}
       title={`${info.label}: ${info.meaning}`}
     >

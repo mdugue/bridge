@@ -51,7 +51,7 @@ export const GpuFailureCard = ({
             Dein Gerät hat dem Browser den Grafikspeicher entzogen – für die
             Stadt in dieser Ansicht war nicht genug frei. „Leichter weiter“ lädt
             sie mit weniger Details neu, dort, wo du gerade warst – zurück zur
-            vollen Qualität geht es unter Erweitert › Qualität.
+            vollen Qualität geht es unter Mehr › Qualität und Statistik.
           </CardDescription>
         </CardHeader>
         <CardContent>

@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+import { cn } from "cn";
 import { arrivalHref, placementOf, siteHolding } from "@/lib/city/geolocation";
 import { EYE_HEIGHT } from "@/lib/city/pose";
+import { HUD_GLASS } from "./hud-glass";
 import { useOtherSites, useSite } from "./site-context";
 import type { CityWalkHandle } from "./scene-client";
 import {
@@ -129,7 +131,10 @@ export const LocateMessage = ({ message }: { message: string | null }) => {
   return (
     <output
       aria-live="polite"
-      className="pointer-events-none absolute top-24 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-xl bg-hud/90 px-3 py-1 text-center text-[11px] text-hud-foreground shadow-lg backdrop-blur-lg"
+      className={cn(
+        "pointer-events-none absolute top-24 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-xl px-3 py-1 text-center text-[11px]",
+        HUD_GLASS
+      )}
     >
       {message}
     </output>

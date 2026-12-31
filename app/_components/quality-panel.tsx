@@ -4,10 +4,10 @@ import { SHADOW_RINGS } from "@/lib/city/shadow-rings";
 import { RotateCcwIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { SECTION_LABEL } from "@/components/ui/sidebar";
 import { MAX_SAFETY } from "@/lib/city/gpu-safety";
 import type { SafetyStanding } from "@/lib/city/gpu-safety";
 import { currentSafetyStanding } from "./gpu-safety";
+import { PanelNote } from "./panel-section";
 import {
   pixelRatioFor,
   shadowMapSizeFor,
@@ -112,26 +112,7 @@ export const QualityPanel = ({
   const cache = tileCacheBytesFor(budget.tier, budget.safety).max;
   const note = standingNote(standing);
   return (
-    <section
-      aria-label="Qualität"
-      className="flex flex-col gap-2 border-t px-4 pt-3 pb-3.5"
-    >
-      <div className="flex items-center justify-between">
-        <span className={SECTION_LABEL}>Qualität</span>
-        {resettable && (
-          <Button
-            disabled={state === "leaving"}
-            onClick={reset}
-            size="xs"
-            title="Lädt die Seite mit allen Details neu, dort, wo du gerade bist. Fällt die Grafik wieder aus, geht es wieder eine Stufe leichter weiter."
-            type="button"
-            variant="outline"
-          >
-            <RotateCcwIcon data-icon="inline-start" />
-            Volle Qualität
-          </Button>
-        )}
-      </div>
+    <section aria-label="Qualität" className="flex flex-col gap-2">
       <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-muted-foreground text-xs">
         <span>Stufe</span>
         <span className="font-medium text-foreground" data-safety={level}>
@@ -150,7 +131,21 @@ export const QualityPanel = ({
         <span>Kachelspeicher</span>
         <span className="font-mono tabular-nums">bis {bytesLabel(cache)}</span>
       </div>
-      <p className="text-[11px] text-muted-foreground leading-snug">{note}</p>
+      <PanelNote>{note}</PanelNote>
+      {resettable && (
+        <Button
+          className="self-start"
+          disabled={state === "leaving"}
+          onClick={reset}
+          size="sm"
+          title="Lädt die Seite mit allen Details neu, dort, wo du gerade bist. Fällt die Grafik wieder aus, geht es wieder eine Stufe leichter weiter."
+          type="button"
+          variant="outline"
+        >
+          <RotateCcwIcon data-icon="inline-start" />
+          Volle Qualität
+        </Button>
+      )}
       {state === "leaving" && (
         <p className="text-[11px] text-muted-foreground">Lädt neu …</p>
       )}

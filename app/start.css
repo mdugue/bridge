@@ -3,8 +3,7 @@
    that sit on it as white sheets. */
 
 .start-paper {
-  background: color-mix(in oklch, var(--background) 93%, oklch(0.9 0.03 80));
-  --start-paper: color-mix(in oklch, var(--background) 93%, oklch(0.9 0.03 80));
+  background: var(--paper);
 }
 
 .start-hero-map {
@@ -14,12 +13,12 @@
 
 .start-hero-veil {
   background:
-    linear-gradient(to top, var(--start-paper) 0%, transparent 40%),
+    linear-gradient(to top, var(--paper) 0%, transparent 40%),
     linear-gradient(
       to right,
-      var(--start-paper) 0%,
-      color-mix(in oklch, var(--start-paper) 88%, transparent) 40%,
-      color-mix(in oklch, var(--start-paper) 25%, transparent) 75%,
+      var(--paper) 0%,
+      color-mix(in oklab, var(--paper) 88%, transparent) 40%,
+      color-mix(in oklab, var(--paper) 25%, transparent) 75%,
       transparent 100%
     );
 }
@@ -27,8 +26,8 @@
 @media (max-width: 640px) {
   .start-hero-veil {
     background:
-      linear-gradient(to top, var(--start-paper) 0%, transparent 30%),
-      color-mix(in oklch, var(--start-paper) 82%, transparent);
+      linear-gradient(to top, var(--paper) 0%, transparent 30%),
+      color-mix(in oklab, var(--paper) 82%, transparent);
   }
 }
 
