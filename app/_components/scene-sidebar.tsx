@@ -87,7 +87,7 @@ import { useSite } from "./site-context";
 /**
  * The settings panel (ADR 0071), by what you came to do:
  *
- *  - **Erkunden**: where you can go. The map, the places (vantages and
+ *  - **Karte**: where you can go. The map, the places (vantages and
  *    landmarks as one list), the walks; in Modell its *Projektion* first.
  *  - **Darstellung**: what the city looks like. Sun and time, the picture
  *    style, the traffic's data; folded, the fine settings and the shadow
@@ -396,7 +396,7 @@ export interface SceneSidebarProps {
    * not be stored.
    */
   onResetQuality: () => boolean;
-  /** a walk from the Erkunden panel: its first stop (walk-player.tsx) */
+  /** a walk from the Karte tab: its first stop (walk-player.tsx) */
   onStartWalk: (walk: Walk) => void;
   onTab: (tab: SceneTabId) => void;
   onTeleport: (epsgX: number, epsgY: number) => void;
@@ -427,7 +427,7 @@ export interface SceneSidebarProps {
   previewSun: (day: Date, minutes: number) => void;
 }
 
-/** *Erkunden*: where you can go. */
+/** *Karte*: where you can go. */
 const ExploreTab = (props: SceneSidebarProps) => {
   const { handleRef } = props;
   const site = useSite();
@@ -701,7 +701,7 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
       // the nameplate keeps clear of it (nameplate-ask.ts)
       data-scene-cover={isMobile || open ? "" : undefined}
       description="Karte, Orte, Licht, Bildstil und Werkzeuge der Szene."
-      title="Menü"
+      title="Erkunden"
     >
       <SidebarHeader className="flex-row items-center justify-between gap-2 pt-3.5 pr-2 pb-2.5 pl-4">
         <div className="flex min-w-0 flex-1 items-baseline justify-between gap-3 pr-2">
@@ -715,10 +715,10 @@ export const SceneSidebar = (props: SceneSidebarProps) => {
             Andere Stadt
           </Link>
         </div>
-        {/* (on a desktop the rail's *Menü* beside the panel closes it) */}
+        {/* (on a desktop the rail's *Erkunden* beside the panel closes it) */}
         {isMobile && (
           <Button
-            aria-label="Menü schließen"
+            aria-label="Schließen"
             onClick={() => setOpenMobile(false)}
             size="icon-lg"
             variant="ghost"

@@ -76,7 +76,7 @@ const VoicePicker = dynamic(
 
 /**
  * Erzählte Spaziergänge in the viewer (lib/city/walks.ts, ADR 0055): the
- * Erkunden panel's list, and the card that tells a stop while the scene
+ * Karte tab's list, and the card that tells a stop while the scene
  * shows it. The narration is Claude's and says so on every stop; each
  * claim it rests on links its source.
  */
@@ -159,7 +159,7 @@ function useWalks(): Walk[] {
   return walks?.url === url ? walks.walks : [];
 }
 
-/** The Erkunden panel's section: one row per walk. Nothing without walks. */
+/** The Karte tab's section: one row per walk. Nothing without walks. */
 export const WalksList = ({
   disabled,
   onStart,

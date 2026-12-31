@@ -9,7 +9,7 @@
 import {
   BoxIcon,
   LocateFixedIcon,
-  MenuIcon,
+  MapIcon,
   MessageCircleQuestionIcon,
   MinusIcon,
   NavigationIcon,
@@ -28,7 +28,7 @@ import type { useLiveMode } from "./live-mode";
 import type { useLocateMe } from "./locate-button";
 import { useSceneStatus } from "./scene-status";
 
-/** The top end: *Menü* from the first moment, the rest with the scene. */
+/** The top end: *Erkunden* from the first moment, the rest with the scene. */
 export const MenuRail = ({
   asking,
   onAsk,
@@ -43,19 +43,19 @@ export const MenuRail = ({
   const { isMobile, open, openMobile, toggleSidebar } = useSidebar();
   return (
     <Rail end="top">
-      {/* In a short window's row *Menü* keeps the corner, so the press that
-          opens the panel and the one that closes it are in one place. */}
+      {/* In a short window's row *Erkunden* keeps the corner, so the press
+          that opens the panel and the one that closes it are in one place. */}
       <RailGroup
         className={
           open && !isMobile
             ? "landscape-short:flex-col"
             : "landscape-short:flex-row-reverse"
         }
-        label="Menü und Fragen"
+        label="Erkunden und Fragen"
       >
         <RailButton
-          icon={MenuIcon}
-          label="Menü"
+          icon={MapIcon}
+          label="Erkunden"
           onPress={toggleSidebar}
           pressed={isMobile ? openMobile : open}
           title="Karte, Orte, Licht, Bildstil und Werkzeuge (⌘B)"

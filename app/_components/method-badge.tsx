@@ -5,10 +5,14 @@ import type { Method } from "@/lib/city/methods";
 /** Each method's colours: solid for the deterministic two, dashed for the
  *  inferred two, so the family reads without the colour. */
 const TONE: Record<Method, string> = {
-  taken: "border-slate-300 bg-slate-50 text-slate-600",
-  computed: "border-teal-300 bg-teal-50 text-teal-800",
-  detected: "border-dashed border-amber-400 bg-amber-50 text-amber-800",
-  assumed: "border-dashed border-violet-300 bg-violet-50 text-violet-700",
+  taken:
+    "border-slate-300 bg-slate-50 text-slate-600 dark:border-slate-600 dark:bg-slate-400/10 dark:text-slate-300",
+  computed:
+    "border-teal-300 bg-teal-50 text-teal-800 dark:border-teal-700 dark:bg-teal-400/10 dark:text-teal-300",
+  detected:
+    "border-dashed border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-400/10 dark:text-amber-300",
+  assumed:
+    "border-dashed border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-600 dark:bg-violet-400/10 dark:text-violet-300",
 };
 
 /** The badge saying how the viewer came by a statement (lib/city/methods.ts). */
@@ -45,7 +49,9 @@ export const MethodMark = ({ method }: { method: Method }) => {
     <span
       className={cn(
         "ml-1.5 text-[11px] font-bold",
-        method === "detected" ? "text-amber-600" : "text-violet-600"
+        method === "detected"
+          ? "text-amber-600 dark:text-amber-400"
+          : "text-violet-600 dark:text-violet-400"
       )}
       data-method={method}
       title={`${info.label}: ${info.meaning}`}

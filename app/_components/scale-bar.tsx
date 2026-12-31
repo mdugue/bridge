@@ -51,7 +51,7 @@ export const ScaleBar = ({
             {bar.labels[2]}
           </text>
         </g>
-        <g stroke="white" strokeWidth={1}>
+        <g stroke="currentColor" strokeWidth={1}>
           <rect fill="white" height={6} width={quarter} x={0.5} y={14.5} />
           <rect
             fill="black"
@@ -69,9 +69,9 @@ export const ScaleBar = ({
           />
         </g>
       </svg>
-      <figcaption className="font-mono text-[10px] text-white/75 leading-none tabular-nums">
+      <figcaption className="font-mono text-[10px] text-hud-foreground/75 leading-none tabular-nums">
         {scaleLabel(scale)}
-        <span className="text-white/55"> · bei 96 dpi</span>
+        <span className="text-hud-foreground/60"> · bei 96 dpi</span>
       </figcaption>
     </figure>
   );

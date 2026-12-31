@@ -510,11 +510,20 @@ async function closeMenu(target: Page): Promise<void> {
 }
 
 async function turnMenu(target: Page, open: boolean): Promise<void> {
-  const toggle = target.getByRole("button", { name: "Menü", exact: true });
+  const toggle = target.getByRole("button", { name: "Erkunden", exact: true });
   if ((await toggle.getAttribute("aria-pressed")) !== String(open)) {
     await toggle.click();
   }
 }
+
+test("a device set to dark gets dark pages", async ({ page }) => {
+  const paper = async () =>
+    await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.goto("/");
+  const light = await paper();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(paper).not.toBe(light);
+});
 
 test("the start page leads to a city", async ({ page }) => {
   const errors = watchErrors(page);
@@ -910,7 +919,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     const expectedY = maxY - (maxY - minY) / 4;
 
     // The menu starts closed so the first frame is unobstructed; the
-    // minimap lives in its Erkunden tab.
+    // minimap lives in its Karte tab.
     await openMenu(page);
     const minimap = page.getByTestId("minimap");
     const minimapBox = await minimap.boundingBox();
@@ -1146,7 +1155,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
   });
 
   test("the menu's tabs reach every group of controls", async () => {
-    // Erkunden holds the map and the places, Darstellung the sun, the
+    // Karte holds the map and the places, Darstellung the sun, the
     // picture style, the layers and the fog, Mehr what one takes along, the
     // tools and the counters; what is rarely needed is folded.
     await withFramesHeld(page, async () => {
@@ -1275,7 +1284,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     // re-assign it, so the whole loop has to work from the UI alone.
     await withFramesHeld(page, async () => {
       await openMenu(page);
-      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await page.getByRole("tab", { name: "Karte" }).click();
       const save = page.getByRole("button", { name: "Aktuelle Sicht merken" });
       await expect(save).toBeVisible({ timeout: slow(15_000) });
       await save.click();
@@ -1301,7 +1310,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
     );
     await withFramesHeld(page, async () => {
       await openMenu(page);
-      await page.getByRole("tab", { name: "Erkunden" }).click();
+      await page.getByRole("tab", { name: "Karte" }).click();
       const walks = page.getByRole("region", { name: "Spaziergänge" });
       await expect(walks).toBeVisible({ timeout: slow(15_000) });
       await walks.locator('[data-walk="augusts-buehne"]').click();
@@ -2863,7 +2872,7 @@ test.describe("mobile", { tag: "@phone" }, () => {
       // Touch chrome instead of keyboard hints. The start view is aerial:
       // two fingers and the height slider; the joystick is for walking.
       await expect(
-        phonePage.getByRole("button", { name: "Menü", exact: true })
+        phonePage.getByRole("button", { name: "Erkunden", exact: true })
       ).toBeVisible();
       await expect(phonePage.getByTestId("height-slider")).toBeVisible();
       await expect(phonePage.getByTestId("joystick")).toHaveCount(0);
@@ -3067,8 +3076,10 @@ test.describe("mobile", { tag: "@phone" }, () => {
 
     // The menu comes in as a sheet.
     await withFramesHeld(phonePage, async () => {
-      await phonePage.getByRole("button", { name: "Menü", exact: true }).tap();
-      // The Erkunden tab is what a drawer opens on; the tabbed structure
+      await phonePage
+        .getByRole("button", { name: "Erkunden", exact: true })
+        .tap();
+      // The Karte tab is what a drawer opens on; the tabbed structure
       // itself is asserted on the desktop page, which is already booted.
       await expect(phonePage.getByRole("region", { name: "Orte" })).toBeVisible(
         {

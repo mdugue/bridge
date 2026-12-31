@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { stagesDoneLabel, streamingTitle } from "@/lib/city/load-stages";
 import type { LoadStageState } from "@/lib/city/load-stages";
+import { HUD_GLASS } from "./hud-glass";
 
 /**
  * "Erster Frame" — the loading screen at pill size, pinned to the top of the
@@ -18,7 +19,7 @@ import type { LoadStageState } from "@/lib/city/load-stages";
 
 /** The two ends of a segment, as the HUD's own foreground token. */
 const FILLED = "var(--hud-foreground)";
-const EMPTY = "rgb(255 255 255 / 0.18)";
+const EMPTY = "color-mix(in oklab, var(--hud-foreground) 18%, transparent)";
 /** What is still loading fills in the scene's progress ink (load-veil.ts). */
 const LOADING = "var(--load-ink)";
 
@@ -40,7 +41,7 @@ const StackGlyph = ({ plates }: { plates: LoadStageState[] }) => {
   // are enough, dimmed while their layer has not landed.
   const bars = plates.slice(0, 3);
   return (
-    <span aria-hidden className="relative flex flex-col gap-0.5">
+    <span aria-hidden className="flex flex-col gap-0.5">
       {bars.map((stage) => (
         <span
           className="h-1.25 w-3 rounded-xs transition-opacity duration-500"
@@ -101,13 +102,13 @@ const StreamingHint = ({ busy }: { busy: boolean }) => {
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute top-4 left-1/2 z-20 landscape-short:top-16 flex h-7 -translate-x-1/2 items-center gap-2 rounded-full px-3 text-[11px] text-hud-foreground transition-opacity duration-400",
+        "pointer-events-none absolute top-4 left-1/2 z-20 landscape-short:top-16 flex h-7 -translate-x-1/2 items-center gap-2 rounded-full px-3 text-[11px] transition-opacity duration-400",
+        HUD_GLASS,
         shown ? "opacity-100" : "opacity-0"
       )}
     >
-      <span className="absolute inset-0 rounded-full bg-hud/70 backdrop-blur-lg" />
-      <span className="relative size-1.5 animate-pulse rounded-full bg-hud-foreground" />
-      <span className="relative">Umgebung lädt</span>
+      <span className="size-1.5 animate-pulse rounded-full bg-hud-foreground" />
+      Umgebung lädt
     </div>
   );
 };
@@ -158,27 +159,23 @@ export const StreamPill = ({
   return (
     <div
       className={cn(
-        "pointer-events-none absolute top-4 left-1/2 z-20 landscape-short:top-16 flex h-9 -translate-x-1/2 items-center gap-3 rounded-full pr-3.5 pl-3 text-hud-foreground transition-opacity duration-400",
+        "pointer-events-none absolute top-4 left-1/2 z-20 landscape-short:top-16 flex h-9 -translate-x-1/2 items-center gap-3 rounded-full pr-3.5 pl-3 transition-opacity duration-400",
+        HUD_GLASS,
         phase === "leaving" && "opacity-0"
       )}
     >
-      <span className="absolute inset-0 rounded-full bg-hud/85 shadow-lg backdrop-blur-lg" />
-
       <StackGlyph plates={stages.filter((stage) => stage.plate)} />
       {/* Only the stage name is announced: the segments carry no text and the
           counter beside them would otherwise repeat it. */}
-      <output
-        aria-live="polite"
-        className="relative font-medium text-xs leading-none"
-      >
+      <output aria-live="polite" className="font-medium text-xs leading-none">
         {streamingTitle(stages)}
       </output>
-      <span className="relative flex gap-0.75">
+      <span className="flex gap-0.75">
         {stages.map((stage) => (
           <Segment key={stage.id} stage={stage} />
         ))}
       </span>
-      <span className="relative font-mono text-[11px] leading-none tabular-nums opacity-65">
+      <span className="font-mono text-[11px] leading-none tabular-nums opacity-65">
         {stagesDoneLabel(stages)}
       </span>
     </div>

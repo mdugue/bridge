@@ -16,7 +16,7 @@ built with: the city's map in the viewer's ground colours, its Land, the
 area it covers and how many viewpoints it has. A card opens that city's
 viewer, which has an address of its own — `/dresden`, `/leipzig`, … — so a
 link or bookmark leads straight into it. Inside the viewer, *Andere Stadt*
-("another city") beside the city's name at the top of the menu leads back to the start page. The start page also links to the
+("another city") beside the city's name at the top of *Erkunden* leads back to the start page. The start page also links to the
 knowledge base (`/wissen`).
 
 Above the cards, *Sortieren* ("sort") orders them. *Empfohlen*
@@ -52,7 +52,7 @@ clay, grey and lined with contours, until the line has reached it. When
 nothing is left to come, the line runs out to the horizon and the colours
 follow.
 
-While the city loads you can already open the *Menü* at the top right and
+While the city loads you can already open *Erkunden* ("explore") at the top right and
 pick a place, click a spot on the map or apply a snapshot: the load starts
 over at that place (the loading screen names it as *Start*), so you arrive
 there instead of at the usual start and then travel. The sun, the time and
@@ -84,7 +84,7 @@ of stays under the pointer or the finger.
 | `N`, a click on the **compass** | turn north |
 | `Backspace`, *Zurück* ("back") | to the previous view, before the last jump |
 | `1` – `9` | glide to the first to ninth place |
-| Click on the minimap (in the menu) | glide there (on foot you land standing; flying, at the same height) |
+| Click on the minimap (under *Erkunden*) | glide there (on foot you land standing; flying, at the same height) |
 | *Standort* | jump to where you really are |
 | `I` | ask what stands under the mouse pointer (immersive: at the centre) |
 | `R` | demolish the building under the mouse pointer (immersive: at the centre) |
@@ -131,12 +131,17 @@ the operating system there is no run-out, no glide and no circling: the view
 stands where it was going.
 
 At the right stands a **rail** with every button, each with its name under
-the icon. At the top what opens something: *Menü* and *Fragen* ("ask",
+the icon; on a phone or tablet the icon stands alone, to leave more of the
+city in view. At the top what opens something: *Erkunden* ("explore", the
+folded map) and *Fragen* ("ask", the speech bubble,
 [Frag die Stadt](#frag-die-stadt)). At the bottom what moves the view: *Zurück* (once there is a previous view), *Standort*,
 *Live*, *Fliegen* and *Modell*, the compass, whose needle points north,
 and on a computer *Näher* and *Weiter* ("closer", "farther"). On a phone
 held sideways and in a low window it lies flat, and its lower part makes
-room while the menu is open.
+room while *Erkunden* is open.
+
+The controls are light or dark as your device is set; over a city at night
+the buttons are always dark.
 
 *Standort* ("location") asks the browser where you
 are and puts you down there at eye height, on foot. On a phone with a
@@ -166,7 +171,7 @@ height slider or two fingers apart and together take you higher or lower.
 
 A line at the bottom shows the essential controls of the view you are in
 until you dismiss it with *Verstanden* (once each on foot, flying and in
-Modell); the full table stays available in the menu under *Mehr ›
+Modell); the full table stays available under *Erkunden › Mehr ›
 Steuerung*.
 
 ## Modell: the city as a planner draws it
@@ -202,7 +207,7 @@ round length in black and white segments, with the scale under it
 in the rail shows north in the picture, between two quarter-turn buttons; a
 click on it turns north up. The minimap draws the ground the picture shows.
 
-In Modell, *Erkunden* in the menu opens with **Projektion**: the views,
+In Modell, *Erkunden* opens with **Projektion**: the views,
 each on a card with the cube it draws:
 
 | View | What it is |
@@ -238,7 +243,7 @@ for it. Depth of field, the warm/cool grade and the vignette rest while
 Modell is on, the distance haze opens, and the sky gives way to the
 style's paper.
 
-**Bild speichern** ("save picture", in the menu under *Mehr*) saves the
+**Bild speichern** ("save picture", under *Erkunden › Mehr*) saves the
 current view as a PNG with a legend strip under it: north arrow, scale
 bar, the view and the scale the picture has when printed at 300 dpi, date
 and time, and the data sources' credits (their licences ask for them). In
@@ -403,7 +408,7 @@ language model searches
 what the city model knows — the buildings' names, addresses, use and
 height, the landmarks with what Wikidata says of them —, flies the view
 to the place, sets the time, picture style, way of seeing, a data
-layer or a control in the menu where it helps — with the same controls you
+layer or a control under *Erkunden* where it helps — with the same controls you
 use, seeing what you changed on them since the last question — and
 answers in a few sentences with its source. Where it changed something,
 a notice at the top says so, and *Zurück zu meiner Ansicht* (back to
@@ -474,14 +479,14 @@ the view stays where it is. "What is that up ahead?" asks the city model
 what stands at the centre of the view (in Modell: where it is aligned)
 and opens its card.
 
-## The menu
+## Erkunden ("Explore")
 
-*Menü* at the top of the rail opens a panel beside it with three tabs:
-*Erkunden* (where to go), *Darstellung* (how the city looks) and *Mehr*
+*Erkunden* at the top of the rail opens a panel beside it with three tabs:
+*Karte* ("map": where to go), *Darstellung* (how the city looks) and *Mehr*
 (what you take along, bring along and look up). It is closed at the start;
 on a phone it comes in from the right as a sheet over the picture.
 
-### Erkunden ("Explore")
+### Karte ("Map")
 
 - **Minimap** — the whole area from above, with the land-use colours, the
   bridges and the footprints of the buildings currently loaded. Your position and view
@@ -811,7 +816,7 @@ by itself after a few days, one step every three days. If the graphics
 fail again at the lightest step, a card says *Die Grafik ist
 ausgefallen* ("the graphics failed") and offers *Leichter weiter* ("go on
 lighter": a step lighter, back where you stood) and *Neu laden*
-("reload"). Which step is in force is shown in the menu under
+("reload"). Which step is in force is shown under *Erkunden*,
 *Mehr › Qualität und Statistik*, which also goes straight back to full detail. A
 phone may also take the graphics away from a page that sat
 in the background for a while; then the viewer simply reloads at the same
@@ -839,7 +844,7 @@ device and these numbers — never your location
 or where in the city you were, no name, no IP address and no cookie. If
 your browser sends *Global Privacy Control*, nothing is sent, and the
 switch on the privacy page (*Datenschutz*, linked at the
-foot of every page and of the menu) turns the reports off for your
+foot of every page and of *Erkunden*) turns the reports off for your
 browser at once. That page also says who runs the site, where the reports
 are kept and for how long. Without the tracker set up, the card offers the
 record to copy instead.

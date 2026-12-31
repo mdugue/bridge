@@ -777,7 +777,7 @@ export interface SceneApp {
    *  names one: the inquiry card's source lines. */
   provenanceUrl: string | null;
   /** The site's walks (lib/city/walks.ts), when the tileset names them:
-   *  the Erkunden panel's Spaziergänge. */
+   *  the Karte tab's Spaziergänge. */
   walksUrl: string | null;
   /** Frag die Stadt's answers told ahead (lib/city/konserve.ts), when the
    *  tileset names them. */

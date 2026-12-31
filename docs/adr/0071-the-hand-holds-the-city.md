@@ -40,20 +40,27 @@ sidebar covered a quarter of the first picture.
    seen from above, a building taken away, from the row under its title.
    Every jump can be taken back (*Zurück*).
 7. **One rail.** Everything that is pressed stands in one rail at the
-   right: at its top what opens something (*Menü*, *Fragen*), at its
-   bottom what moves the view (*Zurück*, *Standort*, *Live*, *Fliegen*,
+   right: at its top what opens something (*Erkunden*, *Fragen*), at
+   its bottom what moves the view (*Zurück*, *Standort*, *Live*, *Fliegen*,
    *Modell*, the compass, *Näher*, *Weiter*), the same buttons in every
    view as far as they apply. It does not fold, and no switch of the view
    stands anywhere else. Searching has no button of its own: the field
-   over *Orte* in the menu, *Fragen*, and `⌘K` for both at a keyboard.
+   over *Orte* in the panel, *Fragen*, and `⌘K` for both at a keyboard.
+   Under a finger the icons stand alone, their words left to a screen
+   reader: on a small screen the rail covers the most.
 8. **The panel is closed at the start** and opens beside the rail (in a
    window too low for both, the rail's lower end gives way to it). It holds
    what one chooses or reads, in three tabs by purpose: where to
-   (*Erkunden*), how it looks (*Darstellung*), and the rest (*Mehr*).
+   (*Karte*), how it looks (*Darstellung*), and the rest (*Mehr*).
 9. **A phone shows what the mode needs,** at the left foot: the stick on
    foot (pushed past its rim it runs), the height slider in the air, since
    straight up and down is the one way no gesture goes. No *Näher* and
    *Weiter* where two fingers do it.
+10. **One material, light and dark.** What floats over the city is thin
+    glass (`hud-glass.ts`) in the panel's own paper: light or dark as the
+    device asks (`prefers-color-scheme`, `theme-dark` in `globals.css`),
+    and dark over a night in both, where a light pane would glare. A
+    pressed button is a shade of the glass, not a white block.
 
 ## Consequences
 

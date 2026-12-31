@@ -102,7 +102,7 @@ wirklich stehen, mit gemessener Höhe, Krone und Stamm, einer Kronenform,
 die der Art folgt, und dem Jahr der Art: wann sie austreibt, wie sie sich
 im Herbst färbt und wann sie kahl ist.
 Aus derselben Quelle kommen zwei Verkehrsdatensätze, die der Viewer als
-**zuschaltbare Datenebenen** zeigt (im Menü unter *Darstellung* →
+**zuschaltbare Datenebenen** zeigt (unter *Erkunden* → *Darstellung* →
 *Verkehr und Daten*; beim Start aus): die gezählten Kraftfahrzeuge je
 Straßenabschnitt und die Rad-Dauerzählstellen, deren Zählwerte der Browser
 live bei der Stadt abruft.
@@ -344,7 +344,7 @@ eingecheckt ist, weil der Build-Schritt ihn direkt liest. Siehe
 |---|---|
 | **Steht für** | Welcher Anteil der Fahrzeuge eines Tages in welcher Stunde fährt, je für Werktag, Samstag und Sonntag. |
 | **Wie erhoben** | Gemessen von den Infrarotdetektoren Hamburgs an 38 innerstädtischen Hauptstraßen, stündlich, im September 2026: je Zählstelle die vollständigen Tage auf eins normiert und gemittelt, dann über die Zählstellen. Dresden veröffentlicht nur Tageswerte; die Form der Hauptstraßen einer deutschen Großstadt steht für ihre Stunden. |
-| **Hier genutzt für** | Die Uhrzeit der Datenebene *Kfz-Verkehr*: Farbe, Größe und Licht eines Stroms folgen der Tageszahl seiner Straße mal dem Anteil der eingestellten Stunde. Das Menü nennt die Stunde und wie viel los ist. |
+| **Hier genutzt für** | Die Uhrzeit der Datenebene *Kfz-Verkehr*: Farbe, Größe und Licht eines Stroms folgen der Tageszahl seiner Straße mal dem Anteil der eingestellten Stunde. *Erkunden* nennt die Stunde und wie viel los ist. |
 | **Stärken** | Gemessen, städtisch, mit Werktag, Samstag und Sonntag. |
 | **Schwächen** | Eine Kurve für alle Straßen und aus einer anderen Stadt; Feiertage zählen als Werktage; ein Monat, keine Jahreszeiten. |
 | **Download und Lizenz** | Hamburgs Urban Data Platform (SensorThings, `iot.hamburg.de`, `HH_STA_Verkehrsdaten_Kfz_Infrarotdetektoren`), einmal ausgewertet; die Werte stehen in `lib/city/traffic-hours.ts`. Lizenz `dl-de/by-2-0`, Vermerk „Freie und Hansestadt Hamburg“. |
@@ -376,7 +376,7 @@ eingecheckt ist, weil der Build-Schritt ihn direkt liest. Siehe
 | **Steht für** | Die automatischen Zählstellen der Stadt für den Radverkehr — im Gebiet 35, etwa auf der Albert- und der Waldschlößchenbrücke und am Elberadweg. |
 | **Wie erhoben** | Messschwellen oder Sensoren im Radweg zählen jedes Rad und seine Richtung und melden die Summe jeder Stunde. |
 | **Aktualisierung** | Stündlich, wenige Minuten nach der vollen Stunde. |
-| **Hier genutzt für** | Die Datenebene *Radverkehr (live)*: Der Browser fragt die Zählwerte beim Einschalten und dann alle fünf Minuten direkt bei der Stadt ab. Je Zählstelle stehen zwei Glassäulen beidseits der Straße, eine je Richtung (türkis, lila), so hoch wie die Wurzel der Räder der letzten Stunde, mit Lichtringen, die umso schneller aufsteigen, je mehr Räder fuhren; meldet eine Zählstelle seit drei Stunden nichts, wird sie grau. Im Menü stehen die Zahlen, ein Klick fliegt hin. |
+| **Hier genutzt für** | Die Datenebene *Radverkehr (live)*: Der Browser fragt die Zählwerte beim Einschalten und dann alle fünf Minuten direkt bei der Stadt ab. Je Zählstelle stehen zwei Glassäulen beidseits der Straße, eine je Richtung (türkis, lila), so hoch wie die Wurzel der Räder der letzten Stunde, mit Lichtringen, die umso schneller aufsteigen, je mehr Räder fuhren; meldet eine Zählstelle seit drei Stunden nichts, wird sie grau. Unter *Erkunden* stehen die Zahlen, ein Klick fliegt hin. |
 | **Stärken** | Aktuell, gemessen, je Richtung. |
 | **Schwächen** | Nur wenige Punkte; zeigt nicht, wo dazwischen gefahren wird. Ist der Dienst der Stadt nicht erreichbar, bleiben die letzten Werte stehen. |
 | **Download und Lizenz** | Derselbe WFS, Ebene `cls:L1781` („aktuelle Zählwerte“; die ganze Stundenreihe seit 2017 ist `cls:L1780`). Lizenz `dl-de/by-2-0`, Vermerk „Landeshauptstadt Dresden“. |

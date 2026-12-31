@@ -1,5 +1,6 @@
 "use client";
 
+import { XIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "cn";
 import { HUD_GLASS } from "./hud-glass";
@@ -199,10 +200,12 @@ export const ControlHintBar = ({
   return (
     <div
       className={cn(
-        "pointer-events-none absolute bottom-4 z-10 flex justify-center landscape-short:top-4 landscape-short:right-36 landscape-short:bottom-auto landscape-short:left-4 landscape-short:justify-start",
+        // (peer: on a phone what stands at the foot rises above it)
+        "peer/hints pointer-events-none absolute bottom-4 z-10 flex justify-center landscape-short:top-4 landscape-short:right-36 landscape-short:bottom-auto landscape-short:left-4 landscape-short:justify-start",
         // beside the rail, which on a phone ends above the bar
         coarse ? "inset-x-3" : "inset-x-20"
       )}
+      data-hints=""
       data-testid="control-hints"
     >
       <div
@@ -216,7 +219,7 @@ export const ControlHintBar = ({
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 sm:gap-x-4">
           {hints.map((hint) => (
             <span className="flex items-center gap-1.5" key={hint.key}>
-              <span className="inline-flex h-5 items-center whitespace-nowrap rounded-sm bg-white/15 px-1.5 font-medium text-[10px] leading-none sm:text-[11px]">
+              <span className="inline-flex h-5 items-center whitespace-nowrap rounded-sm bg-hud-foreground/8 px-1.5 font-medium text-[10px] leading-none sm:text-[11px]">
                 {hint.key}
               </span>
               {hint.action}
@@ -224,11 +227,12 @@ export const ControlHintBar = ({
           ))}
         </div>
         <button
-          className="-my-2 shrink-0 self-stretch whitespace-nowrap rounded-r-2xl border-white/15 border-l px-3.5 font-medium text-hud-foreground/75 hover:bg-white/10 hover:text-hud-foreground"
+          className="-my-2 shrink-0 self-stretch whitespace-nowrap rounded-r-2xl border-hud-foreground/10 border-l px-3.5 font-medium text-hud-foreground/75 hover:bg-hud-foreground/8 hover:text-hud-foreground"
+          aria-label="Verstanden"
           onClick={dismiss}
           type="button"
         >
-          Verstanden
+          {coarse ? <XIcon aria-hidden className="size-4" /> : "Verstanden"}
         </button>
       </div>
     </div>

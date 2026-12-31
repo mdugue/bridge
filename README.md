@@ -170,7 +170,7 @@ focal length, `R` demolishes the building under the pointer.
 Touch: one finger as the mouse drags, two fingers zoom, twist (circle) and
 slide (tilt), a tap asks, a double-tap goes there; on foot a joystick walks,
 in the air a slider climbs and sinks.
-The rail at the edge holds every button; *Menü* opens the places, the look and
+The rail at the edge holds every button; *Erkunden* opens the places, the look and
 the rest. The guide has the whole table
 ([English](docs/guide/en/using-the-viewer.md),
 [deutsch](docs/guide/de/using-the-viewer.md)).

@@ -5,17 +5,16 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 
 /**
- * The sidebar's three-way segmented control — Erkunden · Darstellung · Mehr.
+ * The sidebar's three-way segmented control — Karte · Darstellung · Mehr.
  *
  * UI SDK's tabs (tablist, tab and tabpanel, arrow keys between them)
- * as a segmented control: a muted track, the selected tab a raised white
- * pill.
+ * as a segmented control: a muted track, the selected tab a raised pill.
  */
 
 export type SceneTabId = "erkunden" | "erweitert" | "szene";
 
 const TABS: { id: SceneTabId; label: string }[] = [
-  { id: "erkunden", label: "Erkunden" },
+  { id: "erkunden", label: "Karte" },
   { id: "szene", label: "Darstellung" },
   { id: "erweitert", label: "Mehr" },
 ];
@@ -49,7 +48,7 @@ export const SceneTabs = ({
             className={cn(
               "h-7.5 rounded-md font-medium text-muted-foreground text-xs transition-colors",
               "hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
-              "data-selected:bg-background data-selected:text-foreground data-selected:shadow-sm"
+              "data-selected:bg-background data-selected:text-foreground data-selected:shadow-sm dark:data-selected:bg-foreground/12"
             )}
             key={tab.id}
             value={tab.id}

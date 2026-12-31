@@ -13,17 +13,21 @@ import { cn } from "cn";
 import { clamp } from "@/lib/city/math";
 import { HUD_GLASS } from "./hud-glass";
 
+/** What the finger moves: a pale stone on the glass. */
+const THUMB =
+  "absolute inset-0 m-auto rounded-full bg-white/85 shadow-[0_1px_3px_rgb(0_0_0/0.2)] dark:bg-white/55 in-data-dusk:bg-white/55";
+
 /** Base diameter in px; the thumb travels within base/2 - thumb/2. */
-const BASE_PX = 112;
-const THUMB_PX = 48;
+const BASE_PX = 104;
+const THUMB_PX = 44;
 const TRAVEL_PX = (BASE_PX - THUMB_PX) / 2;
 /** Pushed this far past the travel, the walk is a run. */
 const RUN_AT = 1.45;
 
 /** The slider's track, its thumb and how far that goes, px. */
-const TRACK_PX = 164;
-const KNOB_PX = 40;
-const SLIDE_PX = (TRACK_PX - KNOB_PX) / 2 - 4;
+const TRACK_PX = 140;
+const KNOB_PX = 34;
+const SLIDE_PX = (TRACK_PX - KNOB_PX) / 2 - 3;
 
 /** Where the finger is, px from the base's middle; null: let go. */
 type Finger = { dx: number; dy: number } | null;
@@ -108,7 +112,7 @@ export const VirtualJoystick = ({
       className={cn(
         "relative touch-none select-none rounded-full transition-shadow",
         HUD_GLASS,
-        push.run && "ring-2 ring-white/70"
+        push.run && "ring-2 ring-hud-foreground/50"
       )}
       data-testid="joystick"
       ref={base}
@@ -116,7 +120,7 @@ export const VirtualJoystick = ({
       {...finger}
     >
       <div
-        className="absolute inset-0 m-auto size-12 rounded-full bg-white/85 shadow-md [translate:var(--x)_var(--y)]"
+        className={cn(THUMB, "size-11 [translate:var(--x)_var(--y)]")}
         style={{ "--x": `${push.x}px`, "--y": `${push.y}px` } as CSSProperties}
       />
     </div>
@@ -145,7 +149,7 @@ export const HeightSlider = ({
     <div
       aria-hidden
       className={cn(
-        "relative flex w-12 touch-none select-none flex-col items-center justify-between rounded-3xl py-2 text-[10px] text-hud-foreground/85 leading-none",
+        "relative flex w-11 touch-none select-none flex-col items-center justify-between rounded-full py-2.5",
         HUD_GLASS
       )}
       data-testid="height-slider"
@@ -153,16 +157,10 @@ export const HeightSlider = ({
       style={{ height: TRACK_PX }}
       {...finger}
     >
-      <span className="flex flex-col items-center gap-0.5">
-        <ChevronUpIcon className="size-4" />
-        Höher
-      </span>
-      <span className="flex flex-col items-center gap-0.5">
-        Tiefer
-        <ChevronDownIcon className="size-4" />
-      </span>
+      <ChevronUpIcon className="size-5 opacity-70" strokeWidth={1.75} />
+      <ChevronDownIcon className="size-5 opacity-70" strokeWidth={1.75} />
       <div
-        className="absolute inset-0 m-auto size-10 rounded-full bg-white shadow-md [translate:0_var(--y)]"
+        className={cn(THUMB, "size-8.5 [translate:0_var(--y)]")}
         style={{ "--y": `${y}px` } as CSSProperties}
       />
     </div>

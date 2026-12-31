@@ -2,8 +2,9 @@
 
 /**
  * The rail at the scene's right edge (ADR 0071): every button that works
- * on the view, in one shape (an icon over its word), in groups that keep
- * their places. scene-rail.tsx says which buttons there are.
+ * on the view, in one shape, in groups that keep their places: an icon
+ * over its word, and under a finger the icon alone, the word left to a
+ * screen reader. scene-rail.tsx says which buttons there are.
  */
 import { Button } from "@ui-sdk/react/button";
 import { Toggle } from "@ui-sdk/react/toggle";
@@ -19,7 +20,7 @@ export interface RailButtonProps {
   /** what the icon's place shows instead of an icon (the compass) */
   children?: ReactNode;
   icon?: LucideIcon;
-  /** the visible word under the icon */
+  /** the word under the icon */
   label: string;
   /** what a screen reader says, where the word alone is too little */
   name?: string;
@@ -32,7 +33,7 @@ export interface RailButtonProps {
 }
 
 const LOOK =
-  "flex h-11 w-12 shrink-0 touch-manipulation select-none flex-col items-center justify-center gap-1 rounded-xl text-[10px] text-hud-foreground/85 leading-none outline-none transition-colors hover:bg-white/12 hover:text-hud-foreground focus-visible:ring-2 focus-visible:ring-white data-pressed:bg-white/90 data-pressed:text-hud data-pressed:hover:bg-white data-pressed:hover:text-hud [&_svg]:shrink-0";
+  "flex h-11 w-13 shrink-0 touch-manipulation select-none flex-col items-center justify-center gap-1 rounded-xl text-[10px] text-hud-foreground/75 leading-none outline-none transition-colors hover:bg-hud-foreground/8 hover:text-hud-foreground focus-visible:ring-2 focus-visible:ring-hud-foreground/60 data-pressed:bg-hud-foreground/12 data-pressed:text-hud-foreground pointer-coarse:w-11 pointer-coarse:rounded-full pointer-coarse:bg-clip-content pointer-coarse:p-1 [&_svg]:shrink-0";
 
 /** A click leaves the focus where it was: the keys stay the scene's. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
@@ -61,9 +62,16 @@ export const RailButton = ({
     <>
       {children}
       {Shown && (
-        <Shown aria-hidden className={cn("size-4.5", busy && "animate-spin")} />
+        <Shown
+          aria-hidden
+          className={cn(
+            "size-4.5 pointer-coarse:size-5",
+            busy && "animate-spin"
+          )}
+          strokeWidth={1.75}
+        />
       )}
-      {label}
+      <span className="pointer-coarse:sr-only">{label}</span>
     </>
   );
   return pressed === undefined ? (
@@ -91,7 +99,7 @@ export const RailGroup = ({
   <fieldset
     aria-label={label}
     className={cn(
-      "m-0 flex min-w-0 flex-col rounded-2xl p-1 landscape-short:flex-row",
+      "m-0 flex min-w-0 flex-col rounded-2xl p-1 pointer-coarse:rounded-full pointer-coarse:p-0 landscape-short:flex-row",
       HUD_GLASS,
       className
     )}
@@ -105,8 +113,8 @@ export const RailGroup = ({
  * scene's foot, so neither moves when a button comes or goes in the other.
  * A phone held sideways has no height for two columns: there each end is a
  * row that keeps its corner, until the panel opens beside it: then the top
- * is a column again and the bottom makes room (scene-rail.tsx). An agent does not see it: the Stadtansicht
- * (city-view.tsx) carries the view for it.
+ * is a column again and the bottom makes room (scene-rail.tsx). An agent
+ * does not see it: the Stadtansicht (city-view.tsx) carries the view for it.
  */
 export const Rail = ({
   children,

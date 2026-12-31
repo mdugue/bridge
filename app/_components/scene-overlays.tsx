@@ -54,10 +54,13 @@ export const SceneOverlays = ({
   if (sheetUp || (isMobile && openMobile)) {
     return null;
   }
-  // on a phone clear of the hints, and of the question's bar
+  // on a phone clear of the hints while they stand, of the question's bar
+  // and of the system's own stripe
   let foot = "bottom-4";
   if (coarse) {
-    foot = asking ? "bottom-32" : "bottom-24 landscape-short:bottom-4";
+    foot = asking
+      ? "bottom-32"
+      : "bottom-[max(1.25rem,env(safe-area-inset-bottom))] transition-[bottom] duration-300 motion-reduce:transition-none peer-data-hints/hints:bottom-24 landscape-short:peer-data-hints/hints:bottom-[max(1.25rem,env(safe-area-inset-bottom))]";
   }
   const panelOpen = open && !isMobile;
   return (
@@ -117,10 +120,10 @@ const ThresholdHint = ({ coarse }: { coarse: boolean }) => {
       </output>
       <span
         aria-hidden
-        className="h-0.75 overflow-hidden rounded-full bg-white/20"
+        className="h-0.75 overflow-hidden rounded-full bg-hud-foreground/15"
       >
         <span
-          className="block h-full origin-left rounded-full bg-white/90 transition-[scale] duration-100"
+          className="block h-full origin-left rounded-full bg-hud-foreground/80 transition-[scale] duration-100"
           style={{ scale: `${threshold.share} 1` }}
         />
       </span>

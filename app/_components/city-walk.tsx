@@ -21,6 +21,7 @@ import { dataLayersOf, siteDataLayers } from "@/lib/city/data-layers";
 import { LOOK_DEFAULTS } from "@/lib/city/look-controls";
 import { createLookState } from "@/lib/city/look-state";
 import type { CameraState } from "@/lib/city/pose";
+import { RENDER_STYLE_BY_ID } from "@/lib/city/render-style";
 import type { RenderStyle } from "@/lib/city/render-style";
 import { stopCamera, stopDate, stopView } from "@/lib/city/walks";
 import type { Walk } from "@/lib/city/walks";
@@ -91,6 +92,7 @@ import type { SceneTabId } from "./scene-tabs";
 import { StreamPill } from "./stream-pill";
 import { readStoredStyle, rememberStyle } from "./style-memory";
 import { INITIAL_MINUTES, summerDay, useSceneTime } from "./scene-time";
+import type { SunState } from "./sun-rig";
 import { useSite } from "./site-context";
 import { missingPrerequisite } from "./gpu-support";
 import { useLatch, useOnce } from "./use-once";
@@ -430,7 +432,7 @@ const StreamErrorLine = () => {
   return message ? (
     <output
       aria-live="polite"
-      className="pointer-events-none absolute top-15 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-destructive/90 px-3 py-1 text-[11px] text-white"
+      className="pointer-events-none absolute top-15 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-destructive/90 px-3 py-1 text-[11px] text-white dark:text-background"
     >
       {message}
     </output>
@@ -466,6 +468,16 @@ const GpuFailure = ({
     <GpuFailureCard detail={detail} onLighter={onLighter} onReload={onReload} />
   );
 };
+
+/** Marks the scene's box once the night is nearer than the day. A style
+ *  with its own light draws a day at every hour. */
+function duskMark(sun: SunState | null, style: RenderStyle): "" | undefined {
+  const night =
+    sun !== null &&
+    sun.nightFactor > 0.5 &&
+    RENDER_STYLE_BY_ID[style].ownLight === null;
+  return night ? "" : undefined;
+}
 
 /** The landmarks' questions stand on a desktop while no walk is under
  *  way, asked or not: they follow the view (stand-ins.tsx). */
@@ -1261,12 +1273,12 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     <SceneStatusContext value={sceneStatus}>
       <SidebarProvider
         className="relative h-full overflow-hidden"
-        // Closed at first: the city comes first, *Menü* opens the panel
-        // (ADR 0071). It opens left of the rail, `--hud-rail` wide.
+        // Closed at first: the city comes first, *Erkunden* opens the
+        // panel (ADR 0071). It opens left of the rail, `--hud-rail` wide.
         defaultOpen={false}
         style={
           {
-            "--hud-rail": "4.75rem",
+            "--hud-rail": "5.5rem",
             "--sidebar-width": "21.5rem",
           } as CSSProperties
         }
@@ -1279,7 +1291,11 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
           never the panel, which is open while the city loads. The cards
           that stop the page (a failed boot, a lost GPU, the crash report)
           stand outside it, over the panel too. */}
-        <div className="absolute inset-0 isolate overflow-hidden bg-[image:var(--hud-scrim)] select-none [-webkit-touch-callout:none]">
+        <div
+          className="absolute inset-0 isolate overflow-hidden bg-[image:var(--hud-scrim)] select-none [-webkit-touch-callout:none]"
+          // (the glass over a night is dark: hud-glass.ts)
+          data-dusk={duskMark(time.sun, lookValues.style)}
+        >
           <div className="absolute inset-0" ref={mountRef} />
 
           {/* Not over a failure: its card is what there is to read, and to

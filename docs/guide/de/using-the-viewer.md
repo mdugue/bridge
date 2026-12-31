@@ -16,7 +16,7 @@ Viewers, ihr Bundesland, die Fläche, die sie abdeckt, und wie viele
 Aussichtspunkte sie hat. Eine Karte öffnet den Viewer dieser Stadt, der
 eine eigene Adresse hat — `/dresden`, `/leipzig`, … —, sodass ein Link oder
 Lesezeichen direkt hineinführt. Im Viewer führt *Andere Stadt*
-neben dem Namen der Stadt oben im Menü zurück zur Startseite. Die
+neben dem Namen der Stadt oben unter *Erkunden* zurück zur Startseite. Die
 Startseite verlinkt außerdem die Wissensseiten (`/wissen`).
 
 Über den Karten ordnet *Sortieren* sie. *Empfohlen* stellt Dresden an den
@@ -54,7 +54,7 @@ ungebrannter Ton, grau und mit Höhenlinien, bis die Linie sie erreicht.
 Kommt nichts mehr, läuft die Linie bis zum Horizont, und die Farben
 folgen.
 
-Schon während die Stadt lädt, kannst du das *Menü* oben rechts öffnen und
+Schon während die Stadt lädt, kannst du oben rechts *Erkunden* öffnen und
 einen Ort wählen, einen Punkt auf der Karte anklicken oder einen Snapshot
 anwenden: Das Laden beginnt dann dort neu (der Ladebildschirm nennt ihn als
 *Start*), und du kommst gleich dort an statt am üblichen Startpunkt mit
@@ -87,7 +87,7 @@ anfasst, bleibt unter dem Zeiger oder dem Finger.
 | `N`, ein Klick auf den **Kompass** | nach Norden drehen |
 | `Rücktaste`, *Zurück* | zur vorigen Ansicht, vor dem letzten Sprung |
 | `1` – `9` | zum ersten bis neunten Ort gleiten |
-| Klick auf die Minikarte (im Menü) | dorthin gleiten (zu Fuß landest du stehend, im Flug in gleicher Höhe) |
+| Klick auf die Minikarte (unter *Erkunden*) | dorthin gleiten (zu Fuß landest du stehend, im Flug in gleicher Höhe) |
 | *Standort* | zu deinem echten Standort springen |
 | `I` | befragen, was unter dem Mauszeiger steht (immersiv: in der Bildmitte) |
 | `R` | Gebäude unter dem Mauszeiger abreißen (immersiv: in der Bildmitte) |
@@ -137,12 +137,17 @@ reduzieren* eingestellt hat, bekommt weder Auslaufen noch Gleitflüge noch
 Kreise: Die Ansicht steht gleich am Ziel.
 
 Rechts steht eine **Leiste** mit allen Knöpfen, jeder mit seinem Namen unter
-dem Symbol. Oben, was etwas öffnet: *Menü* und *Fragen*
-([Frag die Stadt](#frag-die-stadt)). Unten, was die Ansicht bewegt: *Zurück* (sobald es eine vorige Ansicht gibt), *Standort*, *Live*,
+dem Symbol; auf Telefon und Tablet steht nur das Symbol da, damit von der
+Stadt mehr zu sehen ist. Oben, was etwas öffnet: *Erkunden* (die gefaltete
+Karte) und *Fragen* (die Sprechblase,
+[Frag die Stadt](#frag-die-stadt)). Unten, was die Ansicht bewegt: *Zurück* (sobald es eine vorige Ansicht gibt), *Standort*, *Live*,
 *Fliegen* und *Modell*, der Kompass, dessen Nadel nach Norden zeigt, und am
 Rechner *Näher* und *Weiter*. Auf einem quer gehaltenen Telefon und in
 einem niedrigen Fenster liegt sie waagerecht, und ihr unterer Teil macht
-Platz, solange das Menü offen ist.
+Platz, solange *Erkunden* offen ist.
+
+Hell oder dunkel ist die Bedienung, wie dein Gerät es eingestellt hat;
+steht die Stadt in der Nacht, sind die Knöpfe über ihr immer dunkel.
 
 *Standort* fragt den Browser nach
 deinem Standort und setzt dich dort auf Augenhöhe ab, zu Fuß. Auf einem
@@ -176,7 +181,7 @@ oder tiefer.
 
 Unten zeigt eine Zeile die wichtigsten Bedienungen der Ansicht, in der du
 gerade bist, bis du sie mit *Verstanden* ausblendest (zu Fuß, im Flug und im
-Modell je einmal); die vollständige Tabelle bleibt im Menü unter *Mehr ›
+Modell je einmal); die vollständige Tabelle bleibt unter *Erkunden › Mehr ›
 Steuerung* erreichbar.
 
 ## Modell: die Stadt als Planzeichnung
@@ -213,7 +218,7 @@ gerechnet). Der **Kompass** in der Leiste zeigt Norden im Bild, zwischen
 zwei Vierteldrehungen; ein Klick darauf dreht Norden nach oben. Die
 Minikarte zeichnet den Boden, den das Bild zeigt.
 
-Im Modell beginnt *Erkunden* im Menü mit der **Projektion**: den Ansichten,
+Im Modell beginnt *Erkunden* mit der **Projektion**: den Ansichten,
 jede Karte mit dem Würfel, den sie zeichnet:
 
 | Ansicht | Was sie ist |
@@ -249,7 +254,7 @@ gemacht. Tiefenschärfe, die warm/kalt-Tiefenfärbung und die Vignette ruhen
 im Modell, der Entfernungsdunst öffnet sich, und der Himmel weicht dem
 Papier des Stils.
 
-**Bild speichern** (im Menü unter *Mehr*) speichert die aktuelle Ansicht
+**Bild speichern** (unter *Erkunden › Mehr*) speichert die aktuelle Ansicht
 als PNG mit einem Legendenstreifen darunter: Nordpfeil, Maßstabsleiste,
 die Ansicht und der Maßstab, den das Bild im Druck bei 300 dpi hat, Datum
 und Uhrzeit und die Quellenvermerke der Daten (ihre Lizenzen verlangen
@@ -427,7 +432,7 @@ Datenebenen der Stadt; der Stift oben beginnt ein neues Gespräch. Ein Sprachmod
 Stadtmodells — Namen, Adressen, Nutzung und Höhe der Gebäude, die
 Wahrzeichen mit dem, was Wikidata über sie sagt —, fliegt die Ansicht
 zum Ort, stellt bei Bedarf Uhrzeit, Bildstil, Ansicht, eine Datenebene
-oder einen Regler im Menü ein — mit denselben Bedienelementen,
+oder einen Regler unter *Erkunden* ein — mit denselben Bedienelementen,
 die du benutzt, und es sieht, was du seit der letzten Frage daran
 geändert hast — und antwortet in wenigen Sätzen mit ihrer Quelle. Hat es
 etwas umgestellt, sagt das ein Hinweis oben im Bild, und *Zurück zu
@@ -502,14 +507,14 @@ bleibt stehen, wo sie gerade ist.
 Bildmitte steht (im Modell: wo es ausgerichtet ist), und öffnet dessen
 Karte.
 
-## Das Menü
+## Erkunden
 
-*Menü* oben in der Leiste öffnet neben ihr ein Feld mit drei Reitern:
-*Erkunden* (wohin es gehen kann), *Darstellung* (wie die Stadt aussieht) und
+*Erkunden* oben in der Leiste öffnet neben ihr ein Feld mit drei Reitern:
+*Karte* (wohin es gehen kann), *Darstellung* (wie die Stadt aussieht) und
 *Mehr* (was du mitnimmst, mitbringst und nachschlägst). Am Anfang ist es zu;
 auf dem Telefon kommt es als Blatt von rechts über das Bild.
 
-### Erkunden
+### Karte
 
 - **Minikarte** — das ganze Gebiet von oben, mit den Landnutzungsfarben,
   den Brücken und den Grundrissen der gerade geladenen Gebäude. Deine Position und
@@ -858,8 +863,8 @@ und kehrt nach ein paar Tagen von selbst zu vollen Details zurück, alle
 drei Tage um eine Stufe. Fällt die Grafik auf der leichtesten Stufe
 wieder aus, sagt eine Karte *Die Grafik ist ausgefallen* und bietet
 *Leichter weiter* (eine Stufe leichter, zurück, wo du standest) und *Neu
-laden* an. Welche Stufe gerade gilt, steht im Menü unter
-*Mehr › Qualität und Statistik*; dort geht es auch sofort zurück zu vollen
+laden* an. Welche Stufe gerade gilt, steht unter
+*Erkunden › Mehr › Qualität und Statistik*; dort geht es auch sofort zurück zu vollen
 Details. Auch einer Seite, die eine Weile im Hintergrund lag, kann ein
 Telefon die Grafik nehmen; dann lädt der Viewer einfach auf derselben
 Stufe neu.
@@ -885,7 +890,7 @@ der der Viewer auf deinem Gerät läuft, und diese Zahlen
 IP-Adresse und kein Cookie. Sendet dein Browser *Global Privacy Control*,
 wird nichts geschickt, und der Schalter auf der Datenschutzseite
 (*Datenschutz*, verlinkt am Fuß jeder Seite und der
-des Menüs) schaltet die Berichte für deinen Browser sofort aus. Dort
+von *Erkunden*) schaltet die Berichte für deinen Browser sofort aus. Dort
 steht auch, wer die Seite betreibt, wo die Berichte liegen und wie lange.
 Ist kein Fehlerdienst eingerichtet, bietet die Karte das Protokoll
 stattdessen zum Kopieren an.
