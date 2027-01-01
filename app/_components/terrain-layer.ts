@@ -414,14 +414,14 @@ const MEADOW_NDVI = float(0.6);
 const MOTTLE_BROAD = 0.125;
 const MOTTLE_SLOPE = 1.6;
 
-/** The NDVI's mip the meadows read smoothed (2: 8 m a texel). */
-const NDVI_LEVEL = 2;
+/** The NDVI's mip the meadows read smoothed (1: 8 m a texel). */
+const NDVI_LEVEL = 1;
 
 /**
  * Meadow NDVI tint (Wiesenfärbung): on class-1 farmland/meadow only, shift
  * the pastel sage toward lush deep-green where the DOP greenness is high
  * and a drier yellow-tan where it's low — large-area colour variation the
- * flat splat can't give. The NDVI is LINEAR-filtered so the ~2 m raster
+ * flat splat can't give. The NDVI is LINEAR-filtered so the ~4 m raster
  * reads smooth, and a tiny `step` gates out zero/nodata texels (keep the
  * base sage, don't grey out). `g` is that NDVI from a coarser mip, read
  * once for the meadows and the crops (`arableGround`).
@@ -589,9 +589,9 @@ function splatColour(splat: SplatNodes): V3 {
     if (splat.markings) {
       roadMarkings(inp, col, g, splat.markings);
     }
-    // the NDVI averaged over ~10 m: the 2 m raster carries every path,
+    // the NDVI averaged over ~10 m: the raster carries every path,
     // tree shadow and bare patch, which painted the meadows in dark
-    // flecks; what it should give is broad lush and dry drifts. Its mip 2
+    // flecks; what it should give is broad lush and dry drifts. Its mip 1
     // (8 m) read through a cubic B-spline — the biased bilinear read it
     // replaced drew those drifts as a chequerboard of ~10 m squares from
     // afar — and only far out, where a square is under a few pixels, the

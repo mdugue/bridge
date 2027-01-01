@@ -133,7 +133,7 @@ export interface LodSchedule {
   /**
    * Something the tiers depend on changed (the tiles in view): the next
    * frame picks them, not the next tick — a tile that
-   * lands is born on its mid crowns and would show them for up to a tick.
+   * lands is born on its far crowns and would show them for up to a tick.
    */
   force: () => void;
   /**

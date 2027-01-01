@@ -9,7 +9,8 @@
  * No THREE, no DOM.
  */
 
-/** The horizon raster's edge (px) over a tile: ≈ 8 m. */
+/** The committed horizon raster's edge (px) over a tile: ≈ 8 m (halved as it
+ *  is published, `pack` in tile.ts). */
 export const HORIZON_PX = 256;
 /** Horizon azimuths, clockwise from north, evenly spaced. */
 export const HORIZON_AZIMUTHS = 16;

@@ -85,9 +85,9 @@ export const TERRAIN_LEVELS: Record<0 | 1, TerrainLevel> = {
 /**
  * Geometric error (m) of the coarse terrain: the fine level replaces it once
  * `error · screenHeight / (distance · 2 tan(fov/2))` exceeds the renderer's
- * error target (16 px). 40 m switches at ≈2.6 km from the tile on a 1080p
- * screen at the 55° default field of view (≈2.1 km on a portrait iPhone,
- * whose camera streams at CSS pixels). Start value — tune on a GPU.
+ * error target (16 px). 40 m is what Modell's parallel camera
+ * takes, 2.5 m a pixel; a perspective view lowers it as the tileset lands
+ * (app/_components/ground-switch.ts).
  */
 export const COARSE_TERRAIN_ERROR = 40;
 /** Large enough that a visible tile always refines to its terrain. */

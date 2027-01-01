@@ -64,21 +64,11 @@ export const EDGE_TOLERANCE_M = 0.05;
 
 /**
  * The height an edge of a part's top should end at where it meets the
- * ground: `lift` above the ground there (a hair, against z-fighting), never
- * above the part's own top and never below `floor` (what the part must
- * stay above — the road a kerb holds back). Null ground: the top.
+ * ground: a hair above the ground there (against z-fighting), never above
+ * the part's own top. Null ground: the top.
  */
-export function meetGround(
-  top: number,
-  ground: number | null,
-  opts: { floor?: number; lift?: number } = {}
-): number {
-  if (ground === null) {
-    return top;
-  }
-  const lift = opts.lift ?? 0.01;
-  const floor = opts.floor ?? Number.NEGATIVE_INFINITY;
-  return Math.min(top, Math.max(ground + lift, floor));
+export function meetGround(top: number, ground: number | null): number {
+  return ground === null ? top : Math.min(top, ground + 0.01);
 }
 
 /** The lowest known ground under `points` (EPSG), or null where none is

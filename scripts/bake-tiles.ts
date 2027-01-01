@@ -49,7 +49,7 @@ import {
 import type { TerrainTin } from "../lib/city/terrain-tin";
 import { tfwToBounds } from "../lib/city/tfw";
 import { tinFromGrid } from "./bake-terrain-tin";
-import type { MeshInput } from "./tile-glb";
+import type { MeshChild, MeshInput } from "./tile-glb";
 
 /** True when getBoundingBox() returned pixel indices instead of map units. */
 function isPixelSpaceBounds(
@@ -447,7 +447,7 @@ export function stairMesh(
   offset: { cx: number; cy: number },
   bounds: TerrainBounds,
   surround?: StairSurround
-): Omit<MeshInput, "children" | "extras" | "table" | "weld"> | null {
+): MeshChild | null {
   const positions: number[] = [];
   const normals: number[] = [];
   const colors: number[] = [];
@@ -504,7 +504,7 @@ export function wallMesh(
   heightAt: (x: number, y: number) => number | null,
   offset: { cx: number; cy: number },
   opts: WallOptions = {}
-): Omit<MeshInput, "children" | "extras" | "table" | "weld"> | null {
+): MeshChild | null {
   const data = wallGeometry(walls, heightAt, offset, opts);
   return data
     ? {
@@ -528,7 +528,7 @@ export function fenceMesh(
   heightAt: (x: number, y: number) => number | null,
   offset: { cx: number; cy: number },
   wallLeaves: Parameters<typeof fenceGeometry>[4] = []
-): Omit<MeshInput, "children" | "extras" | "table" | "weld"> | null {
+): MeshChild | null {
   const data = fenceGeometry(fences, gates, heightAt, offset, wallLeaves);
   return data
     ? {
@@ -549,13 +549,15 @@ export function kerbMesh(
   lines: readonly KerbLine[],
   heightAt: (x: number, y: number) => number | null,
   offset: { cx: number; cy: number }
-): Omit<MeshInput, "children" | "extras" | "table" | "weld"> | null {
+): MeshChild | null {
   const data = kerbGeometry(lines, heightAt, offset);
   return data
     ? {
         name: "kerbs",
         positions: worldToData(data.positions),
         normals: worldToData(data.normals),
+        indices: new Uint32Array(data.indices),
+        keepOrder: true,
       }
     : null;
 }
