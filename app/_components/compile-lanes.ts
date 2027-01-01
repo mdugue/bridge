@@ -15,17 +15,30 @@
  * drop uploads empty, and its draw fails. A step that failed fails every
  * walk that waits for it — none of them uploaded that drawable.
  */
+import { giveBack } from "@/lib/city/build-steps";
+
+/** A compile waiting for its turn. */
+interface Waiting {
+  /** lets it go on */
+  turn: () => void;
+  /** how many may be in flight with it, itself among them */
+  width: number;
+}
 
 /** One renderer's line of compiles. */
 interface Line {
-  /** a compile's `start` has run and its compile has not settled */
-  busy: boolean;
-  /** the next start is asked for (in a microtask) */
+  /** the compiles whose `start` has run and that have not settled */
+  inFlight: number;
+  /** the least width of the compiles in flight: 1 lets none beside it */
+  width: number;
+  /** the next start is asked for, in a microtask or once the thread has
+   *  been given back after the last one */
   asked: boolean;
-  /** the compiles waiting for their turn, oldest first: each the call
-   *  that lets it go on */
-  waiting: (() => void)[];
-  /** what waits for the compile in flight to settle, ahead of the next */
+  /** settles with the last compile started and all before it */
+  settled: Promise<unknown>;
+  /** the compiles waiting for their turn, oldest first */
+  waiting: Waiting[];
+  /** what waits for no compile to be in flight, ahead of the next */
   between: (() => void)[];
 }
 
@@ -34,7 +47,14 @@ const lines = new WeakMap<object, Line>();
 function lineOf(renderer: object): Line {
   let line = lines.get(renderer);
   if (!line) {
-    line = { asked: false, between: [], busy: false, waiting: [] };
+    line = {
+      asked: false,
+      between: [],
+      inFlight: 0,
+      settled: Promise.resolve(),
+      waiting: [],
+      width: 1,
+    };
     lines.set(renderer, line);
   }
   return line;
@@ -45,14 +65,13 @@ function lineOf(renderer: object): Line {
  *  waits for its turn). */
 export function compilesQueued(renderer: object): number {
   const line = lines.get(renderer);
-  return line ? line.waiting.length + (line.busy ? 1 : 0) : 0;
+  return line ? line.waiting.length + line.inFlight : 0;
 }
 
-/** Runs what waited between two compiles, then starts the next one. A
- *  change that throws stops neither the other changes nor the line: its
- *  error is thrown on its own, outside the compile it waited for. */
-function advance(line: Line): void {
-  line.asked = false;
+/** Runs what waited for a moment without a compile. A change that throws
+ *  stops neither the other changes nor the line: its error is thrown on
+ *  its own, outside the compile it waited for. */
+function runBetween(line: Line): void {
   for (const run of line.between.splice(0)) {
     try {
       run();
@@ -62,64 +81,99 @@ function advance(line: Line): void {
       });
     }
   }
-  const turn = line.waiting.shift();
-  if (turn) {
-    line.busy = true;
-    turn();
+}
+
+/** Starts the next compile, if it may go now: beside those in flight only
+ *  while each of them allows it and no change waits for them to end. */
+function advance(line: Line): void {
+  if (line.asked) {
+    return;
+  }
+  if (line.inFlight === 0) {
+    runBetween(line);
+  }
+  const [next] = line.waiting;
+  if (!next) {
+    return;
+  }
+  const width = line.inFlight === 0 ? next.width : line.width;
+  const free = line.inFlight < Math.min(width, next.width);
+  if (free && line.between.length === 0) {
+    line.waiting.shift();
+    line.width = Math.min(width, next.width);
+    line.inFlight += 1;
+    next.turn();
   }
 }
 
-function ask(line: Line): void {
-  if (line.busy || line.asked) {
+/** Resolves to nothing: the line would else keep every compile's outcome. */
+async function bothSettled(
+  before: Promise<unknown>,
+  compiling: Promise<unknown>
+): Promise<void> {
+  await Promise.allSettled([before, compiling]);
+}
+
+/** `advance`, once `ready` has settled. */
+async function askAfter(line: Line, ready: Promise<void>): Promise<void> {
+  if (line.asked) {
     return;
   }
   line.asked = true;
-  queueMicrotask(() => {
-    if (!line.busy) {
-      advance(line);
-    }
-  });
+  await ready;
+  line.asked = false;
+  advance(line);
 }
 
 /**
- * Runs `start` once every compile queued before it on `renderer` has
- * settled, and resolves as the compile it starts does. `start` makes the
- * `compileAsync` call itself, with whatever it sets up for the call's
- * synchronous half (the target, a swap, a clipping group) and puts back
- * right after.
+ * Runs `start` in its turn among the compiles of `renderer`, and resolves
+ * as the compile it starts does. `start` makes the `compileAsync` call
+ * itself, with whatever it sets up for the call's synchronous half (the
+ * target, a swap, a clipping group) and puts back right after.
  *
- * One compile in flight at a time. Up to three r187 that was a
- * workaround (`compileAsync` was not re-entrant); r188 restores the
- * renderer around every work item, and the line stays for the frames:
- * each call works through its own 8 ms budget before it waits for a
- * frame, so compiles side by side would spend that many times 8 ms of the
- * scene's thread a frame while tiles stream in, and `betweenCompiles`
- * needs a moment with none in flight (docs/rendering.md, "Workarounds for
- * upstream bugs"). Within one call three still compiles up to 16 GPU
- * pipelines side by side.
+ * Alone by default: once every compile queued before it has settled, and
+ * with none started until it has. `width` lets up to that many be in
+ * flight together. A drawable's compile is a node build on this thread,
+ * then the GPU process's work on its pipeline: seconds each on a visitor's
+ * first load, on threads of its own, so waiting for one before the next
+ * begins only left them idle. The builds still come one by one, the
+ * thread given back between them (`giveBack`).
+ *
+ * A compile also waits for those started before it: three hands a second
+ * drawable the pipeline a first one is still compiling and says nothing of
+ * the wait, so on its own word a tile showed before its pipelines were
+ * there.
  */
 export async function compileInTurn(
   renderer: object,
-  start: () => Promise<void>
+  start: () => Promise<void>,
+  width = 1
 ): Promise<void> {
   const line = lineOf(renderer);
-  // its turn: `advance` marks the line busy and lets this one go on
+  // its turn: `advance` counts it in and lets it go on
   await new Promise<void>((resolve) => {
-    line.waiting.push(resolve);
-    ask(line);
+    line.waiting.push({ turn: resolve, width });
+    void askAfter(line, Promise.resolve());
   });
+  const before = line.settled;
   try {
-    await start();
+    const compiling = start();
+    line.settled = bothSettled(before, compiling);
+    if (width > 1) {
+      void askAfter(line, giveBack());
+    }
+    await compiling;
   } finally {
-    line.busy = false;
+    line.inFlight -= 1;
     advance(line);
   }
+  await before;
 }
 
 /**
  * Runs `change` once no compile is in flight on `renderer`: now if none
- * is, else as soon as the one in flight settles, ahead of the compiles
- * still waiting for their turn. For what a compile in flight reads after
+ * is, else as soon as those in flight settle, ahead of the compiles still
+ * waiting for their turn (none starts meanwhile). For what a compile in flight reads after
  * its first yield: three's `compileAsync` (r187, r188) takes the target's
  * textures when it is called and makes each pipeline from their GPU
  * formats as it builds the item,
@@ -130,7 +184,7 @@ export async function compileInTurn(
  */
 export function betweenCompiles(renderer: object, change: () => void): void {
   const line = lineOf(renderer);
-  if (line.busy) {
+  if (line.inFlight > 0) {
     line.between.push(change);
   } else {
     change();

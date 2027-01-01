@@ -13,7 +13,11 @@ import type { TileArtifact, TileArtifactKind } from "../../lib/city/tile";
 import type { ColonyCrop } from "../crop-raster";
 import { HINT, SITE, TILES, at, fail, log, publish, since } from "./context";
 import { publishLevels, publishPlatforms } from "./lines";
-import { publishClassRaster, publishColonies } from "./side-bakes";
+import {
+  publishClassRaster,
+  publishColonies,
+  publishPackedRaster,
+} from "./side-bakes";
 
 // --- 1. side files --------------------------------------------------------------
 
@@ -112,7 +116,9 @@ export async function publishSideFiles(): Promise<void> {
       }
       const source = sideFileSource(SITE, artifact.file);
       const src = at(source);
-      if (existsSync(src)) {
+      if (existsSync(src) && artifact.file.endsWith(".png")) {
+        names[kind] = await publishPackedRaster(artifact, src);
+      } else if (existsSync(src)) {
         names[kind] = publish(artifact.file, checkedBytes(kind, source, src));
       } else if (artifact.required) {
         fail(`missing source file ${source}${HINT}`);
