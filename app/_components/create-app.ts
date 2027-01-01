@@ -285,6 +285,8 @@ import { createFrameMeter } from "./frame-meter";
 import { createLoadVeilFollow } from "./load-veil-follow";
 import { frameOf } from "./frame-steps";
 import { createSceneCapture } from "./scene-capture";
+import { showFarCrowns } from "./far-crowns";
+import { bindGroundSwitch } from "./ground-switch";
 import { createGroundReachFollow, reachViewOf } from "./ground-reach-follow";
 import type { GroundReachFollow } from "./ground-reach-follow";
 import { GOVERN_MS, bindTileMemory } from "./tile-memory";
@@ -2082,6 +2084,7 @@ async function bootApp(
     ]
   );
   cleanups.push(() => stream.dispose());
+  const groundSwitch = bindGroundSwitch(stream.tiles);
   // Between the renderer's tiles-load-start and tiles-load-end: registered
   // before the first update, so no transition is missed.
   // Coarser tiles in view before the browser takes the GPU away
@@ -2594,6 +2597,7 @@ async function bootApp(
       stream.tiles.setResolution(streamCamera, width, height);
       stream.tiles.deleteCamera(model);
     }
+    groundSwitch.setParallel(parallel);
     postStack.setModel(parallel);
     sunRig.setParallel(parallel, paperOf(opts.look.get().style));
     if (!parallel && cuts.cutOut()) {
@@ -3509,7 +3513,7 @@ async function bootApp(
         [...stream.dressings].flatMap((d) => d.lamps?.headPositions ?? [])
       )
     );
-    // a tile that lands is born on its mid crowns: its tiers in this frame
+    // a tile that lands is born on its far crowns: its tiers in this frame
     crownTiers.force();
     streamHook.emit();
     postStack.sceneChanged();
@@ -3809,7 +3813,9 @@ async function bootApp(
         vegetationControls.push(d.vegetation);
       }
     }
-    if (vegetationLod(vegetationControls, eye, richTrees)) {
+    const tiersChanged = vegetationLod(vegetationControls, eye, richTrees);
+    const farChanged = showFarCrowns(stream.crownLevels(), !modelRig.owns());
+    if (tiersChanged || farChanged) {
       invalidateShadows();
     }
     // the street furniture's cells near the eye (furniture-layer.ts)
@@ -4631,6 +4637,7 @@ async function bootApp(
   // first renderable frame, and the point the HUD hands over to the pill.
   stage("light", 1);
   streamTimings.markOnce("boot:light-done");
+  postStack.startEffects();
 
   // --- everything after the first frame -------------------------------------
   // The rest of the site keeps streaming (the renderer decides what, from

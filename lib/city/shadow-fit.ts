@@ -109,10 +109,11 @@ export function shadowDeadZone(radius: number): number {
  * crowns, which is the minimum terrain under them) still load for the
  * shadow: what the main camera refines is refined for the view, not for the
  * sun. A desktop has the memory for the fine level under the eye-level
- * frustum (121 m): at 128 px the coarse level's 21 px still refine it there
+ * frustum (121 m): at 384 px the coarse level's 19 px (12 m on foot and in
+ * the air, `WALK_TERRAIN_ERROR`) still refine it there
  * — a tile behind the player at a seam casts its own trees' shadows, and
  * the whole-site boot fetches the spawn tile's fine level as early as it
- * did — but no longer from the air, where the frustum grows (12 px and
+ * did — but no longer from the air, where the frustum grows (10 px and
  * less from 220 m on).
  *
  * A phone's 64 px is dormant since plan 071: its shadow camera streams no
@@ -123,7 +124,7 @@ export function shadowDeadZone(radius: number): number {
  */
 export const SHADOW_STREAM_PX: Readonly<Record<"desktop" | "mobile", number>> =
   {
-    desktop: 128,
+    desktop: 384,
     mobile: 64,
   };
 
