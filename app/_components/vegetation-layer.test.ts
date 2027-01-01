@@ -127,9 +127,9 @@ test("canopy points become trees; off-terrain points are skipped", () => {
 test("the pass reports a crown tier change", () => {
   const built = buildVegetation({ rows: [], canopy: [canopy(5, 12)] }, ctx);
   const lod = createVegetationLod();
-  // Born on the mid crown; the camera standing next to it switches it to
-  // rich, and the next pass changes nothing.
-  expect(built.chunks[0].tier).toBe("mid");
+  // Born on the far crown, as the coarse level drew it; the camera standing
+  // next to it switches it to rich, and the next pass changes nothing.
+  expect(built.chunks[0].tier).toBe("far");
   expect(lod([built], new Vector3(5, 100, 0))).toBe(true);
   expect(built.chunks[0].tier).toBe("rich");
   expect(lod([built], new Vector3(5, 100, 0))).toBe(false);
@@ -158,7 +158,7 @@ test("a pass after a tile left plans the tiles still there, from their own tiers
 
 test("far away a chunk draws the far crown and no trunks", () => {
   const built = buildVegetation({ rows: [], canopy: [canopy(5, 12)] }, ctx);
-  expect(createVegetationLod()([built], new Vector3(5000, 100, 0))).toBe(true);
+  expect(createVegetationLod()([built], new Vector3(5000, 100, 0))).toBe(false);
   const [chunk] = built.chunks;
   expect(chunk.tier).toBe("far");
   expect([chunk.far.visible, chunk.mid.visible, chunk.rich.visible]).toEqual([

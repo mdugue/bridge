@@ -35,9 +35,9 @@ export function providerRawDir(site: Site): string {
 export const MOBILE_RASTER_PX = 2048;
 
 /**
- * The coarse terrain's edge, on every tier: a 40 m-error mesh shown from
- * ≈ 2.1 km on a phone and ≈ 2.6 km on a desktop — where the fog ends —
- * whose 2 m texels are about a pixel out there. At 2048² its class raster
+ * The coarse terrain's edge, on every tier: shown from ≈ 0.6 km on a phone
+ * and ≈ 0.8 km on a desktop (ground-switch.ts), its 2 m texels are two to
+ * three pixels at the switch and one from ≈ 2 km on. At 2048² its class raster
  * and painted splat held 25 MiB per tile, and most tiles in view are
  * coarse-only.
  */
@@ -109,6 +109,17 @@ export interface TileArtifact {
   file: string;
   /** false = the loader treats a missing file as "feature off" */
   required: boolean;
+  /** how its published PNG is packed (scripts/pack-raster.ts): the
+   *  channels it interleaves, and the steps its values are rounded to,
+   *  counted from the end that must stay exact (no skyline, the open sky);
+   *  a raster of one exact channel says nothing */
+  pack?: {
+    channels?: 2 | 4;
+    /** at half its texels a side: of 2 × 2 the mean, or that of the open
+     *  ground among them (a sky view) */
+    halve?: "mean" | "open";
+    round?: { from: 0 | 255; step: number };
+  };
   /** named in the terrain extras (`terrainRasterExtras`, tileset.ts) */
   terrain?: TerrainNaming;
 }
@@ -152,6 +163,7 @@ interface ArtifactSpec {
   dressing?: true;
   file: (tile: string) => string;
   osm?: true;
+  pack?: TileArtifact["pack"];
   required?: true;
   /** a committed file the build reads and does not publish: a source of
    *  a `built` row */
@@ -195,12 +207,14 @@ const ARTIFACTS = {
   canopy: { file: named("canopy", "geojson"), source: true },
   ndvi: {
     file: named("ndvi", "png"),
+    pack: { halve: "mean", round: { from: 0, step: 4 } },
     terrain: { levels: { 0: ["ndvi"], 1: ["ndvi"] } },
   },
   // Optional: the OSM paving raster (pipeline/bake/surface.py); without
   // it the ground draws the land-cover class's default pattern.
   surface: {
     file: named("surface", "png"),
+    pack: { channels: 4 },
     terrain: { levels: { 0: ["surface"] } },
   },
   // The same at FAR_RASTER_PX for a fine level far from the camera, where
@@ -218,7 +232,11 @@ const ARTIFACTS = {
   // Optional: the smoothed road/meadow edge distances
   // (pipeline/bake/edges.py); without them the shader reads the class
   // texels (kerb band only, no parking lanes).
-  edges: { file: named("edges", "png"), terrain: { levels: { 0: ["edges"] } } },
+  edges: {
+    file: named("edges", "png"),
+    pack: { channels: 2 },
+    terrain: { levels: { 0: ["edges"] } },
+  },
   // Its twin for a fine level far from the camera (2 MiB instead of 8).
   edgesFar: {
     file: (tile) => `edges_${tile}.r${FAR_RASTER_PX}.png`,
@@ -234,6 +252,7 @@ const ARTIFACTS = {
   // under a pitch is its land-cover class.
   sport: {
     file: named("sport", "png"),
+    pack: { channels: 4 },
     terrain: { levels: { 0: ["sport"], 1: ["sport"] }, with: ["sportTable"] },
   },
   // Its twin for a fine level far from the camera (4 MiB instead of 16):
@@ -262,10 +281,12 @@ const ARTIFACTS = {
   // shadow map. Without them the light is as before.
   svf: {
     file: named("svf", "png"),
+    pack: { halve: "open", round: { from: 255, step: 2 } },
     terrain: { levels: { 0: ["svf"], 1: ["svf"] } },
   },
   horizon: {
     file: named("horizon", "png"),
+    pack: { channels: 4, halve: "mean", round: { from: 0, step: 2 } },
     terrain: { levels: { 0: ["horizon"], 1: ["horizon"] } },
   },
   // Optional: what street photos say about each building's facade
@@ -277,12 +298,14 @@ const ARTIFACTS = {
   // and stop lines; without them the roads stay unpainted.
   markings: {
     file: named("markings", "png"),
+    pack: { channels: 4 },
     terrain: { levels: { 0: ["markings"] }, with: ["markingsTable"] },
   },
   // The same at 1024² for phones (`lowRasters`): 4 MiB of GPU memory
   // instead of 16, the table's rows still resolved (a wider core).
   markingsLow: {
     file: named("markings_low", "png"),
+    pack: { channels: 4 },
     terrain: {
       levels: { 0: ["markingsLow"] },
       with: ["markings", "markingsTable"],
@@ -449,6 +472,7 @@ export function tileArtifacts(
       required: spec.required === true,
       ...(spec.built ? { built: true as const } : {}),
       ...(spec.source ? { source: true as const } : {}),
+      ...(spec.pack ? { pack: spec.pack } : {}),
       ...(spec.terrain ? { terrain: spec.terrain } : {}),
       ...(spec.bakedFrom
         ? {
