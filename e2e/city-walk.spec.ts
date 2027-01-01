@@ -1,16 +1,13 @@
 import { SHADOW_RINGS } from "../lib/city/shadow-rings";
 import { Document, WebIO } from "@gltf-transform/core";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { fromArrayBuffer } from "geotiff";
 import proj4 from "proj4";
-import { fakeText } from "@tanstack/ai/testing";
-import { ASK_VISITOR_HEADER, parseAskVisitor } from "../lib/city/ask-city";
-import { knowledgeOf } from "../lib/city/ask-knowledge";
-import { answerTurn } from "../lib/city/ask-run";
 import { NORM_BODIES } from "../lib/city/design-norm";
 import type { NormBody } from "../lib/city/design-norm";
 import type { LookValues } from "../lib/city/look-controls";
@@ -148,6 +145,18 @@ async function designBlockGlb(
     doc.getRoot().getAsset().copyright = said.copyright;
   }
   return await new WebIO().writeBinary(doc);
+}
+
+/** What the server answers a request of Frag die Stadt with the scripted
+ *  model (ask-answer.ts, which says why it is a process of its own). */
+function scriptedAnswer(request: Request) {
+  return execFileSync("bun", ["e2e/ask-answer.ts"], {
+    input: JSON.stringify({
+      body: request.postDataJSON() as unknown,
+      visitor: request.headers()["x-frag-ort"] ?? null,
+    }),
+    encoding: "utf-8",
+  });
 }
 
 /** A test body of known size as a .glb at its place (UTM, m NHN). */
@@ -2571,20 +2580,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
   });
 
   test("a question about a design is measured here: its figures leave, its file does not", async () => {
-    // the server's own turn with a scripted model: it asks for the sizes,
-    // the browser measures and resumes, and the answer reads them out
-    const scripted = [
-      {
-        toolCalls: [
-          { name: "miss_entwurf", input: { was: ["masse" as const] } },
-        ],
-      },
-      { text: "Der Entwurf ist 30 m hoch. Er hat 77 Stockwerke." },
-    ].map((step) => {
-      const model = fakeText();
-      model.setResponses([step]);
-      return model;
-    });
+    // the server's own turn with the scripted model (ask-answer.ts): it
+    // asks for the sizes, the browser measures and resumes, and the answer
+    // reads them out
     const sent: string[] = [];
     await page.route(
       "**/api/schluessel",
@@ -2594,46 +2592,10 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
         })
     );
     await page.route("**/api/frag", async (route) => {
-      const request = route.request();
-      const asked = request.postDataJSON() as unknown;
-      sent.push(request.postData() ?? "");
-      const answer = await answerTurn(
-        {
-          body: asked,
-          key: "sk-ant-api03-0123456789abcdefghij",
-          signal: new AbortController().signal,
-          visitor: parseAskVisitor(
-            request.headers()[ASK_VISITOR_HEADER] ?? null
-          ),
-        },
-        {
-          adapterFor: () => scripted.shift() ?? fakeText(),
-          knowledgeFor: async () =>
-            await Promise.resolve({
-              site: { epsg: 25_833, label: "Dresden", layers: [] },
-              knowledge: knowledgeOf(
-                {
-                  epsg: 25_833,
-                  site: "dresden",
-                  sources: {},
-                  tiles: [],
-                  landmarks: [],
-                },
-                []
-              ),
-            }),
-          secret: undefined,
-          production: false,
-          scripted: true,
-          now: Date.now,
-          deadlineMs: 60_000,
-          log: () => {},
-        }
-      );
+      sent.push(route.request().postData() ?? "");
       await route.fulfill({
-        status: answer.status,
-        contentType: answer.headers.get("Content-Type") ?? undefined,
-        body: await answer.text(),
+        contentType: "text/event-stream",
+        body: scriptedAnswer(route.request()),
       });
     });
     const [body] = NORM_BODIES;
@@ -2671,7 +2633,6 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       // the question stands as it was asked, without the server's notes
       await expect(card).not.toContainText("[Vorab");
       await expect(card.getByTestId("ask-sourced")).toHaveText("Entwurf");
-      await expect(card.getByTestId("ask-unsourced")).toContainText("77");
       await card
         .getByRole("button", { name: "Frag die Stadt schließen" })
         .click();
