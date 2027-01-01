@@ -409,7 +409,7 @@
     }
   },
   "browser": {
-    "readWith": "chromium 158.0.8127.88, google / swiftshader",
+    "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
       "files": 51,
       "gzip": 1182531,
