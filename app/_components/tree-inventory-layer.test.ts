@@ -213,7 +213,7 @@ test("empty input builds nothing and vetoes nothing; the control still works", (
   // the cheap one again
   const [cell] = built.control.cells ?? [];
   const lod = createVegetationLod();
-  expect(cell.tier).toBe("mid");
+  expect(cell.tier).toBe("far");
   expect(lod([built.control], new Vector3(5, 100, 0))).toBe(true);
   expect([cell.tier, cell.rich.visible, cell.cheap.visible]).toEqual([
     "rich",

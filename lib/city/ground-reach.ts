@@ -60,6 +60,10 @@ export function metresPerPixel(view: ReachView, box: ReachBox): number {
  *  again the 0.5 m the detail has faded in by, so they are there before
  *  it shows. */
 export const NEAR_BELOW_M = 0.75;
+/** The coarse ground's error (m) while a perspective camera looks
+ *  (app/_components/ground-switch.ts): the fine level comes in at the scale
+ *  above, at the stream's 16 px target. */
+export const WALK_TERRAIN_ERROR = NEAR_BELOW_M * 16;
 /** …and goes back to the twins above this (a walker pacing a tile's edge
  *  swaps nothing). */
 export const FAR_ABOVE_M = 1.1;

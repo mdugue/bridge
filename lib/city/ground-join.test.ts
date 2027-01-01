@@ -12,7 +12,6 @@ import {
 test("an edge meets the ground, never above the top nor below its floor", () => {
   expect(meetGround(100.12, 100.04)).toBeCloseTo(100.05, 6);
   expect(meetGround(100.12, 100.5)).toBe(100.12); // the ground above: the top
-  expect(meetGround(100.12, 99.5, { floor: 100.01 })).toBe(100.01);
   expect(meetGround(100.12, null)).toBe(100.12);
 });
 

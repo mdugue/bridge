@@ -1,20 +1,24 @@
 /**
  * Kerb stones along the carriageway's edge (`pipeline/bake/edges.py` →
  * `kerbs_<tile>.geojson`: the smoothed DLM road edge, the road on each
- * line's left) as a low stone band: a face on the road side, a top and a
- * back. DOM-free, THREE-free, pure — the terrain bake
- * (scripts/bake-tiles.ts `kerbMesh`) writes them into the fine terrain glTF,
- * and `kerb-layer.ts` only gives them their material.
+ * line's left) as a low stone band: a face on the road side and a top.
+ * DOM-free, THREE-free, pure — the terrain bake (scripts/bake-tiles.ts
+ * `kerbMesh`) writes them into the fine terrain glTF, and `kerb-layer.ts`
+ * only gives them their material.
  *
  * The DGM1 smooths a 12 cm kerb into the ground, and the terrain grid is
  * 2 m, so the step cannot live in the terrain: the stone stands on it. Its
- * foot follows the ground on either side (read through `heightAt`, the
- * final shaped ground). The face stands the kerb height above the road
- * (or at the pavement, where that is higher); the back meets the pavement
- * where the stone ends, so the top falls off toward it as a bevel. A stone
- * level across stood a second step on the pavement side: the smoothed DGM
- * lies a few centimetres above the road there, not at the kerb's top, and
- * every kerb showed an edge toward the pavement as well as the road.
+ * foot follows the ground (read through `heightAt`, the final shaped
+ * ground). The face stands the kerb height above the road (or at the
+ * pavement, where that is higher); the top falls off toward the pavement as
+ * a bevel and ends just under it. A stone level across stood a second step
+ * on the pavement side: the smoothed DGM lies a few centimetres above the
+ * road there, not at the kerb's top, and every kerb showed an edge toward
+ * the pavement as well as the road.
+ *
+ * A tile has a hundred kilometres of kerb, so the stone is as few triangles
+ * as show: no back (it is under the ground), columns only where the line or
+ * the ground bends, vertices shared along the line.
  *
  * Where the bake lowers it (`KerbLine.low`, pipeline/bake/kerb_drops.py: at
  * a crossing, a lowered or flush kerb node, a driveway) the stone stands
@@ -22,7 +26,7 @@
  * full height over RAMP_M either side.
  */
 import * as PMath from "./portable-math";
-import { followGround, joinsAlong, meetGround, SINK } from "./ground-join";
+import { followGround, joinsAlong, SINK } from "./ground-join";
 import type { JoinPoint } from "./ground-join";
 import { epsgToWorld } from "./ground-clamp";
 import type { RecenterOffset } from "./ground-clamp";
@@ -39,7 +43,17 @@ export const RAMP_M = 0.5;
 const SAMPLE_M = 2.5; // densify to this spacing (m) so the foot follows the ground
 const PROBE_M = 0.4; // read the ground this far out on either side (m)
 const SINK_M = SINK.kerb; // the foot reaches this far below the ground
-const LIFT_M = 0.01; // the back's top this far above the pavement (m): no z-fight
+const LIFT_M = 0.01; // the face's top at least this far above the pavement (m)
+/** Where the top ends (m behind the face) and how far under the pavement
+ *  (m): it comes out of the ground at about KERB_WIDTH, so the stone needs
+ *  no back, which stood 1 cm out of the ground and nobody saw. */
+const BACK_M = KERB_WIDTH + 0.04;
+const DIP_M = 0.02;
+/** A column is left out where the stone runs on straight without it: within
+ *  this of its line and of its levels (m). */
+const STRAIGHT_M = 0.03;
+const LEVEL_M = 0.02;
+const CORNER_COS = 0.85; // spans turning more than ≈32° keep their corner's edge
 
 /** A stretch where the kerb is lowered: from and to (m along its line) and
  *  the stone's height there over the road (m). */
@@ -113,8 +127,9 @@ function alongOf(pts: Point2[]): number[] {
 }
 
 export interface KerbGeometryData {
-  /** where the stones meet the ground (ADR 0030): both feet, and the back
-   *  edge of the top, which meets the pavement */
+  indices: number[];
+  /** where the stones meet the ground (ADR 0030): the face's foot, and the
+   *  back edge of the top, which dips under the pavement */
   joins: JoinPoint[];
   normals: number[];
   /** world frame (x, elevation, z), recentered */
@@ -122,25 +137,20 @@ export interface KerbGeometryData {
 }
 
 interface KerbCol {
-  /** the face's and the back's EPSG points */
-  at: { back: Point2; face: Point2 };
-  back: { x: number; z: number };
-  backFoot: number;
-  face: { x: number; z: number };
-  faceFoot: number;
-  /** the top at the back edge: the pavement's level there */
-  backTop: number;
-  /** world-frame unit normal of the face, toward the road */
-  n: { x: number; z: number };
-  /** the top at the face */
+  /** the top's back edge, just under the pavement: EPSG and elevation */
+  back: Vec3;
+  /** the stone's front in EPSG, its foot's and its top's elevation */
+  face: Point2;
+  foot: number;
   top: number;
 }
+
+type Vec3 = [number, number, number];
 
 function kerbCol(
   p: Point2,
   toRoad: Point2,
   heightAt: HeightAt,
-  offset: RecenterOffset,
   kerbH = KERB_HEIGHT
 ): KerbCol | null {
   const [x, y] = p;
@@ -150,93 +160,186 @@ function kerbCol(
     return null;
   }
   const road = heightAt(x + rx * PROBE_M, y + ry * PROBE_M) ?? g;
-  const bx = x - rx * KERB_WIDTH;
-  const by = y - ry * KERB_WIDTH;
-  // the ground right where the stone ends: the back's top meets it there
+  const bx = x - rx * BACK_M;
+  const by = y - ry * BACK_M;
+  // the ground right where the stone ends: the top runs in under it there
   const walk = heightAt(bx, by) ?? g;
-  const face = epsgToWorld(x, y, offset);
-  const back = epsgToWorld(bx, by, offset);
-  const n = epsgToWorld(x + rx, y + ry, offset);
-  const top = Math.max(road + kerbH, walk + LIFT_M);
   return {
-    at: { face: [x, y], back: [bx, by] },
-    face,
-    back,
-    n: { x: n.x - face.x, z: n.z - face.z },
-    // the feet reach the lower of the ground under them and beside them: a
+    // the foot reaches the lower of the ground under it and beside it: a
     // gutter or a verge dips below the road a few decimetres out
-    faceFoot: Math.min(road, g) - SINK_M,
-    backFoot: walk - SINK_M,
-    top,
+    foot: Math.min(road, g) - SINK_M,
+    face: [x, y],
+    top: Math.max(road + kerbH, walk + LIFT_M),
     // on the pavement's level, a lower one too (a verge, a bank down): the
     // top then falls further rather than stand a step on it
-    backTop: meetGround(top, walk, { lift: LIFT_M }),
+    back: [bx, by, walk - DIP_M],
   };
 }
 
-function pushTri(
-  pos: number[],
-  nrm: number[],
-  n: [number, number, number],
-  ...v: [number, number, number][]
-): void {
-  // Wound counter-clockwise seen from the side `n` faces (front faces).
-  for (const p of [v[0], v[2], v[1]]) {
-    pos.push(...p);
-    nrm.push(...n);
+/** How far along the segment a–b `p` lies (0–1), and how far off it (m). */
+function fromSegment(
+  p: readonly number[],
+  a: readonly number[],
+  b: readonly number[]
+): { off: number; t: number } {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  const along = (p[0] - a[0]) * dx + (p[1] - a[1]) * dy;
+  const t = l2 > 0 ? Math.min(1, Math.max(0, along / l2)) : 0;
+  return { off: PMath.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]), t };
+}
+
+/** How far `v` lies off the straight level from `u` to `w` at `t` (m). */
+const level = (u: number, v: number, w: number, t: number) =>
+  Math.abs(u + (w - u) * t - v);
+
+/** How far column `c` lies off the straight stone from `a` to `b`, in units
+ *  of the tolerances: past 1 the stone needs a column there. */
+function offStraight(a: KerbCol, c: KerbCol, b: KerbCol): number {
+  const face = fromSegment(c.face, a.face, b.face);
+  const back = fromSegment(c.back, a.back, b.back);
+  return Math.max(
+    face.off / STRAIGHT_M,
+    back.off / STRAIGHT_M,
+    level(a.foot, c.foot, b.foot, face.t) / LEVEL_M,
+    level(a.top, c.top, b.top, face.t) / LEVEL_M,
+    level(a.back[2], c.back[2], b.back[2], back.t) / LEVEL_M
+  );
+}
+
+/** The columns a run of them needs to stay within the tolerances
+ *  (Douglas–Peucker over the line, its foot, its top and its back). */
+function neededCols(cols: readonly KerbCol[]): KerbCol[] {
+  const keep = new Set([0, cols.length - 1]);
+  const spans: [number, number][] = [[0, cols.length - 1]];
+  for (let span = spans.pop(); span; span = spans.pop()) {
+    const [from, to] = span;
+    let worst = 1;
+    let at = -1;
+    for (let i = from + 1; i < to; i += 1) {
+      const off = offStraight(cols[from], cols[i], cols[to]);
+      if (off > worst) {
+        worst = off;
+        at = i;
+      }
+    }
+    if (at !== -1) {
+      keep.add(at);
+      spans.push([from, at], [at, to]);
+    }
+  }
+  return cols.filter((_, i) => keep.has(i));
+}
+
+/** The runs of standing columns (one is broken where the ground is
+ *  unknown), each of two or more. */
+function standingRuns(cols: readonly (KerbCol | null)[]): KerbCol[][] {
+  const runs: KerbCol[][] = [[]];
+  for (const col of cols) {
+    if (col) {
+      runs.at(-1)?.push(col);
+    } else {
+      runs.push([]);
+    }
+  }
+  return runs.filter((run) => run.length > 1);
+}
+
+/** Collects the vertices and triangles of the stones. */
+class KerbMesh {
+  readonly indices: number[] = [];
+  readonly normals: number[] = [];
+  readonly positions: number[] = [];
+  private readonly offset: RecenterOffset;
+
+  constructor(offset: RecenterOffset) {
+    this.offset = offset;
+  }
+
+  /** A vertex at an EPSG point, its normal in EPSG axes; its index. */
+  vertex([x, y, z]: Readonly<Vec3>, [nx, ny, nz]: Readonly<Vec3>): number {
+    const at = epsgToWorld(x, y, this.offset);
+    this.positions.push(at.x, z, at.z);
+    this.normals.push(nx, nz, -ny);
+    return this.positions.length / 3 - 1;
+  }
+
+  /** The quad between two columns' vertex pairs, seen from its front. */
+  quad(a0: number, a1: number, b0: number, b1: number): void {
+    this.indices.push(a0, b1, b0, a0, a1, b1);
   }
 }
 
-/** The top's normal: up, tilted toward the pavement by the bevel. */
-function bevelNormal(c: KerbCol): [number, number, number] {
-  const drop = (c.top - c.backTop) / KERB_WIDTH;
+/** The stone's normals at a column whose road side is `n`: the face's, and
+ *  the top's — up, leaning toward the pavement by the bevel. */
+function normalsAt(c: KerbCol, n: Point2): { face: Vec3; top: Vec3 } {
+  const drop = (c.top - c.back[2]) / BACK_M;
   const l = PMath.hypot(drop, 1);
-  // the top falls toward the back (−n): its normal leans that way
-  return [(-c.n.x * drop) / l, 1 / l, (-c.n.z * drop) / l];
+  return {
+    face: [n[0], n[1], 0],
+    top: [(-n[0] * drop) / l, (-n[1] * drop) / l, 1 / l],
+  };
 }
 
-/** The face, the top and the back between two columns (flat-shaded). */
-function pushSpan(pos: number[], nrm: number[], a: KerbCol, b: KerbCol): void {
-  const fa0: [number, number, number] = [a.face.x, a.faceFoot, a.face.z];
-  const fa1: [number, number, number] = [a.face.x, a.top, a.face.z];
-  const fb0: [number, number, number] = [b.face.x, b.faceFoot, b.face.z];
-  const fb1: [number, number, number] = [b.face.x, b.top, b.face.z];
-  const ba0: [number, number, number] = [a.back.x, a.backFoot, a.back.z];
-  const ba1: [number, number, number] = [a.back.x, a.backTop, a.back.z];
-  const bb0: [number, number, number] = [b.back.x, b.backFoot, b.back.z];
-  const bb1: [number, number, number] = [b.back.x, b.backTop, b.back.z];
-  const nf: [number, number, number] = [a.n.x, 0, a.n.z];
-  const nb: [number, number, number] = [-a.n.x, 0, -a.n.z];
-  const up = bevelNormal(a);
-  pushTri(pos, nrm, nf, fa0, fb0, fb1);
-  pushTri(pos, nrm, nf, fa0, fb1, fa1);
-  pushTri(pos, nrm, up, fa1, fb1, bb1);
-  pushTri(pos, nrm, up, fa1, bb1, ba1);
-  pushTri(pos, nrm, nb, ba0, bb1, bb0);
-  pushTri(pos, nrm, nb, ba0, ba1, bb1);
-}
-
-/** A span's joins between two columns: its feet on either side, its
- *  top's back edge, which meets the pavement. */
-function kerbJoins(a: KerbCol, b: KerbCol): JoinPoint[] {
-  const end = (c: KerbCol, side: "back" | "face", z: number) => ({
-    x: c.at[side][0],
-    y: c.at[side][1],
-    z,
+/** The road's side of each span between two columns (unit). */
+function spanNormals(run: readonly KerbCol[]): Point2[] {
+  return run.slice(1).map((b, i) => {
+    const a = run[i];
+    const dx = b.face[0] - a.face[0];
+    const dy = b.face[1] - a.face[1];
+    const l = PMath.hypot(dx, dy) || 1;
+    return [-dy / l, dx / l];
   });
-  return [
-    ...joinsAlong(
-      "foot",
-      end(a, "face", a.faceFoot),
-      end(b, "face", b.faceFoot)
-    ),
-    ...joinsAlong(
-      "foot",
-      end(a, "back", a.backFoot),
-      end(b, "back", b.backFoot)
-    ),
-    ...joinsAlong("edge", end(a, "back", a.backTop), end(b, "back", b.backTop)),
-  ];
+}
+
+/** The normal two spans share at their column, or null across a corner,
+ *  which keeps its edge. */
+function sharedNormal(a: Point2, b: Point2): Point2 | null {
+  if (a[0] * b[0] + a[1] * b[1] < CORNER_COS) {
+    return null;
+  }
+  const x = a[0] + b[0];
+  const y = a[1] + b[1];
+  const l = PMath.hypot(x, y);
+  return [x / l, y / l];
+}
+
+/** One run of stones: a face and a top along its columns, which its spans
+ *  share. The stone has no back: its top ends under the pavement. */
+function pushRun(mesh: KerbMesh, run: readonly KerbCol[]): void {
+  const spans = spanNormals(run);
+  /** A column's foot, face top, top front and top back. */
+  const column = (c: KerbCol, n: Point2): number[] => {
+    const normal = normalsAt(c, n);
+    return [
+      mesh.vertex([...c.face, c.foot], normal.face),
+      mesh.vertex([...c.face, c.top], normal.face),
+      mesh.vertex([...c.face, c.top], normal.top),
+      mesh.vertex(c.back, normal.top),
+    ];
+  };
+  let from = column(run[0], spans[0]);
+  for (let i = 1; i < run.length; i += 1) {
+    const next = spans[i] ?? spans[i - 1];
+    const shared = sharedNormal(spans[i - 1], next);
+    const to = column(run[i], shared ?? spans[i - 1]);
+    mesh.quad(from[0], from[1], to[0], to[1]);
+    mesh.quad(from[2], from[3], to[2], to[3]);
+    from = shared ? to : column(run[i], next);
+  }
+}
+
+/** A run's joins: its foot, and its top's back edge under the pavement. */
+function kerbJoins(run: readonly KerbCol[]): JoinPoint[] {
+  const foot = (c: KerbCol) => ({ x: c.face[0], y: c.face[1], z: c.foot });
+  const back = ({ back: [x, y, z] }: KerbCol) => ({ x, y, z });
+  return run
+    .slice(1)
+    .flatMap((b, i) => [
+      ...joinsAlong("foot", foot(run[i]), foot(b)),
+      ...joinsAlong("edge", back(run[i]), back(b)),
+    ]);
 }
 
 /** Unit direction toward the road (left of the line) at each point. */
@@ -259,9 +362,8 @@ export function kerbGeometry(
   heightAt: HeightAt,
   offset: RecenterOffset
 ): KerbGeometryData | null {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const joins: JoinPoint[] = [];
+  const mesh = new KerbMesh(offset);
+  const joins: JoinPoint[][] = [];
   for (const entry of lines) {
     const { coords: line, low = [] } = Array.isArray(entry)
       ? { coords: entry }
@@ -279,18 +381,17 @@ export function kerbGeometry(
         p,
         dirs[i],
         heightAt,
-        offset,
         low.length > 0 ? kerbHeightAt(along[i], low) : KERB_HEIGHT
       )
     );
-    for (let i = 0; i < cols.length - 1; i += 1) {
-      const a = cols[i];
-      const b = cols[i + 1];
-      if (a && b) {
-        pushSpan(positions, normals, a, b);
-        joins.push(...kerbJoins(a, b));
-      }
+    for (const standing of standingRuns(cols)) {
+      const run = neededCols(standing);
+      pushRun(mesh, run);
+      joins.push(kerbJoins(run));
     }
   }
-  return positions.length > 0 ? { positions, normals, joins } : null;
+  const { indices, normals, positions } = mesh;
+  return indices.length > 0
+    ? { indices, normals, positions, joins: joins.flat() }
+    : null;
 }

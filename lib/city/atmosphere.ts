@@ -105,9 +105,9 @@ export function fogRangeFor(t: number): { far: number; near: number } {
 const STREAM_FAR_MARGIN = 1.1;
 
 /**
- * Where a phone's stream ends at the latest (m): the fine terrain level's
- * reach on an iPhone (≈ 2.1 km, a 40 m error at 16 px over its 874 CSS px;
- * docs/rendering.md, "The frame budget"). Past it a phone would stream only
+ * Where a phone's stream ends at the latest (m; set when the fine terrain level
+ * reached as far, now ≈ 0.6 km: app/_components/ground-switch.ts;
+ * docs/rendering.md, "The frame budget"). Past it a phone would stream
  * coarse levels and building tiles it draws at ~90 % fog at the default
  * *Nebel* (the fog ends at 2.58 km) — memory a phone has better uses for.
  * A tile still loads when any part of it is inside, so the ground runs on
