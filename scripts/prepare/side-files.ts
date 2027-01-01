@@ -16,7 +16,7 @@ import { publishLevels, publishPlatforms } from "./lines";
 import {
   publishClassRaster,
   publishColonies,
-  publishRaster,
+  publishPackedRaster,
 } from "./side-bakes";
 
 // --- 1. side files --------------------------------------------------------------
@@ -120,12 +120,10 @@ export async function publishSideFiles(): Promise<void> {
       }
       const source = sideFileSource(SITE, artifact.file);
       const src = at(source);
-      if (existsSync(src)) {
-        const bytes = checkedBytes(kind, source, src);
-        // a raster as it travels (raster-wire.ts), anything else as it is
-        names[kind] = artifact.file.endsWith(".png")
-          ? await publishRaster(kind, artifact.file, bytes)
-          : publish(artifact.file, bytes);
+      if (existsSync(src) && artifact.file.endsWith(".png")) {
+        names[kind] = await publishPackedRaster(kind, artifact, src);
+      } else if (existsSync(src)) {
+        names[kind] = publish(artifact.file, checkedBytes(kind, source, src));
       } else if (artifact.required) {
         fail(`missing source file ${source}${HINT}`);
       } else {

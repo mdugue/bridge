@@ -826,6 +826,7 @@ tileset under `public/data/<site>/`
 
 1. **Side files.** Each tile's rasters and feature collections
    (`tileArtifacts` in `lib/city/tile.ts`) are published as committed,
+   the rasters packed again (*Rasters on the wire*, below),
    plus two downsampled class rasters (NEAREST, single band,
    `scripts/downsample-raster.ts`, sharp): `landcover_<t>.r2048.png` for
    a phone's fine terrain and `landcover_<t>.r1024.png` for the coarse
@@ -898,10 +899,10 @@ within ≈ 260 m of the quarter's box (≈ 200 m on a portrait iPhone), so
 the quarter the camera stands in always has its baked buildings and none
 does from the air. Both levels draw with the tile's one object table and
 dress the same way. The terrain refines from
-the 512² grid to the fine TIN (±0.15 m) by screen-space error — at the renderer's 16 px target, 40 m
-switches at ≈ 2.6 km from the tile for a viewport 1080 CSS px high
-(≈ 2.1 km on an iPhone in portrait; `docs/rendering.md`, "The frame
-budget"). Only L0 is
+the 512² grid to the fine TIN (±0.15 m) by screen-space error — at the renderer's 16 px target. The
+file's 40 m is Modell's; on foot and in the air the viewer takes 12 m,
+which switches at ≈ 0.8 km from the tile (`ground-switch.ts`;
+`docs/rendering.md`, "The frame budget"). Only L0 is
 *dressed*: vegetation, lamps, monuments, rails and the water and mist sheets
 are built when a fine terrain tile arrives and leave with it. The root's
 `extras` carry what the viewer needs before any content: the site id, the
@@ -920,6 +921,33 @@ ground across its deepest axis, the site's deepest tile (`valleyDepth`) —
 from which the viewer sets the valley haze's depth
 (`lib/city/valley-fog.ts`; without the third, from the percentiles).
 
+### Rasters on the wire
+
+The viewer decodes its data rasters itself (`lib/city/png-raster.ts`), so
+the build may write them as it likes (`scripts/pack-raster.ts`, since
+2026-12-30): each through the PNG filters or none, its channels
+interleaved or as planes one below the other (a private chunk, `plNe`,
+says so; the decoder interleaves them again row by row), the smallest
+kept, deflated by libdeflate at level 12. A layout slower to read (Paeth's
+filter, planes) is taken only where it saves 5 % over a quicker one: of
+these rasters, planes only for `edges`. The artifact table's `pack`
+names the channels and, for measured light and vegetation, a step the
+values are rounded to and a halving (`halve`): each 2 × 2 texels become
+their mean, for the sky view the mean of the open ones, so a roof's low
+cells do not darken the ground beside it (`halved`). The committed files
+stay as baked. What is *published* is each one's raster pack where that
+is smaller than this PNG — see [Packs on the wire](#packs-on-the-wire);
+the table names the PNG. The spawn tile's:
+
+| Raster | Committed | Published | Bytes changed |
+|---|---|---|---|
+| `edges` | 1 419 kB | 1 114 kB | none |
+| `surface` | 727 kB | 485 kB | none |
+| `markings` | 189 kB | 143 kB | none |
+| `horizon` | 1 163 kB | 329 kB | halved to 128² a plane (16 m), rounded to 2 of 255: 0.18° of the far skyline, 0.35° of the near |
+| `svf` | 579 kB | 135 kB | halved to 512² (4 m), rounded to 2 of 255, from the open sky down |
+| `ndvi` | 375 kB | 87 kB | halved to 512² (4 m; the lawns read it at 8 m either way), rounded to 4 of 255 |
+
 ### The glTF content
 
 Standard glTF 2.0 binaries, written by `scripts/tile-glb.ts` with
@@ -929,7 +957,10 @@ glTF-Transform: `KHR_meshopt_compression`, `KHR_mesh_quantization`
 only as `EXT_meshopt_compression` with its first attribute codec (v0);
 the writer's last step (`scripts/khr-meshopt.ts`) renames it KHR and
 re-encodes each attribute stream in meshopt's v1 codec where that gzips
-smaller — the buildings' streams, not a TIN's positions. Over Dresden's
+smaller, the normals through meshopt's octahedral filter (two components
+stored, the same four bytes a vertex decoded, 0.13–0.22° off at the mean;
+since 2026-12-30, the spawn tile's ground normals 285 → 228 kB, its
+buildings' −25 to −30 %) — the buildings' streams, not a TIN's positions. Over Dresden's
 60 glbs: 132.9 → 126.9 MB gzipped (−4.5 %; near buildings −6.1 %, far
 buildings −4.3 %, terrain −2.4 %), decoded to the same bytes. three's
 GLTFLoader reads both names; `simplifyGlb` hands a written glb back to
@@ -975,42 +1006,59 @@ neighbour, flat ground a run length, channels that change together
 `joined` into one texel) or a *soft* plane (a field: the texel predicted
 as JPEG-LS predicts it and corrected by its context, the rest coded by
 its size). A soft plane may be given a `near`: its rests are rounded to
-steps of 2·near + 1, so a texel arrives within `near` of its baked value.
+steps of 2·near + 1, so a texel arrives within `near` of its packed value.
 `scripts/raster-wire.ts` holds the one table of how each kind travels
-(`RASTER_WIRE`) and publishes the smallest of the pack, the PNG as baked
-and that PNG deflated harder (libdeflate's level 12, no filter or the row
-above); the viewer tells a pack from a PNG by its first bytes.
+(`RASTER_WIRE`) and publishes the smaller of the pack and the PNG the
+build packed (*Rasters on the wire*, above: what that halves and rounds is
+decided there, and the pack adds nothing to it); the viewer tells a pack
+from a PNG by its first bytes.
 
 | Kind | Travels | Arrives |
 |---|---|---|
 | land cover (all sizes), paving, markings, sports, colonies | label or soft planes, exact; the paving's and the sports' channels joined | exactly |
 | edge distances (5 cm a step) | soft: the road's edge `near` 1, the meadow's 2 | within 5 cm / 10 cm |
-| sky view | soft, `near` 3 | within 1.2 % of the sky |
-| horizon (0.18° / 0.35° a step) | soft, `near` 3 | within 0.5° / 1.1° (the shader fades a horizon's shadow over ±0.8°) |
-| NDVI | soft, `near` 2 | within 0.8 % of the index |
+| sky view, horizon, NDVI | exact planes, or the packed PNG where that is smaller (most sky views and horizons) | as packed: halved and rounded there, nothing further |
 
-Dresden's fifteen tiles, published bytes (MB; the near buildings and the
-total 2026-12-30, gzipped by Bun 1.5.0, whose libdeflate packs a pack
-about 1 % less at level 12 than 1.4.5's did; the far buildings 2026-12-17,
-with the quarters of ADR 0068, the rest 2026-11-29):
+Until 2027-01-01 the sky view and the horizon travelled soft at `near` 3
+and the NDVI at 2, on the values as baked. The build rounds and halves
+those three itself now (`pack` in the artifact table), and a second
+tolerance on top of the first would be a picture nobody looked at: they
+arrive as packed. On rounded values the soft coder has little left over
+deflate, which the rounding was made for: the three travel 0.2 to 4 %
+smaller than their PNGs. Coded in their own steps (a plane divided by
+the step its values share) they would be 10 to 13 % smaller, 0.9 MB of
+the site (measured on nine tiles); not built.
 
-| Kind | Before | Packed | |
+Dresden's fifteen tiles, published bytes (MB, 2027-01-01: main's form —
+the glb gzipped at level 9, the packed PNG — and the pack's):
+
+| Kind | Main | Packed | |
 |---|--:|--:|--:|
-| near buildings (the quarters) | 34.6 | 19.6 | −43 % |
-| far buildings (the quarters) | 21.4 | 10.4 | −51 % |
-| object tables | 5.2 | 4.2 | −18 % |
-| fine terrain | 30.9 | 19.9 | −36 % |
-| coarse terrain | 6.8 | 3.6 | −47 % |
-| edge distances (full and far twin) | 29.5 | 10.6 | −64 % |
-| horizon | 16.8 | 7.9 | −53 % |
-| sky view | 8.2 | 3.3 | −60 % |
-| NDVI | 7.3 | 4.1 | −44 % |
-| paving (full and far twin) | 12.0 | 6.9 | −42 % |
-| land cover (three sizes) | 4.8 | 4.0 | −16 % |
-| markings, sports, colonies | 4.9 | 3.3 | −33 % |
-| **every tile file** (`published.tiles`) | **189.4** | **105.1** | **−44.5 %** |
+| near buildings (the quarters) | 32.8 | 19.6 | −40 % |
+| far buildings (the quarters) | 20.1 | 10.7 | −47 % |
+| object tables | 5.2 | 4.3 | −18 % |
+| fine terrain | 22.4 | 18.4 | −18 % |
+| coarse terrain | 6.5 | 4.0 | −39 % |
+| edge distances (full and far twin) | 22.5 | 10.6 | −53 % |
+| horizon | 4.5 | 4.4 | −0.2 % |
+| sky view | 1.9 | 1.9 | −0.2 % |
+| NDVI | 1.6 | 1.5 | −4 % |
+| paving (full and far twin) | 8.7 | 6.9 | −21 % |
+| land cover (three sizes) | 4.7 | 4.0 | −14 % |
+| markings, sports, colonies | 4.3 | 3.3 | −24 % |
+| **every tile file** (`published.tiles`) | **142.2** | **96.6** | **−32.1 %** |
 
-**What `near` does to the picture** was measured, not assumed: eleven QA
+Before the build packed its rasters and stored the normals octahedrally
+(2026-12-30) the same table read 189.4 → 105.1 MB (−44.5 %): the fine
+terrain 30.9 → 19.9, the edge distances 29.5 → 10.6, the horizon
+16.8 → 7.9, the sky view 8.2 → 3.3, the NDVI 7.3 → 4.1. The mesh pack
+takes each view's smaller form, so the octahedral normals changed no
+rule of it: a ground's normals still go as what they differ by from
+their triangles', the kerbs' and the fences' as the bake's stream.
+
+**What `near` does to the picture** was measured, not assumed, on the
+table as it was until 2027-01-01 (the sky view and the horizon at `near`
+3, the NDVI at 2, the edges as now): eleven QA
 views (tier 1's eight, `ao-wall-foot`, `low-sun`, `oblique-400`) rendered
 from the unpacked build and from the packed one on SwiftShader, `lite`,
 800 × 500, the scene held still (`e2e/snapshot-shot.spec.ts` with
@@ -1023,16 +1071,19 @@ an edge. In `street-crossings` 0.58 % of the pixels differ, all but 38
 of them by 4 to 8 steps: a meadow's tint, which follows the NDVI. In
 `street-crossings-comic` 0.67 % move, by up to 139: the Comic style's
 ink along a lawn's edge is a threshold on the edge distance, and its
-dashes fall elsewhere. Tier 1 therefore says *changed* for six views;
+dashes fall elsewhere. Tier 1 therefore said *changed* for six views;
 none of it is found on the two plates side by side without the diff.
 With the sky view and the horizon at `near` 2 and the meadow's edge at 1
 the same six views moved, by as much: the steps from 2 to 3 added
-nothing a plate shows. A real GPU's look at full resolution is still
-owed (the PR's snapshots).
+nothing a plate shows. Of these, what the edge distances move remains
+(the Comic ink along a lawn's edge, single pixels on an edge); the
+meadow's tint was the NDVI's and arrives as packed now. Not measured
+again since, and a real GPU's look at full resolution is still owed (the
+PR's snapshots).
 
 **What unpacking costs** (the cloud container's four cores, about half a
 desktop's speed): a building tile 0.06–0.17 s, a fine terrain 0.09 s, a
-1024² soft raster 0.12 s, the 2048² edge distances 0.35 s — on a wire
+1024² soft raster 0.12 s (2026-11), the 2048² edge distances 0.35 s — on a wire
 worker, never in a frame. The build's packing adds about three minutes to
 a cold bake of Dresden (the rasters 6 s a tile, the buildings 12 s).
 
@@ -1376,6 +1427,7 @@ pinned to its schema by a test.
 | DGM → terrain grid, `.tfw` fallback | `scripts/bake-tiles.ts` | `bake-tiles.test.ts` (reads the committed spawn-tile DGM) |
 | The per-object table and its texture packing, demolish | `lib/city/city-mesh.ts` | `city-mesh.test.ts` |
 | Class ids ↔ palette | `lib/city/landcover.ts`, `pipeline/bake/landcover.py` | `landcover.test.ts` (every committed legend), `test_bakes.py` |
+| A packed raster reads back as it was, or within its step | `scripts/pack-raster.ts`, `lib/city/png-raster.ts` | `pack-raster.test.ts` |
 | The 2048² and 1024² class rasters keep exact ids, the far twins whole texels | `scripts/downsample-raster.ts` | `downsample-raster.test.ts` |
 | JSON files a bake hands over (ADR 0059) | `lib/city/<name>-file.ts`, `lib/city/bake-file.ts` | `bake-files.test.ts` parses **every committed file**; the build parses each before it reads it and fails on a mismatch |
 | GeoJSON feature shapes per kind | `lib/city/features.ts` | `features.test.ts` reads **every committed file** of every tile: a bake that renames a property fails there, not as an empty layer |

@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { unpackMesh } from "@/lib/city/mesh-pack";
-import { packRaster, unpackRaster } from "@/lib/city/raster-pack";
+import { writeRasterPack, unpackRaster } from "@/lib/city/raster-pack";
 import { packMesh } from "../../scripts/mesh-pack-write";
 import { writeMeshGlb } from "../../scripts/tile-glb";
 import {
@@ -73,7 +73,9 @@ test("a raster pack comes back as its raster, several at once", async () => {
   const source = Uint8Array.from({ length: width * height }, (_, i) =>
     Math.round(128 + 100 * Math.sin((i % width) / 17) * Math.cos(i / 9000))
   );
-  const pack = packRaster(source, width, height, [{ mode: "soft", near: 1 }]);
+  const pack = writeRasterPack(source, width, height, [
+    { mode: "soft", near: 1 },
+  ]);
   const here = await unpackRaster(pack, false);
   const there = await Promise.all(
     Array.from({ length: 5 }, async () => await unpackRasterOffThread(pack))

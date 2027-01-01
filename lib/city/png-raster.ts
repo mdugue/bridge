@@ -10,7 +10,15 @@
  * neighbouring classes' colours. Inflating the bytes ourselves hands the GPU
  * exactly what the bake wrote, on every browser. No THREE, no DOM (the inflate
  * is `DecompressionStream`, in browsers and Bun alike).
+ *
+ * A raster of several channels may come as planes (`PLANES_CHUNK`,
+ * scripts/pack-raster.ts): it packs smaller so, and is interleaved again row
+ * by row as it is unfiltered.
  */
+
+/** The private PNG chunk (one byte: how many) that says the picture is that
+ *  many planes one below the other: a raster's channels, taken apart. */
+export const PLANES_CHUNK = "plNe";
 
 export interface GreyRaster {
   /** row-major, row 0 = the PNG's first (northern) row */
@@ -19,7 +27,8 @@ export interface GreyRaster {
   width: number;
 }
 
-const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+/** The eight bytes a PNG begins with. */
+export const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 
 function readU32(b: Uint8Array, at: number): number {
   return (
@@ -34,6 +43,7 @@ function chunkType(b: Uint8Array, at: number): string {
 interface PngParts {
   height: number;
   idat: Uint8Array<ArrayBuffer>;
+  planes: number;
   width: number;
 }
 
@@ -44,6 +54,7 @@ function readParts(png: Uint8Array): PngParts {
   }
   let width = 0;
   let height = 0;
+  let planes = 1;
   const idat: Uint8Array[] = [];
   let at = 8;
   while (at + 8 <= png.length) {
@@ -62,6 +73,8 @@ function readParts(png: Uint8Array): PngParts {
           `unsupported PNG (depth ${depth}, colour ${colour}, interlace ${interlace})`
         );
       }
+    } else if (type === PLANES_CHUNK) {
+      [planes] = body;
     } else if (type === "IDAT") {
       idat.push(body);
     } else if (type === "IEND") {
@@ -72,6 +85,9 @@ function readParts(png: Uint8Array): PngParts {
   if (width === 0 || height === 0 || idat.length === 0) {
     throw new Error("PNG without IHDR/IDAT");
   }
+  if (planes === 0 || height % planes !== 0) {
+    throw new Error(`a PNG ${height} px high is not ${planes} planes`);
+  }
   const total = idat.reduce((n, part) => n + part.length, 0);
   const joined = new Uint8Array(total);
   let offset = 0;
@@ -79,7 +95,7 @@ function readParts(png: Uint8Array): PngParts {
     joined.set(part, offset);
     offset += part.length;
   }
-  return { width, height, idat: joined };
+  return { width, height, idat: joined, planes };
 }
 
 /** The inflated stream, chunk by chunk (never the whole of it at once). */
@@ -167,19 +183,37 @@ const yieldToFrame = async () =>
     setTimeout(resolve, 0);
   });
 
+/** Sets a plane's row into its channel of the interleaved raster, from
+ *  byte `at` on. */
+function interleaveRow(
+  row: Uint8Array,
+  data: Uint8Array,
+  at: number,
+  planes: number
+): void {
+  const n = row.length;
+  for (let i = 0; i < n; i += 1) {
+    data[at + i * planes] = row[i];
+  }
+}
+
 /**
- * Decodes an 8-bit greyscale PNG to its exact bytes. Throws on anything else.
+ * Decodes an 8-bit greyscale PNG to its exact bytes, planes interleaved (as
+ * wide as all of them side by side). Throws on anything else.
  * The inflate runs in the browser's stream machinery and is unfiltered row
  * by row as it arrives, so the inflated stream is never held whole; the
  * work is sliced (yielding every few hundred rows) so a 4096² raster —
  * ~80 ms of work — never stalls a frame while a tile streams in.
  */
 export async function decodeGreyPng(png: Uint8Array): Promise<GreyRaster> {
-  const { width, height, idat } = readParts(png);
+  const { width, height, idat, planes } = readParts(png);
+  const size = { width: width * planes, height: height / planes };
   const stride = width + 1;
   const data = new Uint8Array(width * height);
-  // The row above the first: the filters read it as zeros.
-  const zeroRow = new Uint8Array(width);
+  // A plane's row and the one above it, apart from the raster they are
+  // interleaved into; above the first row the filters read zeros.
+  let plain = new Uint8Array(width);
+  let above = new Uint8Array(width);
   const row = new Uint8Array(stride);
   let filled = 0;
   let y = 0;
@@ -198,9 +232,16 @@ export async function decodeGreyPng(png: Uint8Array): Promise<GreyRaster> {
       if (filled < stride) {
         break;
       }
-      const out = data.subarray(y * width, (y + 1) * width);
-      const above = y > 0 ? data.subarray((y - 1) * width, y * width) : zeroRow;
+      const out =
+        planes > 1 ? plain : data.subarray(y * width, (y + 1) * width);
       unfilterRow(row[0], row.subarray(1), above, out);
+      if (planes > 1) {
+        const plane = Math.floor(y / size.height);
+        const at0 = (y % size.height) * size.width + plane;
+        interleaveRow(out, data, at0, planes);
+        plain = above;
+      }
+      above = out;
       filled = 0;
       y += 1;
       if (y % ROWS_PER_SLICE === 0) {
@@ -212,5 +253,5 @@ export async function decodeGreyPng(png: Uint8Array): Promise<GreyRaster> {
     throw new Error("truncated PNG data");
   }
   await reader.cancel();
-  return { width, height, data };
+  return { ...size, data };
 }

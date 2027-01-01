@@ -18,7 +18,7 @@
  *   bake's rounding and the laser's noise, and they are most of a PNG's
  *   bytes. `near` 0 is exact.
  *
- * `packRaster` is the build's (scripts/prepare/side-files.ts);
+ * `writeRasterPack` is the build's (scripts/raster-wire.ts);
  * `unpackRaster` hands the viewer the bytes a PNG of the same raster
  * decoded to (lib/city/png-raster.ts `GreyRaster`: the channels
  * interleaved, a row `channels` times as wide as its texels), so nothing
@@ -75,7 +75,7 @@ function coders(
  * A raster of `channels` interleaved bytes a texel (`source`: `width`
  * texels a row, `height` rows) as a pack, plane by plane as `planes` say.
  */
-export function packRaster(
+export function writeRasterPack(
   source: Uint8Array,
   width: number,
   height: number,
@@ -84,11 +84,11 @@ export function packRaster(
   const channels = planes.length;
   if (source.length !== width * height * channels) {
     throw new Error(
-      `packRaster: ${source.length} bytes are not ${width} × ${height} × ${channels}`
+      `writeRasterPack: ${source.length} bytes are not ${width} × ${height} × ${channels}`
     );
   }
   if (width > 0xff_ff || height > 0xff_ff || channels > 255) {
-    throw new Error("packRaster: larger than the header holds");
+    throw new Error("writeRasterPack: larger than the header holds");
   }
   const io = new RangeEncoder();
   const data = new Uint8Array(source.length);

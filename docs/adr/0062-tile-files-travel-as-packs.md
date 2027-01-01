@@ -37,14 +37,17 @@ bits are a bake's rounding.
 - **A raster arrives exactly, unless its kind is given a `near`.**
   `lib/city/raster-pack.ts` codes each channel through a range coder under
   contexts of its decoded neighbours. Ids, bits and codes are exact. A
-  soft field (the sky view, the horizon, the NDVI, the edge distances)
-  may arrive within `near` steps of its baked value, never further. Those
-  numbers are a look decision in one table (`scripts/raster-wire.ts`
-  `RASTER_WIRE`), each with what it costs, and are changed only with
-  plates of the base and the head.
-- **A raster goes as the smallest of its forms:** the pack, the PNG as
-  baked, or that PNG deflated harder. The viewer tells them apart by
-  their first bytes.
+  soft field may arrive within `near` steps of its packed value, never
+  further: the edge distances do. Those numbers are a look decision in
+  one table (`scripts/raster-wire.ts` `RASTER_WIRE`), each with what it
+  costs, and are changed only with plates of the base and the head.
+- **One tolerance a raster.** What the build halves and rounds where it
+  packs a raster (`pack` in the artifact table, since 2027-01: the sky
+  view, the horizon, the NDVI, which had a `near` here before) arrives as
+  that left it. A `near` on top would be a picture nobody looked at.
+- **A raster goes as the smaller of its forms:** the pack, or the PNG
+  the build packed (`scripts/pack-raster.ts`). The viewer tells them
+  apart by their first bytes.
 - **Unpacking is never the scene thread's work.** The fetch hands packs
   to the wire workers (`wire-client.ts`: two on a desktop, one on a
   phone, in place of meshopt's decode workers), which hand back the plain
@@ -57,10 +60,12 @@ bits are a bake's rounding.
 
 ## Consequences
 
-- Dresden's tiles are 105 MB where they were 189 (−44.5 %; the near
-  buildings −43 %, the set a tile costs from afar −47 %, a fine level
-  −42 %): `qa/ledger.json`, and per kind in
-  [data-pipeline.md](../data-pipeline.md#packs-on-the-wire).
+- Dresden's tiles are 96.6 MB where main's are 142.2 (−32.1 %; the near
+  buildings −40 %, the set a tile costs from afar −31 %, a fine level
+  −18 %): `qa/ledger.json`, and per kind in
+  [data-pipeline.md](../data-pipeline.md#packs-on-the-wire). When the
+  packs were built, before the build rounded its rasters and stored the
+  normals octahedrally, they were 105 MB of 189 (−44.5 %).
 - The picture is the one the bake drew but for the soft rasters, whose
   difference is measured, not assumed (the same section).
 - A tile's content costs its unpacking: 0.05–0.15 s for a building tile,

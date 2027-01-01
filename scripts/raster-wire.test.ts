@@ -1,21 +1,49 @@
 import { describe, expect, test } from "bun:test";
-import sharp from "sharp";
-import { decodeGreyPng } from "../lib/city/png-raster";
+import { PLANES_CHUNK, decodeGreyPng } from "../lib/city/png-raster";
 import { isRasterPack, unpackRaster } from "../lib/city/raster-pack";
 import { tileArtifacts } from "../lib/city/tile";
 import type { TileArtifactKind } from "../lib/city/tile";
+import { packGrey } from "./pack-raster";
 import { RASTER_WIRE, wireRaster } from "./raster-wire";
 
-/** A grey PNG as the bakes write one. */
-async function png(
+/** A grey PNG as the build packs one (its channels as planes where that is
+ *  smaller). */
+const png = (
   data: Uint8Array,
   width: number,
-  height: number
-): Promise<Uint8Array> {
-  return await sharp(data, { raw: { width, height, channels: 1 } })
-    .toColourspace("b-w")
-    .png({ compressionLevel: 6, palette: false })
-    .toBuffer();
+  height: number,
+  channels = 1
+): Uint8Array => packGrey({ data, height, width }, channels);
+
+/** The same raster, its `count` channels as planes one below the other
+ *  and the PNG saying so (`PLANES_CHUNK`), whatever `packGrey` would pick. */
+function planesPng(
+  data: Uint8Array,
+  width: number,
+  height: number,
+  count: number
+): Uint8Array {
+  const plane = data.length / count;
+  const laid = new Uint8Array(data.length);
+  for (let i = 0; i < data.length; i += 1) {
+    laid[(i % count) * plane + Math.floor(i / count)] = data[i];
+  }
+  const plain = png(laid, width / count, height * count);
+  const named = Buffer.concat([
+    Buffer.from(PLANES_CHUNK),
+    Uint8Array.of(count),
+  ]);
+  const ends = Buffer.alloc(8);
+  ends.writeUInt32BE(1, 0);
+  ends.writeUInt32BE(Bun.hash.crc32(named), 4);
+  // after the signature and the header's chunk (8 + 25 bytes)
+  return Buffer.concat([
+    plain.subarray(0, 33),
+    ends.subarray(0, 4),
+    named,
+    ends.subarray(4),
+    plain.subarray(33),
+  ]);
 }
 
 /** The raster a wire holds, whichever it is. */
@@ -61,7 +89,7 @@ function ids(width: number, height: number): Uint8Array {
 describe("a raster as it travels", () => {
   test("a soft raster goes as a pack, each channel within its `near`", async () => {
     const source = soft(96, 80);
-    const wire = await wireRaster(await png(source, 192, 80), {
+    const wire = await wireRaster(png(source, 192, 80, 2), {
       channels: 2,
       near: [1, 2],
     });
@@ -78,9 +106,9 @@ describe("a raster as it travels", () => {
     expect(second).toBeLessThanOrEqual(2);
   });
 
-  test("an exact raster arrives exactly, as the smallest of its forms", async () => {
+  test("an exact raster arrives exactly, as the smaller of its forms", async () => {
     const source = ids(120, 90);
-    const baked = await png(source, 480, 90);
+    const baked = png(source, 480, 90, 4);
     const wire = await wireRaster(baked, { channels: 4 });
     expect(wire.length).toBeLessThanOrEqual(baked.length);
     const back = await decoded(wire);
@@ -88,22 +116,26 @@ describe("a raster as it travels", () => {
     expect(furthest(source, back.data)).toBe(0);
   });
 
-  test("a PNG it writes is one the viewer's decoder reads", async () => {
-    // noise in four channels: no pack beats a stored PNG by much, and the
-    // candidates this module deflates itself must decode
+  test("a raster packed as planes is read as the viewer reads it", async () => {
+    // noise in four channels: no pack beats a PNG of it by much, whichever
+    // way it lies
     const source = Uint8Array.from(
       { length: 64 * 48 * 4 },
       (_, i) => (Math.imul(i, 2_654_435_761) >>> 24) & 255
     );
-    const wire = await wireRaster(await png(source, 256, 48), { channels: 4 });
-    const back = await decoded(wire);
-    expect(furthest(source, back.data)).toBe(0);
+    const forms = [png(source, 256, 48, 4), planesPng(source, 256, 48, 4)];
+    for (const baked of forms) {
+      const wire = await wireRaster(baked, { channels: 4 });
+      expect(wire.length).toBeLessThanOrEqual(baked.length);
+      const back = await decoded(wire);
+      expect(furthest(source, back.data)).toBe(0);
+    }
   });
 
   test("a raster of another shape than its wire is refused", async () => {
     await expect(
-      wireRaster(await png(new Uint8Array(30), 5, 6), { channels: 2 })
-    ).rejects.toThrow("is not 2 channels of grey");
+      wireRaster(png(new Uint8Array(30), 5, 6), { channels: 2 })
+    ).rejects.toThrow("is not 2 channels");
   });
 
   test("every raster the tiles publish has its wire, and only rasters do", () => {

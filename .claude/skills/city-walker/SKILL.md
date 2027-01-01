@@ -78,7 +78,7 @@ night it is taken off the stream: it draws no shadow) — at a resolution
 of its own (`SHADOW_STREAM_PX`, `lib/city/shadow-fit.ts`), not the map's:
 the renderer's error for an orthographic camera ignores distance, so at
 2048 px it refined the terrain under the whole frustum; at a desktop's
-128 px it refines the fine level under the eye-level frustum only (ADR
+384 px it refines the fine level under the eye-level frustum only (ADR
 0047). This camera is a square of its own: it draws no shadow, the rings do, and on a phone it streams nothing (`shadowTilesStream`, plan 071:
 the tiles it kept were tiles in use the memory governor cannot free).
 On a phone the view's own stream also ends at 2.2 km (`streamFarFor`;
@@ -376,13 +376,13 @@ and therefore what keeps builds out of frames:
   (`compileRepresentatives` in `tile-stream.ts`), both waited on for at
   most `COMPILE_WAIT_MS`; a late part (a dressing) hangs only once its
   compile has ended, whatever waited (late-parts.ts). The crowns a date change may switch to are warmed by
-  stand-ins (`crownWarmup`). **One compile at a time**: every
-  `compileAsync` goes through `compileInTurn` (compile-lanes.ts). r187
-  kept a compile's state on the renderer around every await inside it,
-  so two in flight resumed into each other's; r188 builds each item
-  synchronously inside the call and paces the pipelines (8 ms a slice,
-  16 in flight), so the queue now paces compiles and gives
-  `betweenCompiles` its gaps. A compile is started through
+  stand-ins (`crownWarmup`). **Compiles take turns**: every
+  `compileAsync` goes through `compileInTurn` (compile-lanes.ts). Alone
+  by default; the scene's drawables pass a width
+  (`PostProfile.compileWidth`: six on a desktop, one on a phone), so
+  their pipelines compile side by side in the GPU process while the node
+  builds stay one after another. Only a compile that sets up nothing
+  past its call's synchronous half may pass one. A compile is started through
   `compileInto`, which leaves its target set (cheap insurance since r188
   builds inside the call), and the post stack's screen targets resize
   only `betweenCompiles` (a compile in flight still makes its pipelines
@@ -693,7 +693,7 @@ beds decided per whole chain). The rules, in `lib/city/ground-join.ts`:
 - **feet under** by a `SINK` row (band 5 cm, kerb 6, box/patch 20,
   planted/relief 25, wall 40, stair 60) — pick a row, don't add a number;
 - **edges meet the ground**: `meetGround` (end the top at the ground's
-  level, never below a floor such as the road), `reachLevel` (run on until
+  level), `reachLevel` (run on until
   the ground comes up to a flat or falling level: a cap, an approach ramp);
 - **per-sample decisions smoothed along the part** (`farthestNear`; in the
   Python bakes a window majority + a minimum run, `tram.py`
@@ -887,7 +887,8 @@ a word's low bits and which a hash magnifies into a new value every pixel
 **Tiles come and go.** 3DTilesRendererJS loads and unloads tiles by
 screen-space error (`app/_components/tile-stream.ts`; two terrain levels,
 the coarse one's geometric error is `COARSE_TERRAIN_ERROR` in
-`lib/city/tileset.ts`). Everything a tile brings (dressing, BVH, materials,
+`lib/city/tileset.ts`, lowered for a perspective view by
+`ground-switch.ts`). Everything a tile brings (dressing, BVH, materials,
 textures) is built in the dressing plugin's `processTileModel` and freed in
 its `disposeTile` — never in `bootApp`, or it leaks when the tile unloads.
 Before a tile or its dressing shows, its node materials are built and
@@ -948,7 +949,7 @@ site's every building tile in that direction as fog colour; register a new
 streaming need against that twin, not the camera. The sun's shadow camera is a second
 streaming camera while the sun is up, so tiles that cast into the view stay
 loaded (by night it streams nothing: `streamShadowTiles` in `create-app.ts`;
-on a phone never, `shadowTilesStream`) — at 128 px on a desktop
+on a phone never, `shadowTilesStream`) — at 384 px on a desktop
 (`SHADOW_STREAM_PX`), not the map's resolution: an orthographic camera's error ignores distance, and at
 2048 px it refined the terrain under its whole frustum;
 `displayActiveTiles` keeps loaded tiles drawn while turning.

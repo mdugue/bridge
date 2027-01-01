@@ -1,15 +1,18 @@
 /**
  * The side files step 1 of scripts/prepare-data.ts bakes (side-files.ts
  * publishes the rest as they are): the colony crops, the downsampled
- * class rasters, and every raster as it travels (`publishRaster`: a pack
- * or a smaller PNG, raster-wire.ts). Their entries name this module
- * (bake-entries.ts `colonies`, `classRaster`, `rasterWire`), which imports
- * no other step: a change to the lines re-bakes none of them.
+ * class rasters and the other rasters, packed (scripts/pack-raster.ts),
+ * and each of them as it travels (`publishRaster`: a raster pack where
+ * that is smaller, raster-wire.ts). Their entries name this module
+ * (bake-entries.ts `colonies`, `classRaster`, `packedRaster`,
+ * `rasterWire`), which imports no other step: a change to the lines
+ * re-bakes none of them.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { isRasterPack } from "../../lib/city/raster-pack";
 import { sideFileSource, tileArtifacts } from "../../lib/city/tile";
-import type { TileArtifactKind } from "../../lib/city/tile";
+import type { TileArtifact, TileArtifactKind } from "../../lib/city/tile";
 import { BAKE_ENTRIES } from "../bake-entries";
 import { cropColonyRaster } from "../crop-raster";
 import type { ColonyCrop } from "../crop-raster";
@@ -17,6 +20,7 @@ import {
   downsampleClassRaster,
   downsampleInterleaved,
 } from "../downsample-raster";
+import { packRaster } from "../pack-raster";
 import { RASTER_WIRE, wireRaster } from "../raster-wire";
 import {
   SITE,
@@ -34,7 +38,8 @@ export const RASTER_PACK_EXT = ".rpk";
 
 /**
  * A raster of `kind` published as it travels (raster-wire.ts): `png` is
- * the raster as baked, `file` its name in the artifact table. A pack is
+ * the raster as packed (scripts/pack-raster.ts: the texels the viewer is
+ * to read), `file` its name in the artifact table. A pack is
  * published under `RASTER_PACK_EXT`, anything else under `file`'s own
  * name; a kind the table of wires does not name goes as it is.
  */
@@ -124,10 +129,36 @@ export async function publishClassRaster(
   channels?: 2 | 4
 ): Promise<string> {
   const key = cacheKey([src], BAKE_ENTRIES.classRaster, channels ?? 1);
-  const bytes = await cached(file, key, async () =>
-    channels
-      ? await downsampleInterleaved(src, raster, channels)
-      : await downsampleClassRaster(src, raster)
+  const bytes = await cached(
+    file,
+    key,
+    async () =>
+      await packRaster(
+        channels
+          ? await downsampleInterleaved(src, raster, channels)
+          : await downsampleClassRaster(src, raster),
+        { channels }
+      )
+  );
+  return await publishRaster(kind, file, bytes);
+}
+
+/** A committed raster packed as its row in the artifact table says
+ *  (scripts/pack-raster.ts), published as it travels. */
+export async function publishPackedRaster(
+  kind: TileArtifactKind,
+  { file, pack }: TileArtifact,
+  src: string
+): Promise<string> {
+  const key = cacheKey(
+    [src],
+    BAKE_ENTRIES.packedRaster,
+    JSON.stringify(pack ?? {})
+  );
+  const bytes = await cached(
+    file,
+    key,
+    async () => await packRaster(readFileSync(src), pack)
   );
   return await publishRaster(kind, file, bytes);
 }

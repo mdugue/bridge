@@ -36,7 +36,7 @@ import { HOUSE_STRIDE } from "@/lib/city/window-niches";
 import type { LookValues } from "@/lib/city/look-controls";
 import { sportFixtures } from "@/lib/city/sport";
 import type { SportTable } from "@/lib/city/sport";
-import { coarseCrowns, coarseCrownsStandIn } from "@/lib/city/coarse-crowns";
+import { coarseCrowns } from "@/lib/city/coarse-crowns";
 import {
   placedTreeSteps,
   registerFacts,
@@ -88,6 +88,7 @@ import { TILE_FETCH_BUDGET_MS } from "@/lib/city/fetch-retry";
 import { GltfContentPlugin } from "./gltf-content";
 import type { FacadeReadings } from "@/lib/city/facade-reading";
 import { coarseCrownSteps } from "./coarse-crowns-layer";
+import type { CrownLevels } from "./far-crowns";
 import type { CrownWarmup } from "./crown-season";
 import { buildVineyards } from "./cultivated-layer";
 import {
@@ -392,6 +393,8 @@ export interface TileStream {
   visibleTerrains: () => TerrainLayer[];
   visibleCities: () => CityLayer[];
   visibleDressings: () => TileDressing[];
+  /** each tile's crowns at both terrain levels (far-crowns.ts) */
+  crownLevels: () => CrownLevels[];
 }
 
 /**
@@ -1836,11 +1839,13 @@ export class DressingPlugin {
   })();
 
   /**
-   * Moves each coarse level's crowns onto its tile's fine level while that
-   * shows without its own trees, and home again once they hang
-   * (lib/city/coarse-crowns.ts `coarseCrownsStandIn`). The crowns are
-   * built, compiled and weighed with the coarse level already; they leave
-   * with it (`disposeDressing` takes them from wherever they hang).
+   * Hangs each coarse level's crowns on its tile's fine level while that
+   * shows, and takes them home again. Which of them draw is far-crowns.ts's:
+   * all where the fine level's own trees are not there (queued behind nearer
+   * tiles, or never built), else the far cells'. The crowns are built,
+   * compiled and weighed with the coarse level already, which the renderer
+   * keeps loaded under the fine one; they leave with it (`disposeDressing`
+   * takes them from wherever they hang).
    */
   standInCrowns(isShown: (object: Object3D) => boolean): void {
     const group = this.tiles?.group;
@@ -1848,11 +1853,10 @@ export class DressingPlugin {
       return;
     }
     for (const { coarse, crowns, fine } of this.coarseCrownLevels()) {
-      const standIn = coarseCrownsStandIn({
-        coarse: isShown(coarse),
-        fine: fine?.terrain ? isShown(fine.terrain.mesh) : false,
-        fineDressed: fine?.dressing !== undefined,
-      });
+      const standIn =
+        fine?.terrain !== undefined &&
+        isShown(fine.terrain.mesh) &&
+        !isShown(coarse);
       const home = standIn ? this.standIns : coarse;
       if (crowns.parent === home) {
         continue;
@@ -1867,6 +1871,17 @@ export class DressingPlugin {
       home.add(crowns);
       crowns.updateMatrixWorld(true);
     }
+  }
+
+  /** Each such tile's crowns, the fine level's only while it shows. */
+  crownLevels(isShown: (object: Object3D) => boolean): CrownLevels[] {
+    return this.coarseCrownLevels().map(({ crowns, fine }) => ({
+      coarse: crowns,
+      fine:
+        fine?.terrain && isShown(fine.terrain.mesh)
+          ? fine.dressing?.vegetation
+          : undefined,
+    }));
   }
 
   /** Each tile whose coarse level has crowns: its content root, the
@@ -3071,11 +3086,13 @@ export function createTileStream(
     visibleDressings: memo(() =>
       [...stream.dressings].filter((d) => isShown(dressingParts(d)[0] ?? null))
     ),
+    crownLevels: () => [],
     dispose: () => {
       tiles.dispose();
     },
   };
   const dressing = new DressingPlugin({ ...ctx, onChange: changed }, stream);
+  stream.crownLevels = memo(() => dressing.crownLevels(isShown));
   stream.pendingDressings = () => dressing.pending;
   stream.dressingSettled = (tileId) => dressing.settled.has(tileId);
   // one set, refilled each frame: this runs in every frame of the session
