@@ -7,12 +7,12 @@
  * DOM.
  */
 import { towardCompass } from "./compass";
+import { LEAST_SUN_DEG, STEP_MINUTES } from "./design-figures";
 import type {
   DesignFigures,
   DesignNeighbour,
   DesignShade,
 } from "./design-figures";
-import { LEAST_SUN_DEG, shadowAt, STEP_MINUTES } from "./design-shade";
 import type { SightLine } from "./design-sight";
 
 /** The day sunlight is judged by in Germany where none is asked for. */
@@ -37,11 +37,10 @@ export interface MeasuredDesign {
 export interface DesignQuestion {
   /** whether the sizes and the neighbours were asked for */
   sizes: boolean;
-  /** the shadow on level ground at this minute of `day`, null: none */
+  /** the minute of `day` its shadow was asked at, null: none */
   shadow: { day: string; minutes: number } | null;
   /** the place a gap was asked to */
   to: string | null;
-  latLng: { lat: number; lng: number };
   /** variants there are beyond those measured */
   left: number;
 }
@@ -114,6 +113,13 @@ function sizeFields(f: DesignFigures, listed: number) {
       breite_m: metres(f.width),
       bauteile_der_datei: f.parts,
     },
+    ...(f.stands ? besideFields(f, listed) : {}),
+  };
+}
+
+/** What it takes the place of and what stands beside it. */
+function besideFields(f: DesignFigures, listed: number) {
+  return {
     ersetzt_gebaeude: f.replaced.count,
     ...(f.replaced.names.length > 0 ? { ersetzt_namen: f.replaced.names } : {}),
     naechste_gebaeude: f.near.slice(0, listed).map((n) => ({
@@ -151,12 +157,10 @@ function shadeFields(shade: DesignShade, listed: number) {
 }
 
 function shadowFields(
-  f: DesignFigures,
-  { day, minutes }: { day: string; minutes: number },
-  { lat, lng }: DesignQuestion["latLng"]
+  { shadow: s }: DesignFigures,
+  { day, minutes }: { day: string; minutes: number }
 ) {
   const at = { tag: dayText(day), um: clockText(minutes) };
-  const s = shadowAt(f.overGround ?? f.height, day, minutes, lat, lng);
   return {
     schattenwurf_auf_ebenem_boden: s
       ? {
@@ -211,7 +215,7 @@ function designFields(d: MeasuredDesign, q: DesignQuestion, listed: number) {
         }
       : {}),
     ...(f.shade ? shadeFields(f.shade, listed) : {}),
-    ...(q.shadow ? shadowFields(f, q.shadow, q.latLng) : {}),
+    ...(q.shadow && f.stands ? shadowFields(f, q.shadow) : {}),
     ...(d.sight ? sightFields(d.sight) : {}),
   };
 }
@@ -262,7 +266,17 @@ function notes(designs: readonly MeasuredDesign[], q: DesignQuestion) {
           `Gezählt ist direkte Sonne auf den Fassaden der Nachbarn, ab ${LEAST_SUN_DEG}° Sonnenhöhe, alle ${STEP_MINUTES} Minuten, an der am stärksten betroffenen Stelle, nur mit den Gebäuden des Stadtmodells: ohne Bäume, Gelände und Wolken. Kein Nachweis nach DIN EN 17037.`,
         ]
       : []),
-    ...(designs.some((d) => d.figures.incomplete)
+    ...(designs.some((d) => !d.figures.stands)
+      ? [
+          "Ein Entwurf ohne Baukörper (nur Geländeflächen oder eine einzelne Wand) hat hier keine Grundfläche, keine Nachbarn, keine Abstände und keinen Schatten: nicht gemessen, nicht null. Sag das dazu.",
+        ]
+      : []),
+    ...(designs.some((d) => d.figures.stands && d.figures.area === null)
+      ? [
+          "Ohne grundflaeche_von_oben_m2 hat die Datei nur Wände, kein Dach und keine Decke.",
+        ]
+      : []),
+    ...((q.sizes || shaded) && designs.some((d) => d.figures.incomplete)
       ? [
           "Um den Entwurf waren nicht alle Gebäude geladen: Nachbarn und Schatten können fehlen. Sag das dazu.",
         ]

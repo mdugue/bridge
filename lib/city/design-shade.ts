@@ -16,17 +16,13 @@
  */
 import { SITE_ZONE, zonedTime } from "./bike-counts";
 import type { SitePoint } from "./ask-view";
+import { LEAST_SUN_DEG, STEP_MINUTES } from "./design-figures";
+import type { Shadow } from "./design-figures";
 import type { Steps } from "./build-steps";
 import { inRing } from "./design-cover";
 import type { Ring } from "./design-measure";
 import { RAD2DEG } from "./pose";
 import { sunDirectionEnu } from "./sun";
-
-/** Below this the sun counts for none (degrees): the norm's least sun
- *  height for Germany. */
-export const LEAST_SUN_DEG = 11;
-/** A sun position every so many minutes: what the hours are exact to. */
-export const STEP_MINUTES = 10;
 
 /** One sun position of the day: toward the sun, and how long it stands
  *  for. */
@@ -282,16 +278,6 @@ export function* buildingSun(
   const dark = [...shaded].toSorted((a, b) => b[1] - a[1] || a[0] - b[0]);
   out.darkest = dark[0]?.[0] ?? null;
   return out;
-}
-
-/** A shadow on level ground at one instant. */
-export interface Shadow {
-  /** the sun's height (degrees) */
-  sun: number;
-  /** how far the shadow of a point `height` m up falls (m) */
-  length: number;
-  /** the bearing it falls toward (degrees from north) */
-  toward: number;
 }
 
 /** The shadow of something `height` m tall at `minutes` on `day`; null

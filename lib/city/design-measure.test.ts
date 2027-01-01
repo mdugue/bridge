@@ -42,7 +42,9 @@ describe("the norm bodies, measured", () => {
     for (const rotation of [0, 17, 90]) {
       test(`${b.title} at ${rotation}°`, () => {
         const extent = planExtent(planOf(b, rotation));
-        expect(Math.abs(extent.area / b.soll.area - 1)).toBeLessThan(OFF_AREA);
+        expect(Math.abs((extent.area ?? 0) / b.soll.area - 1)).toBeLessThan(
+          OFF_AREA
+        );
         expect(extent.length).toBeCloseTo(b.soll.length, 2);
         expect(extent.width).toBeCloseTo(b.soll.width, 2);
         expect(extent.x).toBeCloseTo(AT.east, 2);
@@ -71,6 +73,26 @@ describe("the norm bodies, measured", () => {
 });
 
 describe("distances", () => {
+  test("walls alone have gaps, and no area", () => {
+    const { positions, index } = normMesh(body("normquader"));
+    const upright = [...index].filter((_, i) => {
+      const t = i - (i % 3);
+      const ys = [0, 1, 2].map((k) => positions[index[t + k] * 3 + 1]);
+      return Math.max(...ys) > Math.min(...ys);
+    });
+    expect(upright.length).toBeLessThan(index.length);
+    const plan = finePlan(positions, upright, AT);
+    if (!plan) {
+      throw new Error("no plan");
+    }
+    expect(planExtent(plan)).toMatchObject({ area: null });
+    expect(planExtent(plan).length).toBeCloseTo(20, 2);
+    const edge = planEdge(plan);
+    // (a wall marks the whole cell it stands in)
+    const gap = gapTo(edge, [square(22, -3, 30, 3)]);
+    expect(Math.abs(gap - 12)).toBeLessThan(0.06);
+  });
+
   test("from the plan's edge to a footprint, over the ground", () => {
     const edge = planEdge(planOf(body("normquader")));
     // 12 m east of its east wall; the corner 9 and 12 m off

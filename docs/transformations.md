@@ -5737,7 +5737,10 @@ GPU**.
   from half an hour lost at a point on; the hours given are its hardest
   hit point's. A wall inside the design, where the two overlap, is left
   out. The shadow's length is on level ground.
-  **Fallback:** without coordinates, the player's place; without a
+  A design of upright faces alone has gaps and no area, one without a
+  body (a landscape plan's surfaces) neither neighbours nor shadow.
+  **Fallback:** without coordinates, the player's place, or that of the
+  variant it replaces; without a
   ground under it, the player's ground; tiles not all there after 20 s:
   measured with what is, and the answer says so. **Not yet:** the tram's
   overhead wires and a river's mist over a site stay; sharing by link.

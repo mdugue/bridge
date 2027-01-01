@@ -3,11 +3,12 @@ import type { SightLine } from "@/lib/city/design-sight";
 import type { DesignStatus, KeptPlace } from "./design-layer";
 import {
   compareVariants,
-  loadPicked,
   designsLoaded,
+  eachVariant,
+  holdVariants,
+  loadPicked,
   showVariant,
   variantsState,
-  visitVariants,
 } from "./design-variants-store";
 import type { CityWalkHandle } from "./scene-client";
 
@@ -15,6 +16,14 @@ const PLACED: KeptPlace = {
   placement: { base: 100, east: 0, north: 0, rotation: 0 },
   scale: { factor: 1, unit: "m" },
   source: "file",
+};
+
+const visitVariants: typeof eachVariant = async (c, visit, most) => {
+  const out = await holdVariants(async () => await eachVariant(c, visit, most));
+  if (!out) {
+    throw new Error("busy");
+  }
+  return out;
 };
 
 /** A scene that holds one design: what was loaded, in order, and from
@@ -25,7 +34,11 @@ function scene() {
   let city: (KeptPlace & { name: string }) | null = null;
   let eye = { x: 1, y: 2, z: 3 };
   const controls = {
-    load: async (files: File[], kept?: KeptPlace | null) => {
+    load: async (
+      files: File[],
+      kept?: KeptPlace | null,
+      stead?: KeptPlace["placement"] | null
+    ) => {
       const [{ name }] = files;
       await Promise.resolve();
       if (name.startsWith("bad")) {
@@ -33,6 +46,9 @@ function scene() {
       }
       loaded.push(name);
       city = { ...(kept ?? PLACED), name };
+      if (name.startsWith("lose") && !kept && stead) {
+        city = { ...city, placement: stead, source: "variant" };
+      }
       // (the visitor walks on while it loads)
       eye = { ...eye, x: eye.x + 10 };
     },
@@ -121,9 +137,37 @@ test("a visit measures at most so many, the city's own first, and puts it back w
     },
     3
   );
-  // the caller words it, not the panel
+  // the caller's to say
   await expect(failing).rejects.toThrow("weg");
   expect(variantsState()).toMatchObject({ busy: false, error: null });
+  expect(s.shown()?.name).toBe("c.glb");
+});
+
+test("a variant without a place of its own stands where the one before it does", async () => {
+  const s = scene();
+  await loadPicked(s.controls, files("lose a.glb", "lose b.glb"));
+  const moved = { base: 104, east: 30, north: 40, rotation: 90 };
+  s.place({ placement: moved, source: "manual" });
+  await showVariant(s.controls, 1);
+  expect(s.shown()).toMatchObject({ placement: moved, source: "variant" });
+});
+
+test("one switch or comparison at a time, and none into other files", async () => {
+  const s = scene();
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
+  const visit = visitVariants(
+    s.controls,
+    async (k) => {
+      expect(await holdVariants(async () => await Promise.resolve(k))).toBe(
+        null
+      );
+      // the visitor picks other files meanwhile
+      await loadPicked(s.controls, files("c.glb", "d.glb"));
+      return k;
+    },
+    2
+  );
+  await expect(visit).rejects.toThrow("andere Dateien");
   expect(s.shown()?.name).toBe("c.glb");
 });
 

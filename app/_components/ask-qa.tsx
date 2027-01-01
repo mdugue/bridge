@@ -19,8 +19,8 @@ import {
   askModel,
 } from "@/lib/city/ask-city";
 import type { QaAnswer, QaCase, QaPlace, QaVerdict } from "@/lib/city/ask-qa";
-import { normCases, normReport } from "@/lib/city/ask-norm";
-import type { NormResult } from "@/lib/city/ask-norm";
+import { NORM_QUESTIONS, normReport } from "@/lib/city/ask-norm-report";
+import type { NormResult } from "@/lib/city/ask-norm-report";
 import { modelSums, qaReport, questionSums } from "@/lib/city/ask-qa-report";
 import type { QaResult } from "@/lib/city/ask-qa-report";
 import { Button } from "@/components/ui/button";
@@ -49,10 +49,11 @@ interface CaseReply {
   norm?: Pick<NormResult, "faults" | "text" | "totalMs">;
 }
 
-/** The questions about a design: what each asks follows no place. */
-const NORMS = normCases(new Date(), { lat: 51, lng: 13 }).map(
-  ({ id, question }) => ({ id, question })
-);
+/** The questions about a design. */
+const NORMS = Object.entries(NORM_QUESTIONS).map(([id, question]) => ({
+  id,
+  question,
+}));
 
 /** Runs `jobs` `AT_ONCE` at a time until done or stopped. */
 async function pool<T>(

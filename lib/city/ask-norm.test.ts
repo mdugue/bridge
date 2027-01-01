@@ -5,12 +5,11 @@ import {
   normCases,
   normFaults,
   normMeasured,
-  normReport,
-  normSums,
   normVisitor,
   statedNumbers,
 } from "./ask-norm";
 import type { NormCase } from "./ask-norm";
+import { NORM_QUESTIONS, normReport, normSums } from "./ask-norm-report";
 import { answerRecorder } from "./ask-qa";
 import type { QaPlace } from "./ask-qa";
 import { runAsk } from "./ask-run";
@@ -34,6 +33,10 @@ const caseOf = (id: string): NormCase => {
   }
   return c;
 };
+
+test("the page offers the questions the check has a case for", () => {
+  expect(CASES.map((c) => c.id)).toEqual(Object.keys(NORM_QUESTIONS));
+});
 
 /** What `ask` gets for a case, and the faults of `text` said after it. */
 function faultsOf(id: string, ask: DesignToolInput | null, text: string) {

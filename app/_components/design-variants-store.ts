@@ -8,6 +8,7 @@
  * variant loads and when the sidebar closes.
  */
 import { useSyncExternalStore } from "react";
+import type { DesignPlacement } from "@/lib/city/design-placement";
 import type { SightLine, SightPlace } from "@/lib/city/design-sight";
 import { variantGroups } from "@/lib/city/design-variants";
 import type { KeptPlace } from "./design-layer";
@@ -84,10 +85,16 @@ export function variantAt(
 const patched = (k: number, patch: Partial<DesignVariant>) =>
   state.list.map((v, i) => (i === k ? { ...v, ...patch } : v));
 
-/** Loads variant `k`, where it was left if it was, and takes its title. */
-async function load(c: Controls, k: number): Promise<void> {
+/** Loads variant `k`, where it was left if it was, and takes its title.
+ *  One whose file names no place goes where the one before it stood
+ *  (`stead`): variants are compared on one plot. */
+async function load(
+  c: Controls,
+  k: number,
+  stead: DesignPlacement | null = null
+): Promise<void> {
   const { files, kept } = state.list[k];
-  await c.load(files, kept);
+  await c.load(files, kept, stead);
   const status = await c.status();
   setState({ list: patched(k, { title: status?.brief?.title ?? null }) });
 }
@@ -103,19 +110,34 @@ async function put(c: Controls, k: number): Promise<void> {
     const { placement, scale, source } = status;
     setState({ list: patched(shown, { kept: { placement, scale, source } }) });
   }
-  await load(c, k);
+  await load(c, k, status?.placement);
 }
 
-/** One switch or comparison at a time, its failure said in the panel. */
-async function run(work: () => Promise<void>): Promise<void> {
+/** Says in the panel why a switch or a comparison failed. */
+export function sayFailed(error: unknown): void {
+  setState({ error: errorMessage(error).message });
+}
+
+/** `work` with the variants to itself, null where another switch or
+ *  comparison has them. Its failure is the caller's to say. */
+export async function holdVariants<T>(
+  work: () => Promise<T>
+): Promise<T | null> {
+  if (state.busy) {
+    return null;
+  }
   setState({ busy: true, error: null });
   try {
-    await work();
-  } catch (error) {
-    setState({ error: errorMessage(error).message });
+    return await work();
+  } finally {
+    setState({ busy: false });
   }
-  setState({ busy: false });
 }
+
+/** The same for the panel. */
+const run = async (work: () => Promise<void>): Promise<void> => {
+  await holdVariants(work).catch(sayFailed);
+};
 
 /** Loads the picked files: several whole designs as variants, the first
  *  in the city; else the one design they are. */
@@ -133,44 +155,38 @@ export async function showVariant(c: Controls, k: number): Promise<void> {
 }
 
 /** `visit` with each of the first `most` variants in the city in turn, the
- *  one there now first and again at the end, whatever came between. */
-async function eachVariant<T>(
+ *  one there now first and again at the end, whatever came between; for
+ *  one that holds them (`holdVariants`). Ends where other files are picked
+ *  meanwhile. */
+export async function eachVariant<T>(
   c: Controls,
   visit: (k: number, shown: boolean) => Promise<T>,
   most = state.list.length
 ): Promise<T[]> {
   const status = await c.status();
-  const start = Math.max(0, variantAt(state.list, status?.name));
-  const rest = [...state.list.keys()].filter((k) => k !== start);
+  const { list } = state;
+  const still = (k: number) => state.list[k]?.files === list[k].files;
+  const start = Math.max(0, variantAt(list, status?.name));
+  const rest = [...list.keys()].filter((k) => k !== start);
   const out: T[] = [];
   const at = new Map<number, T>();
   try {
     for (const k of [start, ...rest].slice(0, most)) {
+      if (!still(k)) {
+        throw new Error("Es wurden andere Dateien geladen.");
+      }
       await put(c, k);
       at.set(k, await visit(k, k === start));
     }
   } finally {
-    await put(c, start);
+    if (still(start)) {
+      await put(c, start);
+    }
   }
   for (const k of [...at.keys()].toSorted((a, b) => a - b)) {
     out.push(at.get(k) as T);
   }
   return out;
-}
-
-/** The same for a caller that words its own failures (*Frag die Stadt*'s
- *  comparison): the panel shows it is under way. */
-export async function visitVariants<T>(
-  c: Controls,
-  visit: (k: number, shown: boolean) => Promise<T>,
-  most: number
-): Promise<T[]> {
-  setState({ busy: true, error: null });
-  try {
-    return await eachVariant(c, visit, most);
-  } finally {
-    setState({ busy: false });
-  }
 }
 
 /** Every variant's sight lines to `places` from where one stands now. */

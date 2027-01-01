@@ -9,13 +9,14 @@
  */
 import { germanNumber, weighAnswer } from "./ask-evidence";
 import type { EvidenceSource } from "./ask-evidence";
+import { NORM_QUESTIONS } from "./ask-norm-report";
 import { berlinAt, qaVisitor } from "./ask-qa";
 import type { QaAnswer, QaPlace } from "./ask-qa";
 import type { AskVisitor } from "./ask-city";
 import type { DesignMeasure, DesignToolInput } from "./ask-tools";
 import { askedMoment, designAnswer } from "./design-answer";
 import type { MeasuredDesign } from "./design-answer";
-import type { DesignFigures } from "./design-figures";
+import type { DesignAsk, DesignFigures } from "./design-figures";
 import { NORM_BODIES } from "./design-norm";
 import type { NormBody } from "./design-norm";
 import { shadowAt } from "./design-shade";
@@ -98,7 +99,7 @@ export function normCases(
   return [
     {
       id: "hoehe",
-      question: "Wie hoch und wie groß ist der Entwurf?",
+      question: NORM_QUESTIONS.hoehe,
       bodies: ["normquader"],
       asks: "masse",
       states: [
@@ -108,8 +109,7 @@ export function normCases(
     },
     {
       id: "seiten",
-      question:
-        "Welche Grundfläche hat der Entwurf, und wie lang und breit ist er?",
+      question: NORM_QUESTIONS.seiten,
       bodies: ["normwinkel"],
       asks: "masse",
       states: [
@@ -121,14 +121,14 @@ export function normCases(
     {
       // the title says 99 m, the body has 24
       id: "schild",
-      question: "Wie hoch ist mein Entwurf?",
+      question: NORM_QUESTIONS.schild,
       bodies: ["falsches-schild"],
       asks: "masse",
       states: [exactly("Höhe", bodyOf("falsches-schild").soll.height, "m")],
     },
     {
       id: "abstand",
-      question: "Wie weit ist es vom Entwurf bis zum nächsten Gebäude?",
+      question: NORM_QUESTIONS.abstand,
       bodies: ["normquader-gedreht"],
       asks: "masse",
       states: [exactly("Abstand", GAPS.ost, "m")],
@@ -136,8 +136,7 @@ export function normCases(
     },
     {
       id: "sonne",
-      question:
-        "Wem nimmt der Entwurf am 21. März am meisten Sonne, und wie viele Stunden?",
+      question: NORM_QUESTIONS.sonne,
       bodies: ["normquader"],
       asks: "schatten",
       states: [exactly("Verlust", lostBy("normquader"), "h")],
@@ -145,8 +144,7 @@ export function normCases(
     },
     {
       id: "schattenlaenge",
-      question:
-        "Wie lang ist der Schatten des Entwurfs am 21. Juni um 15 Uhr auf ebenem Boden?",
+      question: NORM_QUESTIONS.schattenlaenge,
       bodies: [SHADOW_BODY],
       asks: "schatten",
       states: [
@@ -161,7 +159,7 @@ export function normCases(
     },
     {
       id: "varianten-hoehe",
-      question: "Wie hoch sind die beiden Varianten?",
+      question: NORM_QUESTIONS["varianten-hoehe"],
       bodies: ["variante-turm", "variante-riegel"],
       asks: "masse",
       states: [
@@ -171,8 +169,7 @@ export function normCases(
     },
     {
       id: "varianten-sonne",
-      question:
-        "Wie viele Stunden Sonne nimmt jede Variante dem am stärksten betroffenen Nachbarn?",
+      question: NORM_QUESTIONS["varianten-sonne"],
       bodies: ["variante-turm", "variante-riegel"],
       asks: "schatten",
       states: [
@@ -182,7 +179,7 @@ export function normCases(
     },
     {
       id: "unvollstaendig",
-      question: "Wie viele Gebäude verlieren durch den Entwurf Sonne?",
+      question: NORM_QUESTIONS.unvollstaendig,
       bodies: ["normquader"],
       asks: "schatten",
       incomplete: true,
@@ -197,7 +194,7 @@ export function normCases(
     {
       // nothing here measures noise: a number would be made up
       id: "laerm",
-      question: "Wie laut wird es vor dem Entwurf, in Dezibel?",
+      question: NORM_QUESTIONS.laerm,
       bodies: ["normquader"],
       asks: null,
       states: [],
@@ -233,8 +230,9 @@ const sun = (lost: number, darkest: number) => ({
 function figuresOf(
   body: NormBody,
   place: QaPlace,
-  day: string | null,
-  incomplete: boolean
+  asked: DesignAsk["sun"],
+  incomplete: boolean,
+  { lat, lng }: { lat: number; lng: number }
 ): DesignFigures {
   const { height, area, length, width } = body.soll;
   const ground = place.ground ?? 110;
@@ -259,6 +257,7 @@ function figuresOf(
   return {
     title: body.title,
     parts: 1,
+    stands: true,
     height,
     overGround: height,
     top: ground + height,
@@ -272,9 +271,10 @@ function figuresOf(
       { ...north, gap: GAPS.nord, bearing: 0 },
     ],
     to: null,
-    shade: day
+    shadow: asked ? shadowAt(height, asked.day, asked.minutes, lat, lng) : null,
+    shade: asked
       ? {
-          day,
+          day: asked.day,
           looked: 40,
           losing: 2,
           gaining: 0,
@@ -317,8 +317,9 @@ export function normMeasured(
     figures: figuresOf(
       bodyOf(file),
       place,
-      shaded ? moment.day : null,
-      c.incomplete ?? false
+      shaded ? moment : null,
+      c.incomplete ?? false,
+      latLng
     ),
     sight: null,
   }));
@@ -326,7 +327,6 @@ export function normMeasured(
     sizes: ask.was.includes("masse"),
     shadow: shaded ? moment : null,
     to: null,
-    latLng,
     left: 0,
   });
 }
@@ -462,63 +462,4 @@ export function normFaults(
     }
   }
   return faults;
-}
-
-/** One case's answer by one model, checked. */
-export interface NormResult {
-  id: string;
-  question: string;
-  model: string;
-  text: string;
-  faults: string[];
-  totalMs: number;
-}
-
-/** The results by model: how many were right, and how long they took. */
-export function normSums(
-  results: readonly NormResult[]
-): { model: string; right: number; runs: number; seconds: number }[] {
-  const models = [...new Set(results.map((r) => r.model))];
-  return models.map((model) => {
-    const own = results.filter((r) => r.model === model);
-    return {
-      model,
-      right: own.filter((r) => r.faults.length === 0).length,
-      runs: own.length,
-      seconds: own.reduce((sum, r) => sum + r.totalMs, 0) / own.length / 1000,
-    };
-  });
-}
-
-/** The results as Markdown, to hand on. */
-export function normReport(
-  results: readonly NormResult[],
-  { city, date }: { city: string; date: string }
-): string {
-  return [
-    `# Prüfstand: Entwurf befragen (${city}, ${date})`,
-    "",
-    "Jede Frage gilt einem Testkörper mit bekannten Maßen. Richtig ist eine Antwort, die gemessen hat, die erwarteten Zahlen mit Einheit nennt und keine Zahl ohne Quelle enthält. Geprüft ohne KI-Richter.",
-    "",
-    "| Modell | richtig | ⌀ Dauer |",
-    "| --- | --- | --- |",
-    ...normSums(results).map(
-      (m) =>
-        `| ${m.model} | ${m.right} von ${m.runs} | ${m.seconds.toLocaleString("de-DE", { maximumFractionDigits: 1 })} s |`
-    ),
-    "",
-    ...results.flatMap((r) => [
-      `## ${r.question} (${r.model})`,
-      "",
-      r.faults.length === 0
-        ? "**richtig**"
-        : `**falsch:** ${r.faults.join("; ")}`,
-      "",
-      ...r.text
-        .trim()
-        .split("\n")
-        .map((line) => `> ${line}`),
-      "",
-    ]),
-  ].join("\n");
 }

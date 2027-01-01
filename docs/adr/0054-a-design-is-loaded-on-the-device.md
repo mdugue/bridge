@@ -59,7 +59,8 @@ unannounced (ADR 0043).
 9. **Several whole designs picked at once are variants**, one in the
    city at a time: the others stay the browser's handles to the picked
    files and are read again when the panel switches to them, each with
-   the placement it was moved to.
+   the placement it was moved to; one whose file names no place stands
+   where the one before it stood, so that a comparison has one plot.
 10. **The panel measures sight lines at the visitor's word**: from
     where one stands (under Modell too) to the site's landmarks in
     reach, the lowest height over each one's foot seen past the
@@ -78,7 +79,9 @@ unannounced (ADR 0043).
     of decision 10 — of one design, or of up to four variants in turn,
     their differences subtracted there and not by the model. The result,
     with the design's title and its place to the metre, goes to the
-    visitor's provider; never the file, its name or its geometry. A
+    visitor's provider; never the file, its name or its geometry. When
+    it fails the model hears that it did, and the panel says why: a file
+    reader's words may name files. A
     question from a part's card takes along what the card shows
     (`askSelection`), marked as planned, not built. The panel offers the
     questions and says what goes out.

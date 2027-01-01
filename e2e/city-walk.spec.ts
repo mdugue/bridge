@@ -159,13 +159,14 @@ function scriptedAnswer(request: Request) {
   });
 }
 
-/** A test body of known size as a .glb at its place (UTM, m NHN). */
+/** A test body of known size as a .glb at its place (UTM, m NHN), or about
+ *  its own origin. */
 async function normGlb(
   body: NormBody,
-  { east, north, base }: { east: number; north: number; base: number }
+  at: { east: number; north: number; base: number } | null
 ) {
   return await new WebIO().writeBinary(
-    normDocument(body, [east, base, -north])
+    normDocument(body, at ? [at.east, at.base, -at.north] : undefined)
   );
 }
 
@@ -2546,13 +2547,18 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       // facade point and ten minutes
       const shade = body.file.startsWith("variante");
       const figures = await page.evaluate(
-        async ([bytes, name, { east, north }, day]) => {
+        async ([bytes, name, { east, north }, sun]) => {
           const api = window.__poc?.handle;
           api?.teleportTo(east, north - 120);
           await api?.design.load([new File([new Uint8Array(bytes)], name)]);
-          return (await api?.design.measure({ day, to: null })) ?? null;
+          return (await api?.design.measure({ sun, to: null })) ?? null;
         },
-        [[...glb], `${body.file}.glb`, at, shade ? "2027-03-21" : null] as const
+        [
+          [...glb],
+          `${body.file}.glb`,
+          at,
+          shade ? { day: "2027-03-21", minutes: 732 } : null,
+        ] as const
       );
       if (!figures) {
         throw new Error(`${body.file} not measured`);
@@ -2567,6 +2573,9 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       expect(figures.incomplete).toBe(false);
       if (shade) {
         expect(figures.shade?.losing).toBeGreaterThan(0);
+        // at Dresden's noon (12:12) the sun of 21 March stands 39° high
+        const falls = (figures.shadow?.length ?? 0) / body.soll.height;
+        expect(falls).toBeCloseTo(1.22, 1);
         for (const b of figures.shade?.buildings ?? []) {
           expect(b.sun.withDesign).toBeLessThan(b.sun.today);
           expect(b.sun.today).toBeLessThan(13);
@@ -2576,6 +2585,34 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     await page.evaluate(async () => {
       await window.__poc?.handle?.design.remove();
     });
+    expectNoErrors(errors);
+  });
+
+  test("a variant without a place takes the last one's, and a stopped measuring ends", async () => {
+    const glb = await normGlb(NORM_BODIES[0], null);
+    const at = { east: 412_300, north: 5_657_420, base: 112, rotation: 30 };
+    const seen = await page.evaluate(
+      async ([bytes, stead]) => {
+        const design = window.__poc?.handle?.design;
+        if (!design) {
+          throw new Error("handle not published");
+        }
+        const file = new File([new Uint8Array(bytes)], "ohne-lage.glb");
+        await design.load([file], null, stead);
+        const status = await design.status();
+        const measuring = design
+          .measure({ sun: { day: "2027-03-21", minutes: 720 }, to: null })
+          .then(() => "measured", String);
+        await design.stopMeasuring();
+        const ended = await measuring;
+        await design.remove();
+        return { ended, placement: status?.placement, source: status?.source };
+      },
+      [[...glb], at] as const
+    );
+    expect(seen.placement).toEqual(at);
+    expect(seen.source).toBe("variant");
+    expect(seen.ended).toContain("abgebrochen");
     expectNoErrors(errors);
   });
 

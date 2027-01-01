@@ -14,8 +14,8 @@ export type Ring = readonly Point[];
 
 /** A plan's extent. */
 export interface PlanExtent {
-  /** what it covers, seen from above (m²) */
-  area: number;
+  /** what it covers, seen from above (m²); null for walls alone */
+  area: number | null;
   /** the sides of the narrowest rectangle round it, the longer first (m) */
   length: number;
   width: number;
@@ -69,7 +69,10 @@ export function planExtent(plan: FinePlan): PlanExtent {
   for (const c of plan.cells) {
     cells += c;
   }
-  return { area: cells * plan.cell * plan.cell, ...narrowestBox(plan.hull) };
+  return {
+    area: plan.walls ? null : cells * plan.cell * plan.cell,
+    ...narrowestBox(plan.hull),
+  };
 }
 
 /** The plan's edge: the middles of its marked cells that have an unmarked

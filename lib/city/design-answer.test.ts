@@ -6,6 +6,7 @@ import type { DesignFigures } from "./design-figures";
 const FIGURES: DesignFigures = {
   title: "Turm",
   parts: 3,
+  stands: true,
   height: 47.96,
   overGround: 48.24,
   top: 160.04,
@@ -42,6 +43,7 @@ const FIGURES: DesignFigures = {
   ],
   to: null,
   shade: null,
+  shadow: null,
   incomplete: false,
 };
 const LOST = {
@@ -72,7 +74,6 @@ const ASKED: DesignQuestion = {
   sizes: true,
   shadow: null,
   to: null,
-  latLng: { lat: 51.05, lng: 13.74 },
   left: 0,
 };
 const firstOf = (answer: Record<string, unknown>) =>
@@ -146,6 +147,24 @@ test("the shade says the hours, the day and what it does not count", () => {
   });
   expect(notesOf(answer)).toContain("Kein Nachweis nach DIN EN 17037");
   expect(notesOf(answer)).toContain("nicht alle Gebäude geladen");
+});
+
+test("without a body nothing is measured against the city, and that is said", () => {
+  const surfaces = { ...FIGURES, stands: false, area: null, near: [] };
+  const answer = designAnswer([one(surfaces)], {
+    ...ASKED,
+    shadow: { day: "2027-06-21", minutes: 720 },
+  });
+  const first = firstOf(answer);
+  expect(first.masse).toMatchObject({ hoehe_m: 48 });
+  for (const key of ["schattenwurf_auf_ebenem_boden", "naechste_gebaeude"]) {
+    expect(first[key]).toBeUndefined();
+  }
+  expect(notesOf(answer)).toContain("ohne Baukörper");
+  // walls without a roof have neighbours and a shadow, and no area
+  const walls = designAnswer([one({ ...FIGURES, area: null })], ASKED);
+  expect(firstOf(walls).naechste_gebaeude).toHaveLength(2);
+  expect(notesOf(walls)).toContain("kein Dach");
 });
 
 test("variants stand side by side, subtracted here", () => {

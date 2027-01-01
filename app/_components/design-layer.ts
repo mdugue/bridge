@@ -163,8 +163,13 @@ export interface DesignLayerDeps {
 
 export interface DesignLayer {
   /** reads the design among `files` (a placement file among them is
-   *  applied); rejects with the reason in words */
-  load: (files: readonly File[], kept?: KeptPlace | null) => Promise<void>;
+   *  applied); one that brings no place goes to `stead`'s where given;
+   *  rejects with the reason in words */
+  load: (
+    files: readonly File[],
+    kept?: KeptPlace | null,
+    stead?: DesignPlacement | null
+  ) => Promise<void>;
   /** applies a placement file; the reason in words when it is refused */
   applyPlacementFile: (text: string) => string | null;
   /** moves, turns or lifts it */
@@ -773,7 +778,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     };
   };
   return {
-    load: async (files, kept) => {
+    load: async (files, kept, stead) => {
       loads += 1;
       const load = loads;
       const model = await readDesign(
@@ -798,7 +803,11 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       // the collider's and the picks' BVH, built once: a design is one
       // mesh, at most DESIGN_LIMITS' triangles
       model.geometry.computeBoundsTree();
-      const first = firstPlacement(model);
+      const ahead = firstPlacement(model);
+      const first =
+        stead && ahead.source === "here"
+          ? { ...ahead, placement: stead, source: "variant" as const }
+          : ahead;
       const loaded: Loaded = {
         model,
         mesh,

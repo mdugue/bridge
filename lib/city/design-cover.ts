@@ -202,6 +202,9 @@ const FINE_SIDE = 1500;
 export interface FinePlan extends PlanMask {
   /** convex, from the vertices (EPSG) */
   hull: [number, number][];
+  /** nothing but upright faces, without roof or floor: the cells are
+   *  those the walls stand in, and cover no area */
+  walls: boolean;
 }
 
 /** The outermost vertices of a cloud, by the cells of a plan: the first
@@ -250,7 +253,8 @@ function outermost(mask: PlanMask) {
  * The plan a design is measured by (lib/city/design-measure.ts): finer
  * than `planMask`'s, and a cell counts only where a triangle covers its
  * middle, so the marked cells' area is the plan's own and not a cell wider
- * at every edge. Flat ground plates stay out as they do there; null where
+ * at every edge. Upright faces alone cover no middle: then the cells they
+ * cross count. Flat ground plates stay out as they do there; null where
  * nothing else is there.
  */
 export function finePlan(
@@ -265,16 +269,23 @@ export function finePlan(
   const xy = placedVertices(positions, place);
   const { mask, minZ } = emptyMask(xy, FINE_CELL_M, FINE_SIDE);
   const outer = outermost(mask);
-  eachTriangle(xy, index, (p, t) => {
-    if (!ground?.[t] && !isGround(p, minZ)) {
-      markTriangle(mask, p, undefined, false);
-      outer.add(p[0], p[1]);
-      outer.add(p[3], p[4]);
-      outer.add(p[6], p[7]);
-    }
-  });
+  const mark = (edges: boolean) => {
+    eachTriangle(xy, index, (p, t) => {
+      if (!ground?.[t] && !isGround(p, minZ)) {
+        markTriangle(mask, p, undefined, edges);
+        outer.add(p[0], p[1]);
+        outer.add(p[3], p[4]);
+        outer.add(p[6], p[7]);
+      }
+    });
+  };
+  mark(false);
+  const walls = !mask.cells.includes(1);
+  if (walls) {
+    mark(true);
+  }
   const hull = convexHull(outer.points());
-  return hull.length < 3 ? null : { ...mask, hull };
+  return hull.length < 3 ? null : { ...mask, hull, walls };
 }
 
 /** Whether a triangle lies flat at the design's lowest level. */

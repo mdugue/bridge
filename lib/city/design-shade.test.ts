@@ -1,13 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { finished } from "./build-steps";
-import {
-  buildingSun,
-  facadePoints,
-  LEAST_SUN_DEG,
-  shadowAt,
-  STEP_MINUTES,
-  sunSteps,
-} from "./design-shade";
+import { LEAST_SUN_DEG, STEP_MINUTES } from "./design-figures";
+import { buildingSun, facadePoints, shadowAt, sunSteps } from "./design-shade";
 import type { ChangeReach, SunBlockers, SunStep } from "./design-shade";
 import type { SitePoint } from "./ask-view";
 import type { Ring } from "./design-measure";

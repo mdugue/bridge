@@ -877,6 +877,7 @@ function handleOf(
     standpoint: designCall("standpoint"),
     sightLines: designCall("sightLines"),
     measure: designCall("measure"),
+    stopMeasuring: designCall("stopMeasuring"),
   } as CityWalkHandle["design"];
   /** The page's part of an ending, once the scene's is done: the input
    *  first, then the channel, the worker and the canvas. */

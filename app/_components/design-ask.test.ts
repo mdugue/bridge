@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { DesignFigures } from "@/lib/city/design-figures";
+import type { DesignAsk, DesignFigures } from "@/lib/city/design-figures";
 import { askDesign } from "./design-ask";
 import type { DesignAskHost } from "./design-ask";
 import { loadPicked, variantsState } from "./design-variants-store";
@@ -9,6 +9,7 @@ import { loadPicked, variantsState } from "./design-variants-store";
 function scene() {
   const asked: string[] = [];
   let name: string | null = null;
+  const running = new AbortController();
   const placed = {
     placement: { base: 100, east: 10, north: 20, rotation: 0 },
     scale: { factor: 1, unit: "m" },
@@ -26,16 +27,30 @@ function scene() {
       asked.push("standpoint");
       return await Promise.resolve({ x: 1, y: 2, z: 3 });
     },
-    sightLines: async () => await Promise.resolve([]),
-    measure: async (ask: { day: string | null }) => {
-      asked.push(`measure ${name} ${ask.day}`);
+    sightLines: async () => {
+      asked.push(`sight ${name}`);
+      return await Promise.resolve([]);
+    },
+    stopMeasuring: async () => {
+      running.abort();
+      await Promise.resolve();
+    },
+    measure: async (ask: DesignAsk) => {
+      asked.push(`measure ${name} ${ask.sun?.day ?? null}`);
       if (name?.startsWith("weg")) {
-        throw new Error("Der Entwurf wurde während der Messung verändert.");
+        throw new Error("geheim.bin fehlt.");
+      }
+      if (name?.startsWith("lang")) {
+        await new Promise((resolve) => {
+          running.signal.addEventListener("abort", resolve);
+        });
+        throw new Error("abgebrochen");
       }
       const height = Number(/\d+/u.exec(name ?? "")?.[0]);
       return await Promise.resolve({
         title: null,
         parts: 1,
+        stands: true,
         height,
         overGround: null,
         top: height,
@@ -47,16 +62,14 @@ function scene() {
         near: [],
         to: null,
         shade: null,
+        shadow: null,
         incomplete: false,
       } satisfies DesignFigures);
     },
   };
   const host: DesignAskHost = {
-    // reason: the asking calls these five of the handle's design controls
-    scene: {
-      design,
-      latLng: { lat: 51, lng: 13 },
-    } as unknown as DesignAskHost["scene"],
+    // reason: the asking calls these six of the handle's design controls
+    scene: { design } as unknown as DesignAskHost["scene"],
     year: 2027,
     places: async () => await Promise.resolve([]),
     goTo: async (place) => {
@@ -91,8 +104,36 @@ test("one design: seen from where one stands, then measured beside it", async ()
   expect(heights(answer)).toEqual(["48"]);
   expect(s.asked).toEqual([
     "standpoint",
+    "sight turm 48.glb",
     "goTo 10 20",
     "measure turm 48.glb null",
+  ]);
+});
+
+test("the sight lines of every variant come before the flight to them", async () => {
+  const s = scene();
+  await s.load("turm 48.glb", "riegel 12.glb");
+  await askDesign({ was: ["masse", "sichtachsen"], varianten: true }, s.host);
+  expect(s.asked).toEqual([
+    "standpoint",
+    "sight turm 48.glb",
+    "sight riegel 12.glb",
+    "goTo 10 20",
+    "measure turm 48.glb null",
+    "measure riegel 12.glb null",
+  ]);
+});
+
+test("two questions of one turn are measured one after the other", async () => {
+  const s = scene();
+  await s.load("turm 48.glb", "riegel 12.glb");
+  const answers = await Promise.all([
+    askDesign({ was: ["masse"], varianten: true }, s.host),
+    askDesign({ was: ["masse"], varianten: true }, s.host),
+  ]);
+  expect(answers.map(heights)).toEqual([
+    ["A48", "B12"],
+    ["A48", "B12"],
   ]);
 });
 
@@ -119,8 +160,31 @@ test("what cannot be measured is said, and nothing is left busy", async () => {
   );
   expect(wrong.ok).toBe(false);
   const changed = await askDesign({ was: ["masse"], varianten: true }, s.host);
-  expect(changed.hinweis).toContain("verändert");
-  expect(variantsState().busy).toBe(false);
+  // why is the panel's to say: a reader's words may name a file
+  expect(changed.hinweis).toContain("nicht gelungen");
+  expect(JSON.stringify(changed)).not.toContain("geheim");
+  expect(variantsState()).toMatchObject({
+    busy: false,
+    error: "geheim.bin fehlt.",
+  });
+});
+
+test("a question stopped while it is measured ends, and the next is answered", async () => {
+  const s = scene();
+  await s.load("lang 1.glb", "turm 48.glb");
+  const aborter = new AbortController();
+  const long = askDesign(
+    { was: ["masse"], varianten: true },
+    { ...s.host, signal: aborter.signal }
+  );
+  while (!s.asked.some((a) => a.startsWith("measure"))) {
+    await Promise.resolve();
+  }
+  aborter.abort();
+  await expect(long).rejects.toThrow();
+  expect(variantsState()).toMatchObject({ busy: false, error: null });
+  await s.load("turm 48.glb");
+  expect(heights(await askDesign({ was: ["masse"] }, s.host))).toEqual(["48"]);
 });
 
 test("a stopped question measures nothing more", async () => {

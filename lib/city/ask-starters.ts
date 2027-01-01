@@ -7,6 +7,7 @@
  * (ask-qa.ts) asks them all and says which to keep.
  */
 import { SITE_ZONE } from "./bike-counts";
+import { designQuestions } from "./design-questions";
 import { turnBetween } from "./plate-pose";
 import type { Beleg, StarterLandmark } from "./starter-evidence";
 
@@ -305,26 +306,6 @@ const PLAY = [
   "Zeig mir die Stadt wie ein Architekturmodell.",
   "Wie sähe dieser Ort als Film noir aus?",
 ];
-
-/** What one asks of a loaded design (ADR 0054), the likeliest first:
- *  `miss_entwurf` answers each. The *Entwurf* panel and the chat's first
- *  questions offer them. */
-export function designQuestions(designs: number): string[] {
-  if (designs < 1) {
-    return [];
-  }
-  return designs > 1
-    ? [
-        "Welche Variante nimmt den Nachbarn am wenigsten Sonne?",
-        "Vergleich die Maße der Varianten.",
-        "Welche Variante verdeckt von hier die wenigsten Wahrzeichen?",
-      ]
-    : [
-        "Wem nimmt der Entwurf Sonne?",
-        "Wie hoch und wie groß ist der Entwurf?",
-        "Welche Wahrzeichen verdeckt der Entwurf von hier?",
-      ];
-}
 
 /** Distance and bearing (degrees from north) from `a` to `b`. */
 function towards(

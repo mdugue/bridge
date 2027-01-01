@@ -7,8 +7,8 @@
  */
 import { DownloadIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { normSums } from "@/lib/city/ask-norm";
-import type { NormResult } from "@/lib/city/ask-norm";
+import { normSums } from "@/lib/city/ask-norm-report";
+import type { NormResult } from "@/lib/city/ask-norm-report";
 
 export const NormResults = ({
   label,

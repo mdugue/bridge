@@ -50,6 +50,7 @@ const SOURCE_TEXT: Record<PlacementSource, string> = {
   "file-plan": "Lage aus der Datei, aufs Gelände gesetzt (Höhen relativ).",
   "placement-file": "Lage aus der Lagedatei.",
   here: "Die Datei nennt keine Lage: vor dir abgesetzt.",
+  variant: "Die Datei nennt keine Lage: steht, wo die vorige Variante stand.",
   manual: "Von Hand platziert.",
 };
 

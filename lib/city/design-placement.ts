@@ -45,6 +45,8 @@ export type PlacementSource =
   | "placement-file"
   /** nothing: set down in front of the player */
   | "here"
+  /** nothing: set down where the variant it replaces stood */
+  | "variant"
   /** moved or turned in the panel */
   | "manual";
 

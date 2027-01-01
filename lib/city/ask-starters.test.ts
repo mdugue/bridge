@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import {
   STARTERS,
-  designQuestions,
   genderOf,
   placesAround,
   starterPool,
@@ -9,6 +8,7 @@ import {
   withArticle,
   withEvidence,
 } from "./ask-starters";
+import { designQuestions } from "./design-questions";
 
 /** A fixed draw: the same numbers every run. */
 function seeded(seed = 1): () => number {

@@ -519,7 +519,8 @@ deinem Browser, nicht geschätzt vom Sprachmodell:
 - **Maße und Abstände** — Höhe, Oberkante über NHN, Grundfläche von oben
   gesehen, Länge und Breite, welche Gebäude er ersetzt, wie weit die
   nächsten Nachbarn stehen, und auf Nachfrage der Abstand zu einem
-  bestimmten Ort („Wie weit ist es zur Kreuzkirche?“).
+  bestimmten Ort („Wie weit ist es zur Kreuzkirche?“). Ein
+  Landschaftsplan ohne Baukörper hat hier nur seine Ausdehnung.
 - **Schatten** — wie viele Stunden direkte Sonne er welchem Nachbarn
   nimmt: am 21. März, dem üblichen Tag für Besonnung, oder an dem Tag,
   den du nennst; dazu, wie lang sein Schatten um eine Uhrzeit ist. Das
@@ -836,7 +837,9 @@ scharfen Linien.
   `.glb`-, `.ifc`- oder `.3dm`-Dateien auf einmal gewählt werden
   *Varianten*: eine steht in der Stadt, die anderen schaltest du im Feld
   um, jede mit ihrer Lage (eine `….lage.json` mit demselben Namen gehört
-  zu ihrer Variante). *Sichtachsen von hier* rechnet von der Kamera aus
+  zu ihrer Variante). Nennt eine Datei keine Lage, steht ihre Variante
+  da, wo die vorige stand: verglichen wird auf demselben Grundstück.
+  *Sichtachsen von hier* rechnet von der Kamera aus
   für die Wahrzeichen in Reichweite, ab welcher Höhe über ihrem Fuß sie
   heute zu sehen sind — an den Gebäuden in der Nähe der Kamera und dem
   Gelände vorbei; fernere Gebäude und Bäume zählen nicht — und ab

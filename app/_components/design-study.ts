@@ -23,6 +23,7 @@ import type { SitePoint } from "@/lib/city/ask-view";
 import { inSlices } from "@/lib/city/build-steps";
 import type { Steps } from "@/lib/city/build-steps";
 import { inPlan, inRing } from "@/lib/city/design-cover";
+import { LEAST_SUN_DEG } from "@/lib/city/design-figures";
 import type {
   DesignAsk,
   DesignFigures,
@@ -39,7 +40,7 @@ import type { PlanEdge, PlanExtent, Ring } from "@/lib/city/design-measure";
 import {
   buildingSun,
   facadePoints,
-  LEAST_SUN_DEG,
+  shadowAt,
   sunSteps,
 } from "@/lib/city/design-shade";
 import type {
@@ -72,9 +73,17 @@ export interface DesignStudyDeps {
     box: readonly [number, number, number, number]
   ) => ReadonlyMap<string, FootprintPack>;
   footprintsSettled: () => Promise<void>;
+  /** whether a tile in the box is without its footprints */
+  footprintsLack: (box: readonly [number, number, number, number]) => boolean;
 }
 
-export type DesignStudy = (ask: DesignAsk) => Promise<DesignFigures | null>;
+export interface DesignStudy {
+  /** the loaded design's figures, null without one; rejects where it
+   *  changes meanwhile or is stopped */
+  measure: (ask: DesignAsk) => Promise<DesignFigures | null>;
+  /** ends what is being measured: nobody waits for it any more */
+  stop: () => void;
+}
 
 /** A neighbour is listed up to so far (m), so many of them. */
 const NEAR_M = 150;
@@ -90,6 +99,7 @@ const READY_MS = 20_000;
 const READY_POLL_MS = 100;
 
 const CHANGED = "Der Entwurf wurde während der Messung verändert.";
+const STOPPED = "Die Messung wurde abgebrochen.";
 
 const pause = async (ms: number) => {
   await new Promise<void>((resolve) => {
@@ -396,12 +406,10 @@ function replacedBy(
   };
 }
 
-/** `steps` as long as the design stays as it was. */
-function* whileStill<T>(steps: Steps<T>, still: () => boolean): Steps<T> {
+/** `steps` as long as `check` does not throw. */
+function* whileStill<T>(steps: Steps<T>, check: () => void): Steps<T> {
   for (;;) {
-    if (!still()) {
-      throw new Error(CHANGED);
-    }
+    check();
     const r = steps.next();
     if (r.done) {
       return r.value;
@@ -422,6 +430,7 @@ function sizeOf(s: DesignSubject) {
     overGround: s.ground === null ? null : top - s.ground,
     length: Math.max(w, d),
     width: Math.min(w, d),
+    stands: false,
     area: null,
     at: {
       x: s.placement.east,
@@ -433,6 +442,7 @@ function sizeOf(s: DesignSubject) {
     near: [],
     to: null,
     shade: null,
+    shadow: null,
     incomplete: false,
   } satisfies DesignFigures;
 }
@@ -440,20 +450,20 @@ function sizeOf(s: DesignSubject) {
 export function createDesignStudy(deps: DesignStudyDeps): DesignStudy {
   const { offset, latLng } = deps;
   const centre = new Vector3();
+  /** counts the stops: what began before the last one ends */
+  let stops = 0;
 
   /** the building tiles within `reach` of the design, once they are here
    *  with their BVHs, or what is after `READY_MS` */
   const tilesRound = async (
     at: { x: number; y: number },
     reach: number,
-    still: () => boolean
+    check: () => void
   ): Promise<{ cities: CityLayer[]; ready: boolean }> => {
     const { x, z } = epsgToWorld(at.x, at.y, offset);
     const until = performance.now() + READY_MS;
     for (;;) {
-      if (!still()) {
-        throw new Error(CHANGED);
-      }
+      check();
       const near = deps.cities().filter((c) => {
         const box = worldBox(c.mesh);
         centre.set(x, box.min.y, z);
@@ -478,28 +488,30 @@ export function createDesignStudy(deps: DesignStudyDeps): DesignStudy {
     }
   };
 
-  /** the gap to a place: to the building that stands there, else to the
-   *  point */
+  /** the gap to a place: to the building that stands there, all its parts,
+   *  else to the point (also where its tile, which knows the parts, is not
+   *  loaded) */
   const gapToPlace = (
     edge: PlanEdge,
-    at: { x: number; y: number },
-    cities: readonly CityLayer[]
+    at: { x: number; y: number }
   ): DesignFigures["to"] => {
     for (const [tile, pack] of deps.footprintsIn(around(at.x, at.y, 0))) {
-      const quarters = cities.filter((c) => c.tile === tile);
+      const quarters = deps.cities().filter((c) => c.tile === tile);
       const keyOf = (i: number) => {
         const layer = quarters.find((c) => c.holds(i));
-        return layer ? buildingKey(layer, i) : `${i}`;
+        return layer ? buildingKey(layer, i) : null;
       };
       for (let i = 0; i < pack.objectEnd.length; i += 1) {
         const box = boundsOf(pack, i);
         if (!box || fromBox(box, at.x, at.y) > 0) {
           continue;
         }
-        if (ringsOf(pack, i).some((r) => inRing(r, at.x, at.y))) {
-          const key = keyOf(i);
+        const key = ringsOf(pack, i).some((r) => inRing(r, at.x, at.y))
+          ? keyOf(i)
+          : null;
+        if (key !== null) {
           const gaps = Array.from(pack.objectEnd, (_, o) => o)
-            .filter((o) => o === i || (quarters.length > 0 && keyOf(o) === key))
+            .filter((o) => keyOf(o) === key)
             .map((o) => gapTo(edge, ringsOf(pack, o)));
           return { gap: Math.min(...gaps), building: true };
         }
@@ -508,11 +520,20 @@ export function createDesignStudy(deps: DesignStudyDeps): DesignStudy {
     return { gap: gapToPoint(edge, at.x, at.y), building: false };
   };
 
-  return async (ask) => {
+  const measure = async (ask: DesignAsk): Promise<DesignFigures | null> => {
     const first = deps.subject();
     if (!first) {
       return null;
     }
+    const begun = stops;
+    const check = () => {
+      if (stops !== begun) {
+        throw new Error(STOPPED);
+      }
+      if (!first.still()) {
+        throw new Error(CHANGED);
+      }
+    };
     const plan = first.plan();
     const size = sizeOf(first);
     if (!plan) {
@@ -525,16 +546,18 @@ export function createDesignStudy(deps: DesignStudyDeps): DesignStudy {
       SHADE_M,
       (size.overGround ?? size.height) / Math.tan(LEAST_SUN_DEG * DEG2RAD)
     );
-    const reach = extent.r + Math.max(NEAR_M, ask.day ? falls : 0);
+    const reach = extent.r + Math.max(NEAR_M, ask.sun ? falls : 0);
     // (the files it asks for may set more buildings aside: `subject` again)
     deps.footprintsIn(around(at.x, at.y, reach));
     if (ask.to) {
       deps.footprintsIn(around(ask.to.x, ask.to.y, 0));
     }
     await deps.footprintsSettled();
-    const { cities, ready } = await tilesRound(at, reach, first.still);
+    const { cities, ready } = await tilesRound(at, reach, check);
     const subject = deps.subject() ?? first;
-    const packs = deps.footprintsIn(around(at.x, at.y, reach));
+    const box = around(at.x, at.y, reach);
+    const packs = deps.footprintsIn(box);
+    const lacking = deps.footprintsLack(box);
     const edge = planEdge(plan);
     const gone = { rays: 0 };
     const within = (p: SitePoint) => p.z < size.top && inPlan(plan, p.x, p.y);
@@ -551,25 +574,42 @@ export function createDesignStudy(deps: DesignStudyDeps): DesignStudy {
       const all = standing.buildings;
       const near = yield* nearest(edge, extent, all);
       let shade: DesignShade | null = null;
-      if (ask.day) {
-        const steps = sunSteps(ask.day, latLng.lat, latLng.lng);
+      if (ask.sun) {
+        const { day } = ask.sun;
+        const steps = sunSteps(day, latLng.lat, latLng.lng);
         const blocked = sunBlockers(cities, subject.mesh, offset, gone);
         const found = yield* shadeOn(all, edge, steps, change, blocked, within);
-        shade = { day: ask.day, ...found };
+        shade = { day, ...found };
       }
       return {
         ...size,
+        stands: true,
         area: extent.area,
         length: extent.length,
         width: extent.width,
         at: { ...size.at, ...at, r: extent.r },
         replaced,
         near,
-        to: ask.to ? gapToPlace(edge, ask.to, cities) : null,
+        to: ask.to ? gapToPlace(edge, ask.to) : null,
         shade,
-        incomplete: !ready || standing.missing || gone.rays > 0,
+        shadow: ask.sun
+          ? shadowAt(
+              size.overGround ?? size.height,
+              ask.sun.day,
+              ask.sun.minutes,
+              latLng.lat,
+              latLng.lng
+            )
+          : null,
+        incomplete: !ready || lacking || standing.missing || gone.rays > 0,
       };
     }
-    return await inSlices(whileStill(measured(), first.still));
+    return await inSlices(whileStill(measured(), check));
+  };
+  return {
+    measure,
+    stop: () => {
+      stops += 1;
+    },
   };
 }

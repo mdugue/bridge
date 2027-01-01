@@ -492,7 +492,8 @@ are measured in your browser, not guessed by the language model:
 - **Sizes and gaps** — height, top above sea level (NHN), area seen from
   above, length and width, which buildings it replaces, how far off the
   nearest neighbours stand, and, when asked, the gap to a given place
-  ("How far is it to the Kreuzkirche?").
+  ("How far is it to the Kreuzkirche?"). A landscape plan without a
+  building has only its extent here.
 - **Shadow** — how many hours of direct sun it takes from which
   neighbour: on 21 March, the usual day for judging sunlight, or on the
   day you name; and how long its shadow is at a given hour. The model
@@ -793,7 +794,9 @@ styles and Modell keep their sharp lines.
   `.ifc` or `.3dm` files picked at once become *Varianten* (variants):
   one stands in the city, the panel switches to the others, each with
   its placement (a `….lage.json` of the same name goes with its
-  variant). *Sichtachsen von hier* (sight lines from here) works out,
+  variant). One whose file names no place stands where the one before it
+  stood: they are compared on one plot. *Sichtachsen von hier* (sight
+  lines from here) works out,
   from the camera, for the landmarks in reach from what height over
   their foot they are seen today — past the buildings near the camera
   and the ground; buildings farther off and trees are not counted — and

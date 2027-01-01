@@ -13,7 +13,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { designQuestions } from "@/lib/city/ask-starters";
+import { designQuestions } from "@/lib/city/design-questions";
 import { sightChange, sightToday } from "@/lib/city/design-sight";
 import type { SightLine, SightPlace } from "@/lib/city/design-sight";
 import type { DesignBrief } from "@/lib/city/design-brief";
