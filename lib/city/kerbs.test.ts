@@ -18,13 +18,32 @@ const east: [number, number][] = [
   [10, 0],
 ];
 
-test("a kerb is a face, a top and a back per densified span", () => {
-  // 10 m at 2.5 m spacing → 5 columns → 4 spans × 3 quads × 6 vertices.
-  expect(kerbGeometry([east], flat, offset)?.positions.length).toBe(
-    4 * 3 * 6 * 3
-  );
+/** Ground that breaks at x = 5. */
+const ridge = (x: number) => 100 + Math.min(x, 10 - x) * 0.1;
+/** How many of the face's vertices stand at the bend (10, 0). */
+const atBend = (y: number) => {
+  const pos = kerbGeometry([[...east, [20, y]]], flat, offset)?.positions ?? [];
+  return pos.filter((x, i) => i % 3 === 0 && x === 10 && pos[i + 2] === 0)
+    .length;
+};
+
+test("a kerb is a face and a top, with columns only where it bends", () => {
+  // straight on level ground: two columns of four vertices, two quads
+  const straight = kerbGeometry([east], flat, offset);
+  expect(straight?.positions.length).toBe(2 * 4 * 3);
+  expect(straight?.indices.length).toBe(2 * 6);
+  // the ground breaks at x = 5: one more column, its vertices shared
+  const bent = kerbGeometry([east], ridge, offset);
+  expect(bent?.positions.length).toBe(3 * 4 * 3);
+  expect(bent?.indices.length).toBe(2 * 2 * 6);
   expect(kerbGeometry([], flat, offset)).toBeNull();
   expect(kerbGeometry([east], () => null, offset)).toBeNull();
+});
+
+test("a corner keeps its edge, a gentle bend is smooth", () => {
+  expect(atBend(2)).toBe(3);
+  // the corner's column twice, once per side
+  expect(atBend(10)).toBe(6);
 });
 
 test("the stone stands its height above the road, its face toward it", () => {
@@ -33,10 +52,12 @@ test("the stone stands its height above the road, its face toward it", () => {
   const ys = pos.filter((_, i) => i % 3 === 1);
   expect(Math.max(...ys)).toBeCloseTo(100 + KERB_HEIGHT, 6);
   // The face normal points north: world −z (EPSG north is world −Z).
-  expect(g?.normals.slice(0, 3)).toEqual([0, 0, -1]);
-  // The back lies KERB_WIDTH south of the line: world +z.
-  const zs = pos.filter((_, i) => i % 3 === 2);
-  expect(Math.max(...zs)).toBeCloseTo(KERB_WIDTH, 6);
+  expect(g?.normals[2]).toBe(-1);
+  // the top comes out of the ground about KERB_WIDTH behind the face
+  const back = Math.max(...pos.filter((_, i) => i % 3 === 2));
+  expect(back).toBeGreaterThan(KERB_WIDTH);
+  const out = (back * KERB_HEIGHT) / (KERB_HEIGHT + 0.01);
+  expect(Math.abs(out - KERB_WIDTH)).toBeLessThan(0.03);
 });
 
 test("on a road lower than the pavement the top is level with the pavement", () => {
@@ -53,16 +74,16 @@ test("the top falls to the pavement at the back: no second step there", () => {
   const ramp = pavementAt(100.04);
   const g = kerbGeometry([east], ramp, offset);
   const pos = g?.positions ?? [];
-  const backTops: number[] = [];
+  const backs: number[] = [];
   for (let i = 0; i < pos.length; i += 3) {
-    // world +z is south: the back edge lies KERB_WIDTH south of the line
-    if (Math.abs(pos[i + 2] - KERB_WIDTH) < 1e-6 && pos[i + 1] > 100) {
-      backTops.push(pos[i + 1]);
+    if (pos[i + 2] > KERB_WIDTH) {
+      backs.push(pos[i + 1]);
     }
   }
-  expect(backTops.length).toBeGreaterThan(0);
-  for (const y of backTops) {
-    expect(y).toBeCloseTo(100.05, 6);
+  expect(backs.length).toBeGreaterThan(0);
+  for (const y of backs) {
+    expect(y).toBeLessThan(100.04);
+    expect(y).toBeGreaterThan(100);
   }
   // the face still stands the kerb's height over the road
   const ys = pos.filter((_, i) => i % 3 === 1);
@@ -73,8 +94,13 @@ test("every triangle winds counter-clockwise about its normal", () => {
   const g = kerbGeometry([east], flat, offset);
   const p = g?.positions ?? [];
   const n = g?.normals ?? [];
-  for (let t = 0; t < p.length; t += 9) {
-    const [ax, ay, az, bx, by, bz, cx, cy, cz] = p.slice(t, t + 9);
+  const at = g?.indices ?? [];
+  expect(at.length).toBeGreaterThan(0);
+  for (let i = 0; i < at.length; i += 3) {
+    const t = at[i] * 3;
+    const [ax, ay, az] = p.slice(t, t + 3);
+    const [bx, by, bz] = p.slice(at[i + 1] * 3, at[i + 1] * 3 + 3);
+    const [cx, cy, cz] = p.slice(at[i + 2] * 3, at[i + 2] * 3 + 3);
     const ux = bx - ax;
     const uy = by - ay;
     const uz = bz - az;

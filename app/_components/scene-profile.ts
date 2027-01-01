@@ -356,6 +356,13 @@ export interface PostProfile {
    * what it draws.
    */
   warmPaper: boolean;
+  /**
+   * How many drawables' pipelines may compile side by side in the GPU
+   * process (compile-lanes.ts `compileInTurn`). A visitor's first load is
+   * mostly that work. One at a time on a phone: a compiler's working
+   * memory counts there against the page.
+   */
+  compileWidth: number;
 }
 
 /**
@@ -373,12 +380,14 @@ export function postProfileFor(tier: DeviceTier): PostProfile {
         antialias: "fxaa",
         warmStyles: "outline-only",
         warmPaper: false,
+        compileWidth: 1,
       }
     : {
         dof: true,
         antialias: "smaa",
         warmStyles: "outline-only",
         warmPaper: false,
+        compileWidth: 6,
       };
 }
 

@@ -826,6 +826,7 @@ tileset under `public/data/<site>/`
 
 1. **Side files.** Each tile's rasters and feature collections
    (`tileArtifacts` in `lib/city/tile.ts`) are published as committed,
+   the rasters packed again (*Rasters on the wire*, below),
    plus two downsampled class rasters (NEAREST, single band,
    `scripts/downsample-raster.ts`, sharp): `landcover_<t>.r2048.png` for
    a phone's fine terrain and `landcover_<t>.r1024.png` for the coarse
@@ -897,10 +898,10 @@ within ≈ 260 m of the quarter's box (≈ 200 m on a portrait iPhone), so
 the quarter the camera stands in always has its baked buildings and none
 does from the air. Both levels draw with the tile's one object table and
 dress the same way. The terrain refines from
-the 512² grid to the fine TIN (±0.15 m) by screen-space error — at the renderer's 16 px target, 40 m
-switches at ≈ 2.6 km from the tile for a viewport 1080 CSS px high
-(≈ 2.1 km on an iPhone in portrait; `docs/rendering.md`, "The frame
-budget"). Only L0 is
+the 512² grid to the fine TIN (±0.15 m) by screen-space error — at the renderer's 16 px target. The
+file's 40 m is Modell's; on foot and in the air the viewer takes 12 m,
+which switches at ≈ 0.8 km from the tile (`ground-switch.ts`;
+`docs/rendering.md`, "The frame budget"). Only L0 is
 *dressed*: vegetation, lamps, monuments, rails and the water and mist sheets
 are built when a fine terrain tile arrives and leave with it. The root's
 `extras` carry what the viewer needs before any content: the site id, the
@@ -919,6 +920,31 @@ ground across its deepest axis, the site's deepest tile (`valleyDepth`) —
 from which the viewer sets the valley haze's depth
 (`lib/city/valley-fog.ts`; without the third, from the percentiles).
 
+### Rasters on the wire
+
+The viewer decodes its data rasters itself (`lib/city/png-raster.ts`), so
+the build may write them as it likes (`scripts/pack-raster.ts`, since
+2026-12-30): each through the PNG filters or none, its channels
+interleaved or as planes one below the other (a private chunk, `plNe`,
+says so; the decoder interleaves them again row by row), the smallest
+kept, deflated by libdeflate at level 12. A layout slower to read (Paeth's
+filter, planes) is taken only where it saves 5 % over a quicker one: of
+these rasters, planes only for `edges`. The artifact table's `pack`
+names the channels and, for measured light and vegetation, a step the
+values are rounded to and a halving (`halve`): each 2 × 2 texels become
+their mean, for the sky view the mean of the open ones, so a roof's low
+cells do not darken the ground beside it (`halved`). The committed files
+stay as baked. The spawn tile's:
+
+| Raster | Committed | Published | Bytes changed |
+|---|---|---|---|
+| `edges` | 1 419 kB | 1 114 kB | none |
+| `surface` | 727 kB | 485 kB | none |
+| `markings` | 189 kB | 143 kB | none |
+| `horizon` | 1 163 kB | 329 kB | halved to 128² a plane (16 m), rounded to 2 of 255: 0.18° of the far skyline, 0.35° of the near |
+| `svf` | 579 kB | 135 kB | halved to 512² (4 m), rounded to 2 of 255, from the open sky down |
+| `ndvi` | 375 kB | 87 kB | halved to 512² (4 m; the lawns read it at 8 m either way), rounded to 4 of 255 |
+
 ### The glTF content
 
 Standard glTF 2.0 binaries, written by `scripts/tile-glb.ts` with
@@ -928,7 +954,10 @@ glTF-Transform: `KHR_meshopt_compression`, `KHR_mesh_quantization`
 only as `EXT_meshopt_compression` with its first attribute codec (v0);
 the writer's last step (`scripts/khr-meshopt.ts`) renames it KHR and
 re-encodes each attribute stream in meshopt's v1 codec where that gzips
-smaller — the buildings' streams, not a TIN's positions. Over Dresden's
+smaller, the normals through meshopt's octahedral filter (two components
+stored, the same four bytes a vertex decoded, 0.13–0.22° off at the mean;
+since 2026-12-30, the spawn tile's ground normals 285 → 228 kB, its
+buildings' −25 to −30 %) — the buildings' streams, not a TIN's positions. Over Dresden's
 60 glbs: 132.9 → 126.9 MB gzipped (−4.5 %; near buildings −6.1 %, far
 buildings −4.3 %, terrain −2.4 %), decoded to the same bytes. three's
 GLTFLoader reads both names; `simplifyGlb` hands a written glb back to
@@ -1279,6 +1308,7 @@ pinned to its schema by a test.
 | DGM → terrain grid, `.tfw` fallback | `scripts/bake-tiles.ts` | `bake-tiles.test.ts` (reads the committed spawn-tile DGM) |
 | The per-object table and its texture packing, demolish | `lib/city/city-mesh.ts` | `city-mesh.test.ts` |
 | Class ids ↔ palette | `lib/city/landcover.ts`, `pipeline/bake/landcover.py` | `landcover.test.ts` (every committed legend), `test_bakes.py` |
+| A packed raster reads back as it was, or within its step | `scripts/pack-raster.ts`, `lib/city/png-raster.ts` | `pack-raster.test.ts` |
 | The 2048² and 1024² class rasters keep exact ids, the far twins whole texels | `scripts/downsample-raster.ts` | `downsample-raster.test.ts` |
 | JSON files a bake hands over (ADR 0059) | `lib/city/<name>-file.ts`, `lib/city/bake-file.ts` | `bake-files.test.ts` parses **every committed file**; the build parses each before it reads it and fails on a mismatch |
 | GeoJSON feature shapes per kind | `lib/city/features.ts` | `features.test.ts` reads **every committed file** of every tile: a bake that renames a property fails there, not as an empty layer |

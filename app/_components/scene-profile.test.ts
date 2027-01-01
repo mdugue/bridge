@@ -134,6 +134,7 @@ test("postProfileFor leaves the costly post work to the desktop", () => {
     antialias: "smaa",
     warmStyles: "outline-only",
     warmPaper: false,
+    compileWidth: 6,
   });
   // a phone builds no lens blur, antialiases without targets of its own
   // and warms nothing but the outline
@@ -142,6 +143,7 @@ test("postProfileFor leaves the costly post work to the desktop", () => {
     antialias: "fxaa",
     warmStyles: "outline-only",
     warmPaper: false,
+    compileWidth: 1,
   });
 });
 
