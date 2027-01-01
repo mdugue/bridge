@@ -409,7 +409,7 @@
     }
   },
   "browser": {
-    "readWith": "chromium 158.0.8127.88, google / swiftshader",
+    "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
       "files": 51,
       "gzip": 1159335,
@@ -419,11 +419,11 @@
       }
     },
     "phoneLiteSpawnCache": {
-      "bytes": 114375080,
+      "bytes": 114369256,
       "contents": {
         "city_33412_5656_2_sn_q0.glb.gz": 2266232,
         "city_33412_5656_2_sn_q0_far.glb.gz": 949079,
-        "terrain_33412_5656_2_sn_l0.glb.gz": 88277266,
+        "terrain_33412_5656_2_sn_l0.glb.gz": 88271442,
         "terrain_33412_5656_2_sn_l1.glb.gz": 22882503
       }
     }
