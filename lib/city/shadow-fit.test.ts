@@ -7,6 +7,7 @@ import {
   shadowFocusAhead,
   shadowStreamResolution,
 } from "./shadow-fit";
+import { WALK_TERRAIN_ERROR } from "./ground-reach";
 import { COARSE_TERRAIN_ERROR, TILE_ERROR } from "./tileset";
 
 /** 3DTilesRendererJS's error target (px), which the viewer keeps as its
@@ -140,11 +141,11 @@ test("a desktop's shadow camera refines terrain at eye level, never from the air
   const { width } = shadowStreamResolution("desktop");
   // the eye-level frustum: the fine level under it, as before
   expect(
-    shadowStreamError(COARSE_TERRAIN_ERROR, SHADOW_BASE_RADIUS, width)
+    shadowStreamError(WALK_TERRAIN_ERROR, SHADOW_BASE_RADIUS, width)
   ).toBeGreaterThan(STREAM_ERROR_TARGET);
   // every wider frustum (from the air, 220 m on): coarse, whatever it covers
   for (let r = 220; r <= SHADOW_MAX_RADIUS; r += 5) {
-    expect(shadowStreamError(COARSE_TERRAIN_ERROR, r, width)).toBeLessThan(
+    expect(shadowStreamError(WALK_TERRAIN_ERROR, r, width)).toBeLessThan(
       STREAM_ERROR_TARGET
     );
   }

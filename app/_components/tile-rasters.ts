@@ -196,7 +196,7 @@ export const RASTER_KINDS: Readonly<Record<RasterKind, RasterRow>> = {
     look: { ...idLook(1), browserFallback: true },
   },
   /** The DOP's greenness for the meadow tint: LINEAR + mipmaps low-pass the
-   *  ≈ 2 m raster into a smooth gradient, read across the whole tile. */
+   *  ≈ 4 m raster into a smooth gradient, read across the whole tile. */
   ndvi: {
     extras: "ndvi",
     look: {
