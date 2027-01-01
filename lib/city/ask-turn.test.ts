@@ -388,7 +388,13 @@ test("a scripted answer looks through the browser, then says so on the resume", 
   ]);
   const resumed = fakeText();
   resumed.setResponses([
-    { text: "Testantwort: Hier ist es (Quelle: Wikidata)." },
+    ({ request }) => {
+      // and the model reads it under the question again, once
+      expect(
+        JSON.stringify(request.messages).split("[Vorab aus dem Stadtmodell")
+      ).toHaveLength(2);
+      return { text: "Testantwort: Hier ist es (Quelle: Wikidata)." };
+    },
   ]);
   const { deps, logged } = host([first, resumed]);
 
@@ -410,6 +416,13 @@ test("a scripted answer looks through the browser, then says so on the resume", 
   expect(last.outcome?.type).toBe("interrupt");
 
   const snapshot = sent.findLast((e) => e.type === "MESSAGES_SNAPSHOT");
+  // the card keeps the question as it was asked: the server's note under
+  // it would stand on screen and count against the next request's length
+  expect(
+    (snapshot?.messages as { content: unknown; role: string }[] | undefined)
+      ?.filter((m) => m.role === "user")
+      .map((m) => m.content)
+  ).toEqual(["Frauenkirche"]);
   const two = await turn(
     deps,
     body({

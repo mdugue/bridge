@@ -60,6 +60,11 @@ function setState(patch: Partial<VariantsState>): void {
 
 export const variantsState = (): VariantsState => state;
 
+/** How many designs a question can ask about: the variants, or the one
+ *  in the city (`loaded`). */
+export const designsLoaded = (loaded: boolean): number =>
+  loaded ? Math.max(1, state.list.length) : 0;
+
 export function useVariants(): VariantsState {
   return useSyncExternalStore(subscribe, variantsState, () => EMPTY);
 }
@@ -127,8 +132,48 @@ export async function showVariant(c: Controls, k: number): Promise<void> {
   await run(async () => await put(c, k));
 }
 
-/** Every variant's sight lines to `places` from where one stands now, the
- *  one in the city first and again at the end. */
+/** `visit` with each of the first `most` variants in the city in turn, the
+ *  one there now first and again at the end, whatever came between. */
+async function eachVariant<T>(
+  c: Controls,
+  visit: (k: number, shown: boolean) => Promise<T>,
+  most = state.list.length
+): Promise<T[]> {
+  const status = await c.status();
+  const start = Math.max(0, variantAt(state.list, status?.name));
+  const rest = [...state.list.keys()].filter((k) => k !== start);
+  const out: T[] = [];
+  const at = new Map<number, T>();
+  try {
+    for (const k of [start, ...rest].slice(0, most)) {
+      await put(c, k);
+      at.set(k, await visit(k, k === start));
+    }
+  } finally {
+    await put(c, start);
+  }
+  for (const k of [...at.keys()].toSorted((a, b) => a - b)) {
+    out.push(at.get(k) as T);
+  }
+  return out;
+}
+
+/** The same for a caller that words its own failures (*Frag die Stadt*'s
+ *  comparison): the panel shows it is under way. */
+export async function visitVariants<T>(
+  c: Controls,
+  visit: (k: number, shown: boolean) => Promise<T>,
+  most: number
+): Promise<T[]> {
+  setState({ busy: true, error: null });
+  try {
+    return await eachVariant(c, visit, most);
+  } finally {
+    setState({ busy: false });
+  }
+}
+
+/** Every variant's sight lines to `places` from where one stands now. */
 export async function compareVariants(
   c: Controls,
   places: () => Promise<SightPlace[]>
@@ -136,15 +181,10 @@ export async function compareVariants(
   await run(async () => {
     const known = await places();
     const eye = await c.standpoint();
-    const status = await c.status();
-    const start = Math.max(0, variantAt(state.list, status?.name));
-    const others = [...state.list.keys()].filter((k) => k !== start);
-    const compared: SightLine[][] = [];
-    for (const k of [start, ...others]) {
-      await put(c, k);
-      compared[k] = await c.sightLines(known, eye);
-    }
-    await put(c, start);
+    const compared = await eachVariant(
+      c,
+      async () => await c.sightLines(known, eye)
+    );
     setState({ compared });
   });
 }

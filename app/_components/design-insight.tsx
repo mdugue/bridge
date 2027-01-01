@@ -2,15 +2,18 @@
 
 /**
  * What the *Entwurf* panel says of a design beyond its place (ADR 0054):
- * its brief (what the file says of itself), the sight lines from where
- * one stands to the site's landmarks with and without it, and the
- * variants picked with it — switched one at a time, compared by their
- * sight lines from one standpoint. All of it stays in the page.
+ * what one may ask *Frag die Stadt* about it, its brief (what the file
+ * says of itself), the sight lines from where one stands to the site's
+ * landmarks with and without it, and the variants picked with it —
+ * switched one at a time, compared by their sight lines from one
+ * standpoint. All of it stays in the page but what a question measures.
  */
-import { EyeIcon, ScaleIcon } from "lucide-react";
+import { EyeIcon, ScaleIcon, SparklesIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useSidebar } from "@/components/ui/sidebar";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { designQuestions } from "@/lib/city/ask-starters";
 import { sightChange, sightToday } from "@/lib/city/design-sight";
 import type { SightLine, SightPlace } from "@/lib/city/design-sight";
 import type { DesignBrief } from "@/lib/city/design-brief";
@@ -22,7 +25,7 @@ import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import { useSceneStatus } from "./scene-status";
 import { useSite } from "./site-context";
-import { wissenLandmarks } from "./wissen-landmarks";
+import { sightPlaces } from "./wissen-landmarks";
 import {
   compareVariants,
   showVariant,
@@ -35,6 +38,45 @@ type Controls = () => CityWalkHandle["design"] | null;
 
 const SIGHT_NOTE =
   "Von der Kamera aus, mit den Gebäuden in der Nähe und dem Gelände; fernere Gebäude und Bäume zählen nicht. Nur auf diesem Gerät gerechnet.";
+
+/** The questions the design can be asked, and what goes out with one. */
+const AskView = ({ onAsk }: { onAsk: (question: string) => void }) => {
+  const { isMobile, setOpen } = useSidebar();
+  const { list } = useVariants();
+  const ask = (question: string) => {
+    // a phone's drawer covers the chat
+    if (isMobile) {
+      setOpen(false);
+    }
+    onAsk(question);
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="font-medium text-[11px]">Frag die Stadt</span>
+      <div className="flex flex-col items-stretch gap-1">
+        {designQuestions(Math.max(1, list.length)).map((q) => (
+          <Button
+            className="h-auto justify-start whitespace-normal py-1 text-left"
+            data-testid="design-question"
+            key={q}
+            onClick={() => ask(q)}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <SparklesIcon data-icon="inline-start" />
+            {q}
+          </Button>
+        ))}
+      </div>
+      <PanelNote>
+        Gemessen wird auf diesem Gerät. Mit der Antwort gehen Titel, Lage, Maße
+        und Messwerte des Entwurfs an deinen KI-Anbieter, aus der Karte eines
+        Bauteils auch dessen Name, nie die Datei oder ihre Geometrie.
+      </PanelNote>
+    </div>
+  );
+};
 
 /** The design's brief: its facts, its copyright. */
 const BriefView = ({ brief }: { brief: DesignBrief }) => (
@@ -53,23 +95,11 @@ const BriefView = ({ brief }: { brief: DesignBrief }) => (
   </div>
 );
 
-/**
- * The site's landmarks as the sight lines take them, each with the ground
- * and the footprint's reach the twin knows for it (`/api/wissen`, the
- * site's own route): a landmark on a tile not loaded yet still stands on
- * its ground.
- */
+/** The site's landmarks for the sight lines (wissen-landmarks.ts). */
 function useSightPlaces(): () => Promise<SightPlace[]> {
   const site = useSite();
   const landmarks = useSceneStatus("site")?.landmarks;
-  return async () => {
-    const places = await wissenLandmarks(site.id);
-    const known = new Map(places.map((p) => [p.id, p]));
-    return (landmarks ?? []).map((l) => {
-      const k = known.get(l.id);
-      return { name: l.name, x: l.x, y: l.y, h: l.h, z: k?.z, r: k?.r };
-    });
-  };
+  return async () => await sightPlaces(site.id, landmarks ?? []);
 }
 
 /** One landmark's line: its name and distance, today, the change. */
@@ -266,15 +296,18 @@ const VariantsView = ({
   );
 };
 
-/** The three together, as the panel shows them under a loaded design. */
+/** All of it, as the panel shows it under a loaded design. */
 export const DesignInsight = ({
   controls,
+  onAsk,
   status,
 }: {
   controls: Controls;
+  onAsk: (question: string) => void;
   status: DesignStatus;
 }) => (
   <>
+    <AskView onAsk={onAsk} />
     {status.brief && <BriefView brief={status.brief} />}
     <VariantsView controls={controls} shown={status.name} />
     <SightView controls={controls} hidden={status.hidden} />

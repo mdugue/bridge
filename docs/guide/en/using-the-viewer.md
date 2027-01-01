@@ -479,6 +479,38 @@ the view stays where it is. "What is that up ahead?" asks the city model
 what stands at the centre of the view (in Modell: where it is aligned)
 and opens its card.
 
+### Asking about a design
+
+With a design of your own in the city (*Erkunden* › *Mehr* › *Eigener
+Entwurf*) you can ask about it as about a building. The likely questions
+stand under the file's name and as the first suggestions: "Wem nimmt der
+Entwurf Sonne?" (whose sun does it take), "Wie hoch und wie groß ist der
+Entwurf?" (how high and how large), "Welche Wahrzeichen verdeckt der
+Entwurf von hier?" (which landmarks does it hide from here). The figures
+are measured in your browser, not guessed by the language model:
+
+- **Sizes and gaps** — height, top above sea level (NHN), area seen from
+  above, length and width, which buildings it replaces, how far off the
+  nearest neighbours stand, and, when asked, the gap to a given place
+  ("How far is it to the Kreuzkirche?").
+- **Shadow** — how many hours of direct sun it takes from which
+  neighbour: on 21 March, the usual day for judging sunlight, or on the
+  day you name; and how long its shadow is at a given hour. The model
+  then sets the day and the hour at which you see it.
+- **Sight lines** — which landmarks it hides from where you stand.
+- **Variants** — with several designs picked at once, one question
+  measures up to four of them in turn and sets them side by side
+  ("Welche Variante nimmt den Nachbarn am wenigsten Sonne?", which
+  variant takes the least sun). Afterwards the one that stood there
+  before is back.
+
+With the camera far away it flies to the design first: only there are the
+buildings round it loaded. The sums use the city model's buildings,
+without trees and hills; it is an estimate, no proof under DIN EN 17037.
+Noise and wind the city model does not compute, and the answer says so.
+Title, place and figures go to your AI provider, never the file or its
+geometry ([privacy](/datenschutz#entwurf)).
+
 ## Erkunden ("Explore")
 
 *Erkunden* at the top of the rail opens a panel beside it with three tabs:
@@ -768,10 +800,9 @@ styles and Modell keep their sharp lines.
   from what height with the design;
   *Sichtachsen vergleichen* loads each variant in turn and sets their
   values from one standpoint side by side. That too happens in your
-  browser alone. A part's card offers *Frag die Stadt* ("Wie fügt sich
-  das in die Umgebung ein?", how does it fit in): the title, the part's
-  name, its size and height go with the question to the AI provider,
-  marked as planned, never the file or its geometry.
+  browser alone. You can also [ask *Frag die Stadt* about the
+  design](#asking-about-a-design); a part's card offers it ("Wie fügt
+  sich das in die Umgebung ein?", how does it fit in).
 - **Werkzeuge** ("tools") — *Gebäude abreißen* demolishes the building at
   the centre of the picture (`R` the one under the pointer), on any tile in
   view; it is not undoable. *Immersiver Modus* locks the mouse pointer for a

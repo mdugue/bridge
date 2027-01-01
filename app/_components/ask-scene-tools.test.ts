@@ -17,6 +17,7 @@ const STUB: AskScene = {
     await Promise.resolve(streetView(place, from ?? place)),
   haltAnswerGlide: () => {},
   look: async () => ({}),
+  measureDesign: async () => ({}),
   moment: () => ({
     at: null,
     now: new Date(),
@@ -38,7 +39,7 @@ test("the card runs every tool the server hands the browser", () => {
   // one it does not bind leaves the run waiting for ever
   const bound = sceneTools(STUB).map((t) => t.name);
   expect(bound.sort((a, b) => a.localeCompare(b))).toEqual(
-    BROWSER_TOOLS.map((t) => t.name).sort((a, b) => a.localeCompare(b))
+    BROWSER_TOOLS.map((t) => t.name).toSorted((a, b) => a.localeCompare(b))
   );
 });
 

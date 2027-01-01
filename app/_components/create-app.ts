@@ -161,6 +161,8 @@ import { compilesQueued } from "./compile-lanes";
 import { createDemolitions } from "./demolitions";
 import { createDesignLayer } from "./design-layer";
 import { createDesignSight } from "./design-sight-rays";
+import { createDesignStudy } from "./design-study";
+import type { DesignStudy } from "./design-study";
 import type { SightLine, SightPlace } from "@/lib/city/design-sight";
 import type { DesignLayer, DesignStatus } from "./design-layer";
 import { cutsGround, foldedThing, groundKeptUnderDesign } from "./design-site";
@@ -687,6 +689,9 @@ export type DesignControls = Pick<
   /** where one stands: the walk or fly camera's eye, under Modell's too */
   standpoint: () => SitePoint;
   sightLines: (places: readonly SightPlace[], from?: SitePoint) => SightLine[];
+  /** the design and its neighbours measured (design-study.ts), null
+   *  without one; rejects where it changes meanwhile */
+  measure: DesignStudy;
 };
 
 /** An HUD panel over the canvas, in NDC: [x0, y0, x1, y1]. */
@@ -3615,6 +3620,17 @@ async function bootApp(
     groundAlong: siteGround.along,
     designMeshes: () => design?.meshes() ?? [],
   });
+  const designStudy = createDesignStudy({
+    offset,
+    latLng,
+    subject: () => design?.subject() ?? null,
+    cities: stream.visibleCities,
+    settled: () => sceneSettled,
+    footprintsIn,
+    footprintsSettled: async () => {
+      await Promise.all(footprintLoads);
+    },
+  });
   // the first loaded building a sight line meets between two world points
   // (Y-up): of the tiles whose BVH is built only — a sight line never
   // builds one
@@ -4863,6 +4879,7 @@ async function bootApp(
       status: () => design?.status() ?? null,
       standpoint: cameraEye,
       sightLines: (places, from = cameraEye()) => designSight(places, from),
+      measure: designStudy,
     },
     // (an inquiry the HUD asks for marks the scene: draw it now)
     inquireAt: (ndc) => {

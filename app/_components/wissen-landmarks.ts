@@ -5,6 +5,7 @@
  * once a page and site, shared by the palette and the stand-ins; a
  * failed read is asked again next time.
  */
+import type { SightPlace } from "@/lib/city/design-sight";
 import type { WissenPlace } from "@/lib/city/wissen-read";
 
 const placesOf = new Map<string, Promise<WissenPlace[]>>();
@@ -48,4 +49,27 @@ export async function wissenLandmarks(site: string): Promise<WissenPlace[]> {
     placesOf.set(site, pending);
   }
   return await pending;
+}
+
+/**
+ * A site's landmarks as the sight lines take them, each with the ground
+ * and the footprint's reach the twin knows for it: a landmark on a tile not
+ * loaded yet still stands on its ground.
+ */
+export async function sightPlaces(
+  site: string,
+  landmarks: readonly {
+    id: string;
+    name: string;
+    x: number;
+    y: number;
+    h: number;
+  }[]
+): Promise<SightPlace[]> {
+  const places = await wissenLandmarks(site);
+  const known = new Map(places.map((p) => [p.id, p]));
+  return landmarks.map((l) => {
+    const k = known.get(l.id);
+    return { name: l.name, x: l.x, y: l.y, h: l.h, z: k?.z, r: k?.r };
+  });
 }

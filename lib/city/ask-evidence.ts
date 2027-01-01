@@ -82,7 +82,7 @@ export function sentencesOf(text: string): string[] {
 
 /** A number as German writes it: "1.200" is twelve hundred, "94,2" a
  *  decimal. */
-function germanNumber(raw: string): number {
+export function germanNumber(raw: string): number {
   const thousands = /^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/u.test(raw);
   const plain = thousands ? raw.replaceAll(".", "") : raw;
   return Number(plain.replace(",", "."));
@@ -140,6 +140,8 @@ const NOT_FACTS = new Set([
   "gebaeudeteile",
   "lizenz",
   "vermerk",
+  // a design's places (`miss_entwurf`), for the camera
+  "lage",
 ]);
 
 /** A number standing alone, not inside an id or a word ("Q1743", "B170"),

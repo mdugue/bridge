@@ -98,6 +98,31 @@ test("plans the cases, asks one with the scripted model and judges it", async ()
   expect(urteil.urteil).toBe("behalten");
 });
 
+test("asks about a design of known measures and checks the answer itself", async () => {
+  const base = {
+    art: "norm",
+    site: "dresden",
+    provider: "anthropic",
+    model: "claude-haiku-5-5",
+    token: "",
+  };
+  const answer = async (norm: string) => {
+    const { norm: done } = (await postJson({ ...base, norm })) as {
+      norm: { faults: string[]; text: string };
+    };
+    return done;
+  };
+  // the scripted model measures and says height and area
+  expect(await answer("hoehe")).toMatchObject({
+    faults: [],
+    text: "Testantwort, gemessen am geladenen Entwurf: 30 m hoch, 200 m² Grundfläche.",
+  });
+  // and not the sides
+  const sides = await answer("seiten");
+  expect(sides.faults).toEqual(["Länge 40 m fehlt", "Breite 30 m fehlt"]);
+  expect(await statusOf({ ...base, norm: "atlantis" })).toBe(400);
+});
+
 test("refuses a model the provider does not offer, a broken case or answer", async () => {
   const base = {
     art: "fall",

@@ -21,6 +21,8 @@ export interface StarterContext {
   landmarks: readonly StarterLandmark[];
   /** the data layers the site has */
   layers: readonly string[];
+  /** how many variants of a design the visitor has loaded */
+  designs?: number;
 }
 
 /** How far ahead a landmark may stand off the view's centre (degrees). */
@@ -304,6 +306,26 @@ const PLAY = [
   "Wie sähe dieser Ort als Film noir aus?",
 ];
 
+/** What one asks of a loaded design (ADR 0054), the likeliest first:
+ *  `miss_entwurf` answers each. The *Entwurf* panel and the chat's first
+ *  questions offer them. */
+export function designQuestions(designs: number): string[] {
+  if (designs < 1) {
+    return [];
+  }
+  return designs > 1
+    ? [
+        "Welche Variante nimmt den Nachbarn am wenigsten Sonne?",
+        "Vergleich die Maße der Varianten.",
+        "Welche Variante verdeckt von hier die wenigsten Wahrzeichen?",
+      ]
+    : [
+        "Wem nimmt der Entwurf Sonne?",
+        "Wie hoch und wie groß ist der Entwurf?",
+        "Welche Wahrzeichen verdeckt der Entwurf von hier?",
+      ];
+}
+
 /** Distance and bearing (degrees from north) from `a` to `b`. */
 function towards(
   a: { x: number; y: number },
@@ -389,7 +411,8 @@ export function starterPool(ctx: StarterContext): StarterCandidate[] {
 /**
  * Four first questions for the moment: one of the place's, one of the
  * hour's or the season's (as likely either), one of the city's where the
- * site has one, and the rest free — no two the same.
+ * site has one, and the rest free — no two the same. With a design
+ * loaded, what one asks of it comes first.
  */
 export function starterQuestions(
   ctx: StarterContext,
@@ -402,9 +425,14 @@ export function starterQuestions(
     random() < 0.5
       ? one(HOURS[hourKind(ctx.now)], random)
       : one(seasonQuestions(ctx.now), random);
-  const out = [one(of("ort"), random), time, one(of("stadt"), random)].filter(
-    (q): q is string => q !== undefined
-  );
+  const out = [
+    ...designQuestions(ctx.designs ?? 0),
+    one(of("ort"), random),
+    time,
+    one(of("stadt"), random),
+  ]
+    .filter((q): q is string => q !== undefined)
+    .slice(0, STARTERS);
   // at most one game (a style, a light) among the four
   const rest = [...of("frei"), ...of("spiel").slice(0, 1)];
   const play = one(of("spiel"), random);

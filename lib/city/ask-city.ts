@@ -224,7 +224,20 @@ export interface AskVisitor {
   seitenverhaeltnis?: number;
   /** what the Detailansicht shows, if it is open (`ask-selection.ts`) */
   auswahl?: AskSelection;
+  /** how many variants of a design of theirs are loaded (1: one design);
+   *  absent without one. All a question says of it: its measures come only
+   *  when the model asks for them (`miss_entwurf`, ADR 0054) */
+  entwurf?: number;
 }
+
+/** The most variants a header may claim. */
+const VARIANTS_MAX = 99;
+
+/** A header's count of loaded variants: a whole number from one on. */
+const headerVariants = (n: unknown): number | undefined =>
+  Number.isInteger(n) && (n as number) > 0 && (n as number) <= VARIANTS_MAX
+    ? (n as number)
+    : undefined;
 
 /** The most characters the visitor header may carry. */
 const VISITOR_CHARS = 1000;
@@ -273,6 +286,10 @@ export function parseAskVisitor(raw: string | null): AskVisitor | null {
   const auswahl = parseAskSelection(v.auswahl);
   if (auswahl) {
     out.auswahl = auswahl;
+  }
+  const entwurf = headerVariants(v.entwurf);
+  if (entwurf !== undefined) {
+    out.entwurf = entwurf;
   }
   if (Array.isArray(v.ebenen)) {
     out.ebenen = v.ebenen

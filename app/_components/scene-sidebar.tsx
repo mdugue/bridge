@@ -380,6 +380,8 @@ export interface SceneSidebarProps {
    * middle it will act on, which no dot marks otherwise.
    */
   onAimCentre: (aiming: boolean) => void;
+  /** a question for *Frag die Stadt*: the chat opens and asks it */
+  onAsk: (question: string) => void;
   /** what a data layer that is on says in words (the bike counts) */
   dataLayerDetail?: Partial<Record<DataLayerKey, ReactNode>>;
   day: Date;
@@ -573,6 +575,7 @@ const MoreTab = (props: SceneSidebarProps) => {
 
       <DesignPanel
         controls={() => handleRef.current?.design ?? null}
+        onAsk={props.onAsk}
         ready={props.ready}
       />
 

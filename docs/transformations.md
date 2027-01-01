@@ -5721,9 +5721,25 @@ GPU**.
   near the camera, some 400 m), the ground and the design; the lowest
   height over its foot seen, without and with the design, and how much
   less of it is seen. Trees are not counted, nor a building farther off
-  or one the design stands in for.
+  or one the design stands in for. **Measured for a question**
+  `= computed` `≈ assumed` (*Frag die Stadt*'s `miss_entwurf`,
+  `design-study.ts`): the area its plan covers from above (cells
+  of 5 cm, larger past 75 m, whose middle a triangle covers; ground
+  plates left out), its
+  sides (the narrowest rectangle round its corners), the gap over the
+  ground from the plan's edge to the nearest LoD2 footprints within
+  150 m (a building's objects taken together); and the sun it takes
+  (`lib/city/design-shade.ts`): on each facade within its shadow's reach
+  (at most 400 m), a point every few metres along and up to the eaves, every ten
+  minutes of the day with the sun 11° up or higher and before the wall, a
+  ray toward the sun against the building tiles' BVHs, without the
+  design (what it replaces standing) and with it. A building counts
+  from half an hour lost at a point on; the hours given are its hardest
+  hit point's. A wall inside the design, where the two overlap, is left
+  out. The shadow's length is on level ground.
   **Fallback:** without coordinates, the player's place; without a
-  ground under it, the player's ground. **Not yet:** the tram's
+  ground under it, the player's ground; tiles not all there after 20 s:
+  measured with what is, and the answer says so. **Not yet:** the tram's
   overhead wires and a river's mist over a site stay; sharing by link.
 
 ## 🧪 Experimental

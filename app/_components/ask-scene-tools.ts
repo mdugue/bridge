@@ -1,12 +1,13 @@
 /**
  * *Frag die Stadt*'s scene on the browser's side (ADR 0056, 0057): what
- * the card may do to the scene, the one tool the browser answers
- * (`was_ist_da`) and how `zeige` frames its places. In the card's chunk,
+ * the card may do to the scene, the tools the browser answers
+ * (`was_ist_da`, `miss_entwurf`) and how `zeige` frames its places. In the card's chunk,
  * not the scene's: it carries the tool schemas.
  */
 import { clientTools } from "@tanstack/ai-client";
 import { placesShown, showAnswer } from "@/lib/city/ask-shown";
-import { lookTool } from "@/lib/city/ask-tools";
+import { designTool, lookTool } from "@/lib/city/ask-tools";
+import type { DesignToolInput } from "@/lib/city/ask-tools";
 import type { TimeChange } from "@/lib/city/scene-clock";
 import { AERIAL_REACH } from "@/lib/city/ask-view";
 import type { AskTarget, Framed } from "@/lib/city/ask-view";
@@ -83,6 +84,12 @@ export interface AskScene {
    *  rejects when `signal` aborts: the chat's `stop()` ends the wait and
    *  drops what the tool ends with, so no stopped answer resumes */
   look: (signal?: AbortSignal) => Promise<Record<string, unknown>>;
+  /** measures the visitor's loaded design (design-ask.ts); rejects when
+   *  `signal` aborts, as `look` does */
+  measureDesign: (
+    ask: DesignToolInput,
+    signal?: AbortSignal
+  ) => Promise<Record<string, unknown>>;
   /** the Hörmodus: the scene barely draws while the visitor listens */
   setListening: (on: boolean) => void;
   /** stops the glide an answer started, if it still flies (the stop
@@ -90,13 +97,18 @@ export interface AskScene {
   haltAnswerGlide: () => void;
 }
 
-/** The tools the browser answers, bound to the scene: `was_ist_da`
- *  alone, a ray through the crosshair. The view-changing ones the server
- *  acknowledges and the card carries out from the stream (ask-effects.ts). */
+/** The tools the browser answers, bound to the scene: `was_ist_da`, a ray
+ *  through the crosshair, and `miss_entwurf`, the visitor's own design. The
+ *  view-changing ones the server acknowledges and the card carries out from
+ *  the stream (ask-effects.ts). */
 export function sceneTools(scene: AskScene) {
   return clientTools(
     lookTool.client(
       async (_input, context) => await scene.look(context?.abortSignal)
+    ),
+    designTool.client(
+      async (ask, context) =>
+        await scene.measureDesign(ask, context?.abortSignal)
     )
   );
 }

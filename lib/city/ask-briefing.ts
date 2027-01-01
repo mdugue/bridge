@@ -73,6 +73,8 @@ function poseOf(v: AskVisitor): Record<string, unknown> {
       zeit: v.zeit,
       stil: v.stil,
       ebenen: v.ebenen,
+      entwurf_geladen:
+        v.entwurf === undefined ? undefined : { varianten: v.entwurf },
     }).filter(([, value]) => value !== undefined)
   );
 }
@@ -174,7 +176,7 @@ function entryOf(
 
 /** What a design's part is to the model: drawn, not built (ADR 0054). */
 const DESIGN_NOTE =
-  "Ein Bauteil eines Entwurfs, den der Besucher in seinem Browser geladen hat: geplant, nicht gebaut, nicht im Stadtwissen. Bekannt sind nur Titel, Bauteil, Maße (Ost, Nord, Höhe in m) und die Höhe an der gefragten Stelle, wie die Karte sie zeigt; die Umgebung steht im Stadtwissen.";
+  "Ein Bauteil eines Entwurfs, den der Besucher in seinem Browser geladen hat: geplant, nicht gebaut, nicht im Stadtwissen. Bekannt sind nur Titel, Bauteil, Maße (Ost, Nord, Höhe in m) und die Höhe an der gefragten Stelle, wie die Karte sie zeigt; den ganzen Entwurf misst miss_entwurf, die Umgebung steht im Stadtwissen.";
 
 /**
  * What the briefing says of the selection: the Stadtwissen's facts of
@@ -218,6 +220,44 @@ export function questionOnly(text: string): string {
     .filter((i) => i !== -1);
   return ats.length === 0 ? text : text.slice(0, Math.min(...ats));
 }
+
+/** A question's parts without the notes among their texts. */
+const texts = (parts: readonly unknown[]) =>
+  parts.flatMap((p) => {
+    const part = p as { content?: unknown; type?: unknown };
+    if (part.type !== "text" || typeof part.content !== "string") {
+      return [p];
+    }
+    const content = questionOnly(part.content);
+    return content === "" ? [] : [{ ...part, content }];
+  });
+
+/** A question row without the server's notes, whatever its shape: as the
+ *  visitor wrote it. */
+function bare<T>(row: T): T {
+  const r = row as { content?: unknown; parts?: unknown; role?: unknown };
+  if (r.role !== "user") {
+    return row;
+  }
+  const out: Record<string, unknown> = { ...r };
+  if (typeof r.content === "string") {
+    out.content = questionOnly(r.content);
+  } else if (Array.isArray(r.content)) {
+    out.content = texts(r.content);
+  }
+  if (Array.isArray(r.parts)) {
+    out.parts = texts(r.parts);
+  }
+  return out as T;
+}
+
+/**
+ * The conversation as the card keeps it: the library's snapshot at a
+ * browser tool's interrupt holds the rows the model read, and the card
+ * shows and sends back what it gets — the notes would stand under the
+ * question on screen, count against its length and come twice.
+ */
+export const withoutNotes = <T>(rows: readonly T[]): T[] => rows.map(bare);
 
 /** A note appended to one question row: to its text, or as a text part
  *  after its parts. The row itself when its shape takes none. */

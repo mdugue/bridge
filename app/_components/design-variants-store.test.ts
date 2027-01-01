@@ -4,8 +4,10 @@ import type { DesignStatus, KeptPlace } from "./design-layer";
 import {
   compareVariants,
   loadPicked,
+  designsLoaded,
   showVariant,
   variantsState,
+  visitVariants,
 } from "./design-variants-store";
 import type { CityWalkHandle } from "./scene-client";
 
@@ -90,6 +92,41 @@ test("a comparison asks each once from one standpoint and ends where it began", 
   ]);
 });
 
+test("a visit measures at most so many, the city's own first, and puts it back whatever fails", async () => {
+  const s = scene();
+  await loadPicked(s.controls, files("a.glb", "b.glb", "c.glb"));
+  await showVariant(s.controls, 2);
+  expect(designsLoaded(true)).toBe(3);
+  const seen: string[] = [];
+  const visited = await visitVariants(
+    s.controls,
+    async (k, shown) => {
+      expect(variantsState().busy).toBe(true);
+      seen.push(`${k} ${s.shown()?.name} ${shown}`);
+      return await Promise.resolve(k);
+    },
+    2
+  );
+  expect(seen).toEqual(["2 c.glb true", "0 a.glb false"]);
+  // in the order of their letters
+  expect(visited).toEqual([0, 2]);
+  expect(s.shown()?.name).toBe("c.glb");
+  const failing = visitVariants(
+    s.controls,
+    async (k) => {
+      if (k === 0) {
+        throw new Error("weg");
+      }
+      return await Promise.resolve(k);
+    },
+    3
+  );
+  // the caller words it, not the panel
+  await expect(failing).rejects.toThrow("weg");
+  expect(variantsState()).toMatchObject({ busy: false, error: null });
+  expect(s.shown()?.name).toBe("c.glb");
+});
+
 test("a variant that does not read says so and leaves the city's as it was", async () => {
   const s = scene();
   await loadPicked(s.controls, files("a.glb", "bad.glb"));
@@ -106,4 +143,6 @@ test("one design is no variant", async () => {
   await loadPicked(s.controls, files("a.glb", "a.lage.json"));
   expect(variantsState().list).toEqual([]);
   expect(s.loaded).toEqual(["a.glb"]);
+  expect(designsLoaded(true)).toBe(1);
+  expect(designsLoaded(false)).toBe(0);
 });

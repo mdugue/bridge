@@ -70,6 +70,7 @@ import { MenuRail } from "./scene-rail";
 import { SceneSidebar } from "./scene-sidebar";
 import { WalkCard } from "./walk-player";
 import { useAskScene } from "./ask-scene";
+import { designsLoaded } from "./design-variants-store";
 import type { AskPlace, AskScene } from "./ask-scene-tools";
 import { stepped } from "@/lib/city/pick-swipe";
 import { SidebarPace } from "./sidebar-pace";
@@ -705,13 +706,18 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
     () => sceneStatus.get("inquiry")?.inquiry ?? null,
     [sceneStatus]
   );
+  const designs = useCallback(
+    () => designsLoaded(sceneStatus.get("design") !== null),
+    [sceneStatus]
+  );
   const askScene = useAskScene(
     handleRef,
     look,
     time,
     site,
     pace,
-    selectedInquiry
+    selectedInquiry,
+    designs
   );
   // the places the last answer named: the Stadtansicht selects or shows
   // them for an agent (city-view.tsx)
@@ -1482,6 +1488,7 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
           canTravel={supported}
           coarse={coarse}
           onAimCentre={setAimingCentre}
+          onAsk={askTyped}
           copySnapshot={copySnapshot}
           day={time.day}
           handleRef={handleRef}

@@ -7,7 +7,9 @@
  * page's controls through the agent bridge as a visitor's finger would)
  * it acknowledges at once and the card carries out from the stream, so
  * the model writes on without waiting for the browser; only `was_ist_da`
- * — a ray through the crosshair — goes to the browser and back. The
+ * — a ray through the crosshair — and `miss_entwurf` — the visitor's own
+ * design, which never leaves their device (ADR 0054) — go to the browser
+ * and back. The
  * server never takes a tool list from the request: what the model can do
  * is fixed here.
  */
@@ -325,8 +327,64 @@ export const suggestTool = toolDefinition({
   }),
 });
 
-/** The tools the browser runs and answers, by name: the card binds each. */
-export const BROWSER_TOOLS = [lookTool] as const;
+/** What `miss_entwurf` measures, with the card's word for each. */
+export const DESIGN_LABELS = {
+  masse: "Maße und Abstände",
+  schatten: "Schatten auf die Nachbarn",
+  sichtachsen: "Sichtachsen",
+} as const;
+export type DesignMeasure = keyof typeof DESIGN_LABELS;
+const DESIGN_MEASURES = Object.keys(DESIGN_LABELS) as [
+  DesignMeasure,
+  ...DesignMeasure[],
+];
+
+export const designTool = toolDefinition({
+  name: "miss_entwurf",
+  description:
+    "Misst den 3D-Entwurf, den der Besucher in seinem Browser geladen hat, auf seinem Gerät: masse (Höhe, Oberkante, Grundfläche, Länge, Breite, ersetzte Gebäude, Abstände zu den nächsten Nachbarn), schatten (wie viele Sonnenstunden er welchen Nachbarn an einem Tag nimmt, und wie lang sein Schatten um eine Uhrzeit ist), sichtachsen (ab welcher Höhe die Wahrzeichen vom Standort des Besuchers aus zu sehen sind, heute und mit dem Entwurf). Mit varianten=true misst es jede geladene Variante und stellt sie nebeneinander. Jede lage im Ergebnis nimmt zeige.",
+  inputSchema: z.object({
+    was: z
+      .array(z.enum(DESIGN_MEASURES))
+      .min(1)
+      .max(DESIGN_MEASURES.length)
+      .describe("nur, wonach gefragt ist: schatten dauert am längsten"),
+    varianten: z
+      .boolean()
+      .default(false)
+      .describe("true: alle geladenen Varianten vergleichen"),
+    datum: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/u)
+      .optional()
+      .describe(
+        "Tag für den Schatten, „2027-06-21“; ohne: der 21. März, an dem Besonnung üblicherweise beurteilt wird"
+      ),
+    uhrzeit: z
+      .string()
+      .regex(/^\d{1,2}:\d{2}$/u)
+      .optional()
+      .describe("Uhrzeit für die Schattenlänge, „15:00“; ohne: 12:00"),
+    abstand_zu: z
+      .object({
+        name: z.string().min(1).max(120),
+        x: coordinate,
+        y: coordinate,
+      })
+      .optional()
+      .describe(
+        "ein Ort aus suche_stadt, zu dem der Abstand gemessen wird; nur bei masse"
+      ),
+  }),
+});
+
+/** What the model asks of a design, as the browser gets it. */
+export type DesignToolInput = z.input<typeof designTool.inputSchema>;
+
+/** The tools the browser runs and answers, by name: the card binds each.
+ *  `miss_entwurf` is offered only where a design is loaded
+ *  (ask-run.ts). */
+export const BROWSER_TOOLS = [lookTool, designTool] as const;
 
 /**
  * The tools that change the view: the server acknowledges each at once

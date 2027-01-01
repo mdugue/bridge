@@ -141,9 +141,12 @@ function savePlacement(text: string, design: string): void {
  */
 export const DesignPanel = ({
   controls,
+  onAsk,
   ready,
 }: {
   controls: () => CityWalkHandle["design"] | null;
+  /** a question about it for *Frag die Stadt* */
+  onAsk: (question: string) => void;
   ready: boolean;
 }) => {
   const status = useSceneStatus("design");
@@ -238,6 +241,7 @@ export const DesignPanel = ({
         <DesignControlsView
           controls={controls}
           ids={ids}
+          onAsk={onAsk}
           place={place}
           status={status}
         />
@@ -249,11 +253,13 @@ export const DesignPanel = ({
 const DesignControlsView = ({
   controls,
   ids,
+  onAsk,
   place,
   status,
 }: {
   controls: () => CityWalkHandle["design"] | null;
   ids: string;
+  onAsk: (question: string) => void;
   place: (patch: Partial<DesignPlacement>) => void;
   status: DesignStatus;
 }) => {
@@ -300,13 +306,7 @@ const DesignControlsView = ({
           </span>
         )}
       </div>
-      <DesignInsight controls={controls} status={status} />
-      <p className="text-[11px] text-muted-foreground leading-snug">
-        Fragst du <em>Frag die Stadt</em> aus der Karte eines Bauteils, gehen
-        der Titel des Entwurfs, der Name des Bauteils, seine Maße und die Höhe
-        an der Stelle mit der Frage an den KI-Anbieter, nie die Datei oder ihre
-        Geometrie.
-      </p>
+      <DesignInsight controls={controls} onAsk={onAsk} status={status} />
       <div className="grid grid-cols-2 gap-1.5">
         <Button
           onClick={() => settle(controls()?.placeHere())}

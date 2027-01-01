@@ -226,7 +226,7 @@ const WHEN = new Intl.DateTimeFormat("de-DE", {
 });
 
 /** The visitor a case asks as: on foot at its place, in Pastell. */
-export function qaVisitor(c: QaCase): AskVisitor {
+export function qaVisitor(c: Pick<QaCase, "at" | "place">): AskVisitor {
   return {
     x: c.place.x,
     y: c.place.y,
@@ -298,8 +298,9 @@ type Chunk = { type: string } & Record<string, unknown>;
 /** A chunk's field as text: a string as it is, anything else empty. */
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-/** Builds a `QaAnswer` from the stream's chunks as they come. */
-export function answerRecorder() {
+/** Builds a `QaAnswer` from the stream's chunks as they come, each tool's
+ *  result cut to what the judge reads. */
+export function answerRecorder(resultChars = RESULT_CHARS) {
   const answer: QaAnswer = {
     calls: [],
     firstTextMs: null,
@@ -331,7 +332,7 @@ export function answerRecorder() {
         typeof chunk.content === "string"
           ? chunk.content
           : JSON.stringify(chunk.content);
-      call.result = raw.slice(0, RESULT_CHARS);
+      call.result = raw.slice(0, resultChars);
     }
   };
   const take = (raw: { type: string }, ms: number) => {

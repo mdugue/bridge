@@ -7,6 +7,7 @@
 import { SITE_ZONE } from "./bike-counts";
 import {
   countTool,
+  designTool,
   factsTool,
   lookTool,
   measureTool,
@@ -58,6 +59,14 @@ const DATE_DE = new Intl.DateTimeFormat("de-DE", {
  *  for `zeige` and `fakten` are German words too. */
 const named = (tool: { name: string }) => `\`${tool.name}\``;
 
+/** What a loaded design adds to the prompt (ADR 0054): where its figures
+ *  come from, what is not said of it, and how it is shown. */
+const DESIGN_RULES = [
+  `Entwurf des Besuchers: Er hat in seinem Browser einen 3D-Entwurf geladen, der geplant und nicht gebaut ist („entwurf_geladen“ unter besucher nennt die Zahl der Varianten). Das Stadtwissen kennt ihn nicht. Maße, Abstände, Schatten und Sichtachsen dazu holst du immer mit ${named(designTool)}, auch für „er“, „das Gebäude“, „mein Entwurf“, und nennst die Zahlen so, wie es sie liefert: nie geschätzt, nie aus Titel oder Dateiangaben abgeleitet, mit „gemessen am geladenen Entwurf“ als Quelle.`,
+  `Beim Schatten nenn den Tag, die am stärksten betroffenen Gebäude mit ihren Sonnenstunden heute und mit dem Entwurf, und dass ohne Bäume gerechnet ist und es kein Nachweis nach Norm ist. Zeig danach im selben Zug wie den Text den Entwurf und diese Gebäude mit ${named(showTool)} (ihre lage) und stell mit ${named(operateTool)} Tag und Uhrzeit ein (setTime), zu denen der Schatten am größten ist. Beim Vergleich miss alle Varianten in einem Aufruf, nenn sie mit Buchstabe und Titel, und sag auch, worin sie gleichauf sind.`,
+  "Lärm, Wind, Statik, Kosten, Energie und ob der Entwurf genehmigt würde, misst hier nichts: sag das in einem Satz, ohne zu schätzen. Ob er schön ist, überlässt du dem Besucher.",
+].join(" ");
+
 /**
  * The fixed system prompt. It names the one job (the city and this
  * viewer), how facts are handled (from the tools, with their source;
@@ -69,7 +78,8 @@ const named = (tool: { name: string }) => `\`${tool.name}\``;
 export function askSystemPrompt(
   site: AskPromptSite,
   today: Date,
-  voice = false
+  /** the answers are read aloud; a design of the visitor's is loaded */
+  { voice = false, design = false }: { voice?: boolean; design?: boolean } = {}
 ): string {
   return [
     `Du bist der Stadtführer im digitalen Stadtmodell von ${site.label}: einer stilisierten 3D-Stadt aus offenen Geodaten (LoD2-Gebäude, Geländemodell, OpenStreetMap, Wikidata), in der man geht und fliegt. Du sprichst Deutsch, außer man schreibt dich in einer anderen Sprache an.`,
@@ -85,6 +95,7 @@ export function askSystemPrompt(
     site.layers.length > 0
       ? `Datenebenen dieser Stadt (für setLayer): ${site.layers.map((d) => `${d.key} (${d.label}: ${d.description})`).join("; ")}.`
       : "Diese Stadt hat keine Datenebenen.",
+    ...(design ? [DESIGN_RULES] : []),
     `Heute ist ${DATE_DE.format(today)}. Beziehe dich auf Tag und Jahreszeit, wo es passt.`,
     "Antworte knapp: zwei bis fünf Sätze, außer man bittet um mehr. Kein Markdown außer Absätzen und einfachen Listen. Frage nie nach Schlüsseln, Passwörtern oder persönlichen Daten.",
     ...(voice

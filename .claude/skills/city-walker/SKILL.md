@@ -992,7 +992,8 @@ bun run shots   # = SHOTS=1 playwright test e2e/snapshot-shot.spec.ts --headed
 # built city.
 # Variants of a design side by side: SHOTS_DESIGN=a.glb,b.glb,none loads each
 # (with a.lage.json beside it, if there) and writes shots/<name>.<a|b|none>.png
-# from one boot a snapshot (ADR 0054).
+# from one boot a snapshot (ADR 0054). Test bodies of known size to load or
+# ask about: bun scripts/design-norm.ts <folder> [east north [base]].
 # The committed QA views (qa/views/*.json, plan 019's reference views,
 # written by `bun scripts/qa-views.ts`) render too, as shots/qa-<name>.png;
 # one of them: bun run shots -- --grep qa-<name>.

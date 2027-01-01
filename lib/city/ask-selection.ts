@@ -127,7 +127,9 @@ const FIRST_QUESTION: Readonly<Record<string, string>> = {
 export function selectionQuestions(selection: AskSelection): string[] {
   return [
     FIRST_QUESTION[selection.art] ?? "Erzähl mir davon.",
-    "Was steht daneben?",
+    selection.art === "Entwurf"
+      ? "Wem nimmt der Entwurf Sonne?"
+      : "Was steht daneben?",
   ];
 }
 
