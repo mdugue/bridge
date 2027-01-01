@@ -2,12 +2,16 @@ import { NearestFilter, Vector2 } from "three/webgpu";
 import type { RenderTarget, Texture } from "three/webgpu";
 import {
   clamp,
+  cos,
   float,
   Fn,
+  int,
+  Loop,
   max,
   min,
   mix,
   rtt,
+  sin,
   smoothstep,
   step,
   texture,
@@ -85,6 +89,8 @@ export interface LensBlurInputs {
 export interface LensBlur {
   /** the frame with its depth of field, at the pixel */
   focused: V4;
+  /** its passes in the order they draw, to build one at a time */
+  passes: readonly V4[];
   /** the target the composite is drawn into, each frame it runs */
   composite: Texture;
   /** the frame copy it blurs, idle while it does not run */
@@ -164,22 +170,24 @@ export function createLensBlur(
   );
   const reach = rtt(
     Fn(() => {
-      const at = uv();
-      // One statement a tile, into a variable: as one expression the 169
-      // reads nest 169 `max` deep, past what Chrome's WGSL parser takes
-      // ("maximum parser recursive depth reached") — the pass then never
-      // built on WebGPU, while WebGL2 (the headless e2e) drew it.
+      const at = uv().toVar();
+      // A loop on the GPU, not 169 reads written out: three quarters of
+      // the lens's compile time were this and the gather's (0.44 s each in
+      // an M1 Max's cold start).
       const near = float(0).toVar();
-      for (let y = -REACH_TILES; y <= REACH_TILES; y += 1) {
-        for (let x = -REACH_TILES; x <= REACH_TILES; x += 1) {
-          const off = vec2(x * TILE, y * TILE).mul(pixel);
-          const r = tiles.sample(at.add(off)).r.toVar();
+      const stride = pixel.mul(TILE).toVar();
+      const side = 2 * REACH_TILES + 1;
+      Loop(
+        { start: int(0), end: int(side * side), type: "int", condition: "<" },
+        ({ i }) => {
+          const tile = vec2(i.mod(side), i.div(side)).sub(REACH_TILES).toVar();
+          const r = tiles.sample(at.add(tile.mul(stride))).r.toVar();
           // only as far as its circle reaches: the nearest two pixels of
           // tiles this many apart lie a tile less apart
-          const apart = (Math.max(Math.abs(x), Math.abs(y)) - 1) * TILE;
-          near.assign(max(near, apart > 0 ? r.mul(step(apart, r)) : r));
+          const apart = max(tile.x.abs(), tile.y.abs()).sub(1).mul(TILE);
+          near.assign(max(near, r.mul(step(apart, r))));
         }
-      }
+      );
       return vec4(near, 0, 0, 1);
     })(),
     1,
@@ -198,7 +206,7 @@ export function createLensBlur(
   // 3. the gather
   const gather = rtt(
     Fn(() => {
-      const at = uv();
+      const at = uv().toVar();
       const centre = prefilter.sample(at).toVar();
       const cC = centre.a.toVar();
       const rC = cC.abs().mul(0.5).toVar();
@@ -220,56 +228,53 @@ export function createLensBlur(
       const back = centre.rgb.mul(backW).toVar();
       const front = vec3(0).toVar();
       const frontW = float(0).toVar();
-      for (let i = 0; i < TAPS; i += 1) {
-        const r = Math.sqrt((i + 0.5) / TAPS);
-        const a = i * GOLDEN;
-        const s = prefilter
-          .sample(
-            at.add(
-              vec2(r * Math.cos(a), r * Math.sin(a))
-                .mul(radius)
-                .mul(pixel)
-            )
-          )
-          .toVar();
-        const rs = s.a.abs().mul(0.5);
-        // behind the pixel (the blur grows with depth): no farther than
-        // twice the pixel's own circle
-        const behind = step(cC, s.a);
-        const own = mix(rs, min(rs, rC.mul(2)), behind).toVar();
-        // its circle reaches the pixel over a soft edge 0.3 of its radius
-        // wide (px, ±0.15): its own, so a wide search fringes no narrow
-        // circle
-        const edge = max(float(0.5), own.mul(0.15));
-        const reaches = clamp(
-          own.sub(radius.mul(r)).div(edge.mul(2)).add(0.5),
-          0,
-          1
-        ).toVar();
-        // in front of the pixel by more than a pixel's blur; for a near
-        // blur's own pixel, its layer: as near, within a pixel's blur
-        const ahead = mix(
-          float(1).sub(step(cC.sub(1), s.a)),
-          float(1).sub(step(cC.add(1), s.a)),
-          selfFront
-        ).toVar();
-        // what lies behind: where its circle reaches the pixel, or for a
-        // near blur's own pixel, all of it within the pixel's own circle
-        // (it shows through where the foreground's circles leave the lens
-        // open; a wider search for a nearer foreground looks past it)
-        const inOwn = clamp(rC.sub(radius.mul(r)).add(0.5), 0, 1);
-        const fill = mix(reaches, inOwn, selfFront)
-          .mul(float(1).sub(ahead))
-          .toVar();
-        back.addAssign(s.rgb.mul(fill));
-        backW.addAssign(fill);
-        const covers = reaches
-          .mul(ahead)
-          .mul(min(float(1), share.div(max(own.mul(own), 1e-3))))
-          .toVar();
-        front.addAssign(s.rgb.mul(covers));
-        frontW.addAssign(covers);
-      }
+      Loop(
+        { start: int(0), end: int(TAPS), type: "int", condition: "<" },
+        ({ i }) => {
+          const r = float(i).add(0.5).div(TAPS).sqrt().toVar();
+          const a = float(i).mul(GOLDEN).toVar();
+          const s = prefilter
+            .sample(at.add(vec2(cos(a), sin(a)).mul(r).mul(radius).mul(pixel)))
+            .toVar();
+          const rs = s.a.abs().mul(0.5);
+          // behind the pixel (the blur grows with depth): no farther than
+          // twice the pixel's own circle
+          const behind = step(cC, s.a);
+          const own = mix(rs, min(rs, rC.mul(2)), behind).toVar();
+          // its circle reaches the pixel over a soft edge 0.3 of its radius
+          // wide (px, ±0.15): its own, so a wide search fringes no narrow
+          // circle
+          const edge = max(float(0.5), own.mul(0.15));
+          const reaches = clamp(
+            own.sub(radius.mul(r)).div(edge.mul(2)).add(0.5),
+            0,
+            1
+          ).toVar();
+          // in front of the pixel by more than a pixel's blur; for a near
+          // blur's own pixel, its layer: as near, within a pixel's blur
+          const ahead = mix(
+            float(1).sub(step(cC.sub(1), s.a)),
+            float(1).sub(step(cC.add(1), s.a)),
+            selfFront
+          ).toVar();
+          // what lies behind: where its circle reaches the pixel, or for a
+          // near blur's own pixel, all of it within the pixel's own circle
+          // (it shows through where the foreground's circles leave the lens
+          // open; a wider search for a nearer foreground looks past it)
+          const inOwn = clamp(rC.sub(radius.mul(r)).add(0.5), 0, 1);
+          const fill = mix(reaches, inOwn, selfFront)
+            .mul(float(1).sub(ahead))
+            .toVar();
+          back.addAssign(s.rgb.mul(fill));
+          backW.addAssign(fill);
+          const covers = reaches
+            .mul(ahead)
+            .mul(min(float(1), share.div(max(own.mul(own), 1e-3))))
+            .toVar();
+          front.addAssign(s.rgb.mul(covers));
+          frontW.addAssign(covers);
+        }
+      );
       const behindColour = back.div(backW);
       const frontColour = front.div(max(frontW, 1e-4));
       const covered = clamp(frontW, 0, 1);
@@ -340,8 +345,10 @@ export function createLensBlur(
   if (!(inputTarget && compositeTarget)) {
     throw new Error("lens blur: a pass has no render target");
   }
+  const passes = [input, prefilter, tiles, reach, gather, composite];
   return {
     focused: composite,
+    passes,
     composite: compositeTarget.texture,
     input: inputTarget,
     setSize: (width, height) => {
@@ -361,7 +368,7 @@ export function createLensBlur(
       reach.setSize(tileW, tileH);
     },
     dispose: () => {
-      for (const node of [input, prefilter, tiles, reach, gather, composite]) {
+      for (const node of passes) {
         node.dispose();
       }
     },

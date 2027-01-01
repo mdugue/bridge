@@ -52,9 +52,9 @@ export function loadFrontier(
 }
 
 /**
- * How far (m) the boot's ring reaches at full progress: about where the
- * fine level gives way to the coarse one (tileset.ts
- * `COARSE_TERRAIN_ERROR`), the farthest the details reach.
+ * How far (m) the boot's ring reaches at full progress: past
+ * the fine ground's reach on foot (ground-switch.ts), into the far quarters
+ * of the buildings, about where the fog closes.
  */
 export const BOOT_REACH_M = 2600;
 /** Where the boot's ring starts (m): just beyond the walker's feet. */

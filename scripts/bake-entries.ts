@@ -80,8 +80,11 @@ export const BAKE_ENTRIES = {
   classRaster: [
     "scripts/prepare/side-bakes.ts",
     "scripts/downsample-raster.ts",
+    "scripts/pack-raster.ts",
     "lib/city/tile.ts",
   ],
+  /** a committed raster packed for the wire; the artifact table says how */
+  packedRaster: ["scripts/prepare/side-bakes.ts", "scripts/pack-raster.ts"],
   /** the spawn tile's frame (the recenter offset) */
   frame: ["scripts/prepare/frame.ts", "scripts/bake-city-mesh.ts"],
   /** a tile's buildings, on the ground's heights and the tracks' tops */

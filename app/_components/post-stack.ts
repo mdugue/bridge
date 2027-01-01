@@ -22,7 +22,6 @@ import type {
   Texture,
   WebGPURenderer,
 } from "three/webgpu";
-import { ao } from "three/addons/tsl/display/GTAONode.js";
 import {
   clamp,
   distance,
@@ -69,6 +68,7 @@ import {
   compileInto,
   compileInTurn,
 } from "./compile-lanes";
+import { ContactAo } from "./contact-ao";
 import { streamTimings } from "./stream-timing";
 import type { Compiling } from "./compile-lanes";
 import { crownsPrinted } from "./crown-season";
@@ -94,6 +94,8 @@ import { createStylize } from "./stylize-effect";
 import type { SunShadowMap } from "./stylize-effect";
 import { createLoadVeil } from "./load-veil";
 import type { LoadVeil } from "./load-veil";
+import { createWarmUp } from "./post-warmup";
+import type { WarmStep } from "./post-warmup";
 import type { ViewLens } from "./view-lens";
 import { setAskedColours } from "./visual-style";
 
@@ -112,7 +114,7 @@ import { setAskedColours } from "./visual-style";
  * a half-float RGBA with depth was twelve bytes a texel for it.
  */
 function aoSmoothed(
-  raw: ReturnType<ReturnType<typeof ao>["getTextureNode"]>,
+  raw: ReturnType<ContactAo["getTextureNode"]>,
   depthTexture: DepthTexture,
   lens: ViewLens
 ) {
@@ -337,6 +339,10 @@ export interface PostStack {
    * on the first frame that shows it there.
    */
   warmStyles: () => Promise<void>;
+  /** The first picture is up: the contact shadows, the antialiasing and
+   *  the lens build now, a few frames apart, and join the picture as they do.
+   *  Until then the pastel frame is the scene alone. */
+  startEffects: () => void;
 }
 
 /** Something drawn onto the canvas after the frame (`setOverlay`). */
@@ -424,6 +430,8 @@ interface Antialiasing {
    * per input, and no targets of its own).
    */
   read: (from: Texture, raw: boolean) => void;
+  /** the passes it runs before the one that reads it, in order */
+  passes: readonly V4[];
   setSize: (size: Vector2) => void;
   dispose: () => void;
 }
@@ -464,6 +472,7 @@ function antialiasingOf(
         input.value = from;
         raw.value = isRaw ? 1 : 0;
       },
+      passes: own.passes,
       setSize: own.setSize,
       dispose: own.dispose,
     };
@@ -480,6 +489,7 @@ function antialiasingOf(
     read: () => {
       // FXAA reads the targets it was built on
     },
+    passes: [],
     setSize,
     dispose: () => {
       // no nodes of its own to free
@@ -509,6 +519,10 @@ interface Pre {
   reads: Texture;
 }
 
+/** The warm-up's step for a frame's first pass, where the tier has it. */
+const stepsOf = (pre: Pre | null, done?: () => void): WarmStep[] =>
+  pre ? [{ pipeline: pre.pipeline, done }] : [];
+
 type Drawable = Object3D & {
   geometry?: BufferGeometry;
   isLine?: boolean;
@@ -531,9 +545,9 @@ function drawablesOf(root: Object3D): Drawable[] {
 }
 
 /**
- * Drawables a walk keeps queued (compile-lanes.ts): the compiles themselves
- * run one at a time (`compileInTurn`), the lanes only keep the next ones
- * ready behind them.
+ * Drawables a walk keeps queued (compile-lanes.ts), at least: the compiles
+ * themselves take their turns (`compileInTurn`), the lanes only keep the
+ * next ones ready behind them.
  */
 const COMPILE_LANES = 4;
 
@@ -615,7 +629,7 @@ export function createPostStack(
   // rebuilds the pass's material: a construction-time setting.
   // reason: GTAONode takes null to reconstruct normals from depth; the
   // @types signature does not say so.
-  const aoPass = ao(depth, null as never, lens.camera);
+  const aoPass = new ContactAo(depth, null as never, lens.camera);
   aoPass.resolutionScale = 0.5;
   aoPass.radius.value = AO_RADIUS_M;
   aoPass.thickness.value = AO_THICKNESS_M;
@@ -723,6 +737,10 @@ export function createPostStack(
   // pass, in place of the FXAA — about as many reads, no target; a smear
   // of a pixel or more hides the stairs FXAA would have smoothed.
   const finished = {
+    // the first pictures: the scene alone, no contact shadows, no lens, no
+    // antialiasing — whose programs, some twenty made one by one inside
+    // the frame, held a first visit's picture up (`startEffects`)
+    bare: finishedOf(vec4(colour)),
     afterPre: finishedOf(antialiasing.afterPre),
     direct: antialiasing.direct && finishedOf(antialiasing.direct),
     moving:
@@ -783,6 +801,10 @@ export function createPostStack(
   // it), Modell `model` — recovery from one never overrides another.
   let regressed = false;
   let model = false;
+  // The first pictures draw without the effects (`finished.bare`): from
+  // `startEffects` on the steps of `warmUp` build them, and each joins the
+  // picture once its programs are there.
+  const built = { finish: false, lens: false, motion: false };
   /** The scene into its target; `after` undoes the frame's dressing. */
   const drawScene = (view: Camera, after: () => void) => {
     try {
@@ -805,11 +827,15 @@ export function createPostStack(
   /** What draws before the antialiasing this frame (null: nothing), and
    *  the last pass. */
   const frame = () => {
+    // (a style or Modell at the start has no bare frame to show)
+    if (!built.finish && style.shaderMode === 0 && !model) {
+      return { pre: null, finished: finished.bare };
+    }
     if (blurred && moving) {
       return moving;
     }
     const pair = style.shaderMode > 0 ? styled : pastel;
-    const lensOn = lensWanted() && !regressed;
+    const lensOn = lensDrawn();
     const pre =
       (lensOn ? pair.dof : null) ?? (model ? pair.model : null) ?? pair.plain;
     return {
@@ -819,35 +845,54 @@ export function createPostStack(
         : (finished.direct ?? finished.afterPre),
     };
   };
-  // Pipelines that still have to build: a pipeline builds its graph on its
-  // first render, so each is rendered once, one per frame, into the pixel
-  // ahead of the one the frame shows. The pastel ones go first — those
-  // frames are under the load screen.
-  const toWarm: RenderPipeline[] = [
-    pastel.dof,
-    pastel.model,
-    pastel.motion,
-  ].flatMap((p) => (p ? [p.pipeline] : []));
-  // The phone's blurred last pass draws to the canvas, a render context
-  // the pixel does not share: it warms there, once, under the frame that
-  // overdraws it.
-  let warmMoving = finished.moving;
+  // Each pass is a step of its own, a copy of one pixel of it: that runs
+  // it, and one program copies them all.
+  const finishCopies = [
+    aoPass.getTextureNode(),
+    aoTexture,
+    ...antialiasing.passes,
+  ].map(pipelineOf);
+  const lensCopies = (lensBlur?.passes ?? []).map(pipelineOf);
+  const stepOf = (pipeline: RenderPipeline): WarmStep => ({ pipeline });
+  const motionBuilt = () => {
+    built.motion = true;
+  };
+  const warmUp = createWarmUp(renderer, pixel);
+  warmUp.push(
+    ...finishCopies.map(stepOf),
+    {
+      pipeline: finished.direct ?? finished.afterPre,
+      canvas: true,
+      done: () => {
+        built.finish = true;
+      },
+    },
+    ...lensCopies.map(stepOf),
+    ...stepsOf(pastel.dof, () => {
+      built.lens = true;
+    }),
+    ...stepsOf(pastel.model),
+    ...stepsOf(pastel.motion, motionBuilt)
+  );
+  if (finished.moving) {
+    // the phone's blurred last pass draws to the canvas
+    warmUp.push({
+      pipeline: finished.moving,
+      canvas: true,
+      done: motionBuilt,
+    });
+  }
   // whether `beforeAa` holds its memory (a frame that draws elsewhere lets
   // it go)
   let preHeld = false;
-  /** Draws what goes before the antialiasing, if anything, and a warm-up. */
+  /** Draws what goes before the antialiasing, if anything. */
   const drawPre = (pre: Pre | null) => {
-    const warming = toWarm.shift();
     if (preHeld && pre?.into !== beforeAa) {
       beforeAa.dispose();
       preHeld = false;
     }
     const previous = renderer.getRenderTarget();
     try {
-      if (warming && warming !== pre?.pipeline) {
-        renderer.setRenderTarget(pixel);
-        warming.render();
-      }
       if (pre) {
         preHeld ||= pre.into === beforeAa;
         renderer.setRenderTarget(pre.into);
@@ -891,6 +936,10 @@ export function createPostStack(
   let lensFadeNow = 0;
   // the style and the view draw a lens (motion aside)
   const lensWanted = () => lensBlur !== null && style.allowDof && !model;
+  // ...and may draw it now: standing still, its program built (a graphic
+  // style's builds with its first frame, as the style does)
+  const lensDrawn = () =>
+    lensWanted() && !regressed && (built.lens || style.shaderMode > 0);
   const focusTarget = (view: Camera) => {
     if (!focusHit) {
       return SKY_FOCUS_M;
@@ -901,12 +950,7 @@ export function createPostStack(
   const updateFocus = (stepMs: number) => {
     const view = active();
     lensAim = focusTarget(view);
-    lensFadeNow = stepLens(
-      lensState,
-      lensWanted() && !regressed,
-      lensAim,
-      stepMs
-    );
+    lensFadeNow = stepLens(lensState, lensDrawn(), lensAim, stepMs);
     const { focus } = lensUniforms;
     focus.value = lensState.focusM;
     // the perspective camera's angle: Modell's parallel one draws no lens
@@ -1014,13 +1058,17 @@ export function createPostStack(
       // compiles in flight, and its own call — `?trace=1` tells whether a
       // slow tile waits for the line or for its own builds)
       const queued = streamTimings.now();
-      await compileInTurn(renderer, async () => {
-        streamTimings.since("compile:turn-wait", queued);
-        await streamTimings.timed(
-          "compile:call",
-          async () => await now(object)
-        );
-      });
+      await compileInTurn(
+        renderer,
+        async () => {
+          streamTimings.since("compile:turn-wait", queued);
+          await streamTimings.timed(
+            "compile:call",
+            async () => await now(object)
+          );
+        },
+        profile.compileWidth
+      );
     };
   const compileOne = inTurn(async (object) => await compileNow(object));
   /**
@@ -1355,7 +1403,7 @@ export function createPostStack(
     // geometry, and nothing would free them again.
     try {
       await compileInLanes(list, step, done, {
-        lanes: COMPILE_LANES,
+        lanes: Math.max(COMPILE_LANES, profile.compileWidth),
         skip: left,
       });
     } finally {
@@ -1386,9 +1434,7 @@ export function createPostStack(
     if (profile.warmStyles !== "all") {
       return;
     }
-    toWarm.push(
-      ...[styled.plain, styled.dof].flatMap((p) => (p ? [p.pipeline] : []))
-    );
+    warmUp.push(...stepsOf(styled.plain), ...stepsOf(styled.dof));
     // Whatever the styles dress the scene with (their crowns share the
     // scene crowns' builds; the lamp cones are new), then — where it is
     // worth it — the Papier programs of every material and layout.
@@ -1551,7 +1597,7 @@ export function createPostStack(
       // `regressed`: the lens blur is off, and its copy free to draw into
       blurred = motion.update(
         size,
-        moving !== null && style.shaderMode === 0 && !model && regressed,
+        built.motion && style.shaderMode === 0 && !model && regressed,
         moving?.pre === null,
         // the camera's step: the blur smears a nominal frame's way
         moveMs
@@ -1561,10 +1607,7 @@ export function createPostStack(
       // may be freed below, and SMAA must not still be bound to it then
       antialiasing.read(shown.pre?.reads ?? target.texture, shown.pre === null);
       drawPre(shown.pre);
-      if (warmMoving && shown.finished !== warmMoving) {
-        warmMoving.render();
-      }
-      warmMoving = null;
+      warmUp.next(regressed);
       shown.finished.render();
       overlay?.render(renderer, view);
     },
@@ -1574,7 +1617,8 @@ export function createPostStack(
       horizonBlurPx: lensUniforms.horizonPx.value,
       capPx: lensUniforms.capPx.value,
       fade: lensFadeNow,
-      settled: lensSettled(lensState, lensWanted(), lensAim),
+      // (nor before the contact shadows are in the picture)
+      settled: built.finish && lensSettled(lensState, lensWanted(), lensAim),
     }),
     setSize: () => {
       if (sizeAsked) {
@@ -1618,6 +1662,9 @@ export function createPostStack(
       applyStyleWeights();
     },
     setLoadVeil: loadVeil.set,
+    startEffects: () => {
+      warmUp.start();
+    },
     setRegressed: (on) => {
       regressed = on;
     },
@@ -1642,6 +1689,10 @@ export function createPostStack(
       ]) {
         pre?.pipeline.dispose();
       }
+      for (const copy of [...finishCopies, ...lensCopies]) {
+        copy.dispose();
+      }
+      finished.bare.dispose();
       finished.afterPre.dispose();
       finished.direct?.dispose();
       finished.moving?.dispose();
