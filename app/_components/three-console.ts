@@ -33,7 +33,7 @@ export function threeErrorText(message: string, params: unknown[]): string {
 
 /** Where the renderer stood as three reported an error. */
 export interface CompileContext {
-  /** the compile in flight (compile-lanes.ts `compileInFlight`) */
+  /** the compiles in flight (compile-lanes.ts `compileInFlight`) */
   compiling: string | null;
   /** compiles queued or in flight */
   queued: number;

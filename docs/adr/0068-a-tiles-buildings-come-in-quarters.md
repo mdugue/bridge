@@ -46,8 +46,9 @@ cutting buys most of the gain.
   ground and its object table (`firstContents`).
 - A mural hangs on the quarter that draws its building; one whose
   building no quarter draws does not hang.
-- The terrain is not quartered: its fine level switches at ≈ 2.6 km,
-  where a quarter's box gains nothing.
+- The terrain is not quartered: its fine level is one TIN and one set
+  of rasters. It switches at ≈ 0.8 km on foot and in the air
+  (`ground-switch.ts`), at 2.5 m a pixel in Modell.
 
 ## Alternatives
 

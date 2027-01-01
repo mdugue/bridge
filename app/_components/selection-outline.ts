@@ -540,6 +540,7 @@ export function createSelectionOutline(deps: {
             }
             await compiling;
           },
+          1,
           `outline ${into.texture.name}`
         );
       await Promise.all([

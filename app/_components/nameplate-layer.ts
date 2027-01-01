@@ -1288,6 +1288,7 @@ export function createNameplate(deps: NameplateDeps): Nameplate {
           }
           await compiling;
         },
+        1,
         "nameplate"
       ),
     shown: () =>

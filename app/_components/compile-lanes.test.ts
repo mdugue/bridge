@@ -191,6 +191,56 @@ test("a change between compiles waits for the one in flight, and goes ahead of t
   expect(compilesQueued(renderer)).toBe(0);
 });
 
+test("compiles that allow it run side by side, resolve in order, and stay clear of one that runs alone", async () => {
+  const renderer = {};
+  const { started, step, end, fail } = heldSteps();
+  const wide = (id: string) =>
+    watch(compileInTurn(renderer, async () => await step(item(id)), 2));
+  const a = wide("a");
+  const b = wide("b");
+  const c = wide("c");
+  const alone = watch(
+    compileInTurn(renderer, async () => await step(item("alone")))
+  );
+  const d = wide("d");
+  await settle();
+  await settle();
+  // two at a time; the third waits for a place
+  expect(started).toEqual(["a", "b"]);
+  // b may draw with a pipeline a is still compiling
+  end("b");
+  await settle();
+  await settle();
+  expect(b.settled).toBe(false);
+  expect(started).toEqual(["a", "b", "c"]);
+  // a's failure is a's alone
+  const lost = new RangeError("Allocation failure.");
+  fail("a", lost);
+  await settle();
+  expect(a).toEqual({ settled: true, error: lost });
+  expect(b).toEqual({ settled: true, error: undefined });
+  expect(started).toEqual(["a", "b", "c"]);
+  // a change waits for all in flight, and lets none start before it
+  let changed = "";
+  betweenCompiles(renderer, () => {
+    changed = started.join("");
+  });
+  end("c");
+  await settle();
+  expect(c.settled).toBe(true);
+  expect(changed).toBe("abc");
+  expect(started).toEqual(["a", "b", "c", "alone"]);
+  await settle();
+  expect(started).toEqual(["a", "b", "c", "alone"]);
+  end("alone");
+  await settle();
+  expect(alone.settled).toBe(true);
+  expect(started).toEqual(["a", "b", "c", "alone", "d"]);
+  end("d");
+  await settle();
+  expect(d.settled).toBe(true);
+});
+
 test("a compile is started into its target and leaves it set", async () => {
   const set: (string | null)[] = [];
   const renderer = {
@@ -215,10 +265,10 @@ test("a renderer's compile in flight is named while its turn runs, a failed one 
   const { step, end, fail } = heldSteps();
   expect(compileInFlight(renderer)).toBeNull();
   const first = watch(
-    compileInTurn(renderer, async () => await step(item("a")), "outline")
+    compileInTurn(renderer, async () => await step(item("a")), 1, "outline")
   );
   const second = watch(
-    compileInTurn(renderer, async () => await step(item("b")), "nameplate")
+    compileInTurn(renderer, async () => await step(item("b")), 1, "nameplate")
   );
   await settle();
   expect(compileInFlight(renderer)).toBe("outline");
@@ -230,4 +280,16 @@ test("a renderer's compile in flight is named while its turn runs, a failed one 
   await settle();
   expect(second.settled).toBe(true);
   expect(compileInFlight(renderer)).toBeNull();
+  // side by side, each is named
+  for (const id of ["c", "d"]) {
+    watch(compileInTurn(renderer, async () => await step(item(id)), 2, id));
+  }
+  await settle();
+  await settle();
+  expect(compileInFlight(renderer)).toBe("c+d");
+  end("c");
+  await settle();
+  await settle();
+  expect(compileInFlight(renderer)).toBe("d");
+  end("d");
 });
