@@ -5,7 +5,7 @@
   "published": {
     "files": 772,
     "boot": {
-      "bytes": 43719,
+      "bytes": 43715,
       "files": 3
     },
     "tiles": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 9597,
+        "bytes": 9599,
         "files": 1
       },
       "minimap": {
@@ -78,7 +78,7 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13140,
+        "bytes": 13134,
         "files": 1
       },
       "tileset-spawn": {
@@ -259,7 +259,7 @@
       },
       "median": {
         "tile": "33410_5654_2_sn",
-        "bytes": 10033766,
+        "bytes": 10031434,
         "files": 48
       },
       "largest": {
@@ -419,11 +419,11 @@
       }
     },
     "phoneLiteSpawnCache": {
-      "bytes": 114375080,
+      "bytes": 114369256,
       "contents": {
         "city_33412_5656_2_sn_q0.glb.gz": 2266232,
         "city_33412_5656_2_sn_q0_far.glb.gz": 949079,
-        "terrain_33412_5656_2_sn_l0.glb.gz": 88277266,
+        "terrain_33412_5656_2_sn_l0.glb.gz": 88271442,
         "terrain_33412_5656_2_sn_l1.glb.gz": 22882503
       }
     }
