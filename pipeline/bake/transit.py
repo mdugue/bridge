@@ -46,6 +46,15 @@ Output `data/<site>/transit/trams.json` (lib/city/features.ts `TramTimetable`):
   days       { weekday | saturday | sunday: { date, trips: [[profile,
              start second of the day], …] } } — a start may run past
              midnight (≥ 86 400), as GTFS writes it
+
+Output `data/<site>/transit/tram-stops.json` (lib/city/tram-stops-file.ts):
+what the same lines and stops are called, for the chat's server tool
+(lib/city/ask-traffic.ts) and not for the viewer, which needs no names and
+so carries none into a phone's memory:
+  stops      the stops' names as the feed writes them, sorted
+  patterns   per pattern of `trams.json`, the stop (index) at each `at`
+  towards    per profile of `trams.json`, the stop its trips end at — the
+             last of the whole trip, on the site or beyond it
 """
 
 from __future__ import annotations
@@ -65,6 +74,7 @@ import shapely
 from pyproj import Transformer
 from scipy.spatial import cKDTree
 
+from .common import write_atomic
 from .net import download
 
 ATTRIBUTION = (
@@ -126,8 +136,9 @@ def site_trams(zip_path: Path, bounds, epsg: int) -> dict:
             if r["route_type"] in TRAM_TYPES:
                 routes[r["route_id"]] = r["route_short_name"]
                 agencies[r["route_id"]] = agency_names.get(r.get("agency_id", ""), only)
-        stops = {}
+        stops, names = {}, {}
         for s in _rows(z, "stops.txt"):
+            names[s["stop_id"]] = s["stop_name"]
             try:
                 lon, lat = float(s["stop_lon"]), float(s["stop_lat"])
             except ValueError:
@@ -177,6 +188,8 @@ def site_trams(zip_path: Path, bounds, epsg: int) -> dict:
         "routes": {rid: routes[rid] for rid in used},
         "agencies": {rid: agencies[rid] for rid in used},
         "stops": stops,
+        # where the trips end, most of them off the site
+        "ends": {sid: names[sid] for sid in sorted({max(times[t])[1] for t in kept})},
         "trips": {tid: {**t, "times": sorted(times[tid])} for tid, t in sorted(kept.items())},
         "calendar": calendar,
         "exceptions": exceptions,
@@ -235,12 +248,10 @@ def cached_site_trams(folder: Path, bounds, epsg: int) -> dict | None:
             cached = json.loads(cache.read_text())
         except ValueError:
             cached = None  # unreadable (an older, interrupted write): derived again
-        if cached is not None and "published" in cached:
-            return cached  # (a cut from before its date is derived again)
+        if cached is not None and "published" in cached and "ends" in cached:
+            return cached  # (a cut from before its date or its ends: derived again)
     feed = site_trams(zip_path, bounds, epsg)
-    part = cache.with_name(cache.name + ".part")
-    part.write_text(json.dumps(feed))
-    part.replace(cache)
+    write_atomic(cache, json.dumps(feed))
     return feed
 
 
@@ -506,7 +517,23 @@ def route_agencies(feed: dict, route_names: list[str]) -> tuple[list[str], list[
     return names, [names.index(runs[r]) for r in route_names]
 
 
-def build_timetable(feed: dict, tracks: Tracks, days: dict[str, datetime.date]) -> dict:
+def stop_names(feed: dict, patterns: list[tuple], ends: list[str]) -> dict:
+    """What `tram-stops.json` says: the names of the patterns' stops and of
+    the profiles' ends, each name once."""
+    called = [[feed["stops"][sid]["name"] for sid in sids] for sids in patterns]
+    names = sorted({*ends, *(name for stops in called for name in stops)})
+    index = {name: i for i, name in enumerate(names)}
+    return {
+        "stops": names,
+        "patterns": [[index[name] for name in stops] for stops in called],
+        "towards": [index[name] for name in ends],
+    }
+
+
+def build_timetable(
+    feed: dict, tracks: Tracks, days: dict[str, datetime.date]
+) -> tuple[dict, dict]:
+    """The timetable (`trams.json`) and its names (`tram-stops.json`)."""
     route_names = sorted(set(feed["routes"].values()), key=lambda r: (len(r), r))
     route_index = {name: i for i, name in enumerate(route_names)}
     agencies, route_agency = route_agencies(feed, route_names)
@@ -514,6 +541,7 @@ def build_timetable(feed: dict, tracks: Tracks, days: dict[str, datetime.date]) 
     pattern_of: dict[tuple, int] = {}
     profiles: list[dict] = []
     profile_of: dict[tuple, int] = {}
+    ends: list[str] = []  # per profile, the name of the stop its trips end at
     cache: dict = {}
     trips_by_day: dict[str, list] = {kind: [] for kind in days}
     runs_cache: dict[str, list] = {}
@@ -524,6 +552,8 @@ def build_timetable(feed: dict, tracks: Tracks, days: dict[str, datetime.date]) 
         if tid not in runs_cache:
             runs_cache[tid] = runs_of(trip, feed, tracks, cache)
         route = route_index[feed["routes"][trip["route"]]]
+        # by its name: two platforms of one terminus are one end
+        end = feed["ends"][trip["times"][-1][1]]
         for run in runs_cache[tid]:
             key = (route, tuple(sid for sid, *_ in run))
             if key not in pattern_of:
@@ -535,13 +565,14 @@ def build_timetable(feed: dict, tracks: Tracks, days: dict[str, datetime.date]) 
             t = []
             for _, arr, dep, _ in run:
                 t += [arr - start, dep - start]
-            pkey = (p, tuple(t))
+            pkey = (p, tuple(t), end)
             if pkey not in profile_of:
                 profile_of[pkey] = len(profiles)
+                ends.append(end)
                 profiles.append({"pattern": p, "t": t})
             for kind in kinds:
                 trips_by_day[kind].append([profile_of[pkey], start])
-    return {
+    doc = {
         "routes": route_names,
         "agencies": agencies,
         "routeAgency": route_agency,
@@ -556,6 +587,7 @@ def build_timetable(feed: dict, tracks: Tracks, days: dict[str, datetime.date]) 
             if kind in days
         },
     }
+    return doc, stop_names(feed, [sids for _, sids in pattern_of], ends)
 
 
 def run_site(raw: Path, data: Path, bounds, epsg: int) -> None:
@@ -566,14 +598,20 @@ def run_site(raw: Path, data: Path, bounds, epsg: int) -> None:
         return
     tracks = read_tracks(data)
     days = pick_days(feed, feed_date(feed))
+    timetable, names = build_timetable(feed, tracks, days)
     doc = {
         "attribution": ATTRIBUTION,
         "crs": {"type": "name", "properties": {"name": f"urn:ogc:def:crs:EPSG::{epsg}"}},
-        **build_timetable(feed, tracks, days),
+        **timetable,
     }
-    out = data / "transit" / "trams.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(doc, separators=(",", ":")))
+    out = data / "transit"
+    write_atomic(out / "trams.json", json.dumps(doc, separators=(",", ":")))
+    write_atomic(
+        out / "tram-stops.json",
+        json.dumps(
+            {"attribution": ATTRIBUTION, **names}, separators=(",", ":"), ensure_ascii=False
+        ),
+    )
     counts = {k: len(v["trips"]) for k, v in doc["days"].items()}
     print(
         f"timetable trams: {len(doc['routes'])} lines, {len(doc['patterns'])} patterns, "

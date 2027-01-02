@@ -28,6 +28,29 @@ export function cityClock(at: Date): { datum: string; uhrzeit: string } {
   };
 }
 
+/** What the city's clock reads at an instant, as one word
+ *  ("2026-07-18T14:00"). */
+export function cityStamp(at: Date): string {
+  const { datum, uhrzeit } = cityClock(at);
+  return `${datum}T${uhrzeit}`;
+}
+
+/** A reading of the city's clock as a date whose own local fields it is,
+ *  whatever zone the machine keeps: for what asks a date its hour and
+ *  weekday (tram-timetable.ts, traffic-hours.ts). Null for no reading. */
+export function wallClock(stamp: string): Date | null {
+  const g =
+    /^(?<y>\d{4})-(?<mo>\d{2})-(?<d>\d{2})T(?<h>\d{2}):(?<mi>\d{2})$/u.exec(
+      stamp
+    )?.groups;
+  if (!g) {
+    return null;
+  }
+  const at = new Date(2000, 0, 1, Number(g.h), Number(g.mi));
+  at.setFullYear(Number(g.y), Number(g.mo) - 1, Number(g.d));
+  return at;
+}
+
 /**
  * The instant `now` becomes under a change, in the city's clock, whichever
  * clock the visitor's device keeps: the sun stands over the city. What the
