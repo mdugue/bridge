@@ -34,6 +34,7 @@ import type {
 import { scrubSecrets } from "@tanstack/ai/byok";
 import {
   ASK_LIMITS,
+  BRIEFING_EVENT,
   askReasoning,
   conversationProblem,
   lastQuestion,
@@ -43,11 +44,11 @@ import {
 import type { AskRequestProps, AskVisitor } from "./ask-city";
 import type { Briefing, BriefingEventValue } from "./ask-briefing";
 import {
-  BRIEFING_EVENT,
   briefingFor,
   briefingText,
   parseBriefings,
   questionOnly,
+  sunOf,
   withNotesOnQuestions,
 } from "./ask-briefing";
 import { ASK_FAILURES, askRefusalStatus } from "./ask-failure";
@@ -66,10 +67,11 @@ import { askSystemPrompt } from "./ask-prompt";
 import type { AskPromptSite } from "./ask-prompt";
 import { showAnswer } from "./ask-shown";
 import { operateAnswer, parseSurfaces, surfaceText } from "./ask-surface";
-import type { Surface } from "./ask-surface";
+import type { OperateStep, Surface } from "./ask-surface";
 import { verifyAskToken } from "./ask-token";
 import { trafficIn, trafficSources } from "./ask-traffic";
 import { cityStamp, instantAt, wallClock } from "./city-clock";
+import { parseCityTime } from "./city-view-model";
 import { timeProblem } from "./scene-clock";
 import {
   BROWSER_TOOLS,
@@ -93,7 +95,7 @@ import {
 } from "./ask-tools";
 
 /** The site as the tools read it. */
-type ToolSite = Pick<AskPromptSite, "holds" | "layers">;
+type ToolSite = Pick<AskPromptSite, "epsg" | "holds" | "layers">;
 
 /** Where a count, a ranking or the traffic looks: the whole model, the
  *  point asked, or round the visitor — a string where that is not known
@@ -238,10 +240,18 @@ export function knowledgeTools(
   ];
 }
 
+/** The day a step of `bediene` sets, "2026-06-21". */
+function daySet(step: OperateStep): string | undefined {
+  const change =
+    step.action === "setTime" ? parseCityTime(step.args?.[0]) : undefined;
+  return typeof change === "object" ? change.datum : undefined;
+}
+
 /** The view-changing tools, acknowledged at once: the card carries each
  *  out when its result reaches the stream (app/_components/ask-effects.ts).
  *  `bediene`'s steps are checked against the city's layers and the
- *  controls the card sent (`ask-surface.ts`). The same definitions for
+ *  controls the card sent (`ask-surface.ts`); where they set a day, the
+ *  answer names its sun. The same definitions for
  *  every request of a site, so the provider's prompt cache holds. */
 function shownTools(
   site: ToolSite,
@@ -253,9 +263,13 @@ function shownTools(
     showTool.server((ask) =>
       showAnswer(ask, visitor?.seitenverhaeltnis, site.holds)
     ),
-    operateTool.server((ask) =>
-      operateAnswer(ask, site, surface, visitor?.stil)
-    ),
+    operateTool.server((ask) => {
+      const answer = operateAnswer(ask, site, surface, visitor?.stil);
+      const datum = ask.schritte.map(daySet).findLast((d) => d !== undefined);
+      return answer.ok === true && visitor && datum !== undefined
+        ? { ...answer, sonne: sunOf(visitor, site.epsg, datum) }
+        : answer;
+    }),
   ];
 }
 
@@ -555,7 +569,7 @@ export function runBriefing(
   return briefingFor(
     run.knowledge,
     questionOnly(lastQuestion(run.messages ?? [])),
-    run.site.label,
+    run.site,
     run.visitor ?? null
   );
 }

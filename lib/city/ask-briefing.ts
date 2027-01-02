@@ -14,10 +14,14 @@ import type { AskVisitor } from "./ask-city";
 import { factsOf, nearKnowledge } from "./ask-knowledge";
 import type { Knowledge, KnowledgeHit } from "./ask-knowledge";
 import { placeLabel } from "./ask-mentions";
+import type { AskPromptSite } from "./ask-prompt";
 import type { AskSelection } from "./ask-selection";
 import { placesAround } from "./ask-starters";
 import { SURFACE_MARK } from "./ask-surface";
+import { cityClock, wallClock } from "./city-clock";
+import { utmToLatLng } from "./crs";
 import { foldName } from "./stadtwissen";
+import { sunTimesOn } from "./sun";
 
 /** How many of the nearest entries the briefing lists. */
 export const BRIEFING_NEAR = 6;
@@ -39,10 +43,6 @@ export const BRIEFING_MARK = "\n\n[Vorab aus dem Stadtmodell";
 /** Marks the course-so-far note under a question (`ask-history.ts`). */
 export const HISTORY_MARK = "\n\n[Bisher im Gespräch";
 
-/** The custom event that hands the card the briefing with the answer's
- *  stream, so it checks the answer against it too (`ask-evidence.ts`). */
-export const BRIEFING_EVENT = "frag:vorab";
-
 export interface Briefing {
   /** where the visitor stands and looks, rounded (absent while the
    *  scene loads) */
@@ -60,9 +60,37 @@ export interface Briefing {
 const round = (n: number | undefined) =>
   n === undefined ? undefined : Math.round(n);
 
+/** When the sun rises and sets on a day (the scene's, unless named as
+ *  "2026-06-21") where the visitor stands, and when dusk ends, on the
+ *  city's clock: a model guesses them by the season. Absent while the
+ *  scene has not said its day. */
+export function sunOf(
+  v: AskVisitor,
+  epsg: number,
+  datum?: string
+): Record<string, string> | undefined {
+  const stamp = datum === undefined ? v.uhr : `${datum}T12:00`;
+  const day = stamp === undefined ? null : wallClock(stamp);
+  const at = utmToLatLng(epsg, v.x, v.y);
+  if (!day || !at) {
+    return undefined;
+  }
+  const times = sunTimesOn(day, at.lat, at.lng);
+  const sun = {
+    aufgang: times.sunrise,
+    untergang: times.sunset,
+    daemmerung_bis: times.dusk,
+  };
+  return Object.fromEntries(
+    Object.entries(sun).flatMap(([name, t]) =>
+      t && !Number.isNaN(t.getTime()) ? [[name, cityClock(t).uhrzeit]] : []
+    )
+  );
+}
+
 /** The visitor's pose as the briefing says it: metres and degrees
- *  rounded, the rest as the card sent it. */
-function poseOf(v: AskVisitor): Record<string, unknown> {
+ *  rounded, the day's sun, the rest as the card sent it. */
+function poseOf(v: AskVisitor, epsg: number): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries({
       x: round(v.x),
@@ -71,6 +99,7 @@ function poseOf(v: AskVisitor): Record<string, unknown> {
       blick_grad: round(v.blick_grad),
       modus: v.modus,
       zeit: v.zeit,
+      sonne: sunOf(v, epsg),
       stil: v.stil,
       ebenen: v.ebenen,
     }).filter(([, value]) => value !== undefined)
@@ -108,13 +137,13 @@ export function namedLandmarks(
 export function briefingFor(
   k: Knowledge,
   question: string,
-  city: string,
+  { epsg, label: city }: Pick<AskPromptSite, "epsg" | "label">,
   visitor: AskVisitor | null
 ): Briefing | null {
   const out: Briefing = {};
   let aheadId: string | null = null;
   if (visitor) {
-    out.besucher = poseOf(visitor);
+    out.besucher = poseOf(visitor, epsg);
     const { ahead } = placesAround({
       at:
         visitor.blick_grad === undefined

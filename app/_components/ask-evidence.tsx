@@ -2,18 +2,37 @@
  * How *Frag die Stadt*'s card marks what bears an answer out (ADR 0056,
  * `lib/city/ask-evidence.ts`): the sources it checks a finished answer
  * against — the results of the tools it used and the server's briefing —
- * a borne-out sentence's source as a small mark after it, a sentence with
- * a number the data does not hold underlined with dots as the model's own,
- * and one line that counts both.
+ * a borne-out passage's source as a small book after it, which lights the
+ * passage, a sentence with a number the data does not hold underlined with
+ * dots as the model's own, and one line that counts both.
  */
 import type { UIMessage } from "@tanstack/ai-react";
+import { BookOpenIcon } from "lucide-react";
+import { useState } from "react";
 import type { ReactNode } from "react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { EvidenceSource, WeighedSentence } from "@/lib/city/ask-evidence";
 
-/** What the card calls a tool's result when an entry names no source. */
-const TOOL_SOURCE: Readonly<Record<string, string>> = {
-  bediene: "Szene",
-};
+/** What the card calls a source that names none of its own. */
+const OWN_LABEL = "Stadtmodell";
+
+/** The times of day an answer set the scene to, which a `bediene` result
+ *  does not repeat. None when it was refused. */
+function timesSet(input: unknown, output: unknown): unknown[] {
+  if ((output as { ok?: unknown } | null)?.ok !== true) {
+    return [];
+  }
+  const steps = (input as { schritte?: unknown } | undefined)?.schritte;
+  return Array.isArray(steps)
+    ? (steps as { action?: unknown; args?: unknown }[])
+        .filter((s) => s?.action === "setTime")
+        .map((s) => s.args)
+    : [];
+}
 
 /** The sources an answer is checked against: every tool result it got
  *  (not the follow-ups), and the briefing. */
@@ -25,67 +44,103 @@ export function evidenceSources(
     p.type === "tool-call" && p.name !== "vorschlaege" && p.output !== undefined
       ? [
           {
-            label: TOOL_SOURCE[p.name] ?? "Stadtmodell",
-            data: p.output as unknown,
+            label: OWN_LABEL,
+            data:
+              p.name === "bediene"
+                ? [p.output, { zeit: timesSet(p.input, p.output) }]
+                : (p.output as unknown),
           },
         ]
       : []
   );
   return briefing === undefined || briefing === null
     ? results
-    : [...results, { label: "Stadtmodell", data: briefing }];
+    : [...results, { label: OWN_LABEL, data: briefing }];
 }
 
-/** A source as the mark says it: its first name ("Wikidata, LoD2" →
- *  "Wikidata"). */
-const shortSource = (quelle: string) => quelle.split(",")[0]?.trim() ?? quelle;
+/** The most finds a mark's hint lists. */
+const FINDS = 4;
 
-/** One sentence, marked by its standing. */
-export const Weighed = ({
+/**
+ * The mark after a borne-out passage: a small book that names the source
+ * and what it holds of the passage. While it is pointed at, focused or
+ * tapped open, the passage it stands for is lit.
+ */
+const SourceMark = ({
+  onOpen,
+  passage,
+}: {
+  onOpen: (open: boolean) => void;
+  passage: readonly WeighedSentence[];
+}) => {
+  const source = passage[0]?.quellen.join("; ") ?? "";
+  const finds = [...new Set(passage.flatMap((s) => s.funde))];
+  return (
+    <Tooltip delay={80} onOpenChange={onOpen} toggleable type="description">
+      <TooltipTrigger
+        aria-label={`Quelle: ${source}`}
+        className="relative ml-0.5 inline-flex cursor-help rounded-sm align-[0.2em] text-primary/70 outline-none after:absolute after:-inset-2 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+        data-source=""
+        data-testid="ask-sourced"
+      >
+        <BookOpenIcon aria-hidden className="size-[0.8em]" />
+      </TooltipTrigger>
+      {/* inside the answer's paragraph, which holds no div; below, clear of
+          the passage it lights */}
+      <TooltipContent
+        data-testid="ask-source-hint"
+        render={<span />}
+        side="bottom"
+      >
+        <span className="block font-medium">{source}</span>
+        {finds.length > 0 && (
+          <span className="block text-muted-foreground">
+            Dort steht: {finds.slice(0, FINDS).join(" · ")}
+            {finds.length > FINDS && " …"}
+          </span>
+        )}
+      </TooltipContent>
+    </Tooltip>
+  );
+};
+
+/** One passage of an answer (`passagesOf`), marked by its standing;
+ *  `children` draws its sentences. */
+export const Passage = ({
   children,
-  sentence,
+  passage,
 }: {
   children: ReactNode;
-  sentence: WeighedSentence;
+  passage: readonly WeighedSentence[];
 }) => {
-  // the space after a sentence goes after its mark
-  const gap = sentence.text.slice(sentence.text.trimEnd().length);
-  if (sentence.standing === "unbelegt") {
+  const [lit, setLit] = useState(false);
+  const standing = passage[0]?.standing ?? "frei";
+  if (standing === "unbelegt") {
+    return (
+      <span
+        className="underline decoration-amber-600/70 decoration-dotted underline-offset-[3px] dark:decoration-amber-400/70"
+        data-testid="ask-unsourced"
+        title="Nicht aus dem Stadtmodell: eine Zahl darin steht in keiner Quelle, die die KI abgefragt hat"
+      >
+        {children}
+      </span>
+    );
+  }
+  if (standing === "belegt") {
     return (
       <>
         <span
-          className="underline decoration-amber-600/70 decoration-dotted underline-offset-[3px] dark:decoration-amber-400/70"
-          data-testid="ask-unsourced"
-          title="Nicht aus dem Stadtmodell: eine Zahl darin steht in keiner Quelle, die die KI abgefragt hat"
+          className="rounded-xs box-decoration-clone transition-colors duration-150 data-lit:bg-primary/15 dark:data-lit:bg-primary/40 motion-reduce:transition-none"
+          data-lit={lit ? "" : undefined}
+          data-testid="ask-passage"
         >
           {children}
         </span>
-        {gap}
+        <SourceMark onOpen={setLit} passage={passage} />
       </>
     );
   }
-  if (sentence.standing === "belegt") {
-    return (
-      <>
-        {children}
-        <span
-          className="ml-0.5 align-super text-[9px] font-medium text-primary"
-          data-source=""
-          data-testid="ask-sourced"
-          title={`Steht so in: ${sentence.quellen.join("; ")}`}
-        >
-          {sentence.quellen.map(shortSource).join(" · ")}
-        </span>
-        {gap}
-      </>
-    );
-  }
-  return (
-    <>
-      {children}
-      {gap}
-    </>
-  );
+  return <span>{children}</span>;
 };
 
 /** The count under a finished answer. */

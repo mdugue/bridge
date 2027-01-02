@@ -12,6 +12,12 @@ import { headerMetres, headerText, parseAskSelection } from "./ask-selection";
 import type { AskSelection } from "./ask-selection";
 import type { AskRefusalCode } from "./ask-failure";
 
+/** The custom event that hands the card the briefing with the answer's
+ *  stream, so it checks the answer against it too (`ask-evidence.ts`).
+ *  Here, not in `ask-briefing.ts`: that module's sun and map projection
+ *  are the server's. */
+export const BRIEFING_EVENT = "frag:vorab";
+
 /** A provider the chat can run on, with the visitor's key. */
 export type AskProviderId =
   | "anthropic"

@@ -10,8 +10,17 @@ test("the prompt names the site, the date and the rules", () => {
   expect(prompt).toContain("Dresden");
   expect(prompt).toContain("EPSG:25833");
   expect(prompt).toContain("31. Oktober 2026");
-  expect(prompt).toContain("Legenden als Legenden");
+  expect(prompt).toContain("Legenden erzählst du als Legenden");
   expect(prompt).toContain("`zeige`");
+});
+
+test("sources are the card's marks, unless the answer is heard", () => {
+  const seen = askSystemPrompt(SITE, TODAY);
+  expect(seen).toContain("Der erste Satz beantwortet die Frage");
+  expect(seen).toContain("sagst du nur auf Nachfrage");
+  const heard = askSystemPrompt(SITE, TODAY, true);
+  expect(heard).toContain("Nenn einmal, woher sie stammen");
+  expect(heard).not.toContain("Quellen-Zeichen");
 });
 
 test("the city's layers are named for setLayer, or that it has none", () => {

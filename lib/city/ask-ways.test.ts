@@ -9,6 +9,9 @@ const s = (action: string, ...args: unknown[]) => ({
   args,
 });
 
+const labelsOf = (...args: Parameters<typeof stateWays>) =>
+  stateWays(...args).map((w) => w.label);
+
 describe("stateWays", () => {
   test("nothing changed: no ways", () => {
     expect(stateWays([], null)).toEqual([]);
@@ -21,6 +24,22 @@ describe("stateWays", () => {
     expect(labels).not.toContain("comic");
     expect(labels).not.toContain("pastel");
     expect(ways[2].steps?.[0].args).toEqual(["pastel"]);
+  });
+  test("the paper model: the drawing view first, unless it stands already", () => {
+    const paper = s("setStyle", "paper");
+    const before = { style: "pastel" };
+    const ways = stateWays([paper], before);
+    expect(ways[0]?.steps).toEqual([s("setMode", "model")]);
+    expect(ways).toHaveLength(3);
+    expect(labelsOf([paper, s("setTime", "20:00")], before)).toContain(
+      "Eine Stunde später"
+    );
+    for (const there of [
+      labelsOf([paper, s("setMode", "Modell")], before),
+      labelsOf([paper], { ...before, mode: "model" }),
+    ]) {
+      expect(there).not.toContain("Als Modell ansehen");
+    }
   });
   test("a layer: where to see it and off", () => {
     const ways = stateWays([s("setLayer", "Radverkehr", true)], null);

@@ -1397,7 +1397,7 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
         type: "TEXT_MESSAGE_CONTENT",
         messageId: "m1",
         delta:
-          "Die Frauenkirche baute George Bähr (Quelle: Wikidata). Geweiht wurde sie 2005 neu.",
+          "Die Frauenkirche baute George Bähr. Auch der Entwurf stammt von George Bähr. Geweiht wurde sie 2005 neu.",
       },
       { type: "TEXT_MESSAGE_END", messageId: "m1" },
       // the follow-ups, a server tool: chips under the answer
@@ -1512,12 +1512,26 @@ test.describe("desktop viewer", { tag: "@desktop-hud" }, () => {
       await card.getByTestId("ask-input").fill("Wer baute die Frauenkirche?");
       await card.getByTestId("ask-input").press("Enter");
       await expect(card).toContainText("George Bähr");
-      // the name the briefing holds bears its sentence out; the year no
-      // source holds is marked as the model's own
-      await expect(card.getByTestId("ask-sourced")).toHaveText("Wikidata");
+      // the name the briefing holds bears both its sentences out: one mark
+      // after them, which lights them and names the source and the find
+      const mark = card.getByRole("button", {
+        name: "Quelle: Wikidata, LoD2",
+      });
+      const passage = card.getByTestId("ask-passage");
+      await expect(mark).toHaveCount(1);
+      await expect(passage).toHaveText(
+        "Die Frauenkirche baute George Bähr. Auch der Entwurf stammt von George Bähr."
+      );
+      await expect(passage).not.toHaveAttribute("data-lit");
+      await mark.hover();
+      await expect(passage).toHaveAttribute("data-lit");
+      await expect(card.getByRole("tooltip")).toContainText(
+        "Dort steht: George Bähr"
+      );
+      // the year no source holds is marked as the model's own
       await expect(card.getByTestId("ask-unsourced")).toContainText("2005");
       await expect(card.getByTestId("ask-evidence")).toContainText(
-        "1 Satz belegt"
+        "2 Sätze belegt"
       );
       // the ranking's places, drawn from its result
       const rank = card.getByTestId("ask-rank");

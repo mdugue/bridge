@@ -434,7 +434,9 @@ Wahrzeichen mit dem, was Wikidata über sie sagt —, fliegt die Ansicht
 zum Ort, stellt bei Bedarf Uhrzeit, Bildstil, Ansicht, eine Datenebene
 oder einen Regler unter *Erkunden* ein — mit denselben Bedienelementen,
 die du benutzt, und es sieht, was du seit der letzten Frage daran
-geändert hast — und antwortet in wenigen Sätzen mit ihrer Quelle. Hat es
+geändert hast — und antwortet in ein bis drei Sätzen, die Antwort im ersten; mehr
+erzählt es, wenn du darum bittest. Für „Sonnenuntergang“ nimmt es die
+echte Zeit am eingestellten Tag. Hat es
 etwas umgestellt, sagt das ein Hinweis oben im Bild, und *Zurück zu
 meiner Ansicht* bringt deine Einstellungen zurück; „wie sähe es aus …“
 stellt es nur zur Probe um, mit *Übernehmen* oder *Zurück*. Hat die
@@ -458,8 +460,10 @@ Antwort. Über jeder Antwort
 steht in einer Zeile, was es nachgeschlagen und getan hat (ein Klick
 listet jeden Schritt); jede Antwort ist als *KI* gekennzeichnet, und
 die Orte, die sie zeigt, sind im Text selbst Knöpfe, die hinfliegen.
-Ist die Antwort fertig, steht hinter jedem Satz, dessen Zahlen, Jahre
-oder Namen im Nachgeschlagenen stehen, klein die Quelle; ein Satz mit
+Ist die Antwort fertig, steht hinter jeder Stelle, deren Zahlen, Jahre,
+Uhrzeiten oder Namen im Nachgeschlagenen stehen, ein kleines Buch: zeigst
+du darauf oder tippst es an, leuchtet die belegte Stelle auf, und ein
+Hinweis nennt die Quelle und was dort steht; ein Satz mit
 einer Zahl, die keine Quelle hält, ist gepunktet unterstrichen: Das hat
 das Modell aus sich heraus gesagt. In der Detailansicht eines Gebäudes,
 Denkmals, Baums oder einer Brücke stehen zwei Fragen dazu („Erzähl mir
@@ -477,7 +481,7 @@ als Knopf (ein Klick fliegt hin, *Alle zeigen* zeigt sie zusammen,
 solange sie nah genug beieinander liegen), bei „in der Nähe“ der
 genommene Umkreis mit *enger* und *weiter*, nach einem neuen Stil,
 einer Ebene oder einer Uhrzeit feste Wege (zwei andere Stile, *Wie
-vorher*, *Ebene aus*, *Eine Stunde später*) und höchstens zwei
+vorher*, nach *Papier* auch *Als Modell ansehen*, *Ebene aus*, *Eine Stunde später*) und höchstens zwei
 Folgefragen, die nichts wiederholen, was schon gefragt war. Die ersten
 Fragen fragen nach dem, was man sieht, und nur, wo das Stadtwissen die
 Antwort kennt. Fragen nach Anzahl, Rang und Abstand („Wie
