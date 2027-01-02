@@ -62,9 +62,10 @@ und Bild verglichen. Daraus entstanden diese Änderungen am Modell:
   teilen sich die Teile eines Hauses einen. Das betrifft 14.290 Gebäude in
   fünf Städten, davon 7.739 in Dresden
   ([Änderung 403](https://github.com/mdugue/bridge/pull/403)).
-- **Dunkler Stein bleibt dunkel.** Der Viewer zeichnet Wandfarben blass.
-  Wo OpenStreetMap Stein oder Ziegel nennt, bleibt eine dunkle Farbe jetzt
-  erhalten, etwa an der Dresdner Hofkirche.
+- **Dunkler Stein ist etwas dunkler.** Der Viewer zeichnet Wandfarben
+  blass. Wo OpenStreetMap Stein oder Ziegel nennt, darf eine dunkle Farbe
+  jetzt dunkler sein, etwa an der Dresdner Hofkirche. Der Unterschied ist
+  klein, denn jede Wandfarbe wird mit dem hellen Ton des Modells gemischt.
 
 Die Läufe zeigten auch Fehler an der Prüfung selbst. Sie verglich manche
 Fotos doppelt, zeichnete manche Ansicht aus einer Wand heraus und gab auf,

@@ -59,9 +59,10 @@ Ten runs, from the end of October to the end of December 2026, compared
   now share one. That touches 14,290 buildings in five cities, 7,739 of
   them in Dresden
   ([change 403](https://github.com/mdugue/bridge/pull/403)).
-- **Dark stone stays dark.** The viewer draws wall colours pale. Where
-  OpenStreetMap names stone or brick, a dark colour is now kept, as on
-  Dresden's Hofkirche.
+- **Dark stone is a little darker.** The viewer draws wall colours pale.
+  Where OpenStreetMap names stone or brick, a dark colour may now be
+  darker, as on Dresden's Hofkirche. The difference is small, because every
+  wall colour is mixed with the model's pale tone.
 
 The runs also showed faults in the check itself. It compared some photos
 twice, drew some views from inside a wall, and gave up when the photo
