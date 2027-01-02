@@ -101,9 +101,15 @@ Landesamt für Denkmalpflege führt jedes geschützte Haus, und Freiwillige
 pflegen daraus 133 Listen für Dresden. 5.187 ihrer Einträge liegen in dem
 Gebiet, das das Modell zeigt. Jeder wurde über Straße und Hausnummer seinem
 Haus zugeordnet, und über die Lage, wo die Adresse nicht reichte. Vorher war
-das Baujahr bei 294 von 32.865 Häusern bekannt. Jetzt ist es bei 5.021
+das Baujahr bei 294 von 32.865 Häusern bekannt. Jetzt ist es bei 4.982
 bekannt, fast alle davon Denkmale. Für ein gewöhnliches Haus fehlt es
 weiterhin.
+
+Auch gute Listen muss man genau lesen. Im ersten Anlauf galt ein Trakt eines
+Krankenhauses als ältestes Haus der Stadt, gebaut 1415. Das Jahr gehörte zu
+einer Madonna, die darin steht. Seitdem zählt als Baujahr nur, was die Liste
+einem Gebäude zuschreibt, nicht einer Statue, einem Garten oder einer
+Wetterfahne.
 
 ## Wie die Datenbank aufgebaut ist
 
@@ -177,7 +183,7 @@ erDiagram
 | `district` | ein Stadtteil mit seiner Fläche | 64 |
 | `street` | eine Straße: Länge, nach wem sie heißt, frühere Namen | 1.256 |
 | `building` | ein Haus: Höhe, Geschosse, Dach, Baujahr, Nutzung, Hochwasser 2002 und 2013 | 32.865 |
-| `building_event` | etwas, das mit einem Haus geschah: gebaut, umgebaut, ausgestattet | 6.189 |
+| `building_event` | etwas, das mit einem Haus geschah: gebaut, umgebaut, ausgestattet | 6.192 |
 | `heritage` | ein Eintrag der Denkmalliste im Wortlaut | 5.187 |
 | `building_heritage` | welcher Eintrag zu welchem Haus gehört | 6.147 |
 | `building_person` | wer ein Haus entwarf oder in Auftrag gab | 163 |
@@ -243,7 +249,7 @@ mir* Teil einer Abfrage.
 ## Wenn etwas fehlt oder schiefgeht
 
 - **Lücken reisen mit.** Mit den Zeilen schickt der Server, wie vollständig
-  die Spalten sind: *built_year bekannt bei 5.021 von 32.865*. Das Modell
+  die Spalten sind: *built_year bekannt bei 4.982 von 32.865*. Das Modell
   soll das weitersagen, und ein leeres Feld heißt *unbekannt*, nie *nein*.
 - **Nichts lässt sich ändern.** Die Datei wird nur zum Lesen geöffnet, und
   angenommen wird nur eine einzelne lesende Abfrage.

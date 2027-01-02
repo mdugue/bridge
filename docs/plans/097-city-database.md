@@ -32,8 +32,14 @@ was whether a small, cheap model writes the SQL reliably.
   position (names differ between timetable and OSM; the timetable's own
   geometry has them all), no tree knew its street, chimneys ranked as the
   tallest houses, a museum's founding year stood as its building's.
-- Building years: 294 houses from OSM and Wikidata, 5 021 with the heritage
-  lists ([data-streams](../data-streams.md), "Wikipedia's lists").
+- Building years: 294 houses from OSM and Wikidata, 4 982 with the heritage
+  lists ([data-streams](../data-streams.md), "Wikipedia's lists"). A dating
+  counts only if its bracket names a building: 55 houses had first taken the
+  year of a statue, a weathervane or a garden, and a hospital wing stood as
+  the oldest house (1415). Found after the measurement; the rows of all 81
+  gold queries stayed the same. Still open: a house takes the *first* phase
+  of its entry, so the Albertinum reads 1559 for the armoury at its core and
+  1884–1889 is only in `building_event`.
 - Of 4 090 businesses with written opening hours, 630 stayed without a slot
   (month ranges, `Dec 24 off`, open ends). The npm parser `opening_hours`
   is LGPL-3.0-only: decide before using it.
@@ -134,7 +140,7 @@ A column derived from it called 13 people murdered wrongly.
    `scripts/bake-entries.ts`, output beside `.stadtwissen/`. The same bytes
    from every machine (ADR 0024): fixed page size, insert order and no
    timestamp; `PMath` for the distances. Known answers as a test over the
-   finished file. *Verify:* two builds give the same hash; the known answers
+   finished file, the oldest house among them (Residenzschloss, 1468). *Verify:* two builds give the same hash; the known answers
    hold.
 3. **`query_city` beside the old tools**, behind a switch in the query only:
    the child process with its limits, the per-request tables, the coverage

@@ -98,8 +98,13 @@ Saxony's heritage office names every listed building, and volunteers keep
 133 such lists for Dresden. 5,187 of their entries lie in the area the model
 shows. Each was matched to its house by street and number, and by position
 where the address was not enough. Before, the building year was known for
-294 of 32,865 houses. Now it is known for 5,021, nearly all of them listed.
+294 of 32,865 houses. Now it is known for 4,982, nearly all of them listed.
 For an ordinary house the year is still unknown.
+
+Even a good list has to be read closely. At first a hospital wing counted as
+the oldest house in the city, built in 1415. The year belonged to a Madonna
+that stands inside. Since then a building year is only what the list says of
+a building, not of a statue, a garden or a weathervane.
 
 ## How the database is built
 
@@ -173,7 +178,7 @@ erDiagram
 | `district` | a district with its area | 64 |
 | `street` | a street: length, whom it is named after, earlier names | 1,256 |
 | `building` | a house: height, storeys, roof, building year, use, floods of 2002 and 2013 | 32,865 |
-| `building_event` | a thing that happened to a house: built, rebuilt, fitted out | 6,189 |
+| `building_event` | a thing that happened to a house: built, rebuilt, fitted out | 6,192 |
 | `heritage` | an entry of the heritage list, in its own words | 5,187 |
 | `building_heritage` | which entry belongs to which house | 6,147 |
 | `building_person` | who designed or commissioned a house | 163 |
@@ -237,7 +242,7 @@ for that one question and then they are gone. That is how *here*, *now* and
 ## When something is missing or goes wrong
 
 - **Gaps travel with the answer.** With the rows the server sends how
-  complete the columns are: *built_year known for 5,021 of 32,865*. The model
+  complete the columns are: *built_year known for 4,982 of 32,865*. The model
   is told to pass that on, and an empty field means *unknown*, never *no*.
 - **Nothing can be changed.** The file is opened read-only, and only a single
   reading query is accepted.
