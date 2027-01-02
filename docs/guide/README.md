@@ -17,6 +17,7 @@ beiden Sprachen; der Link zur Zwillingsseite steht oben.
 | [From download to browser](./en/data-journey.md) | [Der Weg der Daten](./de/data-journey.md) | Source of truth vs. derivative, what the browser receives · Wahrheit vs. Derivat, was der Browser bekommt |
 | [Using the viewer](./en/using-the-viewer.md) | [Bedienung](./de/using-the-viewer.md) | Controls and the settings panel, label by label · Steuerung und Einstellungsfeld, Beschriftung für Beschriftung |
 | [How well Frag die Stadt answers](./en/answer-quality.md) | [Wie gut Frag die Stadt antwortet](./de/answer-quality.md) | The test bench's latest run: models, rates, what it does not say · Der letzte Lauf des Prüfstands: Modelle, Quoten, was er nicht sagt |
+| [How street photos correct the model](./en/model-check.md) | [Wie Straßenfotos das Modell verbessern](./de/model-check.md) | The weekly check: how it works, what it changed, what is open · Die wöchentliche Prüfung: wie sie läuft, was sie geändert hat, was offen ist |
 | [Glossary](./en/glossary.md) | [Glossar](./de/glossary.md) | The abbreviations · Die Abkürzungen |
 
 Suggested reading order: *how it works* → *data sources* → *data journey*.

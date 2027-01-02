@@ -98,6 +98,9 @@ aerial photos have no infrared band; the green from the visible colours
 agrees only moderately with the real vegetation index (r ≈ 0.7), which is
 why Munich is yellow there in [Sources by city](./sources-by-city.md).
 
+Once a week the picture is also compared with street photos:
+[How street photos correct the model](./model-check.md).
+
 ## Everything at a glance
 
 | What is drawn | From | How |

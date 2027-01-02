@@ -193,5 +193,7 @@ caption on the screen: the map look reads better without it.
   browser actually receives.
 - [Using the viewer](./using-the-viewer.md) — controls and the settings
   panel, explained label by label (the interface is in German).
+- [How street photos correct the model](./model-check.md) — the weekly
+  check, what it changed and what is open.
 - [Glossary](./glossary.md) — the abbreviations.
 - For developers: [docs/README.md](../../README.md).
