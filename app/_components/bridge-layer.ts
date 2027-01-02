@@ -35,6 +35,7 @@ import type {
 } from "@/lib/city/bridge";
 import { ringToWorld } from "@/lib/city/decks";
 import type { DeckPoly, Ring2 } from "@/lib/city/decks";
+import type { FloatRun } from "@/lib/city/float-run";
 import type { BridgeFeature } from "@/lib/city/features";
 import { epsgToWorld, worldToEpsg } from "@/lib/city/ground-clamp";
 import type { GroundContext } from "@/lib/city/ground-clamp";
@@ -343,6 +344,13 @@ interface SlabLine {
   top: (x: number, z: number) => number;
 }
 
+/** The three floats of `run` from `i` on. */
+const triple = (run: FloatRun, i: number): number[] => [
+  run.at(i),
+  run.at(i + 1),
+  run.at(i + 2),
+];
+
 /**
  * Splits the upward faces of `acc` from vertex `first` on — the deck's top
  * and its approaches — at their longest edge until no edge is longer than
@@ -362,11 +370,11 @@ function* splitDeckTop(
   step: number,
   slab?: SlabLine
 ): Steps<void> {
-  const pos = acc.pos.splice(first * 3);
-  const nrm = acc.nrm.splice(first * 3);
+  const pos = acc.pos.cut(first * 3);
+  const nrm = acc.nrm.cut(first * 3);
   for (let t = 0; t < pos.length; t += 9) {
-    const n = nrm.slice(t, t + 3);
-    const corners = [0, 1, 2].map((k) => pos.slice(t + k * 3, t + k * 3 + 3));
+    const n = triple(nrm, t);
+    const corners = [0, 3, 6].map((k) => triple(pos, t + k));
     const onSlab =
       slab !== undefined && first + t / 3 < slab.end && Math.abs(n[1]) >= 0.5;
     const lift =
@@ -402,8 +410,8 @@ function splitFace(
     const longest = lens.indexOf(Math.max(...lens));
     if (step === 0 || lens[longest] <= limit) {
       for (const c of tri) {
-        acc.pos.push(c[0], c[1], c[2]);
-        acc.nrm.push(n[0], n[1], n[2]);
+        acc.pos.add(c[0], c[1], c[2]);
+        acc.nrm.add(n[0], n[1], n[2]);
       }
       continue;
     }
@@ -491,7 +499,10 @@ function* addDeckFrame(
       top.deck.push(0, 0, 0, 0);
       continue;
     }
-    const { s, offset } = frame.project(top.pos[v * 3], top.pos[v * 3 + 2]);
+    const { s, offset } = frame.project(
+      top.pos.at(v * 3),
+      top.pos.at(v * 3 + 2)
+    );
     const inside = Math.min(Math.max(s, ends[0] + inset), ends[1] - inset);
     const { left, right } = frame.edgesAt(inside);
     top.deck.push(s, offset, left, right);

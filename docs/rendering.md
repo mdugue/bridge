@@ -1184,6 +1184,16 @@ stays their measure; the tile cache counts true bytes.
   wall time did not grow (the 1.5 s hand-over wait timed out once in the
   flight, before and after). `?trace=1`'s dressing spans are wall time,
   the pauses and the frames between the slices included.
+- **Those builders leave little to collect.** What they compute is kept
+  as plain numbers, not as an object a step: a yard's triangles grow in
+  fixed pieces of floats (`lib/city/float-run.ts`), since a `number[]`
+  leaves every smaller copy of itself behind, and its ballast asks the
+  beds and the ground through typed tables (`bed-index.ts`,
+  `lattice-heights.ts`). Until 2027-01 the scene's worker threw away
+  8 GB of objects in 40 s of flight over Dresden, 6 of them over the
+  ballast, and the page's process swelled past 1.6 GB while it waited
+  for a collection (1.3 GB with them gone; one flight each, on
+  SwiftShader).
 - **The stream camera.** The tile renderer streams for a twin of the
   walk/fly camera whose far plane ends where the fog does — the larger of
   the fog applied now and the look's own, × 1.1

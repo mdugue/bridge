@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { finished } from "@/lib/city/build-steps";
 import type { Ring2 } from "@/lib/city/decks";
+import { FloatRun } from "@/lib/city/float-run";
 import {
   addColumn,
   addFootprint,
@@ -13,11 +14,17 @@ import {
 } from "./mesh-kit";
 import type { Mesh3 } from "./mesh-kit";
 
+/** A run's floats in one list. */
+const all = (run: FloatRun): number[] =>
+  run.pieces().flatMap((piece) => [...piece]);
+
 /** Every triangle's geometric normal points the way its stored normal
  *  does: the kit's one guarantee (every material is FrontSide). */
 function facesItsNormal(acc: Mesh3): boolean {
-  for (let t = 0; t < acc.pos.length; t += 9) {
-    const [ax, ay, az, bx, by, bz, cx, cy, cz] = acc.pos.slice(t, t + 9);
+  const pos = all(acc.pos);
+  const nrm = all(acc.nrm);
+  for (let t = 0; t < pos.length; t += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = pos.slice(t, t + 9);
     const ux = bx - ax;
     const uy = by - ay;
     const uz = bz - az;
@@ -25,7 +32,7 @@ function facesItsNormal(acc: Mesh3): boolean {
     const vy = cy - ay;
     const vz = cz - az;
     const g = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    const n = acc.nrm.slice(t, t + 3);
+    const n = nrm.slice(t, t + 3);
     if (g[0] * n[0] + g[1] * n[1] + g[2] * n[2] < 0) {
       return false;
     }
@@ -61,13 +68,15 @@ test("a footprint's fascia faces out of the ring, either winding", () => {
     );
     expect(facesItsNormal(acc)).toBe(true);
     // each side's normal points away from the centre
-    for (let t = 0; t < acc.pos.length; t += 9) {
-      const n = acc.nrm.slice(t, t + 3);
+    const pos = all(acc.pos);
+    const nrm = all(acc.nrm);
+    for (let t = 0; t < pos.length; t += 9) {
+      const n = nrm.slice(t, t + 3);
       if (n[1] !== 0) {
         continue;
       }
-      const mx = (acc.pos[t] + acc.pos[t + 3] + acc.pos[t + 6]) / 3;
-      const mz = (acc.pos[t + 2] + acc.pos[t + 5] + acc.pos[t + 8]) / 3;
+      const mx = (pos[t] + pos[t + 3] + pos[t + 6]) / 3;
+      const mz = (pos[t + 2] + pos[t + 5] + pos[t + 8]) / 3;
       expect(n[0] * (mx - 2) + n[2] * (mz - 2)).toBeGreaterThan(0);
     }
   }
@@ -119,25 +128,28 @@ test("a mesh reads through its index as the soup it was pushed as", () => {
   expect(geometry?.getAttribute("position").count).toBe(10);
   expect(geometry?.getIndex()?.array).toBeInstanceOf(Uint16Array);
   const soup = geometry?.toNonIndexed();
-  expect([...(soup?.getAttribute("position").array ?? [])]).toEqual(acc.pos);
+  expect([...(soup?.getAttribute("position").array ?? [])]).toEqual(
+    all(acc.pos)
+  );
   const normal = soup?.getAttribute("normal");
   expect(normal?.normalized).toBe(true);
-  expect([...(normal?.array ?? [])].map((v) => v / 127)).toEqual(acc.nrm);
+  expect([...(normal?.array ?? [])].map((v) => v / 127)).toEqual(all(acc.nrm));
 });
 
 test("a normal past the first run of numbers is scaled by its own length", () => {
-  // 22 000 corners: the normals' 66 000 numbers are more than one run
-  const positions: number[] = [];
-  const normals: number[] = [];
+  // 22 000 corners: the normals' 66 000 numbers are more than one piece
+  const positions = new FloatRun();
+  const normals = new FloatRun();
   for (let i = 0; i < 22_000; i += 1) {
-    positions.push(i, 0, 0);
+    positions.add(i, 0, 0);
     // every other corner a normal of another length beside it
-    normals.push(...(i % 2 === 0 ? [0.6, 0.8, 0] : [0, 2, 0]));
+    const even = i % 2 === 0;
+    normals.add(even ? 0.6 : 0, even ? 0.8 : 2, 0);
   }
   const geometry = finished(geometrySteps(positions, normals));
   const normal = geometry?.getAttribute("normal");
   expect(normal?.count).toBe(22_000);
-  for (const i of [0, 1, 21_844, 21_845, 21_846, 21_999]) {
+  for (const i of [0, 1, 12_287, 12_288, 12_289, 21_999]) {
     expect([normal?.getX(i), normal?.getY(i), normal?.getZ(i)]).toEqual(
       i % 2 === 0 ? [76 / 127, 102 / 127, 0] : [0, 1, 0]
     );

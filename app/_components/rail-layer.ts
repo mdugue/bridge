@@ -22,6 +22,7 @@ import {
   runLevelAt,
 } from "@/lib/city/levels";
 import type { Level, LevelLine, LevelRun } from "@/lib/city/levels";
+import { BedIndex } from "@/lib/city/bed-index";
 import { OVERPASS_DEPTH_M, OVERPASS_M } from "@/lib/city/catenary";
 import {
   DECK_REACH_M,
@@ -30,6 +31,7 @@ import {
   railPrefer,
   railSteep,
 } from "@/lib/city/line-levels";
+import { LatticeHeights } from "@/lib/city/lattice-heights";
 import { platformTops, TrackIndex } from "@/lib/city/platform-level";
 import type { TrackSample } from "@/lib/city/platform-level";
 import { decodeProfile } from "@/lib/city/line-profile";
@@ -38,7 +40,6 @@ import { subdividePolyline } from "@/lib/city/polyline";
 import type { Point2 } from "@/lib/city/polyline";
 import {
   BURIED_M,
-  BedIndex,
   RAIL_BED_HALF_M,
   TRACK_PITCH_M,
 } from "@/lib/city/track-beds";
@@ -247,16 +248,17 @@ function* addDrapedArea(
   if (!outer || outer.length < 3) {
     return;
   }
-  const heights = new Map<number, number | null>();
+  const heights = new LatticeHeights();
   const yAt = (x: number, z: number): number | null => {
     // a 1/64 m lattice: shared corners and midpoints are sampled once
-    const key = Math.round(x * 64) * 2 ** 26 + Math.round(z * 64) + 2 ** 25;
-    let y = heights.get(key);
+    const kx = Math.round(x * 64);
+    const kz = Math.round(z * 64);
+    let y = heights.get(kx, kz);
     if (y === undefined) {
       const e = worldToEpsg(x, z, ctx.offset);
       const g = ctx.heightAt(e.x, e.y);
       y = g === null ? null : g + raise;
-      heights.set(key, y);
+      heights.set(kx, kz, y);
     }
     return y;
   };
@@ -264,14 +266,10 @@ function* addDrapedArea(
     x: (p.x + q.x) / 2,
     z: (p.z + q.z) / 2,
   });
-  const centre = (a: XZ, b: XZ, c: XZ): XZ => ({
-    x: (a.x + b.x + c.x) / 3,
-    z: (a.z + b.z + c.z) / 3,
-  });
-  const limits = (a: XZ, b: XZ, c: XZ) => {
-    const m = centre(a, b, c);
-    return how.fine && how.fineAt?.(m.x, m.z) ? how.fine : how;
-  };
+  const limits = (a: XZ, b: XZ, c: XZ) =>
+    how.fine && how.fineAt?.((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3)
+      ? how.fine
+      : how;
   const flat = (a: XZ, b: XZ, c: XZ, tolerance: number): boolean => {
     const ya = yAt(a.x, a.z);
     const yb = yAt(b.x, b.z);
@@ -281,16 +279,16 @@ function* addDrapedArea(
     }
     // the plane through the corners against the ground at the edge
     // midpoints and the centre
-    const probes: [XZ, number][] = [
-      [mid(a, b), (ya + yb) / 2],
-      [mid(b, c), (yb + yc) / 2],
-      [mid(c, a), (yc + ya) / 2],
-      [centre(a, b, c), (ya + yb + yc) / 3],
-    ];
-    return probes.every(([p, plane]) => {
-      const y = yAt(p.x, p.z);
+    const on = (x: number, z: number, plane: number): boolean => {
+      const y = yAt(x, z);
       return y === null || Math.abs(y - plane) <= tolerance;
-    });
+    };
+    return (
+      on((a.x + b.x) / 2, (a.z + b.z) / 2, (ya + yb) / 2) &&
+      on((b.x + c.x) / 2, (b.z + c.z) / 2, (yb + yc) / 2) &&
+      on((c.x + a.x) / 2, (c.z + a.z) / 2, (yc + ya) / 2) &&
+      on((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3, (ya + yb + yc) / 3)
+    );
   };
   const emit = (a: XZ, b: XZ, c: XZ) => {
     if (skip((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3)) {
