@@ -27,7 +27,7 @@ import type {
 } from "@/lib/city/design-placement";
 import { sizeLine } from "@/lib/city/card-lines";
 import { cn } from "cn";
-import { settle } from "./scene-client";
+import { settle } from "./settle";
 import type { CityWalkHandle } from "./scene-client";
 import type { DesignStatus } from "./design-layer";
 import { PanelFold, PanelNote, PanelSection } from "./panel-section";

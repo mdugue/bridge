@@ -35,7 +35,6 @@ import type { TrafficHourStatus } from "@/lib/city/traffic-hours";
 import { layerErrorText } from "./boot-error";
 import type { ZoomThreshold } from "./camera-zoom";
 import type { CityWalkOptions, CityWalkStats, SiteInfo } from "./create-app";
-import { joinSight } from "@/lib/city/design-sight";
 import type { SightView } from "@/lib/city/design-sight";
 import type { DesignStatus } from "./design-layer";
 import type { ModelHud, ViewMode } from "./model-rig";
@@ -320,7 +319,7 @@ export function sceneReports(
       status.set("pose", pose);
     }),
     onDesignSight: on((view) => {
-      status.update("designSight", (known) => view && joinSight(known, view));
+      status.set("designSight", view);
     }),
     onDesign: on((design) => {
       status.set("design", design);

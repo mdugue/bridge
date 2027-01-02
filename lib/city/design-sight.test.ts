@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   joinSight,
-  seenFrom,
   sightLines,
   sightStudies,
-  sightSummary,
   sightTargets,
-  sightWord,
 } from "./design-sight";
+import { seenFrom, sightSummary, sightWord } from "./sight-words";
 import type { SitePoint } from "./ask-view";
 
 const eye: SitePoint = { x: 0, y: 0, z: 110 };

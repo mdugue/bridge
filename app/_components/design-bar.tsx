@@ -26,8 +26,7 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { MouseEvent, ReactNode, RefObject } from "react";
-import { designOverlook } from "@/lib/city/design-view";
-import { sightSummary } from "@/lib/city/design-sight";
+import { sightSummary } from "@/lib/city/sight-words";
 import type { SightPlace, SightView } from "@/lib/city/design-sight";
 import { shortTitles, variantMark } from "@/lib/city/design-variants";
 import { DesignCompare } from "./design-compare";
@@ -42,7 +41,7 @@ import {
 import type { DesignVariant, VariantPick } from "./design-variants-store";
 import { HUD_GLASS } from "./hud-glass";
 import { isTextEntry } from "./keyboard-controls";
-import { settle } from "./scene-client";
+import { settle } from "./settle";
 import type { CityWalkHandle } from "./scene-client";
 import { useSceneStatus, useSceneStatusStore } from "./scene-status";
 import type { SceneStatus } from "./scene-status";
@@ -371,20 +370,7 @@ export const DesignBar = ({
     },
     () => setComparing(false)
   );
-  const fly = () => {
-    const h = handleRef.current;
-    if (h && status) {
-      const { headingDeg } = h.getCameraState();
-      h.flyToViewpoint(
-        designOverlook(
-          status.placement,
-          status.size,
-          { aspect: window.innerWidth / window.innerHeight, headingDeg },
-          status.brief?.title ?? status.name
-        )
-      );
-    }
-  };
+  const fly = () => settle(handleRef.current?.design.visit());
 
   const flight = (className: string) => (
     <BarButton

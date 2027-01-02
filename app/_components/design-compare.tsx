@@ -12,7 +12,7 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 import { sizeLine, whole } from "@/lib/city/card-lines";
 import type { DesignBrief } from "@/lib/city/design-brief";
-import { seenFrom, sightWord } from "@/lib/city/design-sight";
+import { seenFrom, sightWord } from "@/lib/city/sight-words";
 import type { SightStudy, SightView } from "@/lib/city/design-sight";
 import { factRows } from "@/lib/city/design-variants";
 import type { DesignStatus } from "./design-layer";

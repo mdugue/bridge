@@ -39,7 +39,7 @@ import type { StandInPoint } from "@/lib/city/stand-ins";
 import type { Beleg } from "@/lib/city/starter-evidence";
 import type { WissenPlace } from "@/lib/city/wissen-read";
 import type { DesignStatus } from "./design-layer";
-import { settle } from "./scene-client";
+import { settle } from "./settle";
 import type { CityWalkHandle } from "./scene-client";
 import { useSceneStatus } from "./scene-status";
 import { setShownPlaces, useShownPlaces } from "./shown-places";

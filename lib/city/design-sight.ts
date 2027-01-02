@@ -11,7 +11,6 @@
  */
 
 import type { SitePoint } from "./ask-view";
-import { whole } from "./card-lines";
 import { clamp } from "./math";
 
 export interface SightTarget {
@@ -96,7 +95,7 @@ export interface SightView {
 }
 
 /** How far apart two eyes are still one standpoint (m). */
-export const SAME_EYE_M = 0.5;
+const SAME_EYE_M = 0.5;
 
 export const sameEye = (a: SitePoint, b: SitePoint): boolean =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) <= SAME_EYE_M;
@@ -284,65 +283,4 @@ export function sightLines(
     withDesign: past.from,
     lost: past.lost,
   }));
-}
-
-/** Where a landmark begins to be seen, short: "frei", "ab 47 m",
- *  "verdeckt". */
-export function seenFrom(h: number | null): string {
-  if (h === null) {
-    return "verdeckt";
-  }
-  return h < 1 ? "frei" : `ab ${whole.format(h)} m`;
-}
-
-/** What a design does to a landmark that is seen today, short. `loses`:
- *  there is less of it to see. */
-export interface SightWord {
-  loses: boolean;
-  word: string;
-  /** from where it is still seen, where that is not from its foot: "ab
-   *  47 m" */
-  rest: string;
-}
-
-/** What the design at `k` does to a landmark, null where the scene has not
- *  worked that one out. */
-export function sightWord(study: SightStudy, k: number): SightWord | null {
-  const past = study.designs.at(k);
-  if (k < 0 || !past) {
-    return null;
-  }
-  const lost = Math.round(past.lost);
-  if (past.from === null) {
-    return { loses: true, word: "ganz verdeckt", rest: "" };
-  }
-  return lost < 1
-    ? { loses: false, word: "wie heute", rest: "" }
-    : {
-        loses: true,
-        word: `${whole.format(lost)} m verdeckt`,
-        rest: past.from < 1 ? "" : seenFrom(past.from),
-      };
-}
-
-/** The landmark the design at `k` takes the most of, or that it takes
- *  none, in a few words; "" where the scene has not worked it out. */
-export function sightSummary(
-  studies: readonly SightStudy[],
-  k: number
-): string {
-  const seen = studies.filter((s) => s.today !== null);
-  if (k < 0 || studies.some((s) => !s.designs.at(k))) {
-    return "";
-  }
-  const [worst] = seen.toSorted(
-    (a, b) => b.designs[k].lost - a.designs[k].lost
-  );
-  const word = worst ? sightWord(worst, k) : null;
-  if (word?.loses) {
-    return `${worst.name}: ${word.word}`;
-  }
-  return seen.length > 0
-    ? "verdeckt kein Wahrzeichen"
-    : "kein Wahrzeichen zu sehen";
 }

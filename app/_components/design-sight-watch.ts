@@ -9,7 +9,7 @@
  * after.
  */
 import type { SitePoint } from "@/lib/city/ask-view";
-import { sameEye } from "@/lib/city/design-sight";
+import { joinSight, sameEye } from "@/lib/city/design-sight";
 import type { SightPlace, SightView } from "@/lib/city/design-sight";
 import type { DesignSight } from "./design-sight-rays";
 
@@ -51,7 +51,15 @@ export function createSightWatch({
   let from: SitePoint | null = null;
   let dirty = false;
   let wait = 0;
-  let told = false;
+  /** what was reported last, null: nothing stands */
+  let told: SightView | null = null;
+  const tell = (view: SightView | null) => {
+    if (view || told) {
+      // (a phone holds one design: what the others did from here is kept)
+      told = view && joinSight(told, view);
+      report(told);
+    }
+  };
 
   const restart = () => {
     round = null;
@@ -71,9 +79,8 @@ export function createSightWatch({
     dirty = false;
     wait = DIRTY_TICKS;
     round = study(wanted, at);
-    if (!round && told) {
-      told = false;
-      report(null);
+    if (!round) {
+      tell(null);
     }
   };
 
@@ -81,9 +88,8 @@ export function createSightWatch({
     setPlaces: (next) => {
       places = next;
       restart();
-      if (!next && told) {
-        told = false;
-        report(null);
+      if (!next) {
+        tell(null);
       }
     },
     invalidate: () => {
@@ -101,8 +107,7 @@ export function createSightWatch({
       while (round) {
         const step = round.run.next();
         if (step.done && from) {
-          told = true;
-          report({ eye: from, names: round.names, studies: step.value });
+          tell({ eye: from, names: round.names, studies: step.value });
           round = null;
         } else if (now() >= end) {
           return;

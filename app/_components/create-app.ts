@@ -163,6 +163,7 @@ import { createDesignLayer } from "./design-layer";
 import { createDesignSight } from "./design-sight-rays";
 import { createSightWatch } from "./design-sight-watch";
 import type { SightLine, SightPlace, SightView } from "@/lib/city/design-sight";
+import { designOverlook } from "@/lib/city/design-view";
 import type { DesignLayer, DesignStatus } from "./design-layer";
 import { cutsGround, foldedThing, groundKeptUnderDesign } from "./design-site";
 import { graphOf, setGraph } from "./material-slots";
@@ -705,6 +706,8 @@ export type DesignControls = Pick<
   /** the landmarks whose sight lines the scene keeps working out as the
    *  view moves (`onDesignSight`), null: none (design-sight-watch.ts) */
   watchSight: (places: readonly SightPlace[] | null) => void;
+  /** flies where all of the design is in the picture */
+  visit: () => void;
 };
 
 /** An HUD panel over the canvas, in NDC: [x0, y0, x1, y1]. */
@@ -4899,6 +4902,18 @@ async function bootApp(
       sightLines: (places, from = cameraEye()) =>
         designSight.lines(places, from),
       watchSight: sightWatch.setPlaces,
+      visit: () => {
+        const status = design?.status();
+        if (status) {
+          const from = {
+            aspect: camera.aspect,
+            headingDeg: pose.getCameraState().headingDeg,
+          };
+          flyToViewpoint(
+            designOverlook(status.placement, status.size, from, status.name)
+          );
+        }
+      },
       setFamily: (names) => design?.setFamily(names),
       prepare: async (files, kept) =>
         (await design?.prepare(files, kept)) ?? null,
