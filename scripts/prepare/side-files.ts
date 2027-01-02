@@ -45,7 +45,10 @@ function checkedBytes(
 
 /** A raster baked from another side file (`bakedFrom`), published; none
  *  where an optional one's source is absent (its twin goes without it). */
-async function bakedTwin(artifact: TileArtifact): Promise<string | undefined> {
+async function bakedTwin(
+  kind: TileArtifactKind,
+  artifact: TileArtifact
+): Promise<string | undefined> {
   const from = artifact.bakedFrom;
   if (!from) {
     return undefined;
@@ -54,6 +57,7 @@ async function bakedTwin(artifact: TileArtifact): Promise<string | undefined> {
   const src = at(source);
   if (existsSync(src)) {
     return await publishClassRaster(
+      kind,
       artifact.file,
       src,
       from.raster,
@@ -111,13 +115,13 @@ export async function publishSideFiles(): Promise<void> {
         continue;
       }
       if (artifact.bakedFrom) {
-        names[kind] = await bakedTwin(artifact);
+        names[kind] = await bakedTwin(kind, artifact);
         continue;
       }
       const source = sideFileSource(SITE, artifact.file);
       const src = at(source);
       if (existsSync(src) && artifact.file.endsWith(".png")) {
-        names[kind] = await publishPackedRaster(artifact, src);
+        names[kind] = await publishPackedRaster(kind, artifact, src);
       } else if (existsSync(src)) {
         names[kind] = publish(artifact.file, checkedBytes(kind, source, src));
       } else if (artifact.required) {

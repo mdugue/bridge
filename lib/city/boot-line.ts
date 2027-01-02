@@ -41,8 +41,9 @@ export interface BootLine {
 }
 
 /** Whether a download belongs to what the first picture of `tile` needs:
- *  its coarse ground, its far buildings, and any raster of the tile (a
- *  fine level's are asked for only once its glTF is in, which waits). */
+ *  its coarse ground, its far buildings, and any raster of the tile, as a
+ *  pack or a PNG (a fine level's are asked for only once its glTF is in,
+ *  which waits). */
 export function isBootDownload(url: string, tile: string): boolean {
   const name = url.slice(url.lastIndexOf("/") + 1);
   if (!(name.includes(`_${tile}.`) || name.includes(`_${tile}_`))) {
@@ -52,7 +53,7 @@ export function isBootDownload(url: string, tile: string): boolean {
   if (rank === CONTENT_RANK.coarse || rank === CONTENT_RANK.cityFar) {
     return true;
   }
-  return rank === CONTENT_RANK.other && /\.png(?:$|\?)/u.test(name);
+  return rank === CONTENT_RANK.other && /\.(?:png|rpk)(?:$|\?)/u.test(name);
 }
 
 type Later = (run: () => void, ms: number) => () => void;

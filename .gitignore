@@ -49,6 +49,9 @@ next-env.d.ts
 # the compared plates (scripts/plates.ts): renders, base worktrees, reports
 /plates/
 
+# what `bun run measure` read on a machine (scripts/measure.ts): runs, traces
+/measure/
+
 # POC tile data copied from data/ by scripts/prepare-data.ts
 /public/data/
 /public/wasm/

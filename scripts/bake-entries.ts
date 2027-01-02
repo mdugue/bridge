@@ -83,6 +83,19 @@ export const BAKE_ENTRIES = {
     "scripts/pack-raster.ts",
     "lib/city/tile.ts",
   ],
+  /** a packed raster as it travels: a raster pack where that is smaller
+   *  (raster-wire.ts) */
+  rasterWire: [
+    "scripts/prepare/side-bakes.ts",
+    "scripts/raster-wire.ts",
+    "lib/city/raster-pack.ts",
+  ],
+  /** a glb as it travels: the mesh pack (lib/city/mesh-pack.ts) */
+  meshWire: [
+    "scripts/prepare/mesh-wire.ts",
+    "scripts/mesh-pack-write.ts",
+    "lib/city/mesh-pack.ts",
+  ],
   /** a committed raster packed for the wire; the artifact table says how */
   packedRaster: ["scripts/prepare/side-bakes.ts", "scripts/pack-raster.ts"],
   /** the spawn tile's frame (the recenter offset) */
