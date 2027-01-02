@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { gzipSync } from "node:zlib";
-import { browserFigures } from "../lib/city/ledger";
+import { browserFigures, ledgerDiff } from "../lib/city/ledger";
 import { buildTileset } from "../lib/city/tileset";
 import type { BakedTile, TerrainFiles } from "../lib/city/tileset";
 import { codeProduct, LEDGER_PATH, measure, run } from "./ledger";
@@ -415,4 +415,23 @@ test("the phone's contents are in code-unit order, not a locale's", () => {
     "q0.glb.gz",
     "q0_far.glb.gz",
   ]);
+});
+
+const browserLedger = (bytes: number, gzip = 1000, file = "a") => ({
+  browser: {
+    firstLoad: { gzip },
+    phoneLiteSpawnCache: { bytes, contents: { [file]: bytes } },
+  },
+});
+
+test("the phone's cache holds within its slack; the first load is exact", () => {
+  const was = browserLedger(20_000_000);
+  expect(ledgerDiff(was, browserLedger(20_010_000))).toEqual([]);
+  expect(ledgerDiff(was, browserLedger(19_990_000))).toEqual([]);
+  expect(ledgerDiff(was, browserLedger(20_010_001))).toHaveLength(2);
+  expect(ledgerDiff(was, browserLedger(20_000_000, 1001))).toEqual([
+    "browser.firstLoad.gzip: 1000 → 1001",
+  ]);
+  // a content that is new and one that is gone show at any size
+  expect(ledgerDiff(was, browserLedger(20_000_000, 1000, "b"))).toHaveLength(2);
 });

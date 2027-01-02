@@ -124,9 +124,6 @@ test("the first load's JavaScript", async ({ browser }) => {
   await context.close();
 });
 
-// The number moves on 1 January without a change to the code: the street
-// trees' ages are counted from today's year, and a tree that turns
-// STAKED_YEARS (lib/city/tree-age.ts) loses its stakes, 64 bytes each.
 test("a phone's tile cache", async ({ browser }) => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
