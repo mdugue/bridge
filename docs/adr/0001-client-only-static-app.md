@@ -1,7 +1,7 @@
-# ADR 0001: Static where possible — no database, no accounts, nothing kept about a visitor
+# ADR 0001: Static where possible — no database server, no accounts, nothing kept about a visitor
 
 - **Status:** accepted
-- **Date:** 2026-06, rewritten 2026-10
+- **Date:** 2026-06, rewritten 2026-10, 2027-01
 
 ## Context
 
@@ -24,7 +24,9 @@ without CORS, or a model called with a visitor's own key.
 - A **stateless server function or rewrite** is allowed where a source or
   service offers no other way (the reports' forwarding, ADR 0043). It
   stores nothing, logs no content and keeps no secret of a visitor.
-- No database, no accounts, no cookies. The browser keeps only
+- No database server, no accounts, no cookies. A database **file** that a
+  bake writes and a function only reads (ADR 0072) is a static file like the
+  others: it holds the city, never a visitor. The browser keeps only
   conveniences in local storage, each listed on `/datenschutz` (ADR 0043).
 - Sharing a view is a Snapshot JSON (ADR 0018), not a server-side link.
 

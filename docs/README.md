@@ -16,7 +16,7 @@ pages follow.
 
 | You are… | Read |
 |---|---|
-| a **user** or a curious non-developer | the [guide](./guide/README.md) — in English and German: [how it works](./guide/en/how-it-works.md), [where the data comes from](./guide/en/data-sources.md), [from download to browser](./guide/en/data-journey.md), [using the viewer](./guide/en/using-the-viewer.md), [glossary](./guide/en/glossary.md) |
+| a **user** or a curious non-developer | the [guide](./guide/README.md) — in English and German: [how it works](./guide/en/how-it-works.md), [where the data comes from](./guide/en/data-sources.md), [from download to browser](./guide/en/data-journey.md), [using the viewer](./guide/en/using-the-viewer.md), [what the city knows](./guide/en/city-database.md) (the planned database behind *Frag die Stadt*), [glossary](./guide/en/glossary.md) |
 | a **developer** new to the repo | [AGENTS.md](../AGENTS.md) for stack, commands and the hard rules, then [rendering.md](./rendering.md) and [data-pipeline.md](./data-pipeline.md); the architecture's decisions are the [ADRs](./adr/README.md), starting with [0024](./adr/0024-site-streams-as-3d-tiles.md) (the tileset), [0027](./adr/0027-webgpu-renderer-and-tsl.md) (WebGPURenderer, TSL), [0037](./adr/0037-sites-providers-and-per-site-data.md) (cities and the pipeline) and [0010](./adr/0010-opaque-clay-buildings-only.md) (the look) |
 | about to **change a data → feature transformation** | [data-flow.md](./data-flow.md) + [transformations.md](./transformations.md) (and the rule below) |
 | about to **render another place** | [portability.md](./portability.md), the site config ([ADR 0037](./adr/0037-sites-providers-and-per-site-data.md)) and [plan 017](./plans/017-germany-wide-sites.md) |
@@ -34,8 +34,9 @@ pages follow.
 docs/
 ├── README.md              this page
 ├── guide/                 user-facing, EN + DE (no jargon; every term in the glossary)
-│   ├── en/  how-it-works · data-sources · data-journey · using-the-viewer · glossary
-│   └── de/  the same five pages in German
+│   ├── en/  how-it-works · data-sources · sources-by-city · methods · data-journey ·
+│   │        using-the-viewer · answer-quality · city-database · glossary
+│   └── de/  the same pages in German
 ├── rendering.md           how data becomes pixels: scene graph, visual-encoding codebook, light, post, budget, streaming boot
 ├── data-pipeline.md       the Python bakes, the tileset build step, artifact contracts, sizes, provenance, regeneration
 ├── data-flow.md           source → feature provenance diagram + feature table

@@ -13,7 +13,8 @@ memory and first load must not grow (ADR 0047).
 
 ## Decision
 
-1. **The Stadtwissen is baked, not served.** `prepare-data.ts` publishes
+1. **The Stadtwissen is baked, not served.** (ADR 0072 replaces its files
+   for agents with one database file per city; not built yet.) `prepare-data.ts` publishes
    per tile a directory of every root Building that OSM names or
    addresses, that is listed or part of a landmark (gml:id, name,
    address, decoded use and roof, height, storeys, position, footprint

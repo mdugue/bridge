@@ -154,3 +154,8 @@ entscheidet eine Messung, ob *Frag die Stadt* das Modell selbst wählen
 sollte. Im Betrieb zählen die Fehler- und Leistungsberichte seit dem 28.
 Dezember nur, wie die Antworten liefen, nie ihren Inhalt
 ([Datenschutz](/datenschutz#frag-die-stadt)).
+
+Ein erster Satz solcher Fragen besteht für die Datenbank, die *Frag die
+Stadt* künftig fragen soll: 81 Fragen, verglichen mit bekannten Zeilen statt
+durch einen Richter. Was dabei herauskam, steht in
+[Was die Stadt weiß](./city-database.md#funktioniert-das-die-messung).

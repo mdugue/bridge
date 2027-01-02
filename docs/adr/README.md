@@ -12,7 +12,7 @@ how it is built.
 
 | # | Decision |
 |---|---|
-| [0001](./0001-client-only-static-app.md) | Static where possible: no database, no accounts, nothing kept about a visitor; stateless server functions only where a source or service needs one |
+| [0001](./0001-client-only-static-app.md) | Static where possible: no database server, no accounts, nothing kept about a visitor; stateless server functions only where a source or service needs one |
 | [0002](./0002-imperative-threejs-in-a-react-shell.md) | Imperative three.js inside a React shell, not react-three-fiber |
 | [0005](./0005-one-projected-crs-and-a-rotated-world-group.md) | Data stays in its provider's UTM zone, under one recenter offset and a rotated `world` group |
 | [0009](./0009-shadow-recipe.md) | Light, shadows and post: soft PCF redrawn on demand, four concentric rings, a baked horizon for the far field, a fixed lamp pool, DoF dropped while moving, AO never |
@@ -50,12 +50,13 @@ how it is built.
 | [0069](./0069-frag-die-stadt-directs-a-scene.md) | Frag die Stadt directs a scene: framed into the picture the HUD leaves free, shots (mark, facade, overview, view from here), layers' stages, fixed ways on, the course under each question, first questions only with evidence |
 | [0070](./0070-facade-hue-read-from-street-panoramas.md) | A facade's hue and saturation are read from street panoramas where OSM maps no colour; its lightness stays the palette's, baked into the tint |
 | [0071](./0071-the-hand-holds-the-city.md) | The hand holds the city: a drag keeps the point it took, zooming lands and lifts off, a click or tap asks, pointing answers quietly; every button stands in one rail, the panel is closed at the start |
+| [0072](./0072-what-the-city-knows-is-one-database-file.md) | What the city knows is one read-only SQLite file per city, normalised, that a model asks in SQL through one of five tools; gaps travel with the rows, known answers guard the bake (decided, not built yet) |
 
 ## Numbering
 
 Numbers missing from the index belonged to records merged into others;
 they are never reused. A new record takes the next number after the
-highest ever used (0071; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
+highest ever used (0072; 0062 is taken by the tile packs' open PR), checked against main and the open PRs' branches.
 
 ## Format
 

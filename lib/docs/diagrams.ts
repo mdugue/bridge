@@ -102,6 +102,9 @@ export function mermaidThemeVariables(fontFamily: string) {
     activationBkgColor: c.cluster,
     activationBorderColor: c.nodeBorder,
     sequenceNumberColor: c.background,
+    // entity relationship: an entity's attribute rows
+    rowOdd: c.node,
+    rowEven: c.cluster,
   };
 }
 

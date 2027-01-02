@@ -33,7 +33,9 @@ load into the browser.
    carries a code from one table, `lib/city/ask-failure.ts`, whose words
    the card shows; the card turns a coded refusal into a stream error, so
    both reach it alike.
-2. **The prompt and the tools are fixed on the server**
+2. **The prompt and the tools are fixed on the server** (which tools:
+   ADR 0072 decides on five over one database file, not built yet; these
+   are today's)
    (`lib/city/ask-run.ts`, `ask-prompt.ts`, `ask-tools.ts`): one job (this
    city, this viewer; facts from the tools with their source; legends as
    legends; today's date). The Stadtwissen's tools run on the server

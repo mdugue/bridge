@@ -130,6 +130,27 @@ Commons images (P18) are not — per-file attribution. The endpoint answers
 429 after ~30 quick queries: throttle and cache per tile, as
 `fetch_wikidata` does.
 
+### Wikipedia's lists of cultural monuments (read 2027-01-02)
+
+The German Wikipedia keeps the Landesamt für Denkmalpflege's list as 133
+pages for Dresden, one row per monument: name, address, position, dating,
+description, the official id. 10 208 rows, **5 187 inside the site** (4 769
+houses, 378 objects, 40 ensembles). Matched by street and number, then by
+position (12 m, houses only), they give **4 982 of 32 865 houses a building
+year**, against 294 from OSM and Wikidata together; 2 402 of the 4 889 years
+taken from them are *around*. **The dating names what it dates** in brackets:
+*um 1415 (Statue)*, *bezeichnet 1897 (Wetterfahne)*, *1731 (Allee)*. Read
+without the brackets, 55 houses took the year of an artwork, a fitting or a
+garden. Where the sources differ by more than five
+years (28 houses) the list was usually the better one. 94 houses flagged as
+listed have no row.
+
+The pages answer 429 after a few requests. The dump does not: the category's
+page names, the dump's index and 111 byte ranges (15 MB) of
+`dewiki-…-multistream` are enough. The text is CC BY-SA 4.0: credit, a link
+and the same licence for what is passed on. Picked up by
+[plan 097](./plans/097-city-database.md).
+
 ### GeoSN products
 
 | Information | Status | Idea |
