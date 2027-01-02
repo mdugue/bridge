@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { stagesDoneLabel, streamingTitle } from "@/lib/city/load-stages";
 import type { LoadStageState } from "@/lib/city/load-stages";
 import { HUD_GLASS } from "./hud-glass";
+import { useLate } from "./use-late";
 
 /**
  * "Erster Frame" — the loading screen at pill size, pinned to the top of the
@@ -85,19 +86,7 @@ const Segment = ({ stage }: { stage: LoadStageState }) => {
 const HINT_DELAY_MS = 1200;
 
 const StreamingHint = ({ busy }: { busy: boolean }) => {
-  // True once the current busy spell has lasted HINT_DELAY_MS; reset when
-  // it ends, so the next one waits again.
-  const [late, setLate] = useState(false);
-  useEffect(() => {
-    const timer = busy
-      ? setTimeout(() => setLate(true), HINT_DELAY_MS)
-      : undefined;
-    return () => {
-      clearTimeout(timer);
-      setLate(false);
-    };
-  }, [busy]);
-  const shown = busy && late;
+  const shown = useLate(busy, HINT_DELAY_MS);
   return (
     <div
       aria-hidden

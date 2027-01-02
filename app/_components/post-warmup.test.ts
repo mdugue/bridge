@@ -9,7 +9,7 @@ import {
   WARM_MOVING_GAP_MS,
 } from "./post-warmup";
 
-test("the passes build one at a time, after the load screen, frames apart", () => {
+test("the passes build one at a time, after the load screen, frames apart", async () => {
   let now = 0;
   // reason: only its identity is read
   const pixel = {} as RenderTarget;
@@ -75,4 +75,19 @@ test("the passes build one at a time, after the load screen, frames apart", () =
   expect(drawn).toHaveLength(4);
   frames(1, WARM_MOVING_GAP_MS, true);
   expect(drawn).toHaveLength(5);
+  // who waits for the last one is not held up by a walk
+  warm.push(pass("style"), pass("its swap"));
+  let through = false;
+  const waited = (async () => {
+    await warm.finished();
+    through = true;
+  })();
+  frames(1, WARM_GAP_MS, true);
+  await Promise.resolve();
+  expect(through).toBe(false);
+  frames(1, WARM_GAP_MS, true);
+  await waited;
+  expect(drawn).toHaveLength(7);
+  // and with none left there is nothing to wait for
+  await warm.finished();
 });

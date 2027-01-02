@@ -61,7 +61,11 @@ import { LOOK_DEFAULTS } from "@/lib/city/look-controls";
 import type { LookValues } from "@/lib/city/look-controls";
 import { NAMEPLATE_TYPES } from "@/lib/city/nameplate-type";
 import { RENDER_STYLE_BY_ID } from "@/lib/city/render-style";
-import type { PaperKind, RenderStyleDef } from "@/lib/city/render-style";
+import type {
+  PaperKind,
+  RenderStyle,
+  RenderStyleDef,
+} from "@/lib/city/render-style";
 import {
   betweenCompiles,
   compileInLanes,
@@ -94,6 +98,7 @@ import { createStylize } from "./stylize-effect";
 import type { SunShadowMap } from "./stylize-effect";
 import { createLoadVeil } from "./load-veil";
 import type { LoadVeil } from "./load-veil";
+import { createPostPass } from "./post-pass";
 import { createWarmUp } from "./post-warmup";
 import type { WarmStep } from "./post-warmup";
 import type { ViewLens } from "./view-lens";
@@ -314,7 +319,8 @@ export interface PostStack {
    * per kind of camera, so Modell's parallel camera would otherwise build
    * every material in sight inside its first frames. One stand-in per
    * pipeline (as the Ausschnitt's hold), the swaps' one drawable per build
-   * where Papier is wanted or on, and the outline's mask.
+   * where a style with one shows or is being prepared, and the outline's
+   * mask.
    */
   warmView: (view: Camera) => Promise<void>;
   /** Landing tiles compile for `view` no longer (Modell was left). */
@@ -330,19 +336,28 @@ export interface PostStack {
    */
   sceneChanged: () => void;
   /**
-   * Prepares every picture style off the frames that show it — the style
-   * dressing and the Papier programs of the scene's objects compiled
-   * ahead, the style pipelines built one per frame — so the first switch
-   * to a style does not stall. Idempotent; create-app calls it once the
-   * scene has loaded and the browser is idle. On a phone (scene-profile.ts
-   * `PostProfile.warmStyles`) only the outline's programs: a style builds
-   * on the first frame that shows it there.
+   * Builds what the picture style `id` draws with and the scene does not
+   * have yet, off the frames: its passes, its scene dressing, and the
+   * swap's programs of every material and layout in the scene — while the
+   * frames go on in the style that shows. Resolves when `applyLook` can
+   * switch without building; tiles that land meanwhile compile for both.
    */
-  warmStyles: () => Promise<void>;
+  prepareStyle: (id: RenderStyle, run: StyleRun) => Promise<void>;
+  /** Builds the outline's programs (and the overlay's) ahead of the first
+   *  question; idempotent. */
+  warmOutline: () => Promise<void>;
   /** The first picture is up: the contact shadows, the antialiasing and
    *  the lens build now, a few frames apart, and join the picture as they do.
    *  Until then the pastel frame is the scene alone. */
   startEffects: () => void;
+}
+
+/** One preparation of a style (`PostStack.prepareStyle`). */
+export interface StyleRun {
+  /** aborted: another style is wanted, the rest need not be built */
+  signal: AbortSignal;
+  /** how much of it is built, 0…1 */
+  onProgress: (share: number) => void;
 }
 
 /** Something drawn onto the canvas after the frame (`setOverlay`). */
@@ -499,14 +514,13 @@ function antialiasingOf(
 
 // The swaps' own materials: Strich wears Papier's card, so its programs
 // are Papier's.
-const SWAP_KINDS = ["paper", "figure", "ink"] as const;
-type SwapKind = (typeof SWAP_KINDS)[number];
+type SwapKind = Exclude<PaperKind, "line">;
 const swapOf = (kind: PaperKind): SwapKind =>
   kind === "line" ? "paper" : kind;
 
 /** What draws before the antialiasing, where, and what that then reads. */
 interface Pre {
-  pipeline: RenderPipeline;
+  pipeline: Pick<RenderPipeline, "dispose" | "render">;
   /**
    * `beforeAa`, or under SMAA for the lens blur one pixel: the blur
    * composites the frame into a target of its own, which SMAA reads where
@@ -753,7 +767,7 @@ export function createPostStack(
     return p;
   };
   const preOf = (
-    pipeline: RenderPipeline,
+    pipeline: Pre["pipeline"],
     into = beforeAa,
     reads = into.texture
   ): Pre => ({ pipeline, into, reads });
@@ -789,10 +803,16 @@ export function createPostStack(
           )
         : null,
   };
+  const styledPass = (input: V4, name: string) =>
+    createPostPass(renderer, stylize.node(input), name);
+  const styledPasses = {
+    dof: lensBlur && styledPass(lensBlur.focused, "styled-dof"),
+    plain: styledPass(lit, "styled"),
+  };
   const styled = {
-    dof: lensBlur && preOf(pipelineOf(stylize.node(lensBlur.focused))),
+    dof: styledPasses.dof && preOf(styledPasses.dof),
     model: null,
-    plain: preOf(pipelineOf(stylize.node(lit))),
+    plain: preOf(styledPasses.plain),
   };
 
   // Three independent layers gate the lens blur, and only the choice below
@@ -804,7 +824,8 @@ export function createPostStack(
   // The first pictures draw without the effects (`finished.bare`): from
   // `startEffects` on the steps of `warmUp` build them, and each joins the
   // picture once its programs are there.
-  const built = { finish: false, lens: false, motion: false };
+  // (`styled`: a phone's last pass over a style's frame, asked for)
+  const built = { finish: false, lens: false, motion: false, styled: false };
   /** The scene into its target; `after` undoes the frame's dressing. */
   const drawScene = (view: Camera, after: () => void) => {
     try {
@@ -937,7 +958,7 @@ export function createPostStack(
   // the style and the view draw a lens (motion aside)
   const lensWanted = () => lensBlur !== null && style.allowDof && !model;
   // ...and may draw it now: standing still, its program built (a graphic
-  // style's builds with its first frame, as the style does)
+  // style's is before the style shows: `prepareStyle`)
   const lensDrawn = () =>
     lensWanted() && !regressed && (built.lens || style.shaderMode > 0);
   const focusTarget = (view: Camera) => {
@@ -1341,23 +1362,31 @@ export function createPostStack(
     viewAnchors.set(view, a);
     return a;
   };
-  // Papier's programs are made once the styles are warmed (where the
-  // profile's `warmPaper` allows) or while Papier is on; otherwise a tile
-  // compiles for the scene's own look only.
-  let paperWanted = false;
+  // the style being prepared beside the one that shows (`prepareStyle`)
+  let coming: { style: RenderStyleDef } | null = null;
+  /** The swaps the frames draw with, now and next: none compiles for the
+   *  scene's own look only. */
+  const swapsWanted = () =>
+    new Set(
+      [style, coming?.style].flatMap((s) =>
+        s?.paperScene ? [swapOf(s.paperScene)] : []
+      )
+    );
   /**
    * The builds of `roots` for every view (or `only`): its own — the
    * walk/fly camera's are made drawable by drawable, which also uploads
    * them; another camera's are anchored from every drawable, as the
    * anchors key a pipeline (the buffers' strides and offsets too) — and
-   * the swaps', where Papier is wanted or on, one drawable per build (the
-   * override's build is keyed by the source's material and layout).
+   * the swaps' (`swapsWanted`), one drawable per build (the override's
+   * build is keyed by the source's material and layout).
    */
   const compileBuilds = async (roots: Object3D[], only?: Camera) => {
-    let representatives: Drawable[] | null = null;
+    const kinds = swapsWanted();
     // the representatives outlive one walk (every kind, every view): a
     // tile that leaves between two walks is heard too, not only during one
-    let unwatch: (() => void) | null = null;
+    const representatives: Drawable[] =
+      kinds.size > 0 ? compileRepresentatives(roots) : [];
+    const unwatch = watchGone(representatives);
     try {
       // a copy: a view asked for or let go meanwhile does not shift the walk
       for (const view of only ? [only] : [...views]) {
@@ -1368,34 +1397,24 @@ export function createPostStack(
         if (view !== camera) {
           await anchorsOf(view).anchorAll(present(roots));
         }
-        const kind = style.paperScene;
-        if (!(paperWanted || kind)) {
-          continue;
-        }
-        if (!representatives) {
-          representatives = compileRepresentatives(roots);
-          unwatch = watchGone(representatives);
-        }
-        for (const k of paperWanted || !kind ? SWAP_KINDS : [swapOf(kind)]) {
-          if (!views.includes(view)) {
-            break;
-          }
+        for (const kind of kinds) {
           await compileAll(
             representatives,
-            compileSwap(k, view),
-            swapRecordsOf(view)[k]
+            compileSwap(kind, view),
+            swapRecordsOf(view)[kind]
           );
         }
       }
     } finally {
-      unwatch?.();
+      unwatch();
     }
   };
 
   const compileAll = async (
     list: Drawable[],
     step: (drawable: Drawable) => Promise<void>,
-    done: WeakMap<Drawable, Compiling>
+    done: WeakMap<Drawable, Compiling>,
+    signal?: AbortSignal
   ) => {
     const unwatch = watchGone(list);
     // One at a time per lane: a drawable whose tile left meanwhile is
@@ -1404,7 +1423,7 @@ export function createPostStack(
     try {
       await compileInLanes(list, step, done, {
         lanes: Math.max(COMPILE_LANES, profile.compileWidth),
-        skip: left,
+        skip: (d) => signal?.aborted === true || left(d),
       });
     } finally {
       unwatch();
@@ -1413,41 +1432,86 @@ export function createPostStack(
 
   /** a size asked for, waiting for the compile in flight (`setSize`) */
   let sizeAsked = false;
-  let stylesWarm: Promise<void> | null = null;
+  let outlineWarm: Promise<void> | null = null;
   const warmOnce = async () => {
     try {
       await outline.compile(renderer, camera);
-      try {
-        await overlay?.compile(renderer, camera);
-      } catch {
-        // the plate's programs build in its first frame instead
-      }
-      await warmStyles();
+      await overlay?.compile(renderer, camera);
     } catch {
-      // a failed warm-up costs the styles their first frames, no more
+      // a failed warm-up costs the first question its first frame, no more
     }
   };
-  const warmStyles = async () => {
-    // A phone keeps the styles to their first frame: their pipelines, and
-    // the sibling crown sets and lamp cones each would make and compile
-    // for every loaded tile, for a style most never pick.
-    if (profile.warmStyles !== "all") {
+  /** The passes `next` draws with: its lens's only where it has one. */
+  const passesOf = ({ allowDof, shaderMode }: RenderStyleDef) =>
+    shaderMode > 0
+      ? [styledPasses.plain, allowDof ? styledPasses.dof : null].filter(
+          (pass) => pass !== null
+        )
+      : [];
+  /** How many of `list` have not been through their step yet. */
+  const freshIn = (list: Drawable[], done: WeakMap<Drawable, Compiling>) =>
+    list.filter((d) => done.get(d)?.material !== d.material).length;
+  const buildStyle = async (
+    next: RenderStyleDef,
+    { signal, onProgress }: StyleRun
+  ) => {
+    // A style's frame ends in the pastel one's passes (the contact shadows,
+    // the antialiasing, the last pass): theirs first, a few frames apart.
+    // Under FXAA the last pass over `beforeAa` is the styles' alone.
+    if (finished.direct && next.shaderMode > 0 && !built.styled) {
+      built.styled = true;
+      warmUp.push({ pipeline: finished.afterPre, canvas: true });
+    }
+    await warmUp.finished();
+    if (signal.aborted || stackDisposed) {
       return;
     }
-    warmUp.push(...stepsOf(styled.plain), ...stepsOf(styled.dof));
-    // Whatever the styles dress the scene with (their crowns share the
-    // scene crowns' builds; the lamp cones are new), then — where it is
-    // worth it — the Papier programs of every material and layout.
-    const dressed = [
-      ...styleDressing.prepare({ crowns: "comic", lampCones: true }),
-      ...styleDressing.prepare({ crowns: "paper", lampCones: false }),
-    ] as Drawable[];
-    await compileAll(dressed, compileOne, compiled);
-    if (!profile.warmPaper) {
-      return;
+    const passes = passesOf(next);
+    const dressed: Drawable[] = compileRepresentatives(
+      styleDressing.prepare(next)
+    );
+    const walks = [{ list: dressed, step: compileOne, done: compiled }];
+    if (next.paperScene) {
+      const list: Drawable[] = compileRepresentatives([scene]);
+      const kind = swapOf(next.paperScene);
+      for (const view of views) {
+        const step = compileSwap(kind, view);
+        walks.push({ list, step, done: swapRecordsOf(view)[kind] });
+      }
     }
-    paperWanted = true;
-    await compileBuilds([scene]);
+    const total = walks.reduce(
+      (n, { list, done }) => n + freshIn(list, done),
+      passes.length
+    );
+    let made = 0;
+    const counted =
+      <T>(step: (of: T) => Promise<void>) =>
+      async (of: T) => {
+        await step(of);
+        made += 1;
+        onProgress(made / total);
+      };
+    // the walks' drawables, heard from now on: a tile may leave before the
+    // walk that meets its drawable begins
+    const unwatch = watchGone(walks.flatMap(({ list }) => list));
+    try {
+      await Promise.all(
+        passes.map(
+          counted(async (pass) => {
+            await pass.compile(pixel, profile.compileWidth);
+          })
+        )
+      );
+      for (const { list, step, done } of walks) {
+        await compileAll(list, counted(step), done, signal);
+      }
+    } finally {
+      unwatch();
+    }
+    // an Ausschnitt that shows is held for the style's swap as well
+    if (cut && !signal.aborted) {
+      await stack.holdCut(cut.group, [cut.group], cut.view);
+    }
   };
 
   const stack: PostStack = {
@@ -1463,7 +1527,7 @@ export function createPostStack(
         if (cut) {
           await holdAll(cut, [root]);
         }
-        if (views.length > 1 || paperWanted || style.paperScene) {
+        if (views.length > 1 || swapsWanted().size > 0) {
           await compileBuilds([root]);
         }
       } finally {
@@ -1492,9 +1556,10 @@ export function createPostStack(
       return shaders;
     },
     holdCut: async (group, roots, view) => {
-      if (cut?.group !== group || cut.view !== view) {
+      const kind = (coming?.style ?? style).paperScene ?? undefined;
+      if (cut?.group !== group || cut.view !== view || cut.kind !== kind) {
         letGo();
-        cut = newHold(group, view, style.paperScene ?? undefined);
+        cut = newHold(group, view, kind);
       }
       await holdAll(cut, roots);
     },
@@ -1545,11 +1610,20 @@ export function createPostStack(
       }
     },
     releaseCut: letGo,
-    warmStyles: async () => {
-      // the outline's mask and blur programs too, on every tier: the first
-      // question builds nothing
-      stylesWarm ??= warmOnce();
-      await stylesWarm;
+    prepareStyle: async (id, run) => {
+      const mine = { style: RENDER_STYLE_BY_ID[id] };
+      coming = mine;
+      try {
+        await buildStyle(mine.style, run);
+      } finally {
+        if (coming === mine) {
+          coming = null;
+        }
+      }
+    },
+    warmOutline: async () => {
+      outlineWarm ??= warmOnce();
+      await outlineWarm;
     },
     sceneChanged: () => {
       paperScene.sceneChanged();
