@@ -1029,14 +1029,14 @@ smaller than their PNGs. Coded in their own steps (a plane divided by
 the step its values share) they would be 10 to 13 % smaller, 0.9 MB of
 the site (measured on nine tiles); not built.
 
-Dresden's fifteen tiles, published bytes (MB, 2027-01-01: main's form —
+Dresden's fifteen tiles, published bytes (MB, 2027-01-02: main's form —
 the glb gzipped at level 9, the packed PNG — and the pack's):
 
 | Kind | Main | Packed | |
 |---|--:|--:|--:|
 | near buildings (the quarters) | 32.8 | 19.6 | −40 % |
 | far buildings (the quarters) | 20.1 | 10.7 | −47 % |
-| object tables | 5.2 | 4.3 | −18 % |
+| object tables | 5.1 | 4.2 | −19 % |
 | fine terrain | 22.4 | 18.4 | −18 % |
 | coarse terrain | 6.5 | 4.0 | −39 % |
 | edge distances (full and far twin) | 22.5 | 10.6 | −53 % |
@@ -1046,7 +1046,7 @@ the glb gzipped at level 9, the packed PNG — and the pack's):
 | paving (full and far twin) | 8.7 | 6.9 | −21 % |
 | land cover (three sizes) | 4.7 | 4.0 | −14 % |
 | markings, sports, colonies | 4.3 | 3.3 | −24 % |
-| **every tile file** (`published.tiles`) | **142.2** | **96.6** | **−32.1 %** |
+| **every tile file** (`published.tiles`) | **142.0** | **96.5** | **−32.1 %** |
 
 Before the build packed its rasters and stored the normals octahedrally
 (2026-12-30) the same table read 189.4 → 105.1 MB (−44.5 %): the fine

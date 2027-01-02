@@ -60,7 +60,7 @@ bits are a bake's rounding.
 
 ## Consequences
 
-- Dresden's tiles are 96.6 MB where main's are 142.2 (−32.1 %; the near
+- Dresden's tiles are 96.5 MB where main's are 142.0 (−32.1 %; the near
   buildings −40 %, the set a tile costs from afar −31 %, a fine level
   −18 %): `qa/ledger.json`, and per kind in
   [data-pipeline.md](../data-pipeline.md#packs-on-the-wire). When the

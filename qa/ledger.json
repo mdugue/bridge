@@ -5,15 +5,15 @@
   "published": {
     "files": 772,
     "boot": {
-      "bytes": 43832,
+      "bytes": 43830,
       "files": 3
     },
     "tiles": {
-      "bytes": 96569581,
+      "bytes": 96456398,
       "files": 712
     },
     "site": {
-      "bytes": 3498521,
+      "bytes": 3498520,
       "files": 40
     },
     "server": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 9646,
+        "bytes": 9650,
         "files": 1
       },
       "minimap": {
@@ -78,12 +78,12 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13204,
+        "bytes": 13198,
         "files": 1
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2397,
+        "bytes": 2396,
         "files": 1
       },
       "trams": {
@@ -107,21 +107,21 @@
     "far": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 2124810,
+        "bytes": 2114853,
         "files": 14
       },
       "median": {
         "tile": "33410_5654_2_sn",
-        "bytes": 1961485,
+        "bytes": 1953253,
         "files": 14
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 2595284,
+        "bytes": 2581091,
         "files": 14
       },
       "site": {
-        "bytes": 28754063,
+        "bytes": 28640880,
         "files": 208
       }
     },
@@ -254,21 +254,21 @@
     "all": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 7011507,
+        "bytes": 7001550,
         "files": 48
       },
       "median": {
         "tile": "33410_5654_2_sn",
-        "bytes": 6818148,
+        "bytes": 6809916,
         "files": 48
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 8924162,
+        "bytes": 8909969,
         "files": 48
       },
       "site": {
-        "bytes": 96569581,
+        "bytes": 96456398,
         "files": 712
       }
     },
@@ -400,11 +400,11 @@
   },
   "code": {
     "product": {
-      "total": 170942,
+      "total": 170988,
       "app": 70525,
-      "lib": 48014,
+      "lib": 48039,
       "components": 1345,
-      "scripts": 15455,
+      "scripts": 15476,
       "pipeline/bake": 35603
     }
   },
