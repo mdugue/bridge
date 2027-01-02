@@ -11,8 +11,9 @@
  * DOM.
  */
 import type { Knowledge } from "./ask-knowledge";
+import { areaLine } from "./ask-measure";
 import type { CountArea } from "./ask-measure";
-import { RANK_MAX, TRAFFIC_RADIUS } from "./ask-tools";
+import { TRAFFIC_RADIUS } from "./ask-tools";
 import type { TrafficKind } from "./ask-tools";
 import { towardCompass } from "./compass";
 import type {
@@ -20,11 +21,11 @@ import type {
   TrafficFeature,
   TrafficMethod,
 } from "./features";
+import { hourEstimate, TRAFFIC_METHODS } from "./inquiry-traffic";
 import * as PMath from "./portable-math";
 import type { Point2 } from "./polyline";
 import { segmentDistance2 } from "./small-buildings";
 import { foldName } from "./stadtwissen";
-import { tileArtifacts } from "./tile";
 import { trafficFactor } from "./traffic-hours";
 import {
   DAY_SECONDS,
@@ -34,8 +35,6 @@ import {
   previousDayKind,
   runningTrams,
   secondsOfDay,
-  TRAM_STOPS_FILE,
-  TRAM_TIMETABLE_FILE,
 } from "./tram-timetable";
 import type {
   MeasuredPattern,
@@ -43,20 +42,6 @@ import type {
   TramTimetable,
 } from "./tram-timetable";
 import type { TramStopsFile } from "./tram-stops-file";
-
-/** The published files the tool reads for a site's tiles, by their names
- *  before hashing: what scripts/prepare-sites.ts copies for the server. */
-export function trafficFiles(tiles: readonly string[]): {
-  roads: string[];
-  tramStops: string;
-  trams: string;
-} {
-  return {
-    roads: tiles.map((t) => tileArtifacts(t).traffic.file),
-    tramStops: TRAM_STOPS_FILE,
-    trams: TRAM_TIMETABLE_FILE,
-  };
-}
 
 /** A tile's counted sections as the build publishes them, with whom to
  *  credit. */
@@ -87,7 +72,6 @@ interface TramStop {
 }
 
 interface Trams {
-  credit: string;
   /** per profile, where its trips end */
   ends: string[];
   patterns: MeasuredPattern[];
@@ -108,32 +92,26 @@ export interface TrafficKnowledge {
 }
 
 /** A platform at a stop's end: "Hauptbahnhof (Steig A)", "Hauptbahnhof,
- *  Westseite (St.F)". */
-const PLATFORM = /\s*\((?:Steig|St\.)\s*[^()]*\)$/u;
+ *  Westseite (St.F)", "Meusdorf (B)". */
+const PLATFORM = /\s*\((?:(?:Steig|St\.)\s*[^()]*|\p{Lu})\)$/u;
 
-/** The stops' names as an answer says them: without the platform, and
- *  without the town the feed writes before most of them ("Dresden
- *  Postplatz"; "DD Betriebshof …" where the name is long). */
-function spoken(names: readonly string[]): string[] {
-  const firsts = new Map<string, number>();
-  for (const name of names) {
-    const first = name.split(" ")[0];
-    firsts.set(first, (firsts.get(first) ?? 0) + 1);
-  }
-  const town = [...firsts].find(([, n]) => n > names.length / 2)?.[0];
-  return names.map((full) => {
-    const name = full.replace(PLATFORM, "");
-    if (town === undefined) {
-      return name;
-    }
-    const [first, ...rest] = name.replace(`, ${town}`, "").split(" ");
-    const cut = first === town || /^\p{Lu}{2}$/u.test(first);
-    return (cut && rest.length > 0 ? rest : [first, ...rest]).join(" ");
-  });
+/** A stop's name as an answer says it: without the platform, and without
+ *  the town the feed writes round it ("Dresden Postplatz", "DD Betriebshof
+ *  …" where the name is long, "Leipzig, Meusdorf"). */
+function spoken(full: string, site: string): string {
+  const town = (word: string) => foldName(word) === site;
+  return full
+    .replace(PLATFORM, "")
+    .replace(/^(?<first>[^\s,]+),? (?=\S)/u, (cut, first: string) =>
+      town(first) || (first === "DD" && site === "dresden") ? "" : cut
+    )
+    .replace(/, (?<last>[^\s,]+)$/u, (cut, last: string) =>
+      town(last) ? "" : cut
+    );
 }
 
-function tramsOf(tt: TramTimetable, names: TramStopsFile): Trams {
-  const called = spoken(names.stops);
+function tramsOf(tt: TramTimetable, names: TramStopsFile, site: string): Trams {
+  const called = names.stops.map((name) => spoken(name, site));
   const patterns = tt.patterns.map(measurePattern);
   const stopNames = names.patterns.map((stops) => stops.map((i) => called[i]));
   const byName = new Map<string, TramStop>();
@@ -148,7 +126,6 @@ function tramsOf(tt: TramTimetable, names: TramStopsFile): Trams {
     }
   }
   return {
-    credit: tt.attribution,
     ends: names.towards.map((i) => called[i]),
     patterns,
     stopNames,
@@ -162,16 +139,9 @@ function tramsOf(tt: TramTimetable, names: TramStopsFile): Trams {
 function heavyShare(
   p: NonNullable<TrafficFeature["properties"]>
 ): number | undefined {
-  const counted = [
-    { n: p.f, share: p.hf },
-    { n: p.b, share: p.hb },
-  ].flatMap(({ n, share }) =>
-    n === undefined || share === undefined ? [] : [{ n, share }]
-  );
-  const all = counted.reduce((sum, d) => sum + d.n, 0);
-  return all > 0
-    ? counted.reduce((sum, d) => sum + d.n * d.share, 0) / all
-    : undefined;
+  const f = p.hf === undefined ? 0 : (p.f ?? 0);
+  const b = p.hb === undefined ? 0 : (p.b ?? 0);
+  return f + b > 0 ? (f * (p.hf ?? 0) + b * (p.hb ?? 0)) / (f + b) : undefined;
 }
 
 /** The tool's knowledge from a site's published files; the timetable
@@ -205,7 +175,7 @@ export function trafficOf(files: {
     ),
     ...(credit ? { roadsCredit: credit } : {}),
     ...(files.trams && files.tramStops
-      ? { trams: tramsOf(files.trams, files.tramStops) }
+      ? { trams: tramsOf(files.trams, files.tramStops, files.site) }
       : {}),
   };
 }
@@ -229,7 +199,7 @@ type Result = Record<string, unknown>;
 const WEEKDAY = new Intl.DateTimeFormat("de-DE", { weekday: "long" });
 
 const clock = (seconds: number) => {
-  const m = Math.floor((((seconds / 60) % 1440) + 1440) % 1440);
+  const m = Math.floor(seconds / 60) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 };
 
@@ -243,7 +213,7 @@ const sourceOf = (credit: string) =>
 
 /** The traffic's rows for `quellen`. */
 export function trafficSources(t: TrafficKnowledge): Record<string, string>[] {
-  return [t.roadsCredit, t.trams?.credit].flatMap((credit) =>
+  return [t.roadsCredit, t.trams?.tt.attribution].flatMap((credit) =>
     credit ? [{ quelle: sourceOf(credit), vermerk: credit }] : []
   );
 }
@@ -253,23 +223,19 @@ export function trafficSources(t: TrafficKnowledge): Record<string, string>[] {
 const askedLines = (ask: TrafficAsk, everywhere: boolean): Result => ({
   was: ask.kind,
   ...(ask.name ? { name_gesucht: ask.name } : {}),
-  ...(ask.area
+  ...(ask.area && everywhere
     ? {
-        mitte: { x: Math.round(ask.area.x), y: Math.round(ask.area.y) },
-        ...(everywhere
-          ? { gesucht_in: "das ganze Stadtmodell" }
-          : { umkreis_m: ask.area.r }),
+        mitte: areaLine(ask.area).mitte,
+        gesucht_in: "das ganze Stadtmodell",
       }
-    : { gebiet: "das ganze Stadtmodell (nicht die ganze Stadt)" }),
-  szenenzeit: `${WEEKDAY.format(ask.at)}, ${clock(secondsOfDay(ask.at))} Uhr`,
+    : areaLine(ask.area)),
+  zeit: `${WEEKDAY.format(ask.at)}, ${clock(secondsOfDay(ask.at))} Uhr`,
 });
-
-const shown = (count: number) =>
-  Math.min(Math.max(Math.round(count), 1), RANK_MAX);
 
 /** The feed's and the register's short forms, folded. */
 const SHORT: Record<string, string> = {
   bf: "bahnhof",
+  hbf: "hauptbahnhof",
   krhs: "krankenhaus",
   pl: "platz",
   sankt: "st",
@@ -297,14 +263,6 @@ function named(name: string, query: string, site: string): boolean {
 }
 
 // --- motor traffic ------------------------------------------------------------
-
-const METHODS: Record<TrafficMethod, string> = {
-  census: "Straßenverkehrszählung, Tagesmittel des Jahres",
-  detector: "Infrarotdetektor, Jahresmittel",
-  estimate: "Schätzwert des Amts",
-  loop: "Dauerzählstelle, Jahresmittel",
-  man: "von Hand gezählt, auf den mittleren Tag hochgerechnet",
-};
 
 /** How far an address may stand from a nameless section to name its
  *  street (m). */
@@ -377,37 +335,19 @@ function streetsOf(k: Knowledge, t: TrafficKnowledge): Street[] {
   return all;
 }
 
-/** One entry per street: its busiest section, the busiest street first. */
-function busiest(sections: readonly Street[]): Street[] {
-  const byName = new Map<string, Street>();
+/** One entry per street: its first section in the order given. */
+function onePerStreet(sections: readonly Street[]): Street[] {
+  const byKey = new Map<string, Street>();
   for (const s of sections) {
-    const had = byName.get(s.key);
-    if (!had || s.day > had.day) {
-      byName.set(s.key, s);
+    if (!byKey.has(s.key)) {
+      byKey.set(s.key, s);
     }
   }
-  return [...byName.values()].sort((a, b) => b.day - a.day);
+  return [...byKey.values()];
 }
 
 /** How many streets beyond the radius an empty one is answered with. */
 const BEYOND = 3;
-
-/** The streets nearest the middle, each by its nearest section. */
-function nearestStreets(sections: readonly Street[]): Street[] {
-  const byName = new Map<string, Street>();
-  for (const s of sections.toSorted((a, b) => (a.d ?? 0) - (b.d ?? 0))) {
-    if (!byName.has(s.key)) {
-      byName.set(s.key, s);
-    }
-  }
-  return [...byName.values()].slice(0, BEYOND);
-}
-
-/** A count to the two places its estimate is good for. */
-function roughly(n: number): number {
-  const unit = PMath.pow(10, Math.max(Math.floor(PMath.log10(n || 1)) - 1, 0));
-  return Math.round(n / unit) * unit;
-}
 
 const streetOut = (s: Street, { at, today }: TrafficAsk): Result => ({
   name: s.label,
@@ -418,7 +358,7 @@ const streetOut = (s: Street, { at, today }: TrafficAsk): Result => ({
   ...(s.oneWay
     ? { richtungen: "nur eine gezählt (Einbahnstraße oder einseitige Zählung)" }
     : {}),
-  kfz_in_der_stunde_geschaetzt: roughly((s.day / 24) * trafficFactor(at)),
+  kfz_in_der_stunde_geschaetzt: hourEstimate(s.day, trafficFactor(at)),
   ...(s.heavy === undefined
     ? {}
     : { schwerverkehr_prozent: Math.round(s.heavy * 100) }),
@@ -426,8 +366,8 @@ const streetOut = (s: Street, { at, today }: TrafficAsk): Result => ({
   ...(s.year === undefined || s.year > today.getFullYear()
     ? {}
     : { zaehljahr: s.year }),
-  ...(s.method ? { zaehlweise: METHODS[s.method] } : {}),
-  ...(s.d === undefined ? {} : { abstand_m: Math.round(s.d) }),
+  ...(s.method ? { zaehlweise: TRAFFIC_METHODS[s.method] } : {}),
+  ...(s.d === undefined ? {} : { abstand: Math.round(s.d) }),
   x: Math.round(s.x),
   y: Math.round(s.y),
 });
@@ -448,7 +388,7 @@ function roadTraffic(
   const within = placed.filter(
     (s) => name !== undefined || !area || (s.d ?? 0) <= area.r
   );
-  const streets = busiest(within);
+  const streets = onePerStreet(within.toSorted((a, b) => b.day - a.day));
   const common = {
     ...askedLines(ask, name !== undefined),
     strassen_gezaehlt: streets.length,
@@ -457,7 +397,9 @@ function roadTraffic(
       "Je Straße ihr stärkster gezählter Abschnitt, beide Richtungen zusammen, wo nicht anders gesagt. Die Stunde ist geschätzt: Tagesmenge mal typischer Tagesgang zur Szenenzeit, keine Messung von jetzt. Nicht jede Straße ist gezählt.",
   };
   if (streets.length === 0) {
-    const nearest = nearestStreets(placed);
+    const nearest = onePerStreet(
+      placed.toSorted((a, b) => (a.d ?? 0) - (b.d ?? 0))
+    ).slice(0, BEYOND);
     return {
       ...common,
       strassen: [],
@@ -469,7 +411,7 @@ function roadTraffic(
   return {
     ...common,
     strassen: streets
-      .slice(0, shown(ask.count))
+      .slice(0, ask.count)
       .map((s, i) => ({ platz: i + 1, ...streetOut(s, ask) })),
   };
 }
@@ -503,6 +445,14 @@ function daysAround(at: Date): { kind: TramDayKind; seconds: number }[] {
 const onwardFrom = (names: readonly string[], i: number) =>
   names.find((name, j) => j > i && name !== names[i]);
 
+/** A pattern's line. */
+const lineOf = (t: Trams, pattern: number) =>
+  t.tt.routes[t.tt.patterns[pattern].route] ?? "";
+
+/** Whether a line is among those asked for; none asked, every one. */
+const runs = (lines: readonly string[] | undefined, line: string) =>
+  !lines || lines.includes(line);
+
 interface Departure {
   in_min: number;
   linie: string;
@@ -520,13 +470,11 @@ function departures(
   lines: readonly string[] | undefined
 ): Departure[] {
   const calls = new Map<number, number[]>();
-  const lineOf = (pattern: number) =>
-    t.tt.routes[t.tt.patterns[pattern].route] ?? "";
   // of two platforms in turn a trip leaves for good from the second
   const leaving = stop.calls.filter(
     (c) =>
       t.stopNames[c.pattern][c.stop + 1] !== stop.name &&
-      (!lines || lines.includes(lineOf(c.pattern)))
+      runs(lines, lineOf(t, c.pattern))
   );
   for (const { pattern, stop: i } of leaving) {
     calls.set(pattern, [...(calls.get(pattern) ?? []), i]);
@@ -536,7 +484,7 @@ function departures(
     for (const [profile, start] of t.tt.days[kind]?.trips ?? []) {
       const { pattern, t: times } = t.tt.profiles[profile];
       const ziel = t.ends[profile];
-      const linie = lineOf(pattern);
+      const linie = lineOf(t, pattern);
       if (ziel === stop.name) {
         continue;
       }
@@ -594,7 +542,7 @@ function trams(
     previousDayKind(at),
     secondsOfDay(at)
   )
-    .filter((r) => lines === undefined || lines.includes(r.route))
+    .filter((r) => runs(lines, r.route))
     .map((r) => {
       const p = t.patterns[r.pattern];
       const place = pointAlong(p, r.head);
@@ -651,10 +599,7 @@ function tramTraffic(
     .filter(
       (s) =>
         (!byName || named(s.name, wanted, site)) &&
-        (lines === undefined ||
-          s.calls.some((c) =>
-            lines.includes(t.tt.routes[t.tt.patterns[c.pattern].route])
-          ))
+        s.calls.some((c) => runs(lines, lineOf(t, c.pattern)))
     )
     .map((s) => placedStop(s, ask.area))
     .sort((a, b) => a.d - b.d || a.stop.name.localeCompare(b.stop.name, "de"));
@@ -664,10 +609,9 @@ function tramTraffic(
     };
   }
   // a stop asked by name is the middle then
-  const area =
-    byName && served[0]
-      ? { r: ask.area?.r ?? TRAFFIC_RADIUS, x: served[0].x, y: served[0].y }
-      : ask.area;
+  const area = byName
+    ? { r: ask.area?.r ?? TRAFFIC_RADIUS, x: served[0].x, y: served[0].y }
+    : ask.area;
   const running = trams(t, { ...ask, area }, lines);
   const within = running.filter(
     (r) => !area || lines !== undefined || r.d <= area.r
@@ -684,15 +628,15 @@ function tramTraffic(
   return {
     ...askedLines({ ...ask, area }, lines !== undefined),
     bahnen_unterwegs: within.length,
-    bahnen: within.slice(0, shown(ask.count)).map(({ d, out }) => ({
+    bahnen: within.slice(0, ask.count).map(({ d, out }) => ({
       ...out,
-      ...(area ? { abstand_m: Math.round(d) } : {}),
+      ...(area ? { abstand: Math.round(d) } : {}),
     })),
     ...(area
       ? {
           haltestellen: stops.map(({ d, stop, x, y }) => ({
             name: stop.name,
-            abstand_m: Math.round(d),
+            abstand: Math.round(d),
             x: Math.round(x),
             y: Math.round(y),
             abfahrten: departures(t, stop, ask.at, lines),
@@ -702,7 +646,7 @@ function tramTraffic(
             : {}),
         }
       : {}),
-    quelle: sourceOf(t.credit),
+    quelle: sourceOf(t.tt.attribution),
     hinweis: TRAM_NOTE,
   };
 }

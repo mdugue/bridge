@@ -142,7 +142,6 @@ const NOT_FACTS = new Set([
   "abstand",
   "umkreis_m",
   "zeit",
-  "uhr",
   "platz",
   "blick_grad",
   "neigung_grad",

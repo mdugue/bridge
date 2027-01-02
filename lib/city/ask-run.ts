@@ -69,7 +69,7 @@ import { operateAnswer, parseSurfaces, surfaceText } from "./ask-surface";
 import type { Surface } from "./ask-surface";
 import { verifyAskToken } from "./ask-token";
 import { trafficIn, trafficSources } from "./ask-traffic";
-import { cityStamp, wallClock } from "./city-clock";
+import { cityStamp, instantAt, wallClock } from "./city-clock";
 import { timeProblem } from "./scene-clock";
 import {
   BROWSER_TOOLS,
@@ -89,7 +89,6 @@ import {
   showTool,
   sourcesTool,
   suggestTool,
-  TRAFFIC_RADIUS,
   trafficTool,
 } from "./ask-tools";
 
@@ -101,8 +100,7 @@ type ToolSite = Pick<AskPromptSite, "holds" | "layers">;
  *  yet. */
 function countArea(
   ask: { ganze_stadt?: boolean; radius?: number; x?: number; y?: number },
-  visitor: AskVisitor | null,
-  radius = COUNT_RADIUS
+  visitor: AskVisitor | null
 ): CountArea | string {
   if (ask.ganze_stadt) {
     return null;
@@ -115,7 +113,7 @@ function countArea(
     return "Wo der Besucher steht, ist nicht bekannt (die Szene lädt noch): nenne x und y oder ganze_stadt.";
   }
   const r = Math.min(
-    Math.max(ask.radius ?? radius, COUNT_RADIUS_MIN),
+    Math.max(ask.radius ?? COUNT_RADIUS, COUNT_RADIUS_MIN),
     ASK_LIMITS.countRadius
   );
   return { x: at.x, y: at.y, r };
@@ -161,22 +159,22 @@ function trafficNow(k: Knowledge, visitor: AskVisitor | null, today: Date) {
     if (problem) {
       return { fehler: problem };
     }
-    const now = cityStamp(today);
-    const [day, time] = (
-      visitor?.uhr && wallClock(visitor.uhr) ? visitor.uhr : now
-    ).split("T");
-    const asked = uhrzeit === "24:00" ? "23:59" : uhrzeit;
-    const at = wallClock(`${datum ?? day}T${asked ?? time}`);
+    const [day, time] =
+      visitor?.uhr && wallClock(visitor.uhr) ? visitor.uhr.split("T") : [];
+    const then = instantAt(today, {
+      datum: datum ?? day,
+      uhrzeit: uhrzeit ?? time,
+    });
     // a name finds its street or line from anywhere: it needs no middle
-    const found = countArea(ask, visitor, TRAFFIC_RADIUS);
+    const found = countArea(ask, visitor);
     const area = typeof found === "string" && ask.name ? null : found;
-    if (typeof area === "string" || !at) {
-      return { fehler: area ?? "Diese Zeit gibt es nicht." };
+    if (typeof area === "string") {
+      return { fehler: area };
     }
     return trafficIn(k, {
       kind: ask.was,
       area,
-      at,
+      at: wallClock(cityStamp(then)) ?? then,
       count: ask.anzahl ?? RANK_SHOWN,
       name: ask.name,
       today,

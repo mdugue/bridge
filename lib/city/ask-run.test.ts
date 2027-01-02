@@ -413,6 +413,7 @@ describe("runAsk", () => {
       .map((c) => String(c.content));
     expect(results[0]).toContain("Montag, 17:00 Uhr");
     expect(results[0]).toContain('"kfz_am_tag":24000');
+    expect(results[0]).toContain('"umkreis_m":500');
     expect(results[1]).toContain("Montag, 03:00 Uhr");
     expect(results[2]).toContain("Diese Uhrzeit gibt es nicht.");
   });

@@ -9,7 +9,8 @@ import { readFile } from "node:fs/promises";
 import nodePath from "node:path";
 import type { Knowledge } from "@/lib/city/ask-knowledge";
 import { countingKnowledge } from "@/lib/city/ask-measure";
-import { trafficFiles, trafficOf } from "@/lib/city/ask-traffic";
+import { trafficOf } from "@/lib/city/ask-traffic";
+import { trafficFiles } from "@/lib/city/traffic-files";
 import type { TrafficFile } from "@/lib/city/ask-traffic";
 import { STADTWISSEN_FILE } from "@/lib/city/stadtwissen";
 import type { StadtwissenIndex, WissenTile } from "@/lib/city/stadtwissen";
@@ -26,19 +27,17 @@ async function load(site: string): Promise<Knowledge | null> {
     JSON.parse(await readFile(nodePath.join(dir, file), "utf-8")) as T;
   try {
     const index = await read<StadtwissenIndex>(STADTWISSEN_FILE);
-    const tiles = await Promise.all(
-      index.tiles.map(async (t) => await read<WissenTile>(t.file))
-    );
     // a city without counts or trams publishes none of these
     const optional = async <T>(file: string): Promise<T | undefined> =>
       existsSync(nodePath.join(process.cwd(), ".stadtwissen", site, file))
         ? await read<T>(file)
         : undefined;
     const files = trafficFiles(index.tiles.map((t) => t.id));
-    const [trams, tramStops, ...roads] = await Promise.all([
+    const [tiles, roads, trams, tramStops] = await Promise.all([
+      Promise.all(index.tiles.map(async (t) => await read<WissenTile>(t.file))),
+      Promise.all(files.roads.map(async (f) => await optional<TrafficFile>(f))),
       optional<TramTimetable>(files.trams),
       optional<TramStopsFile>(files.tramStops),
-      ...files.roads.map(async (f) => await optional<TrafficFile>(f)),
     ]);
     return {
       ...countingKnowledge(index, tiles),

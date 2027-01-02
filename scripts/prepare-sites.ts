@@ -37,7 +37,7 @@ import {
 } from "../lib/city/site-index";
 import type { SiteIndex } from "../lib/city/site-index";
 import { siteReport } from "../lib/city/site-report";
-import { trafficFiles } from "../lib/city/ask-traffic";
+import { trafficFiles } from "../lib/city/traffic-files";
 import { SERVER_WISSEN_DIR, STADTWISSEN_FILE } from "../lib/city/stadtwissen";
 import type { StadtwissenIndex } from "../lib/city/stadtwissen";
 import { MANIFEST_FILE } from "../lib/city/tile";

@@ -74,6 +74,7 @@ import shapely
 from pyproj import Transformer
 from scipy.spatial import cKDTree
 
+from .common import write_atomic
 from .net import download
 
 ATTRIBUTION = (
@@ -250,9 +251,7 @@ def cached_site_trams(folder: Path, bounds, epsg: int) -> dict | None:
         if cached is not None and "published" in cached and "ends" in cached:
             return cached  # (a cut from before its date or its ends: derived again)
     feed = site_trams(zip_path, bounds, epsg)
-    part = cache.with_name(cache.name + ".part")
-    part.write_text(json.dumps(feed))
-    part.replace(cache)
+    write_atomic(cache, json.dumps(feed))
     return feed
 
 
@@ -520,15 +519,14 @@ def route_agencies(feed: dict, route_names: list[str]) -> tuple[list[str], list[
 
 def stop_names(feed: dict, patterns: list[tuple], ends: list[str]) -> dict:
     """What `tram-stops.json` says: the names of the patterns' stops and of
-    the profiles' ends (stop ids), each name once."""
-    name_of = {**feed["ends"], **{sid: s["name"] for sid, s in feed["stops"].items()}}
-    used = {name_of[sid] for sids in [*patterns, ends] for sid in sids}
-    names = sorted(used)
+    the profiles' ends, each name once."""
+    called = [[feed["stops"][sid]["name"] for sid in sids] for sids in patterns]
+    names = sorted({*ends, *(name for stops in called for name in stops)})
     index = {name: i for i, name in enumerate(names)}
     return {
         "stops": names,
-        "patterns": [[index[name_of[sid]] for sid in sids] for sids in patterns],
-        "towards": [index[name_of[sid]] for sid in ends],
+        "patterns": [[index[name] for name in stops] for stops in called],
+        "towards": [index[name] for name in ends],
     }
 
 
@@ -543,7 +541,7 @@ def build_timetable(
     pattern_of: dict[tuple, int] = {}
     profiles: list[dict] = []
     profile_of: dict[tuple, int] = {}
-    ends: list[str] = []  # per profile, the stop its trips end at
+    ends: list[str] = []  # per profile, the name of the stop its trips end at
     cache: dict = {}
     trips_by_day: dict[str, list] = {kind: [] for kind in days}
     runs_cache: dict[str, list] = {}
@@ -554,7 +552,8 @@ def build_timetable(
         if tid not in runs_cache:
             runs_cache[tid] = runs_of(trip, feed, tracks, cache)
         route = route_index[feed["routes"][trip["route"]]]
-        end = trip["times"][-1][1]
+        # by its name: two platforms of one terminus are one end
+        end = feed["ends"][trip["times"][-1][1]]
         for run in runs_cache[tid]:
             key = (route, tuple(sid for sid, *_ in run))
             if key not in pattern_of:
@@ -566,8 +565,7 @@ def build_timetable(
             t = []
             for _, arr, dep, _ in run:
                 t += [arr - start, dep - start]
-            # by the end's name: two platforms of one terminus are one end
-            pkey = (p, tuple(t), feed["ends"][end])
+            pkey = (p, tuple(t), end)
             if pkey not in profile_of:
                 profile_of[pkey] = len(profiles)
                 ends.append(end)
@@ -607,10 +605,12 @@ def run_site(raw: Path, data: Path, bounds, epsg: int) -> None:
         **timetable,
     }
     out = data / "transit"
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "trams.json").write_text(json.dumps(doc, separators=(",", ":")))
-    (out / "tram-stops.json").write_text(
-        json.dumps({"attribution": ATTRIBUTION, **names}, separators=(",", ":"), ensure_ascii=False)
+    write_atomic(out / "trams.json", json.dumps(doc, separators=(",", ":")))
+    write_atomic(
+        out / "tram-stops.json",
+        json.dumps(
+            {"attribution": ATTRIBUTION, **names}, separators=(",", ":"), ensure_ascii=False
+        ),
     )
     counts = {k: len(v["trips"]) for k, v in doc["days"].items()}
     print(

@@ -33,6 +33,7 @@ import {
   COUNT_RADIUS,
   RANK_MEASURES,
   RANK_SHOWN,
+  TRAFFIC_KINDS,
 } from "../lib/city/ask-tools";
 import type { CountKind, RankMeasure } from "../lib/city/ask-tools";
 import { trafficIn } from "../lib/city/ask-traffic";
@@ -114,10 +115,7 @@ function countArgs(words: readonly string[]): {
   };
 }
 
-const knowledge = () => ({
-  ...countingKnowledge(index, tiles()),
-  traffic: traffic(),
-});
+const knowledge = () => countingKnowledge(index, tiles());
 const kindOf = (w: string | undefined): CountKind => {
   const kind = COUNT_KINDS.find((k) => k === w);
   if (!kind) {
@@ -153,23 +151,26 @@ switch (command) {
   case "verkehr": {
     // verkehr <kfz|strassenbahn> [x y r] [YYYY-MM-DDTHH:MM] [-- name]
     const [was, ...more] = args;
-    const kind = was === "kfz" || was === "strassenbahn" ? was : undefined;
+    const kind = TRAFFIC_KINDS.find((k) => k === was);
     if (!kind) {
-      throw new Error("was: kfz | strassenbahn");
+      throw new Error(`was: ${TRAFFIC_KINDS.join(" | ")}`);
     }
     const cut = more.indexOf("--");
     const stamp = more.slice(0, cut === -1 ? undefined : cut).find(wallClock);
     const { area, filter } = countArgs(more.filter((w) => w !== stamp));
     const today = new Date();
     json(
-      trafficIn(knowledge(), {
-        kind,
-        area,
-        at: wallClock(stamp ?? cityStamp(today)) ?? today,
-        count: RANK_SHOWN,
-        name: filter,
-        today,
-      })
+      trafficIn(
+        { ...knowledge(), traffic: traffic() },
+        {
+          kind,
+          area,
+          at: wallClock(stamp ?? cityStamp(today)) ?? today,
+          count: RANK_SHOWN,
+          name: filter,
+          today,
+        }
+      )
     );
     break;
   }

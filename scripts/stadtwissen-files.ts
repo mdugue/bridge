@@ -5,7 +5,8 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { trafficFiles, trafficOf } from "../lib/city/ask-traffic";
+import { trafficOf } from "../lib/city/ask-traffic";
+import { trafficFiles } from "../lib/city/traffic-files";
 import type { TrafficFile, TrafficKnowledge } from "../lib/city/ask-traffic";
 import { STADTWISSEN_FILE } from "../lib/city/stadtwissen";
 import type { StadtwissenIndex, WissenTile } from "../lib/city/stadtwissen";

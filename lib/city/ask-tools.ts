@@ -178,7 +178,7 @@ export const TRAFFIC_LABELS = {
   strassenbahn: "die Straßenbahnen",
 } as const;
 export type TrafficKind = keyof typeof TRAFFIC_LABELS;
-const TRAFFIC_KINDS = Object.keys(TRAFFIC_LABELS) as [
+export const TRAFFIC_KINDS = Object.keys(TRAFFIC_LABELS) as [
   TrafficKind,
   ...TrafficKind[],
 ];

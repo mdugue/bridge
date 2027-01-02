@@ -163,18 +163,18 @@ test("the busiest streets, each once by its busiest section, with the count's ye
       // 18 000 at 2 % and 6 000 at 10 %
       schwerverkehr_prozent: 4,
       zaehljahr: 2025,
-      zaehlweise: "Dauerzählstelle, Jahresmittel",
+      zaehlweise: "Induktionsschleife, Jahresmittel",
     },
     { kfz_am_tag: 12_000, name: "Querallee", platz: 2 },
   ]);
   // a count from a year to come keeps its number, not its year
   expect((r.strassen as object[])[1]).not.toHaveProperty("zaehljahr");
-  expect(r.szenenzeit).toBe("Montag, 08:00 Uhr");
+  expect(r.zeit).toBe("Montag, 08:00 Uhr");
   expect(r.quelle).toBe("Verkehrsmengen, Stadt");
 });
 
 test("the hour is estimated from the day's curve: a working morning above a Sunday's", () => {
-  expect(hour(new Date(2026, 9, 5, 8, 0))).toBe(1500);
+  expect(hour(new Date(2026, 9, 5, 8, 0))).toBe(1550);
   expect(hour(new Date(2026, 9, 4, 8, 0))).toBeLessThan(600);
 });
 
@@ -182,8 +182,8 @@ test("an empty neighbourhood names the nearest counted streets beyond it", () =>
   const r = ask({ area: { r: 10, x: 0, y: 0 } });
   expect(r.strassen).toEqual([]);
   expect(r.naechste_ausserhalb).toMatchObject([
-    { abstand_m: 50, name: "Uferstraße" },
-    { abstand_m: 100, name: "Querallee" },
+    { abstand: 50, name: "Uferstraße" },
+    { abstand: 100, name: "Querallee" },
     { name: "Nebenweg" },
   ]);
 });
@@ -261,7 +261,7 @@ test("a line by its number reaches past the radius; an unknown name is said to b
     kind: "strassenbahn",
     name: "Mitte",
   });
-  expect(stop.bahnen).toMatchObject([{ haelt_an: "Mitte", abstand_m: 0 }]);
+  expect(stop.bahnen).toMatchObject([{ haelt_an: "Mitte", abstand: 0 }]);
   expect(ask({ kind: "strassenbahn", name: "Linie 99" })).toHaveProperty(
     "fehler"
   );
@@ -372,7 +372,7 @@ test("a stop is one whatever its platforms, and a trip of two lines runs as both
     haltestellen: [
       {
         abfahrten: [{ naechster_halt: "Ullersdorfer Pl", um: "08:01" }],
-        abstand_m: 0,
+        abstand: 0,
         name: "Hauptbahnhof",
       },
     ],
