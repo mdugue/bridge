@@ -124,8 +124,9 @@ export interface StyleDressing {
   dispose: () => void;
   /**
    * Builds (hidden) whatever a style dresses the current scene with and
-   * returns what was new, for compiling its programs ahead of the style's
-   * first frame.
+   * returns all of it, for compiling its programs ahead of the style's
+   * first frame — what an earlier call made too, whose compile may have
+   * been broken off.
    */
   prepare: (options: StyleDressingOptions) => Object3D[];
   /** The scene's objects changed: the next frame re-reads what to dress. */
@@ -148,10 +149,6 @@ export function createStyleDressing(scene: Scene): StyleDressing {
   // Each crown set's styled siblings, made on first use and freed with the
   // tile (they are its children).
   const siblings = new WeakMap<Instances, Map<CrownStyle, Instances>>();
-  // What a `prepare` made, for its caller only: kept past it, the list
-  // would hold every released tile's vegetation and lamps (a sibling's
-  // parent is its tile's group).
-  let made: Object3D[] | null = null;
   const styledFor = (
     mesh: Instances,
     kind: CrownStyle,
@@ -186,7 +183,6 @@ export function createStyleDressing(scene: Scene): StyleDressing {
       siblings.set(mesh, byKind);
     }
     byKind.set(kind, styled);
-    made?.push(styled);
     return styled;
   };
 
@@ -219,7 +215,6 @@ export function createStyleDressing(scene: Scene): StyleDressing {
     cone.visible = false;
     heads.parent.add(cone);
     cones.set(heads, cone);
-    made?.push(cone);
     return cone;
   };
 
@@ -249,11 +244,18 @@ export function createStyleDressing(scene: Scene): StyleDressing {
 
   const shown: Object3D[] = [];
   const hidden: Object3D[] = [];
-  const dress = ({ crowns: kind, lampCones }: StyleDressingOptions) => {
+  /** `used` takes all it dresses with, shown or not. */
+  const dress = (
+    { crowns: kind, lampCones }: StyleDressingOptions,
+    used?: Object3D[]
+  ) => {
     const list = tagged ?? gather();
     if (kind) {
       for (const { mesh, tier } of list.crowns) {
         const styled = styledFor(mesh, kind, tier);
+        if (styled) {
+          used?.push(styled);
+        }
         if (!(styled && mesh.visible)) {
           continue;
         }
@@ -270,6 +272,9 @@ export function createStyleDressing(scene: Scene): StyleDressing {
     }
     for (const { heads, tag } of lampCones ? list.lamps : []) {
       const cone = coneFor(heads, tag);
+      if (cone) {
+        used?.push(cone);
+      }
       if (cone && heads.visible) {
         cone.visible = true;
         shown.push(cone);
@@ -293,15 +298,10 @@ export function createStyleDressing(scene: Scene): StyleDressing {
       return undress;
     },
     prepare: (options) => {
-      const list: Object3D[] = [];
-      made = list;
-      try {
-        dress(options);
-        undress();
-      } finally {
-        made = null;
-      }
-      return list;
+      const used: Object3D[] = [];
+      dress(options, used);
+      undress();
+      return used;
     },
     sceneChanged: () => {
       tagged = null;

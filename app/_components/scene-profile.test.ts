@@ -131,8 +131,6 @@ test("postProfileFor leaves the costly post work to the desktop", () => {
   expect(desktop).toEqual({
     dof: true,
     antialias: "smaa",
-    warmStyles: "outline-only",
-    warmPaper: false,
     compileWidth: 6,
   });
   // a phone builds no lens blur, antialiases without targets of its own
@@ -140,8 +138,6 @@ test("postProfileFor leaves the costly post work to the desktop", () => {
   expect(phone).toEqual({
     dof: false,
     antialias: "fxaa",
-    warmStyles: "outline-only",
-    warmPaper: false,
     compileWidth: 1,
   });
 });

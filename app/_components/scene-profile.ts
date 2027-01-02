@@ -350,21 +350,6 @@ export interface PostProfile {
    */
   antialias: "smaa" | "fxaa";
   /**
-   * What the idle warm-up after the load prepares: every picture style
-   * (their pipelines, their scene dressing), or only the outline of an
-   * asked element — on a phone a style builds on its first frame instead
-   * of holding its pipelines and dressing for a style most never pick.
-   */
-  warmStyles: "all" | "outline-only";
-  /**
-   * Whether the warm-up also compiles Papier's programs for the whole scene
-   * (and each landing tile then compiles its own). Not on a phone: those
-   * pipelines double what the GPU process holds, and an iPhone tab dies of
-   * memory well before a desktop one — there the first Papier frame builds
-   * what it draws.
-   */
-  warmPaper: boolean;
-  /**
    * How many drawables' pipelines may compile side by side in the GPU
    * process (compile-lanes.ts `compileInTurn`). A visitor's first load is
    * mostly that work. One at a time on a phone: a compiler's working
@@ -375,26 +360,20 @@ export interface PostProfile {
 
 /**
  * The post profile of a device tier (see `PostProfile`). No tier warms the
- * picture styles any more: on a desktop the idle warm-up built both styled
- * pipelines, every style's crowns and lamp cones and Papier's and the
- * figure ground's programs for the whole scene — and from then on every
- * tile that landed compiled those too, for the session, for styles most
- * visits never pick. A style now builds on its first frame (a hitch once).
+ * picture styles: every tile that landed would compile their programs too,
+ * for styles most visits never pick. One is built when it is chosen, off
+ * the frames (`PostStack.prepareStyle`).
  */
 export function postProfileFor(tier: DeviceTier): PostProfile {
   return tier === "mobile"
     ? {
         dof: false,
         antialias: "fxaa",
-        warmStyles: "outline-only",
-        warmPaper: false,
         compileWidth: 1,
       }
     : {
         dof: true,
         antialias: "smaa",
-        warmStyles: "outline-only",
-        warmPaper: false,
         compileWidth: 6,
       };
 }

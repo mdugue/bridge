@@ -48,10 +48,12 @@ export interface SceneCaptureContext {
   unsettled: () => boolean;
   /** the renderer's pixel ratio changed: the screen targets follow */
   resized: () => void;
-  /** whether the screen targets are yet to take the canvas's size (a
-   *  compile in flight holds the resize): a capture waits for it, as long
-   *  as it takes — drawn before, the picture is the old size stretched */
-  resizing: () => boolean;
+  /** whether the frames do not draw what was asked for yet: the screen
+   *  targets are still to take the canvas's size (a compile in flight holds
+   *  the resize), or the chosen style is being built. A capture waits for
+   *  it, as long as it takes — drawn before, the picture is the old size
+   *  stretched, or the last style under the new one's name */
+  early: () => boolean;
 }
 
 /**
@@ -144,7 +146,7 @@ export function createSceneCapture(ctx: SceneCaptureContext): SceneCapture {
     // compile later
     if (!capture && queue.length > 0) {
       fullResolution();
-      if (ctx.resizing()) {
+      if (ctx.early()) {
         return;
       }
     }
