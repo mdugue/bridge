@@ -3,7 +3,7 @@
 import { cn } from "cn";
 import { RENDER_STYLE_BY_ID } from "@/lib/city/render-style";
 import type { RenderStyle } from "@/lib/city/render-style";
-import { HUD_GLASS } from "./hud-glass";
+import { HUD_GLASS, HUD_TOP } from "./hud-glass";
 import { useSceneStatus } from "./scene-status";
 import type { StyleComing } from "./style-switch";
 import { useLate } from "./use-late";
@@ -59,10 +59,7 @@ export const StyleSwatch = ({
 
 /** The pill. (Its `<output>` stays, so that what lands in it is read out.) */
 export const StylePill = ({ coming }: { coming: StyleComing | null }) => (
-  <output
-    aria-live="polite"
-    className="pointer-events-none absolute top-4 left-1/2 z-20 landscape-short:top-16 -translate-x-1/2"
-  >
+  <output aria-live="polite" className={HUD_TOP}>
     {coming && (
       <span
         className={cn(

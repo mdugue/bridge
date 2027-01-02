@@ -15,9 +15,9 @@
  * style that was chosen, this the one that shows.
  */
 import type { LookValues } from "@/lib/city/look-controls";
-import type { LookState } from "@/lib/city/look-state";
 import type { RenderStyle } from "@/lib/city/render-style";
-import { createHook } from "./feature-seam";
+import { createWatch } from "./feature-seam";
+import type { Watch } from "./feature-seam";
 import type { StyleRun } from "./post-stack";
 
 /** A style being built, for the HUD. */
@@ -29,7 +29,11 @@ export interface StyleComing {
 
 export type PrepareStyle = (style: RenderStyle, run: StyleRun) => Promise<void>;
 
-export interface StyleSwitch extends Pick<LookState, "get" | "subscribe"> {
+/** The steps the HUD hears of: its bar is a few dozen pixels wide, a walk
+ *  hundreds of drawables long, and each word a render of the panel. */
+const SHARE_STEPS = 20;
+
+export interface StyleSwitch extends Watch<LookValues> {
   /** a style was chosen that does not show yet */
   pending: () => boolean;
   /** from now on a chosen style is built before it shows; until then (the
@@ -39,16 +43,14 @@ export interface StyleSwitch extends Pick<LookState, "get" | "subscribe"> {
 }
 
 export function createStyleSwitch(
-  asked: Pick<LookState, "get" | "subscribe">,
+  asked: Watch<LookValues>,
   onComing: (coming: StyleComing | null) => void
 ): StyleSwitch {
-  const changed = createHook<[LookValues]>();
+  const shown = createWatch(asked.get());
   let prepare: PrepareStyle | null = null;
-  let shown = asked.get().style;
   let coming: { style: RenderStyle; run: AbortController } | null = null;
-  const get = (): LookValues => {
-    const look = asked.get();
-    return look.style === shown ? look : { ...look, style: shown };
+  const show = (style: RenderStyle) => {
+    shown.set({ ...asked.get(), style });
   };
   const breakOff = () => {
     if (coming) {
@@ -61,13 +63,16 @@ export function createStyleSwitch(
     const run = new AbortController();
     const { signal } = run;
     coming = { style, run };
-    onComing({ style, share: 0 });
+    let told = 0;
+    onComing({ style, share: told });
     try {
       await by(style, {
         signal,
         onProgress: (share) => {
-          if (!signal.aborted) {
-            onComing({ style, share });
+          const step = Math.floor(share * SHARE_STEPS) / SHARE_STEPS;
+          if (!signal.aborted && step !== told) {
+            told = step;
+            onComing({ style, share: told });
           }
         },
       });
@@ -76,26 +81,26 @@ export function createStyleSwitch(
     }
     if (!signal.aborted) {
       coming = null;
-      shown = style;
       onComing(null);
-      changed.emit(get());
+      show(style);
     }
   };
   const unsubscribe = asked.subscribe(({ style }) => {
+    let next = shown.get().style;
     if (style !== coming?.style) {
       breakOff();
-      if (prepare && style !== shown) {
+      if (prepare && style !== next) {
         void build(style, prepare);
       } else {
-        shown = style;
+        next = style;
       }
     }
     // (the store's other values, whatever becomes of the style)
-    changed.emit(get());
+    show(next);
   });
   return {
-    get,
-    subscribe: changed.on,
+    get: shown.get,
+    subscribe: shown.subscribe,
     pending: () => coming !== null,
     start: (by) => {
       prepare = by;
