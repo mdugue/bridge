@@ -36,6 +36,7 @@ import {
   XIcon,
 } from "lucide-react";
 import {
+  Fragment,
   lazy,
   Suspense,
   useCallback,
@@ -64,7 +65,11 @@ import type { AskModel, AskProviderId } from "@/lib/city/ask-city";
 import { nearReach } from "@/lib/city/ask-knowledge";
 import { BRIEFING_EVENT } from "@/lib/city/ask-briefing";
 import type { BriefingEventValue } from "@/lib/city/ask-briefing";
-import { evidenceCount, weighAnswer } from "@/lib/city/ask-evidence";
+import {
+  evidenceCount,
+  passagesOf,
+  weighAnswer,
+} from "@/lib/city/ask-evidence";
 import type { WeighedSentence } from "@/lib/city/ask-evidence";
 import { mentionRuns } from "@/lib/city/ask-mentions";
 import type { MentionRun } from "@/lib/city/ask-mentions";
@@ -152,7 +157,7 @@ import type { AskOver } from "./scene-status";
 import type { Notices } from "./ask-notices";
 import { VoicePicker } from "./voice-picker";
 import { useOnce } from "./use-once";
-import { EvidenceLine, evidenceSources, Weighed } from "./ask-evidence";
+import { EvidenceLine, evidenceSources, Passage } from "./ask-evidence";
 import { AskKonserve } from "./ask-konserve";
 import { RankBars, rankView } from "./ask-rank";
 import type { CardAnswer, CardQuestion } from "./card-ask";
@@ -2583,7 +2588,7 @@ function weighedOnce(
 }
 
 /** One answer: the label, its steps in one line, its text — once it is
- *  done, each sentence marked by what bears it out (ask-evidence.ts). */
+ *  done, each passage marked by what bears it out (ask-evidence.ts). */
 const Answer = ({
   briefing,
   messages,
@@ -2614,7 +2619,9 @@ const Answer = ({
   // while it streams, the text as it comes; done, weighed sentence by
   // sentence
   const weighed = pending
-    ? texts.map((text) => [{ text, standing: "frei" as const, quellen: [] }])
+    ? texts.map((text) => [
+        { text, standing: "frei" as const, quellen: [], funde: [] },
+      ])
     : weighedOnce(messages, briefing, () =>
         weighAnswer(texts, evidenceSources(parts, briefing))
       );
@@ -2641,24 +2648,24 @@ const Answer = ({
             // reason: a message's parts never reorder
             key={`t${i}`}
           >
-            {sentences.map((sentence, j) => (
-              <Weighed
-                // reason: an answer's sentences never reorder
-                key={`${i}.${j}`}
-                sentence={sentence}
-              >
-                <Linked
-                  onPlace={onPlace}
-                  pieces={piecesOf(
-                    sentence.text.trimEnd(),
-                    places,
-                    city,
-                    linked
-                  )}
-                  places={places}
-                />
-              </Weighed>
-            ))}
+            {passagesOf(sentences).map((passage, j) => {
+              const text = passage.map((s) => s.text).join("");
+              const said = text.trimEnd();
+              return (
+                // reason: an answer's passages never reorder
+                <Fragment key={`${i}.${j}`}>
+                  <Passage passage={passage}>
+                    <Linked
+                      onPlace={onPlace}
+                      pieces={piecesOf(said, places, city, linked)}
+                      places={places}
+                    />
+                  </Passage>
+                  {/* the space after a passage goes after its mark */}
+                  {text.slice(said.length)}
+                </Fragment>
+              );
+            })}
           </p>
         ))}
         {ranking && <RankBars onPlace={onPlace} view={ranking} />}

@@ -410,7 +410,9 @@ height, the landmarks with what Wikidata says of them —, flies the view
 to the place, sets the time, picture style, way of seeing, a data
 layer or a control under *Erkunden* where it helps — with the same controls you
 use, seeing what you changed on them since the last question — and
-answers in a few sentences with its source. Where it changed something,
+answers in one to three sentences, the answer in the first; it tells more
+where you ask for it. For "sunset" it takes the real time on the day you
+set. Where it changed something,
 a notice at the top says so, and *Zurück zu meiner Ansicht* (back to
 my view) puts your settings back; "what would it look like …" changes
 them on trial only, with *Übernehmen* (keep) or *Zurück* (back). Where
@@ -435,8 +437,9 @@ over the answer, and its × leads back to it. Above each
 answer one line says what it looked up and did (a click lists every
 step); every answer is marked *KI* (AI), and the places it shows are
 buttons in the text itself that fly there. Once the answer is done,
-each sentence whose numbers, years or names stand in what it looked up
-carries its source in small type; a sentence with a number no source
+each passage whose numbers, years, times or names stand in what it looked
+up carries a small book: point at it or tap it, and the passage lights up
+while a hint names the source and what it holds; a sentence with a number no source
 holds is underlined with dots: the model said that on its own. The
 Detailansicht of a building, monument, tree or bridge offers two
 questions about it ("Erzähl mir von diesem Gebäude.", "Was steht
@@ -452,7 +455,8 @@ the answer each place
 is a button (a click flies there, *Alle zeigen* shows them together
 while they lie close enough), "nearby" shows the reach it took with
 *enger* (narrower) and *weiter* (wider), after a new style, layer or
-time fixed ways on (two other styles, *Wie vorher*, *Ebene aus*, *Eine
+time fixed ways on (two other styles, *Wie vorher*, after *Papier* also
+*Als Modell ansehen*, see it as the model, *Ebene aus*, *Eine
 Stunde später*), and at most two follow-up questions that repeat
 nothing asked before wait to be tapped. The first questions ask about
 what is seen, and only where the Stadtwissen knows the answer. Questions of how many, which is first

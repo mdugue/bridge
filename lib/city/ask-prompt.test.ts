@@ -14,6 +14,15 @@ test("the prompt names the site, the date and the rules", () => {
   expect(prompt).toContain("`zeige`");
 });
 
+test("sources are the card's marks, unless the answer is heard", () => {
+  const seen = askSystemPrompt(SITE, TODAY);
+  expect(seen).toContain("Der erste Satz ist die Antwort selbst");
+  expect(seen).toContain("Nenn ihre Quelle nicht im Text");
+  const heard = askSystemPrompt(SITE, TODAY, true);
+  expect(heard).toContain("nennst du einmal mit seiner Quelle");
+  expect(heard).not.toContain("Quellen-Zeichen");
+});
+
 test("the city's layers are named for setLayer, or that it has none", () => {
   const none = askSystemPrompt(SITE, TODAY);
   expect(none).toContain("keine Datenebenen");

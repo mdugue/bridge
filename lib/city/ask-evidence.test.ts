@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   claimsOf,
   evidenceCount,
+  passagesOf,
   sentencesOf,
   weighAnswer,
 } from "./ask-evidence";
@@ -150,16 +151,67 @@ describe("weighAnswer", () => {
     expect(p?.map((s) => s.standing)).toEqual(["belegt", "unbelegt"]);
   });
 
-  test("the scene's clock vouches for nothing", () => {
+  test("the scene's clock vouches for a time of day and nothing else", () => {
     const [p] = weighAnswer(
-      ["Der Turm ist 30 Meter hoch. Er wurde 2026 gebaut."],
+      [
+        "Der Turm ist 30 Meter hoch. Er wurde 2026 gebaut. Es ist 14:30 Uhr. Die Sonne sinkt um 15.58 Uhr. Dunkel ist es um 17 Uhr.",
+      ],
       [
         {
           label: "Stadtmodell",
-          data: { besucher: { zeit: "Mittwoch, 10. Dezember 2026 um 14:30" } },
+          data: {
+            besucher: {
+              zeit: "Mittwoch, 10. Dezember 2026 um 14:30",
+              sonne: { untergang: "15:58" },
+            },
+          },
         },
       ]
     );
-    expect(p?.map((s) => s.standing)).toEqual(["unbelegt", "unbelegt"]);
+    expect(p?.map((s) => s.standing)).toEqual([
+      "unbelegt",
+      "unbelegt",
+      "belegt",
+      "belegt",
+      "unbelegt",
+    ]);
+  });
+
+  test("a full hour stands for any time in it", () => {
+    const [p] = weighAnswer(
+      ["Gegen 9 Uhr fährt die Linie 4."],
+      [{ label: "Fahrplan", data: { abfahrten: [{ um: "09:12" }] } }]
+    );
+    expect(p?.[0]).toMatchObject({ standing: "belegt", funde: ["09:12"] });
+  });
+});
+
+const passages = (text: string) =>
+  passagesOf(weighAnswer([text], [FACTS])[0] ?? []);
+
+describe("passagesOf", () => {
+  test("neighbours with the same source are one passage, with what it holds", () => {
+    const [first, ...rest] = passages(
+      "Sie ist rund 94 m hoch. Fertig wurde sie 1743 nach Plänen von George Bähr. Sie ist ein Symbol."
+    );
+    expect(first).toHaveLength(2);
+    expect(first?.flatMap((s) => s.funde)).toEqual([
+      "94,2",
+      "1743",
+      "George Bähr",
+    ]);
+    expect(rest).toHaveLength(1);
+  });
+
+  test("a sentence nothing bears out parts two passages and stands alone", () => {
+    const found = passages(
+      "Fertig wurde sie 1743. Zerstört 1945. Zerstört 1946. Gebaut ab 1726."
+    );
+    expect(found.map((p) => p[0]?.standing)).toEqual([
+      "belegt",
+      "unbelegt",
+      "unbelegt",
+      "belegt",
+    ]);
   });
 });

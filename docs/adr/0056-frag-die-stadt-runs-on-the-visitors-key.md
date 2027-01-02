@@ -87,16 +87,23 @@ load into the browser.
    published as `konserve.json` and played without a model, marked as
    told ahead by its author ([konserve.md](../konserve.md)). The
    operator pays for no answer.
-4. **The answer is marked.** The card (`app/_components/ask-city.tsx`, its
+4. **The answer comes first and is marked.** The first sentence is the
+   answer itself, one to three sentences in all unless the visitor asks
+   to be told more, and nothing unasked (time of day, method, further
+   places; `ask-prompt.ts`). The card (`app/_components/ask-city.tsx`, its
    own chunk) labels every answer *KI*, says it is generated and can be
    wrong, and lists the tools the model used (one line above the
    answer, each step a click away). A finished answer is checked
    sentence by sentence against what its tools returned and the
    briefing: a sentence whose numbers, years or centuries the data
    holds (not ids, links, positions or distances), or that names as a
-   whole word what the data names, carries its source as a
-   small mark; one with a number no source holds is underlined with
-   dots as the model's own (`lib/city/ask-evidence.ts`). A text match,
+   whole word what the data names, is borne out, and a small book after
+   it (one for neighbours with the same source) lights the passage while
+   it is pointed at, focused or tapped, and names the source and what it
+   holds; one with a number no source holds is underlined with
+   dots as the model's own (`lib/city/ask-evidence.ts`). So the prompt
+   keeps sources out of the prose ("laut Wikidata"), except where the
+   answer is read aloud and no mark is seen. A text match,
    no second model: a paraphrase of a year reads as unsourced, a
    name the data never had is not seen.
 5. **The answer shows its places.** `zeige` takes every place an answer

@@ -22,6 +22,16 @@ describe("stateWays", () => {
     expect(labels).not.toContain("pastel");
     expect(ways[2].steps?.[0].args).toEqual(["pastel"]);
   });
+  test("the paper model: the drawing view first, unless the answer took it", () => {
+    const paper = s("setStyle", "paper");
+    const before = { style: "pastel" };
+    const ways = stateWays([paper], before);
+    expect(ways[0]?.steps).toEqual([s("setMode", "model")]);
+    expect(ways).toHaveLength(4);
+    expect(
+      stateWays([paper, s("setMode", "Modell")], before).map((w) => w.label)
+    ).not.toContain("Als Modell ansehen");
+  });
   test("a layer: where to see it and off", () => {
     const ways = stateWays([s("setLayer", "Radverkehr", true)], null);
     expect(ways[0].question).toContain("Radverkehr");

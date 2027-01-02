@@ -555,7 +555,7 @@ export function runBriefing(
   return briefingFor(
     run.knowledge,
     questionOnly(lastQuestion(run.messages ?? [])),
-    run.site.label,
+    run.site,
     run.visitor ?? null
   );
 }

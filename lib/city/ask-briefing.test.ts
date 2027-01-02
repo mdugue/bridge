@@ -50,6 +50,7 @@ const TILE: WissenTile = {
   ],
 };
 const K = knowledgeOf(INDEX, [TILE]);
+const SITE = { epsg: 25_833, label: "Dresden" };
 
 describe("namedLandmarks", () => {
   test("finds a landmark by its name or its bare name, as whole words", () => {
@@ -68,7 +69,7 @@ describe("namedLandmarks", () => {
 
 describe("briefingFor", () => {
   test("the pose, the landmark ahead with its facts and the nearest entries", () => {
-    const b = briefingFor(K, "Was ist das?", "Dresden", {
+    const b = briefingFor(K, "Was ist das?", SITE, {
       x: 1000,
       y: 1000,
       blick_grad: 0,
@@ -88,8 +89,21 @@ describe("briefingFor", () => {
     expect(b?.genannt).toBeUndefined();
   });
 
+  test("the day's sun where the visitor stands, on the city's clock", () => {
+    const at = { x: 411_500, y: 5_656_500 };
+    const sun = (uhr?: string) =>
+      briefingFor(K, "Hallo", SITE, { ...at, uhr })?.besucher?.sonne;
+    expect(sun("2026-06-21T14:00")).toEqual({
+      aufgang: "04:50",
+      untergang: "21:23",
+      daemmerung_bis: "22:10",
+    });
+    expect(sun("2026-12-21T14:00")).toMatchObject({ untergang: "16:00" });
+    expect(sun()).toBeUndefined();
+  });
+
   test("a landmark ahead that the question names comes once", () => {
-    const b = briefingFor(K, "Wer baute die Frauenkirche?", "Dresden", {
+    const b = briefingFor(K, "Wer baute die Frauenkirche?", SITE, {
       x: 1000,
       y: 1000,
       blick_grad: 0,
@@ -100,11 +114,11 @@ describe("briefingFor", () => {
 
   test("without a pose, only what the question names; nothing at all is null", () => {
     expect(
-      briefingFor(K, "Wie alt ist der Zwinger?", "Dresden", null)?.genannt?.map(
+      briefingFor(K, "Wie alt ist der Zwinger?", SITE, null)?.genannt?.map(
         (f) => f.name
       )
     ).toEqual(["Zwinger"]);
-    expect(briefingFor(K, "Hallo", "Dresden", null)).toBeNull();
+    expect(briefingFor(K, "Hallo", SITE, null)).toBeNull();
   });
 });
 
@@ -158,7 +172,7 @@ describe("the briefing under the question", () => {
 
 describe("what the Detailansicht shows", () => {
   test("a building by its id, with the landmark it belongs to", () => {
-    const b = briefingFor(K, "Erzähl mir davon.", "Dresden", {
+    const b = briefingFor(K, "Erzähl mir davon.", SITE, {
       x: 2000,
       y: 2000,
       auswahl: { art: "Gebäude", id: "b3", x: 1000, y: 1200 },
@@ -172,14 +186,14 @@ describe("what the Detailansicht shows", () => {
 
   test("a building the Stadtwissen lacks, or a tree, is only what the card says", () => {
     // its named neighbour 2 m away is not it
-    const unknown = briefingFor(K, "Was ist das?", "Dresden", {
+    const unknown = briefingFor(K, "Was ist das?", SITE, {
       x: 2000,
       y: 2000,
       auswahl: { art: "Gebäude", id: "nope", x: 1011, y: 1012 },
     })?.ausgewaehlt;
     expect(unknown).toMatchObject({ art: "Gebäude", id: "nope" });
     expect(unknown?.hinweis).toBeString();
-    const tree = briefingFor(K, "Was ist das?", "Dresden", {
+    const tree = briefingFor(K, "Was ist das?", SITE, {
       x: 2000,
       y: 2000,
       auswahl: { art: "Baum", x: 1010, y: 1010 },

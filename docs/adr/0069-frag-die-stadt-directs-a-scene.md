@@ -32,7 +32,8 @@ or asked for what the twin cannot tell (concept "Regie statt Chat").
   counted street, worth halved every 600 m. The trams have none (a
   timetable, no place to stand).
 - **Ways on and the course.** Under an answer, fixed chips from what it
-  changed (`ask-ways.ts`): two other styles and *Wie vorher*, where the
+  changed (`ask-ways.ts`): two other styles and *Wie vorher* (after
+  Papier *Als Modell ansehen* before them), where the
   layer is seen and *Ebene aus*, an hour later and *Wie vorher*. Each
   runs `bediene` steps without the model. The model writes two
   follow-ups at most; each question gets a note of the course before it
