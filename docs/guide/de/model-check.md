@@ -48,7 +48,7 @@ Gebäude. Ein falsches Gebäude ist ein Hinweis, kein Auftrag.
 ## Was sich dadurch geändert hat
 
 Zehn Läufe von Ende Oktober bis Ende Dezember 2026 haben 38 Paare aus Foto
-und Bild verglichen. Daraus entstanden zwei Änderungen am Modell:
+und Bild verglichen. Daraus entstanden diese Änderungen am Modell:
 
 - **Fassadenfarben aus Straßenfotos.** Die ersten Läufe fanden immer
   wieder Wände in der falschen Farbe, weil OpenStreetMap nur bei wenigen

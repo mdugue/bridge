@@ -46,7 +46,7 @@ building. A building that is wrong is a clue, not a task.
 ## What has changed so far
 
 Ten runs, from the end of October to the end of December 2026, compared
-38 pairs of photo and picture. Two changes to the model came of them:
+38 pairs of photo and picture. These changes to the model came of them:
 
 - **Facade colours from street photos.** The first runs kept finding
   walls in the wrong colour, because OpenStreetMap names a colour for only
