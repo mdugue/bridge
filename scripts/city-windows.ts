@@ -27,6 +27,7 @@ import type {
 import {
   facadeAttribute,
   flatTownHouse,
+  ribbonWindows,
   GROUND_REACH_M,
   measuredAxes,
   windowSpecs,
@@ -102,6 +103,15 @@ export type WindowExtra = Pick<
   /** why its facade is its own (`ownFacadeReason`), for the card */
   why?: "hall" | "listed" | "use";
 };
+
+/** Whether an object draws ribbon windows (`ribbonWindows`). */
+const hasRibbons = (o: CityObjectRow, extra: WindowExtra | undefined) =>
+  ribbonWindows({
+    brick: extra?.brick,
+    flat: hasObjectFlag(o.flags, OBJECT_FLAG_FLAT_ROOF),
+    fn: extra?.fn,
+    listed: hasObjectFlag(o.flags, OBJECT_FLAG_HERITAGE),
+  });
 
 /** A building's street level stands at most this far over the lowest
  *  ground under its plinths (m): up a steep street its ground floor's
@@ -262,6 +272,7 @@ export function assignWindows(
     storeyH: o.storeyH,
     storeys: extra[i]?.storeys,
     town: extra[i]?.town,
+    ribbon: hasRibbons(o, extra[i]),
     brick: extra[i]?.brick,
   }));
   const reach: number[] = [];

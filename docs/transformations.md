@@ -4048,7 +4048,13 @@ the pointer), it answers in a card ([ADR 0042](./adr/0042-inquiry-cards-on-deman
   without it, four in five under 9 m). Town houses among the flat-roofed
   houses from 9 m on one sample tile per site: Leipzig 805 of 986,
   Hamburg 241 of 326, München 296 of 676, Dresden 190 of 483, Unna 61 of
-  382, Meißen 102 of 183, Grimma 32 of 76. *Window frames only on rendered
+  382, Meißen 102 of 183, Grimma 32 of 76. *Ribbon windows* (2027-01-02,
+  `ribbonWindows`, type `band`): a flat-roofed block from 7 m whose ALKIS
+  use is an office's, administration's, a clinic's or a university's,
+  neither listed nor brick and with no rhythm measured on it or next door,
+  has windows 3.15 m wide every 3.6 m — a ribbon with slim piers, no shader
+  change: 552 objects of 327 buildings (Dresden 209 of 108, Leipzig 155 of
+  89, Hamburg 60, München 44, Unna 81 of 23, Meißen 2, Grimma 1). *Window frames only on rendered
   walls* (G12): a type's Fasche is not drawn on brick (a measured one
   stays); Hamburg 656 removed, Dresden 129, München 66, Leipzig 4. *A
   wall's own eave* (G22, `WALL_EAVE`): a wall whose roof edge stands over

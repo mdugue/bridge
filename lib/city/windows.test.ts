@@ -11,6 +11,7 @@ import {
   facadeAttribute,
   flatTownHouse,
   NEAR_M,
+  ribbonWindows,
   slotWallEave,
   WALL_EAVE,
   wallEaveSlot,
@@ -151,6 +152,39 @@ test("garages, sheds and plants have no windows", () => {
   for (const fn of ["51002_1201", "51003_1210", "51006_1400", "53001_1800"]) {
     expect(windowless(fn)).toBe(true);
   }
+});
+
+const officeBlock = (extra: Partial<WindowHost> = {}) =>
+  host({ flat: true, ribbon: true, storeyH: 3, ...extra });
+
+describe("ribbon windows", () => {
+  const clinic = { flat: true, fn: "31001_3051", listed: false };
+  const index = new Map([["a", 0]]);
+
+  test("offices, clinics and universities under a flat roof, not old or brick ones", () => {
+    expect(ribbonWindows(clinic)).toBe(true);
+    expect(ribbonWindows({ ...clinic, flat: false })).toBe(false);
+    expect(ribbonWindows({ ...clinic, listed: true })).toBe(false);
+    expect(ribbonWindows({ ...clinic, brick: true })).toBe(false);
+    // housing, undivided commerce, a school
+    for (const fn of [undefined, "31001_1000", "31001_2000", "31001_3021"]) {
+      expect(ribbonWindows({ ...clinic, fn })).toBe(false);
+    }
+  });
+
+  test("the windows nearly meet on every floor, the ground floor too", () => {
+    const [{ from, spec }] = windowSpecs([officeBlock()], [], index);
+    expect(from).toBe("type");
+    expect(windowForm(spec)).toBe("Band");
+    expect(unpackStyle(spec.style).noGround).toBe(false);
+  });
+
+  test("a measured rhythm and a low building keep their own windows", () => {
+    const [own] = windowSpecs([officeBlock()], [measured("a")], index);
+    expect(own.spec.axis).toBeLessThan(TYPES.band.axis);
+    const [low] = windowSpecs([officeBlock({ eaveH: 5 })], [], index);
+    expect(low.spec.axis).toBe(TYPES.low.axis);
+  });
 });
 
 describe("windowSpecs", () => {

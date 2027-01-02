@@ -62,6 +62,9 @@ und Bild verglichen. Daraus entstanden diese Änderungen am Modell:
   teilen sich die Teile eines Hauses einen. Das betrifft 14.290 Gebäude in
   fünf Städten, davon 7.739 in Dresden
   ([Änderung 403](https://github.com/mdugue/bridge/pull/403)).
+- **Fensterbänder an Büros, Kliniken und Hochschulen.** Solche Gebäude mit
+  Flachdach und ohne gemessene Fenster haben jetzt Bänder statt einzelner
+  Fenster: 327 Gebäude in sieben Städten, 108 in Dresden.
 
 Die Läufe zeigten auch Fehler an der Prüfung selbst. Sie verglich manche
 Fotos doppelt, zeichnete manche Ansicht aus einer Wand heraus und gab auf,
@@ -73,8 +76,6 @@ Diese Vorschläge stammen aus denselben Läufen und sind nicht entschieden:
 
 - **Skulpturen, die niemand vermessen hat,** stehen als abgerundeter Block
   da, in Dresden 167 Stück.
-- **Fensterbänder** an Büros, Kliniken und Universitätsgebäuden werden als
-  einzelne Fenster gezeichnet, in Dresden an mindestens 61 Gebäuden.
 - **Schuppen mit Satteldach** werden zu flachen Quadern. In Dresden sind
   5.922 von 6.625 Kleinbauten flach gezeichnet; wie viele davon einen
   Giebel haben, ist nicht bekannt.
