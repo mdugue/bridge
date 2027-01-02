@@ -20,19 +20,26 @@ const ALONG = 75;
 /** What stays free around the design, times its extent. */
 const ROOM = 1.15;
 
-/** How far from its middle a design `extent` m long, seen turned by `turn`
- *  from straight across, is whole in a picture of `aspect`. */
-function wholeFrom(extent: number, turn: number, aspect: number): number {
+/** How far from its middle a design `extent` m long and `height` m high,
+ *  seen turned by `turn` from straight across, is whole in a picture of
+ *  `aspect`. */
+function wholeFrom(
+  extent: number,
+  height: number,
+  turn: number,
+  aspect: number
+): number {
   const tall = Math.tan((FOV / 2) * DEG2RAD);
+  const down = Math.sin(-PITCH * DEG2RAD);
+  const level = Math.cos(PITCH * DEG2RAD);
   const beside = (extent / 2) * Math.cos(turn * DEG2RAD);
   const ahead = (extent / 2) * Math.sin(turn * DEG2RAD);
+  const up = height / 2;
   return (
-    ahead * Math.cos(PITCH * DEG2RAD) +
+    ahead * level +
+    up * down +
     ROOM *
-      Math.max(
-        beside / (tall * aspect),
-        (ahead * Math.sin(-PITCH * DEG2RAD)) / tall
-      )
+      Math.max(beside / (tall * aspect), (ahead * down + up * level) / tall)
   );
 }
 
@@ -40,18 +47,25 @@ function wholeFrom(extent: number, turn: number, aspect: number): number {
  *  come from the nearer side, and the picture's width by its height. */
 export function designOverlook(
   placement: DesignPlacement,
-  [width, depth]: readonly [number, number, number],
+  [width, depth, height]: readonly [number, number, number],
   from: { aspect: number; headingDeg: number }
 ): ViewpointGeometry {
   const turn = from.aspect < 1 ? ALONG : 0;
   const across = placement.rotation + (width >= depth ? 0 : 90);
   const facing = Math.abs(headingDelta(from.headingDeg, across)) <= 90;
   const heading = across + turn + (facing ? 0 : 180);
-  const away = wholeFrom(Math.hypot(width, depth), turn, from.aspect);
+  const extent = Math.hypot(width, depth);
+  const away = wholeFrom(extent, height, turn, from.aspect);
+  const up = height / 2;
+  // the crosshair on the middle of its height: on the ground, behind it
+  const behind = up / Math.tan(-PITCH * DEG2RAD);
   return overlook(
-    { x: placement.east, y: placement.north },
     {
-      altitude: clamp(away * Math.sin(-PITCH * DEG2RAD), ...HEIGHTS),
+      x: placement.east + Math.sin(heading * DEG2RAD) * behind,
+      y: placement.north + Math.cos(heading * DEG2RAD) * behind,
+    },
+    {
+      altitude: clamp(up + away * Math.sin(-PITCH * DEG2RAD), ...HEIGHTS),
       description: "",
       fov: FOV,
       headingDeg: wrapDeg(heading),

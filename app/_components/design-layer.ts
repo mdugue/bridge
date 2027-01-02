@@ -23,6 +23,7 @@ import {
   designSize,
   elsewhereNote,
   groundBase,
+  groundOf,
   normalizeRotation,
   parsePlacementFile,
   placeAhead,
@@ -110,8 +111,11 @@ export interface DesignStatus {
   shown: boolean;
 }
 
-/** What a comparison says of a design without its being in the city. */
-export type DesignSummary = Pick<DesignStatus, "brief" | "size">;
+/** What a comparison says of a design without its being in the city, and
+ *  why the placement file read with it was refused, null where it was not. */
+export type DesignSummary = Pick<DesignStatus, "brief" | "size"> & {
+  refused: string | null;
+};
 
 /** Where a design was left, in its scale: what it comes back with when it
  *  is loaded again (design-variants-store.ts). */
@@ -144,6 +148,9 @@ export interface DesignLayerDeps {
   footprintsSettled: () => Promise<void>;
   /** the design came, moved or went: hidden sets, shadows, the map */
   changed: () => void;
+  /** the visitor moved, scaled or changed what it stands in for: what was
+   *  worked out of it holds no more */
+  edited: () => void;
   /** the bytes the tile cache leaves to the design (0: none) */
   reserve: (bytes: number) => void;
   /** the panel's status, null without a design */
@@ -151,9 +158,13 @@ export interface DesignLayerDeps {
 }
 
 export interface DesignLayer {
-  /** reads the design among `files` (a placement file among them is
-   *  applied); rejects with the reason in words */
-  load: (files: readonly File[], kept?: KeptPlace | null) => Promise<void>;
+  /** reads the design among `files` into the city (a placement file among
+   *  them is applied) and says why its placement file was refused, null
+   *  where it was not; rejects with the reason in words */
+  load: (
+    files: readonly File[],
+    kept?: KeptPlace | null
+  ) => Promise<string | null>;
   /** the files (their names) that belong together: one of them that leaves
    *  the city stays read on a desktop, every other kept one goes */
   setFamily: (names: readonly string[]) => void;
@@ -497,6 +508,9 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
   let planTimer: ReturnType<typeof setTimeout> | null = null;
   /** counts loads: a load overtaken by the next is dropped */
   let loads = 0;
+  /** where the design in the city stands (or the last one stood), and on
+   *  what ground */
+  let plot: { at: DesignPlacement; ground: number } | null = null;
 
   /** the design as it stands in the city, null without one or under
    *  *Heute* */
@@ -577,14 +591,16 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
   };
 
   /** variants are compared on one plot: one whose file names no place
-   *  stands where the one in the city (`beside`) does */
-  const onPlot = (loaded: Loaded, beside: Loaded | null) => {
+   *  stands where the one in the city does, its ±0 on the same ground */
+  const onPlot = (loaded: Loaded) => {
+    const { model, source } = loaded;
     if (
-      beside &&
-      family.has(loaded.model.name) &&
-      (loaded.source === "here" || loaded.source === "variant")
+      plot &&
+      family.has(model.name) &&
+      (source === "here" || source === "variant")
     ) {
-      loaded.placement = beside.placement;
+      const base = standingBase(model.box, plot.ground);
+      loaded.placement = { ...plot.at, base };
       loaded.source = "variant";
       pose(loaded);
     }
@@ -653,8 +669,10 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       deps.parent.add(current.mesh);
     }
     pose(current);
+    const { placement: at, model } = current;
+    plot = { at, ground: groundOf(model.box, at.base) };
     for (const kept of shelf.values()) {
-      onPlot(kept, current);
+      onPlot(kept);
     }
     if (planTimer !== null) {
       clearTimeout(planTimer);
@@ -666,6 +684,12 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       deps.changed();
       report();
     }
+  };
+
+  /** `moved` by the visitor's own hand */
+  const edited = (now = false) => {
+    deps.edited();
+    moved(now);
   };
 
   /** its geometry and box in `scale`, about its foot (the geometry is
@@ -772,20 +796,25 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     }
   };
 
+  /** the design in the city gone, if there is one */
+  const vacate = () => {
+    if (current) {
+      clearSite();
+      letGo(current);
+      current = null;
+      reserve();
+      deps.changed();
+    }
+  };
+
   const remove = () => {
     loads += 1;
     family = new Set();
     colours = null;
+    plot = null;
     emptyShelf();
     shown = true;
-    if (!current) {
-      return;
-    }
-    clearSite();
-    letGo(current);
-    current = null;
-    reserve();
-    deps.changed();
+    vacate();
     report();
   };
 
@@ -810,7 +839,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     }
     if (current) {
       takePlace(current, parsed);
-      moved(true);
+      edited(true);
     }
     return null;
   };
@@ -873,11 +902,13 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     current.placement = next;
     current.source = "manual";
     current.placeNote = null;
-    moved();
+    edited();
   };
   /** reads, builds and poses a design without showing it, and the reason
    *  its placement file was refused; null when it is not wanted any more:
-   *  overtaken meanwhile, or not kept */
+   *  overtaken meanwhile, or not kept. A phone never holds two: the one in
+   *  its city goes once the next was read, before that one's BVH and
+   *  programs are built */
   const read = async (
     files: readonly File[],
     kept: KeptPlace | null | undefined,
@@ -888,6 +919,9 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     if (unwanted(model)) {
       discard(model, mesh, null);
       return null;
+    }
+    if (deps.tier !== "desktop") {
+      vacate();
     }
     mesh.name = `design:${model.name}`;
     mesh.castShadow = true;
@@ -935,7 +969,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
   /** puts a read design in the city, in the colours asked for */
   const bring = async (loaded: Loaded) => {
     const before = current;
-    onPlot(loaded, before);
+    onPlot(loaded);
     clearSite();
     const { name } = loaded.model;
     emptyShelf((kept) => kept !== name);
@@ -970,13 +1004,17 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     load: async (files, kept) => {
       loads += 1;
       const load = loads;
-      const got = await read(files, kept, () => load !== loads);
-      if (!got) {
-        return;
-      }
-      await bring(got.loaded);
-      if (got.refused !== null) {
-        throw new Error(got.refused);
+      try {
+        const got = await read(files, kept, () => load !== loads);
+        if (!got) {
+          return null;
+        }
+        await bring(got.loaded);
+        return got.refused;
+      } catch (error) {
+        // (a phone's city may have let the one before it go)
+        report();
+        throw error;
       }
     },
     setFamily: (names) => {
@@ -1002,8 +1040,8 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       if (!got) {
         return null;
       }
-      const { loaded } = got;
-      onPlot(loaded, current);
+      const { loaded, refused } = got;
+      onPlot(loaded);
       shelf.set(loaded.model.name, loaded);
       reserve();
       if (wantsColours(loaded)) {
@@ -1012,6 +1050,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       return {
         brief: loaded.model.brief,
         size: designSize(loaded.model.box),
+        refused,
       };
     },
     show: async (name) => {
@@ -1051,7 +1090,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
         return;
       }
       rescale(current, scale);
-      moved(true);
+      edited(true);
     },
     placeHere: () => {
       if (!current) {
@@ -1067,7 +1106,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       };
       current.source = "here";
       current.placeNote = null;
-      moved(true);
+      edited(true);
     },
     setOnGround: () => {
       if (!current) {
@@ -1082,13 +1121,13 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
         };
         current.source = "manual";
         current.placeNote = null;
-        moved(true);
+        edited(true);
       }
     },
     setReplaceExisting: (on) => {
       replaceExisting = on;
       if (standing()) {
-        moved(true);
+        edited(true);
       } else {
         report();
       }

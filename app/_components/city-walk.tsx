@@ -1168,9 +1168,12 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
 
     return () => {
       aborter.abort();
-      // The card belongs to the scene that marked its building: a route
-      // kept hidden (and shown again) boots a new scene without that mark.
+      // The card belongs to the scene that marked its building, the designs'
+      // bar to the one that held them: a route kept hidden (and shown again)
+      // boots a new scene without either.
       sceneStatus.set("inquiry", null);
+      sceneStatus.set("design", null);
+      sceneStatus.set("designSight", null);
       clearTimeout(veilTimer);
       clearTimeout(streamFallback);
       handleRef.current = null;

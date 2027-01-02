@@ -3400,6 +3400,24 @@ async function bootApp(
       }
     }
   };
+  // a part picked of a design that left the city is no pick any more
+  let designStood: Object3D | undefined;
+  const dropDesignPicks = () => {
+    const [stands] = design?.meshes() ?? [];
+    if (stands === designStood) {
+      return;
+    }
+    designStood = stands;
+    const parts = [...probe.picks().picks.entries()].filter(
+      ([, pick]) => pick.kind === "design"
+    );
+    for (const [i] of parts.toReversed()) {
+      probe.remove(i);
+    }
+    if (parts.length > 0) {
+      report();
+    }
+  };
   const hideReplaced = (): boolean => {
     cutGround();
     let changed = false;
@@ -3445,6 +3463,7 @@ async function bootApp(
       hideReplaced();
       mapped = null;
       sightWatch.restart();
+      dropDesignPicks();
       probe.refresh();
       postStack.sceneChanged();
       invalidateShadows();
@@ -3461,6 +3480,7 @@ async function bootApp(
         });
       }
     },
+    edited: () => sightWatch.forget(),
     reserve: tileMemory.reserve,
     report: (status) => opts.onDesign?.(status),
   });
@@ -4883,9 +4903,7 @@ async function bootApp(
     design: {
       applyPlacementFile: (text) =>
         design?.applyPlacementFile(text) ?? "Keine Szene.",
-      load: async (files, kept) => {
-        await design?.load(files, kept);
-      },
+      load: async (files, kept) => (await design?.load(files, kept)) ?? null,
       placeHere: () => design?.placeHere(),
       placementText: () => design?.placementText() ?? null,
       remove: () => design?.remove(),
@@ -4912,7 +4930,10 @@ async function bootApp(
           flyToViewpoint(designOverlook(status.placement, status.size, from));
         }
       },
-      setFamily: (names) => design?.setFamily(names),
+      setFamily: (names) => {
+        design?.setFamily(names);
+        sightWatch.forget();
+      },
       prepare: async (files) => {
         const read = (await design?.prepare(files)) ?? null;
         // (one more for the sight lines to see past)

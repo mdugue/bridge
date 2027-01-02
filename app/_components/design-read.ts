@@ -224,9 +224,10 @@ function restoreNames(
 ): void {
   scene.traverse((o) => {
     const at = associations.get(o);
-    const name =
-      (at?.nodes === undefined ? undefined : json.nodes?.[at.nodes]?.name) ??
-      (at?.meshes === undefined ? undefined : json.meshes?.[at.meshes]?.name);
+    const name = [
+      at?.nodes === undefined ? null : json.nodes?.[at.nodes]?.name,
+      at?.meshes === undefined ? null : json.meshes?.[at.meshes]?.name,
+    ].find((n) => typeof n === "string" && n.trim() !== "");
     if (typeof name === "string") {
       o.name = name;
     }

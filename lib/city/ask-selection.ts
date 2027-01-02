@@ -190,6 +190,10 @@ export function parseAskSelection(v: unknown): AskSelection | undefined {
   };
 }
 
+/** Whether two metres are known and say the same place. */
+const near = (a: number | undefined, b: number | undefined): boolean =>
+  a !== undefined && b !== undefined && Math.abs(a - b) <= 2;
+
 /** Whether two selections are the same thing: an answer's `zeige` picks
  *  anew what the card already showed (a new inquiry, the same thing). */
 export function sameSelection(a: AskSelection, b: AskSelection): boolean {
@@ -199,12 +203,9 @@ export function sameSelection(a: AskSelection, b: AskSelection): boolean {
   if (a.id || b.id) {
     return a.id === b.id;
   }
-  return (
-    a.x !== undefined &&
-    a.y !== undefined &&
-    b.x !== undefined &&
-    b.y !== undefined &&
-    Math.abs(a.x - b.x) <= 2 &&
-    Math.abs(a.y - b.y) <= 2
-  );
+  // (a design's parts stand over one another)
+  const level =
+    a.art !== "Entwurf" ||
+    (a.name === b.name && near(a.hoehe_ue_nn, b.hoehe_ue_nn));
+  return level && near(a.x, b.x) && near(a.y, b.y);
 }

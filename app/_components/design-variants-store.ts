@@ -26,6 +26,8 @@ export interface DesignVariant {
   brief: DesignBrief | null;
   /** its extent (m), null until it was read */
   size: DesignSummary["size"] | null;
+  /** why its placement file was refused, until that was said */
+  refused: string | null;
 }
 
 /** What the picture shows of them: a variant, or the city as it is. */
@@ -97,9 +99,9 @@ function note(files: File[], patch: Partial<DesignVariant>): void {
 
 /** Reads a variant into the city, where it was left. */
 async function read(c: Controls, { files, kept }: DesignVariant) {
-  await c.load(files, kept);
-  const status = await c.status();
-  note(files, { brief: status?.brief ?? null, size: status?.size ?? null });
+  const refused = await c.load(files, kept);
+  const { brief = null, size = null } = (await c.status()) ?? {};
+  note(files, { brief, refused, size });
 }
 
 /** Puts variant `k` in the city: at once where the scene kept it, else
@@ -115,14 +117,21 @@ async function put(c: Controls, k: number): Promise<void> {
   const status = await c.status();
   const before = state.list.find((v) => v.files[0].name === status?.name);
   if (status && before && before !== next) {
-    const { placement, scale, source } = status;
-    note(before.files, { kept: { placement, scale, source } });
+    const { placement, scale, size, source } = status;
+    note(before.files, { kept: { placement, scale, source }, size });
   }
   if (state.ahead?.files === files) {
     await state.ahead.done;
   }
-  if (!(await c.show(files[0].name))) {
+  const now = () => state.list.find((v) => v.files === files);
+  // (removed while it was waited for: it does not come back)
+  if (!(await c.show(files[0].name)) && now()) {
     await read(c, next);
+  }
+  const refused = now()?.refused;
+  if (refused) {
+    note(files, { refused: null });
+    setState({ error: refused });
   }
 }
 
@@ -147,8 +156,8 @@ export async function holdVariants<T>(
   }
 }
 
-/** Reads the others one after another while the first is looked at; one
- *  that does not read says so when it is switched to. */
+/** Reads the others one after another while one is looked at; one that does
+ *  not read says so when it is switched to. */
 async function readAhead(c: Controls): Promise<void> {
   const prepare = async (files: File[]) => {
     try {
@@ -161,7 +170,9 @@ async function readAhead(c: Controls): Promise<void> {
     }
   };
   const picked = state.list.map((v) => v.files);
-  for (const files of picked.slice(1)) {
+  // (those before the first that was read cannot be)
+  const first = state.list.findIndex((v) => v.size !== null);
+  for (const files of picked.slice(first + 1)) {
     // (not one shown meanwhile, nor one of files picked before the last)
     if (state.list.some((v) => v.files === files && v.size === null)) {
       const done = prepare(files);
@@ -174,33 +185,63 @@ async function readAhead(c: Controls): Promise<void> {
   }
 }
 
-/** Loads the picked files: several whole designs as variants, the first
- *  in the city; else the one design they are. Rejects where the designs are
- *  being worked with. */
-export async function loadPicked(c: Controls, files: File[]): Promise<void> {
-  const list = (variantGroups(files) ?? []).map((group): DesignVariant => ({
-    files: group,
-    kept: null,
-    brief: null,
-    size: null,
-  }));
-  const held = await holdVariants(async () => {
-    setState({ list, ahead: null, wanted: null });
-    // (none of them is one of these, whatever its name: they are read anew)
-    await c.setFamily([]);
+/** The first of the picked designs that can be read, in the city, and why
+ *  those before it could not. Rejects where none can. */
+async function readFirst(
+  c: Controls,
+  picked: readonly File[][]
+): Promise<{ files: File[]; said: string[] }> {
+  const said: string[] = [];
+  const say = (files: File[], why: string) =>
+    said.push(picked.length > 1 ? `${files[0].name}: ${why}` : why);
+  for (const files of picked) {
     try {
-      await (list.length > 0 ? read(c, list[0]) : c.load(files));
-    } finally {
-      await c.setFamily(list.map((v) => v.files[0].name));
+      const refused = await c.load(files);
+      if (refused) {
+        say(files, refused);
+      }
+      return { files, said };
+    } catch (error) {
+      say(files, errorMessage(error).message);
     }
-    return true;
+  }
+  throw new Error(said.join(" "));
+}
+
+/** Loads the picked files: several whole designs as variants, the first in
+ *  the city; else the one design they are. Those before them stay until one
+ *  of these was read. Rejects with what could not be read in words, and
+ *  where the designs are being worked with. */
+export async function loadPicked(c: Controls, files: File[]): Promise<void> {
+  const groups = variantGroups(files);
+  const first = await holdVariants(async () => {
+    const there = await readFirst(c, groups ?? [files]);
+    const status = await c.status();
+    // (removed meanwhile: then these are too)
+    const list = (status && groups ? groups : []).map((group) => ({
+      files: group,
+      kept: null,
+      brief: null,
+      size: null,
+      refused: null,
+    }));
+    setState({ list, ahead: null, wanted: null });
+    const { brief = null, size = null } = status ?? {};
+    note(there.files, { brief, size });
+    // (none of those before is one of these, whatever its name)
+    await c.setFamily([]);
+    await c.setFamily(list.map((v) => v.files[0].name));
+    return there;
   });
-  if (!held) {
+  if (!first) {
     throw new Error(
       "Gerade wird ein Entwurf geladen. Versuch es gleich noch einmal."
     );
   }
   void readAhead(c);
+  if (first.said.length > 0) {
+    throw new Error(first.said.join(" "));
+  }
 }
 
 /** Shows variant `pick` or the city as it is today. Who leafs through
@@ -218,11 +259,16 @@ export async function showVariant(
   const work = async () => {
     let next = state.wanted;
     while (next !== null) {
-      await (next === "today" ? c.setShown(false) : put(c, next));
+      setState({ error: null });
+      try {
+        await (next === "today" ? c.setShown(false) : put(c, next));
+      } catch (error) {
+        sayFailed(error);
+      }
       next = state.wanted === next ? null : state.wanted;
     }
   };
-  await holdVariants(work).catch(sayFailed);
+  await holdVariants(work);
   setState({ wanted: null });
 }
 

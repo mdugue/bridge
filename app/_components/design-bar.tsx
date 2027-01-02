@@ -53,7 +53,8 @@ import { sightPlaces } from "./wissen-landmarks";
 const fileTitle = (name: string) => name.replace(/\.[^.]+$/u, "");
 
 /** The designs as the bar names them: the variants, or the one design. A
- *  variant not read yet goes by its file. */
+ *  variant not read yet goes by its file, and so do those whose files call
+ *  them the same; the one in the city has the size it is scaled to. */
 function entriesOf(
   list: readonly DesignVariant[],
   status: DesignStatus | null
@@ -63,13 +64,18 @@ function entriesOf(
       ? list.map(({ files: [file], brief, size }) => ({
           name: file.name,
           brief,
-          size,
+          size: status?.name === file.name ? status.size : size,
         }))
       : [status].filter((s) => s !== null);
-  const titled = found.filter((d) => d.brief?.title);
+  const titled = found.filter(
+    ({ brief }) =>
+      brief?.title &&
+      found.filter((d) => d.brief?.title === brief.title).length === 1
+  );
   const short = shortTitles(titled.map((d) => d.brief?.title ?? ""));
   return found.map((d, k) => {
-    const title = d.brief?.title ?? fileTitle(d.name);
+    const own = titled.includes(d) ? d.brief?.title : null;
+    const title = own ?? fileTitle(d.name);
     return {
       name: d.name,
       brief: d.brief,

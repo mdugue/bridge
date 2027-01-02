@@ -14,11 +14,12 @@ import type { DesignFact } from "./design-brief";
 const WHOLE = /\.(?:glb|ifc|3dm)$/iu;
 const PLACEMENT = /\.lage\.json$/iu;
 
-/** What a placement file is matched to its design by: the name without
- *  either's ending (the panel saves `a.lage.json` for a.glb, but
- *  `a.ifc.lage.json` for a.ifc), in lower case. */
-const stem = (name: string) =>
-  name.replace(PLACEMENT, "").replace(WHOLE, "").toLowerCase();
+/** The placement files a design goes with, its own first: the panel saves
+ *  `a.lage.json` for a.glb, but `a.ifc.lage.json` for a.ifc. */
+const placementsOf = (design: string) =>
+  [design, design.replace(WHOLE, "")].map((name) =>
+    `${name}.lage.json`.toLowerCase()
+  );
 
 /** The variants among picked files: each a design and its placement file
  *  where one is picked; null where they are one design. */
@@ -31,7 +32,9 @@ export function variantGroups<T extends { name: string }>(
     return null;
   }
   return designs.map((design) => {
-    const own = placements.find((p) => stem(p.name) === stem(design.name));
+    const own = placementsOf(design.name)
+      .map((name) => placements.find((p) => p.name.toLowerCase() === name))
+      .find(Boolean);
     return own ? [design, own] : [design];
   });
 }

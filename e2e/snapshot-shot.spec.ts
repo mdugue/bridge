@@ -114,7 +114,10 @@ async function showDesign(page: Page, design: string): Promise<void> {
           name
         )
     );
-    await handle.design.load(picked);
+    const refused = await handle.design.load(picked);
+    if (refused) {
+      throw new Error(refused);
+    }
   }, designFiles(design));
 }
 

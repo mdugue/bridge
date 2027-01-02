@@ -201,7 +201,8 @@ export function designMasks(
     if (!ground?.[t] && !isGround(p, minZ)) {
       markTriangle(plan, p);
     }
-    markTriangle(site, p, site.floors, tops);
+    // (a plan's surfaces lie on the ground: no wall goes through it there)
+    markTriangle(site, p, site.floors, ground?.[t] ? undefined : tops);
   });
   if (heightAt && tops) {
     keepGroundAtWalls(site, tops, heightAt);

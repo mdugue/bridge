@@ -119,3 +119,12 @@ test("another design starts over; none, or no one asking, says nothing", () => {
   w.ticks(3);
   expect(w.reports).toEqual([0, null]);
 });
+
+test("what was worked out is forgotten when the designs are others", () => {
+  const w = watched(1);
+  w.watch.setPlaces(PLACES);
+  w.ticks(2);
+  w.watch.forget();
+  w.ticks(2);
+  expect(w.reports).toEqual([0, null, 0]);
+});

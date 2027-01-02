@@ -21,7 +21,7 @@ test("a small one from near, a huge one from no higher than the twin shows", () 
     (extent) => designOverlook(place, [extent, 5, 5], wide(0)).aboveGround
   );
   expect(small).toBe(35);
-  expect(large).toBeCloseTo(109, 0);
+  expect(large).toBeCloseTo(112, 0);
   expect(huge).toBe(260);
 });
 
@@ -33,4 +33,19 @@ test("in an upright picture it lies nearly along the view, whole in it", () => {
   // its near end is in the picture's lower half, not under the camera
   const near = Math.atan(view.aboveGround / (back - 188)) * (180 / Math.PI);
   expect(near).toBeLessThan(26 + 30);
+});
+
+test("a tower is seen to its top", () => {
+  for (const aspect of [1.78, 0.46]) {
+    const view = designOverlook(place, [30, 30, 100], {
+      aspect,
+      headingDeg: 0,
+    });
+    const back = Math.hypot(view.epsg.x - 1000, view.epsg.y - 2000);
+    const up = (h: number, from: number) =>
+      Math.atan((h - view.aboveGround) / from) * (180 / Math.PI);
+    // within half the picture's height of where the view looks
+    expect(up(100, back - 21)).toBeLessThan(-26 + 30);
+    expect(up(0, back - 21)).toBeGreaterThan(-26 - 30);
+  }
 });

@@ -28,6 +28,14 @@ describe("design variants", () => {
     ]);
   });
 
+  test("two formats of one design keep their own placements", () => {
+    expect(groups("a.glb", "a.ifc", "a.ifc.lage.json", "a.lage.json")).toEqual([
+      ["a.glb", "a.lage.json"],
+      ["a.ifc", "a.ifc.lage.json"],
+    ]);
+    expect(groups("a.glb", "a.ifc", "a.ifc.lage.json")?.[0]).toEqual(["a.glb"]);
+  });
+
   test("one design, or one with its resources, stays one", () => {
     expect(groups("a.glb")).toBeNull();
     expect(groups("a.glb", "a.lage.json")).toBeNull();
