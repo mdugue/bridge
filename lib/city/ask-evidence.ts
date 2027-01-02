@@ -11,6 +11,8 @@
  * century rule fits, and it cannot see a name the data never had. Pure.
  */
 
+import { saidTimes, timeGap } from "./said-time";
+import type { SaidTime } from "./said-time";
 import { foldName } from "./stadtwissen";
 
 /** What a sentence was checked against: a tool's result, the briefing. */
@@ -38,8 +40,8 @@ interface Known {
   fund: string;
   /** a statement about an entry (Wikidata's `aussagen`), not its name */
   said?: boolean;
-  /** a number, a name folded (`folded`), or a time of day */
-  value: number | string | { clock: string };
+  /** a number, a name folded (`folded`), or a time of day (minutes) */
+  value: number | string | { at: number };
 }
 
 /** The smallest number a sentence's claim is checked for: smaller ones
@@ -96,29 +98,14 @@ function germanNumber(raw: string): number {
 const MONTH_AFTER =
   /^\.\s*(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)/u;
 
-/** A time of day: "21:05", or "21.05 Uhr" and "21 Uhr" as prose writes it. */
-const CLOCK_SAID =
-  /(?<![\p{L}\d.,:])(?<h>\d{1,2})(?::(?<m>\d{2})(?![\d:])|(?:\.(?<dotted>\d{2}))?(?=\s*Uhr\b))/gu;
-
-/** A time as claims and data compare it: "9:05" is "09:05", "21 Uhr" "21". */
-const clockOf = (h = "", m?: string) =>
-  m === undefined ? h.padStart(2, "0") : `${h.padStart(2, "0")}:${m}`;
-
 /** A claim a sentence makes: a number, a century ("18. Jahrhundert") or a
  *  time of day. */
-export type Claim =
-  | { number: number }
-  | { century: number }
-  | { clock: string };
+export type Claim = { number: number } | { century: number } | SaidTime;
 
 /** The numbers, centuries and times of day a sentence states. */
 export function claimsOf(text: string): Claim[] {
-  const claims: Claim[] = [];
-  const sentence = text.replaceAll(CLOCK_SAID, (said, ...rest) => {
-    const g = rest.at(-1) as { dotted?: string; h?: string; m?: string };
-    claims.push({ clock: clockOf(g.h, g.m ?? g.dotted) });
-    return " ".repeat(said.length);
-  });
+  const { rest: sentence, times } = saidTimes(text);
+  const claims: Claim[] = [...times];
   for (const m of sentence.matchAll(
     /(?<![\p{L}\d.,/])(?<n>\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)(?<century>\.\s*Jahrhundert|\.\s*Jh\.?)?(?![\p{L}\d])/gu
   )) {
@@ -174,7 +161,7 @@ const NOT_FACTS = new Set([
  *  a decimal whole ("91,24"). */
 const LONE_NUMBER = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)?(?![\p{L}\d])/gu;
 /** A time of day in the data ("21:05", "Mittwoch, … um 14:30"). */
-const DATA_CLOCK = /(?<![\d:.,])(?<h>\d{1,2}):(?<m>\d{2})(?![\d:])/gu;
+const DATA_CLOCK = /(?<![\d:.,])(?<h>[01]?\d|2[0-4]):(?<m>[0-5]\d)(?![\d:])/gu;
 /** Keys that vouch for a time of day and for nothing else: a year or a
  *  height must not fit a minute or the scene's date by chance. */
 const CLOCK_KEYS = new Set(["zeit", "sonne"]);
@@ -207,7 +194,7 @@ const namesOf = (v: string): { fund: string; value: string }[] =>
 function figuresIn(v: string, clocksOnly: boolean): Omit<Known, "quelle">[] {
   const clocks = [...v.matchAll(DATA_CLOCK)].map((m) => ({
     fund: m[0],
-    value: { clock: clockOf(m.groups?.h, m.groups?.m) },
+    value: { at: Number(m.groups?.h) * 60 + Number(m.groups?.m) },
   }));
   if (clocksOnly) {
     return clocks;
@@ -282,32 +269,44 @@ function parsed(text: string): unknown {
   }
 }
 
-/** Whether a known value stands for a claim. A year (a whole number
- *  from 1000 to 2100) must match; a measure may stray a little; a full
- *  hour stands for any time in it. */
-function fits(claim: Claim, known: Known["value"]): boolean {
-  if ("clock" in claim) {
-    return (
-      typeof known === "object" &&
-      (known.clock === claim.clock || known.clock.startsWith(`${claim.clock}:`))
-    );
+/** How far a known value lies from a claim it stands for, null when it
+ *  does not. A year (a whole number from 1000 to 2100) must match; a
+ *  measure may stray a little. */
+function gapOf(claim: Claim, known: Known["value"]): number | null {
+  if ("at" in claim) {
+    return typeof known === "object" ? timeGap(claim, known.at) : null;
   }
   if (typeof known !== "number") {
-    return false;
+    return null;
   }
   if ("century" in claim) {
-    return (
-      Number.isInteger(known) &&
+    return Number.isInteger(known) &&
       known >= 1000 &&
       known <= 2100 &&
       Math.floor((known - 1) / 100) + 1 === claim.century
-    );
+      ? 0
+      : null;
   }
   const n = claim.number;
-  if (Number.isInteger(n) && n >= 1000 && n <= 2100) {
-    return n === known;
+  const gap = Math.abs(n - known);
+  const year = Number.isInteger(n) && n >= 1000 && n <= 2100;
+  const slack = year ? 0 : Math.max(0.5, known * MEASURE_SLACK);
+  return gap <= slack ? gap : null;
+}
+
+/** The known value that stands for a claim, the nearest of several: the
+ *  card shows it beside the sentence. */
+function nearest(claim: Claim, known: readonly Known[]): Known | undefined {
+  let best: Known | undefined;
+  let least = Number.POSITIVE_INFINITY;
+  for (const k of known) {
+    const gap = gapOf(claim, k.value);
+    if (gap !== null && gap < least) {
+      best = k;
+      least = gap;
+    }
   }
-  return Math.abs(n - known) <= Math.max(0.5, known * MEASURE_SLACK);
+  return best;
 }
 
 /** The known names a sentence states. A stated fact ("George Bähr" as the
@@ -346,7 +345,7 @@ function borneOut(
 function weigh(text: string, known: readonly Known[]): WeighedSentence {
   const claims = claimsOf(text);
   if (claims.length > 0) {
-    const found = claims.map((c) => known.find((k) => fits(c, k.value)));
+    const found = claims.map((c) => nearest(c, known));
     if (!found.every((k) => k !== undefined)) {
       return { text, standing: "unbelegt", quellen: [], funde: [] };
     }

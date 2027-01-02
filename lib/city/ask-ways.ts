@@ -20,6 +20,7 @@ import { foldName } from "./stadtwissen";
 /** The Stadtansicht as it stood when the question was asked. */
 export interface ViewBefore {
   layers?: readonly string[];
+  mode?: string;
   style?: string;
   time?: string;
 }
@@ -96,14 +97,16 @@ function styleWays(
   before: ViewBefore | null
 ): Way[] {
   const was = before?.style;
+  // the white paper city is half an architect's model: seen whole, in
+  // parallel, it is one — in place of a second style, so a time or a layer
+  // changed with it keeps its way
+  const asModel = style === "paper" && mode !== "model";
   const others = RENDER_STYLES.filter(
     (s) => s.id !== style && s.id !== was
-  ).slice(0, 2);
+  ).slice(0, asModel ? 1 : 2);
   const back = RENDER_STYLES.find((s) => s.id === was);
   return [
-    // the white paper city is half an architect's model: seen whole, in
-    // parallel, it is one
-    ...(style === "paper" && mode !== "model"
+    ...(asModel
       ? [{ label: "Als Modell ansehen", steps: [step("setMode", "model")] }]
       : []),
     ...others.map((s) => ({ label: s.label, steps: [step("setStyle", s.id)] })),
@@ -147,7 +150,7 @@ export function stateWays(
 ): Way[] {
   let style: string | null = null;
   let layer: string | null = null;
-  let mode: CityViewMode | null = null;
+  let mode = modeOf(before?.mode);
   let time: string | null = null;
   for (const s of steps) {
     const [a, b] = s.args ?? [];

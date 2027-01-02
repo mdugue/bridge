@@ -95,8 +95,8 @@ load into the browser.
    wrong, and lists the tools the model used (one line above the
    answer, each step a click away). A finished answer is checked
    sentence by sentence against what its tools returned and the
-   briefing: a sentence whose numbers, years or centuries the data
-   holds (not ids, links, positions or distances), or that names as a
+   briefing: a sentence whose numbers, years, centuries or times of
+   day the data holds (not ids, links, positions or distances), or that names as a
    whole word what the data names, is borne out, and a small book after
    it (one for neighbours with the same source) lights the passage while
    it is pointed at, focused or tapped, and names the source and what it

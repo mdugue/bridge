@@ -23,8 +23,11 @@ const TOOL_SOURCE: Readonly<Record<string, string>> = {
 };
 
 /** The times of day an answer set the scene to: a `bediene` result says
- *  only that it was done. */
-function timesSet(input: unknown): unknown[] {
+ *  only that it was done. None when it was refused. */
+function timesSet(input: unknown, output: unknown): unknown[] {
+  if ((output as { ok?: unknown } | null)?.ok !== true) {
+    return [];
+  }
   const steps = (input as { schritte?: unknown } | undefined)?.schritte;
   return Array.isArray(steps)
     ? (steps as { action?: unknown; args?: unknown }[])
@@ -46,7 +49,7 @@ export function evidenceSources(
             label: TOOL_SOURCE[p.name] ?? "Stadtmodell",
             data:
               p.name === "bediene"
-                ? { zeit: timesSet(p.input) }
+                ? { zeit: timesSet(p.input, p.output) }
                 : (p.output as unknown),
           },
         ]

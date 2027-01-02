@@ -177,12 +177,20 @@ describe("weighAnswer", () => {
     ]);
   });
 
-  test("a full hour stands for any time in it", () => {
+  test("the nearest of several fitting values bears a sentence out", () => {
     const [p] = weighAnswer(
-      ["Gegen 9 Uhr fährt die Linie 4."],
-      [{ label: "Fahrplan", data: { abfahrten: [{ um: "09:12" }] } }]
+      ["Der Turm ist 94 m hoch."],
+      [
+        {
+          label: "Stadtmodell",
+          data: [
+            { h: 90, quelle: "LoD2" },
+            { h: 94.2, quelle: "Wikidata" },
+          ],
+        },
+      ]
     );
-    expect(p?.[0]).toMatchObject({ standing: "belegt", funde: ["09:12"] });
+    expect(p?.[0]).toMatchObject({ quellen: ["Wikidata"], funde: ["94,2"] });
   });
 });
 
