@@ -1503,16 +1503,18 @@ export function createPostStack(
     if (finished.direct && next.shaderMode > 0) {
       warmUp.push(...styledSteps.splice(0));
     }
-    await warmUp.finished();
+    await warmUp.finished(signal);
     if (signal.aborted || stackDisposed) {
       return;
     }
-    const dressed: Drawable[] = compileRepresentatives(
-      styleDressing.prepare(next)
-    );
+    const dressing = styleDressing.prepare(next).flatMap(drawablesOf);
     const walks: CompileWalk[] = [
       { list: passesOf(next), step: compilePass, done: compiled },
-      { list: dressed, step: compileOne, done: compiled },
+      {
+        list: compileRepresentatives(dressing),
+        step: compileOne,
+        done: compiled,
+      },
     ];
     if (next.paperScene) {
       const list: Drawable[] = compileRepresentatives([scene]);
@@ -1535,17 +1537,26 @@ export function createPostStack(
       };
     // the walks' drawables, heard from now on: a tile may leave before the
     // walk that meets its drawable begins
-    const unwatch = watchGone(walks.flatMap(({ list }) => list));
+    const unwatch = watchGone([
+      ...walks.flatMap(({ list }) => list),
+      ...dressing,
+    ]);
     try {
       for (const walk of walks) {
         await compileAll({ ...walk, step: counted(walk.step) }, signal);
       }
+      // another camera and an Ausschnitt hold builds of their own: the
+      // dressing's as well
+      for (const view of views) {
+        if (view !== camera && !signal.aborted) {
+          await anchorsOf(view).anchorAll(present(dressing));
+        }
+      }
+      if (cut && !signal.aborted) {
+        await holdAll(cut, dressing);
+      }
     } finally {
       unwatch();
-    }
-    // an Ausschnitt's hold takes in the style's dressing as well
-    if (cut && !signal.aborted) {
-      await holdAll(cut, dressed);
     }
   };
 

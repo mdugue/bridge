@@ -79,7 +79,7 @@ test("the passes build one at a time, after the load screen, frames apart", asyn
   warm.push(pass("style"), pass("its swap"));
   let through = false;
   const waited = (async () => {
-    await warm.finished();
+    await warm.finished(new AbortController().signal);
     through = true;
   })();
   frames(1, WARM_GAP_MS, true);
@@ -89,5 +89,13 @@ test("the passes build one at a time, after the load screen, frames apart", asyn
   await waited;
   expect(drawn).toHaveLength(7);
   // and with none left there is nothing to wait for
-  await warm.finished();
+  await warm.finished(new AbortController().signal);
+  // who waits no longer lets a walk hold the steps back again
+  warm.push(pass("taken back"));
+  const run = new AbortController();
+  const brokenOff = warm.finished(run.signal);
+  run.abort();
+  await brokenOff;
+  frames(1, WARM_GAP_MS, true);
+  expect(drawn).toHaveLength(7);
 });
