@@ -1,4 +1,5 @@
 import {
+  BackSide,
   Color,
   DataTexture,
   DoubleSide,
@@ -365,7 +366,11 @@ function hiddenInFigure(object: Object3D): boolean {
   );
 }
 
-/** Objects the paper material must not stand in for this frame. */
+/**
+ * Objects the paper material must not stand in for this frame. The sky's
+ * dome shows its inside alone, which the card, drawn from the front, never
+ * did: left in, it drew nothing and cost the style's first frame a build.
+ */
 function hiddenInPaper(object: Object3D): boolean {
   const o = object as Object3D & {
     isLine?: boolean;
@@ -381,7 +386,10 @@ function hiddenInPaper(object: Object3D): boolean {
   return (
     o.isMesh === true &&
     materials.length > 0 &&
-    materials.every((m) => m.transparent && m.userData.paperOwn !== true)
+    materials.every(
+      (m) =>
+        (m.transparent || m.side === BackSide) && m.userData.paperOwn !== true
+    )
   );
 }
 
@@ -446,7 +454,7 @@ export interface PaperScene {
   /**
    * Runs `during` with the scene swapped to paper as `object` draws it,
    * then restores it — for compiling the paper programs of the scene's own
-   * objects ahead of the first Papier frame (`PostStack.warmStyles`):
+   * objects ahead of the first Papier frame (`PostStack.prepareStyle`):
    * three carries each drawn material's position node over to the
    * override, so no stand-in could match what a frame builds. The paper
    * material holds `object`'s position node for all of `during`: three

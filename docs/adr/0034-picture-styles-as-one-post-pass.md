@@ -1,7 +1,7 @@
 # ADR 0034: Picture styles are one post pass over the clay scene, reading the light and the world
 
 - **Status:** accepted
-- **Date:** 2026-09, rewritten 2026-10
+- **Date:** 2026-09, rewritten 2027-01
 
 ## Context
 
@@ -52,13 +52,21 @@ edges. ADR 0010 closed the path of one material per style.
    over moving geometry — a crown is printed flat, or the style holds it
    still (`sway`). Measured, not judged by eye (the `flicker-probe`
    skill).
-8. **No style is warmed ahead** (only the selection outline is); a style
-   builds on its first frame.
+8. **No style is warmed ahead, and none is built inside a frame.** A
+   style is built when it is chosen, beside the frames that go on in the
+   last one, and shows in one frame once it is there
+   (`style-switch.ts`); the HUD shows how far it is. Under the load
+   screen it is simply the first frame's.
 
 ## Consequences
 
 - New layers get outlines for free, and so does demolish.
 - A non-default style costs fill rate only while chosen.
+- A new style's choice takes as long as its programs do, up to seconds on
+  a first visit, and holds nothing up meanwhile. What a style newly draws
+  with belongs in `PostStack.prepareStyle`, or it builds in the frame.
+- The look store says what was chosen, `shownLook` what the scene draws: a
+  scene module reads the second.
 - A layer that wants its geometry dressed tags it and never reads the
   style. A style crown keeps the scene crown's anchor and size.
 - Anything that writes no depth (water sheets, mist) gets no outline.
@@ -79,6 +87,10 @@ edges. ADR 0010 closed the path of one material per style.
 - **Screen-anchored dots and hatching:** they swim on every turn.
 - **Warming every style's programs at idle:** cost an iPhone tab its
   memory and compiled Papier for every landing tile on a desktop.
+- **Building a style in its first frame:** the page stood for up to six
+  seconds on a first visit, the HUD with it.
+- **Dissolving from one style into the next:** draws both for the length
+  of it and holds a frame more; the cut is one frame.
 - **A history buffer (temporal antialiasing) against the flicker:** a
   full-resolution target more on a phone (ADR 0047), and it smears the
   ink in a move.
