@@ -3,9 +3,9 @@
   "site": "dresden",
   "tiles": 15,
   "published": {
-    "files": 772,
+    "files": 773,
     "boot": {
-      "bytes": 43830,
+      "bytes": 43848,
       "files": 3
     },
     "tiles": {
@@ -13,12 +13,12 @@
       "files": 712
     },
     "site": {
-      "bytes": 3498520,
+      "bytes": 3496896,
       "files": 40
     },
     "server": {
-      "bytes": 6560614,
-      "files": 17
+      "bytes": 6574093,
+      "files": 18
     },
     "kinds": {
       "konserve": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 9650,
+        "bytes": 9666,
         "files": 1
       },
       "minimap": {
@@ -78,17 +78,22 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13198,
+        "bytes": 13200,
         "files": 1
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2396,
+        "bytes": 2397,
+        "files": 1
+      },
+      "tram-stops": {
+        "class": "server",
+        "bytes": 13479,
         "files": 1
       },
       "trams": {
         "class": "site",
-        "bytes": 124653,
+        "bytes": 123028,
         "files": 1
       },
       "walk-photos": {
@@ -400,22 +405,22 @@
   },
   "code": {
     "product": {
-      "total": 171540,
-      "app": 70867,
-      "lib": 48039,
+      "total": 172427,
+      "app": 70908,
+      "lib": 48788,
       "components": 1345,
-      "scripts": 15686,
-      "pipeline/bake": 35603
+      "scripts": 15750,
+      "pipeline/bake": 35636
     }
   },
   "browser": {
     "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
       "files": 54,
-      "gzip": 1160421,
+      "gzip": 1160462,
       "workerOnly": {
         "files": 11,
-        "gzip": 34547
+        "gzip": 34546
       }
     },
     "phoneLiteSpawnCache": {

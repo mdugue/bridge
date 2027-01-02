@@ -51,7 +51,8 @@ import {
   tileIds,
   wallSourceFile,
 } from "./tile";
-import { tramTimetableSource } from "./tram-timetable";
+import { TRAM_STOPS_FILE_SPEC } from "./tram-stops-file";
+import { tramStopsSource, tramTimetableSource } from "./tram-timetable";
 import type { TramDayKind } from "./tram-timetable";
 import type { TRAM_DAY_KINDS } from "./tram-timetable-file";
 import { TRAMS_FILE } from "./tram-timetable-file";
@@ -85,6 +86,7 @@ const SPECS: [BakeFile, string[]][] = [
   [MURALS_FILE_SPEC, perSite(muralsSource)],
   [PROVENANCE_FILE_SPEC, perSite((dir) => `${dir}/provenance.json`)],
   [TRAMS_FILE, perSite(tramTimetableSource)],
+  [TRAM_STOPS_FILE_SPEC, perSite(tramStopsSource)],
   [ROOF_COLOURS_FILE, perTile((s, t) => cityMeshSourceFiles(s, t).roofColor)],
   [
     HORIZON_LEGEND_FILE,
