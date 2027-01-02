@@ -1173,6 +1173,16 @@ export function createPostStack(
       }
     };
   };
+  // the style being prepared beside the one that shows (`prepareStyle`)
+  let coming: { style: RenderStyleDef } | null = null;
+  /** The kinds of paper the frames draw with, now and next: none compiles
+   *  for the scene's own look only. */
+  const papersWanted = () =>
+    new Set(
+      [style.paperScene, coming?.style.paperScene].filter(
+        (kind) => kind !== undefined && kind !== null
+      )
+    );
   // The Ausschnitt (model-cuts.ts) is a ClippingGroup around the city.
   // three keeps ONE render object per drawable on both sides of it and
   // keys the drawable's build by the clipping: switching the group swaps
@@ -1187,10 +1197,14 @@ export function createPostStack(
     group: ClippingGroup;
     /** the camera the cut is seen with (Modell's) */
     view: Camera;
-    kind: PaperKind | undefined;
-    /** both sides of each build: clipped and plain, and the swap's */
-    anchors: { a: PipelineAnchors; paper: boolean }[];
-    done: WeakMap<Drawable, Compiling>;
+    /** both sides of each build: clipped and plain */
+    sides: PipelineAnchors[];
+    /** ...and of each swap's: the showing style's, and that of one on its
+     *  way beside it */
+    swaps: Map<
+      PaperKind,
+      { sides: PipelineAnchors[]; done: WeakMap<Drawable, Compiling> }
+    >;
   }
   let cut: CutHold | null = null;
   let releaseAfterFrame: PipelineAnchors[] = [];
@@ -1251,30 +1265,46 @@ export function createPostStack(
         )
     );
   };
-  const newHold = (
-    group: ClippingGroup,
-    view: Camera,
+  const sidesOf = (
+    { group, view }: Pick<CutHold, "group" | "view">,
     kind?: PaperKind
-  ): CutHold => {
-    const under = async (o: Object3D) => await compileUnder(group, o, view);
-    const plain = async (o: Object3D) => await compileNow(o, view);
-    const holds = [
-      { a: createPipelineAnchors(inTurn(under), true), paper: false },
-      { a: createPipelineAnchors(inTurn(plain), true), paper: false },
-    ];
-    if (kind) {
-      holds.push(
-        {
-          a: createPipelineAnchors(inTurn(swappedIn(kind, under)), true),
-          paper: true,
-        },
-        {
-          a: createPipelineAnchors(inTurn(swappedIn(kind, plain)), true),
-          paper: true,
+  ): PipelineAnchors[] =>
+    [
+      async (o: Object3D) => await compileUnder(group, o, view),
+      async (o: Object3D) => await compileNow(o, view),
+    ].map((side) =>
+      createPipelineAnchors(
+        inTurn(kind === undefined ? side : swappedIn(kind, side)),
+        true
+      )
+    );
+  /** The swap `kind`'s both sides, drawable by drawable: the swap carries
+   *  one drawable's position node over. */
+  const holdSwap = async (
+    held: CutHold,
+    kind: PaperKind,
+    roots: Object3D[]
+  ) => {
+    const swap = held.swaps.get(kind) ?? {
+      sides: sidesOf(held, kind),
+      done: new WeakMap(),
+    };
+    held.swaps.set(kind, swap);
+    const step = async (drawable: Drawable) => {
+      if (!paperScene.drawsAsPaper(drawable, kind)) {
+        return;
+      }
+      for (const side of swap.sides) {
+        // a tile that left after the clipped side's stand-in: its own
+        // material, freed, anchored as itself would hold no listener that
+        // ever fires, and its compile would upload the freed textures again
+        if (cut !== held || held.swaps.get(kind) !== swap || left(drawable)) {
+          return;
         }
-      );
-    }
-    return { group, view, kind, anchors: holds, done: new WeakMap() };
+        await side.anchor(drawable);
+      }
+    };
+    await compileAll(present(roots), step, swap.done);
   };
   /** Holds both sides of the cut for `roots`' drawables, one per build. */
   const holdAll = async (held: CutHold, roots: Object3D[]) => {
@@ -1283,41 +1313,35 @@ export function createPostStack(
     // offsets too), and a pipeline the frames come back to that no anchor
     // holds is one built inside the frame; the clipped and the plain side,
     // each set of stand-ins in one call, of the drawables still there
-    for (const { a, paper } of held.anchors) {
+    for (const side of held.sides) {
       if (cut !== held) {
         return;
       }
-      if (!paper) {
-        await a.anchorAll(present(roots));
-      }
+      await side.anchorAll(present(roots));
     }
-    // the swap's, drawable by drawable: the swap carries one drawable's
-    // position node over
-    const { kind } = held;
-    if (kind === undefined) {
-      return;
-    }
-    const step = async (drawable: Drawable) => {
-      if (!paperScene.drawsAsPaper(drawable, kind)) {
+    for (const kind of papersWanted()) {
+      if (cut !== held) {
         return;
       }
-      for (const { a, paper } of held.anchors) {
-        // a tile that left after the clipped side's stand-in: its own
-        // material, freed, anchored as itself would hold no listener that
-        // ever fires, and its compile would upload the freed textures again
-        if (cut !== held || left(drawable)) {
-          return;
-        }
-        if (paper) {
-          await a.anchor(drawable);
-        }
+      await holdSwap(held, kind, roots);
+    }
+  };
+  /** Lets a shown cut's swaps go that no style wanted now draws with. */
+  const pruneSwaps = () => {
+    const wanted = papersWanted();
+    for (const [kind, { sides }] of cut?.swaps ?? []) {
+      if (!wanted.has(kind)) {
+        cut?.swaps.delete(kind);
+        releaseWhenSettled(sides);
       }
-    };
-    await compileAll(present(roots), step, held.done);
+    }
   };
   const letGo = () => {
     if (cut) {
-      releaseWhenSettled(cut.anchors.map(({ a }) => a));
+      releaseWhenSettled([
+        ...cut.sides,
+        ...[...cut.swaps.values()].flatMap(({ sides }) => sides),
+      ]);
       cut = null;
     }
   };
@@ -1362,26 +1386,16 @@ export function createPostStack(
     viewAnchors.set(view, a);
     return a;
   };
-  // the style being prepared beside the one that shows (`prepareStyle`)
-  let coming: { style: RenderStyleDef } | null = null;
-  /** The swaps the frames draw with, now and next: none compiles for the
-   *  scene's own look only. */
-  const swapsWanted = () =>
-    new Set(
-      [style, coming?.style].flatMap((s) =>
-        s?.paperScene ? [swapOf(s.paperScene)] : []
-      )
-    );
   /**
    * The builds of `roots` for every view (or `only`): its own — the
    * walk/fly camera's are made drawable by drawable, which also uploads
    * them; another camera's are anchored from every drawable, as the
    * anchors key a pipeline (the buffers' strides and offsets too) — and
-   * the swaps' (`swapsWanted`), one drawable per build (the override's
+   * the swaps' (`papersWanted`), one drawable per build (the override's
    * build is keyed by the source's material and layout).
    */
   const compileBuilds = async (roots: Object3D[], only?: Camera) => {
-    const kinds = swapsWanted();
+    const kinds = new Set([...papersWanted()].map(swapOf));
     // the representatives outlive one walk (every kind, every view): a
     // tile that leaves between two walks is heard too, not only during one
     const representatives: Drawable[] =
@@ -1460,7 +1474,15 @@ export function createPostStack(
     // Under FXAA the last pass over `beforeAa` is the styles' alone.
     if (finished.direct && next.shaderMode > 0 && !built.styled) {
       built.styled = true;
-      warmUp.push({ pipeline: finished.afterPre, canvas: true });
+      warmUp.push({
+        pipeline: finished.afterPre,
+        canvas: true,
+        // reading `beforeAa` made its memory: the next frame that draws
+        // elsewhere lets it go
+        done: () => {
+          preHeld = true;
+        },
+      });
     }
     await warmUp.finished();
     if (signal.aborted || stackDisposed) {
@@ -1508,9 +1530,9 @@ export function createPostStack(
     } finally {
       unwatch();
     }
-    // an Ausschnitt that shows is held for the style's swap as well
+    // an Ausschnitt's hold takes in what the style draws with as well
     if (cut && !signal.aborted) {
-      await stack.holdCut(cut.group, [cut.group], cut.view);
+      await holdAll(cut, [cut.group]);
     }
   };
 
@@ -1527,7 +1549,7 @@ export function createPostStack(
         if (cut) {
           await holdAll(cut, [root]);
         }
-        if (views.length > 1 || swapsWanted().size > 0) {
+        if (views.length > 1 || papersWanted().size > 0) {
           await compileBuilds([root]);
         }
       } finally {
@@ -1556,10 +1578,14 @@ export function createPostStack(
       return shaders;
     },
     holdCut: async (group, roots, view) => {
-      const kind = (coming?.style ?? style).paperScene ?? undefined;
-      if (cut?.group !== group || cut.view !== view || cut.kind !== kind) {
+      if (cut?.group !== group || cut.view !== view) {
         letGo();
-        cut = newHold(group, view, kind);
+        cut = {
+          group,
+          view,
+          sides: sidesOf({ group, view }),
+          swaps: new Map(),
+        };
       }
       await holdAll(cut, roots);
     },
@@ -1618,6 +1644,10 @@ export function createPostStack(
       } finally {
         if (coming === mine) {
           coming = null;
+        }
+        // (built, it shows next: `applyLook`)
+        if (run.signal.aborted) {
+          pruneSwaps();
         }
       }
     },
@@ -1733,6 +1763,7 @@ export function createPostStack(
     },
     applyLook: (look) => {
       style = RENDER_STYLE_BY_ID[look.style];
+      pruneSwaps();
       applyStyleWeights();
     },
     setLoadVeil: loadVeil.set,
