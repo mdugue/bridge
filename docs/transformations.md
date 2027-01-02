@@ -269,7 +269,7 @@ visual-variable codebook is in
   Meißen (43 %). OSM's own culverts are not used on the DLM sites: they
   cut an open stream in Unna.
 - **Meadow NDVI tint** `= computed` (*Wiesenfärbung*) — on class-1 farmland/meadow only, the
-  DOP greenness (`ndvi_<tile>.png`, read at its mip 2 — 8 m a texel —
+  DOP greenness (`ndvi_<tile>.png`, published at half its size and read at that one's mip 1 — 8 m a texel —
   through a cubic B-spline, `bsplineSample`; the plain biased mip only past
   ~6–16 m a pixel; the bilinear mip it replaced drew ~10 m squares that
   read as a chequerboard from afar) shifts the pastel sage lush
@@ -311,8 +311,8 @@ visual-variable codebook is in
   rail or water the band may overrun it by up to 3 m.)* The terrain bake stands a
   **kerb stone** on them in the fine terrain glTF (`lib/city/kerbs.ts`,
   12 cm above the road, 24 cm wide, face toward the road, its top falling
-  to the pavement's level where the stone ends (a verge or bank below the
-  road too), densified where the ground bends between its 2.5 m columns,
+  to 2 cm under the pavement where the stone ends (a verge or bank below
+  the road too), no back, a column only where the line or the ground bends,
   its face's foot down to a gutter below the road (ADR 0030) — a stone level across stood
   a second step on the pavement side, whose smoothed DGM lies only a few
   centimetres above the road; `kerb-layer.ts`, casts shadow) — the DGM1 smooths the
@@ -1304,6 +1304,13 @@ visual-variable codebook is in
 ### Building detailing (all keyed off CityJSON attrs + the loader's `surfacetype`)
 - **Per-building clay tint** `≈ assumed` (*Farbvariation*) — deterministic `hash(objectid)` +
   `function` family + `measuredHeight` nudge → muted per-building wall colour.
+  A Building's parts share one seed (its root's id) and one height (its
+  tallest part's): the survey cuts a house into parts wherever its eaves
+  step, and they wore up to three plasters (`wallTintSeeds`, 2026-12-31;
+  14 290 Buildings with 40 722 drawn parts in Dresden, Leipzig, Meißen,
+  Grimma and Unna; Hamburg's and München's LoD2 has none). Where its parts
+  name two OSM addresses or more (495) it is a row of houses, and each part
+  keeps its own.
   **Source preference:** real per-building colour *(planned: DOP)* would replace
   the hash; the hash exists precisely so the look survives when `function` is 86 %
   "unspecified". **Palette:** `"render"` (sand, ochre, soft terracotta
@@ -2848,9 +2855,12 @@ the pointer), it answers in a card ([ADR 0042](./adr/0042-inquiry-cards-on-deman
   view has its third before the nearest has all; and where the fine level
   shows without its own trees — a phone shows it the moment it loads, and
   its dressing waited behind the nearer tiles' — the coarse level's crowns
-  stand in on it until they hang (`coarseCrownsStandIn`,
-  `DressingPlugin.standInCrowns`). They are the coarse level's own, kept
+  stand in on it until they hang (`DressingPlugin.standInCrowns`). They are the coarse level's own, kept
   loaded under the fine one anyway: no byte more on the GPU or the wire.
+  Since 2026-12-30, when the switch came in from 2.6 km to ≈ 0.8 km, a cell
+  of a fine level past its trees' far tier (650 m) draws them too, outside
+  Modell (`far-crowns.ts`), so a flight no longer sees a whole tile's trees
+  change at once.
   A site file of every tile's crowns at boot (the plan's first idea) would
   have held all ≈ 136 000 crowns on a phone for the whole visit, ≈ 12 MB.
 - **Canopy motion** `≈ assumed` — per-frame in `buildCrownMaterial`, **main pass only** (the
@@ -5255,7 +5265,7 @@ to the measured step instead (`lib/city/wall-snap.ts`, "Terrain TIN" above).
   `castShadow=false`; `normalBias=0`; tight camera-following frustum, whose
   camera also drives the tile streaming (casters behind the player stay
   loaded) — on a desktop, at a resolution of its own, not the map's:
-  128 px, where it still refines the eye-level frustum's fine level but
+  384 px, where it still refines the eye-level frustum's fine level but
   never from the air
   (`SHADOW_STREAM_PX`, [ADR 0047](./adr/0047-phone-memory-budget-in-true-bytes.md)).
   A phone's shadow camera streams no tiles at all since 2026-10-10
@@ -5271,7 +5281,8 @@ to the measured step instead (`lib/city/wall-snap.ts`, "Terrain TIN" above).
   each on its surface's plane; `lowveg.py`'s one CityJSON walk,
   `lod2_rings`) → per ≈2 m cell the horizon angle `h` within 150 m in 16
   azimuths, seen from the bare ground → `svf = 1 − mean(sin² h)`
-  (`svf_<tile>.png`, 1024², 8-bit, ≈0.5 MB). The cells under a roof (16–19 %
+  (`svf_<tile>.png`, 1024², 8-bit, ≈0.5 MB; published at half its size,
+  as the horizon is: `docs/data-pipeline.md`, "Rasters on the wire"). The cells under a roof (16–19 %
   of a tile) take the nearest open cell's value (scipy
   `distance_transform_edt`): left at their ≈0, LINEAR filtering and the
   mipmaps pulled a dark 1–2 m band onto the wall feet and dimmed distant
@@ -5610,8 +5621,8 @@ GPU**.
   parapets, piers or arches, the measured steel; no rails), and they are
   asked on it too. LoD2's bridge slabs are left out of the buildings, so
   every river crossing used to vanish where the fine level's reach ended:
-  in the air beyond the fine level's reach (≈ 2.6 km on a viewport 1080
-  CSS px high), and in Modell across the whole picture from
+  in the air beyond the fine level's reach (then ≈ 2.6 km, now ≈ 800 m
+  on a viewport 1080 CSS px high), and in Modell across the whole picture from
   2.5 m/px on.
 - **The bridges' surfaces** `≈ assumed` — a bridge was one flat colour per part (a
   pale slab over the river). The deck's top now carries its frame — the

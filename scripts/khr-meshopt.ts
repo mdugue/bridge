@@ -4,7 +4,9 @@
  * EXT extension and its v0 attribute codec; KHR (ratified by Khronos in
  * 2025) allows v1, which packs our quantised attributes about 14 % smaller
  * before gzip; each stream keeps the codec that gzips smaller (`reencode`;
- * the numbers in docs/data-pipeline.md). three's GLTFLoader and its meshopt
+ * the numbers in docs/data-pipeline.md), and the normals go through its
+ * octahedral filter: two components instead of three, the third is what a
+ * unit vector leaves over. three's GLTFLoader and its meshopt
  * decoder read both. Index streams keep their bytes: v1 is a codec for
  * attributes.
  *
@@ -14,6 +16,7 @@
  * Build-time only; no DOM.
  */
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import * as PMath from "../lib/city/portable-math";
 import { ownBuffer, pad, readGlb, writeGlb } from "../lib/city/glb-container";
 
 const EXT = "EXT_meshopt_compression";
@@ -35,6 +38,7 @@ interface Extended {
 }
 
 interface MeshoptGltf {
+  accessors?: { bufferView?: number; componentType: number }[];
   bufferViews?: (Extended & {
     buffer: number;
     byteOffset?: number;
@@ -43,6 +47,7 @@ interface MeshoptGltf {
   buffers?: (Extended & { byteLength: number; uri?: string })[];
   extensionsUsed?: string[];
   extensionsRequired?: string[];
+  meshes?: { primitives: { attributes: Record<string, number> }[] }[];
 }
 
 /** Renames extension `from` to `to` on every object that names it. */
@@ -67,35 +72,68 @@ const gzipped = (bytes: Uint8Array): number =>
     library: "libdeflate",
   }).length;
 
+const BYTE = 5120;
+
+/** The buffer views that hold 8-bit normals (x, y, z and a pad byte). */
+function normalViews(json: MeshoptGltf): Set<number> {
+  const views = new Set<number>();
+  for (const { primitives } of json.meshes ?? []) {
+    for (const { attributes } of primitives) {
+      const accessor = json.accessors?.[attributes.NORMAL];
+      const view = accessor?.bufferView;
+      if (
+        accessor?.componentType === BYTE &&
+        view !== undefined &&
+        json.bufferViews?.[view].extensions?.[EXT] !== undefined
+      ) {
+        views.add(view);
+      }
+    }
+  }
+  return views;
+}
+
+/** 8-bit normals as meshopt's octahedral filter stores them; decoding gives
+ *  a reader the same four bytes a vertex, 0.2° off at the mean. */
+function octahedral(raw: Uint8Array, count: number): Uint8Array {
+  const bytes = new Int8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+  const unit = new Float32Array(count * 4);
+  for (let i = 0; i < count * 4; i += 4) {
+    const [x, y, z] = [bytes[i], bytes[i + 1], bytes[i + 2]];
+    const l = PMath.hypot(x, y, z) || 1;
+    unit.set([x / l, y / l, z / l], i);
+  }
+  return MeshoptEncoder.encodeFilterOct(unit, count, 4, 8);
+}
+
 /**
  * The bytes a compressed view's attribute stream holds: in v1 where that
- * gzips smaller, else as they were (v0, which KHR allows too). v1 is
+ * gzips smaller, else in v0, which KHR allows too. v1 is
  * smaller before gzip for every stream, but a TIN's positions, already
  * cache-ordered and smooth, gzip a little better in v0.
  */
-function reencode(ext: MeshoptView, source: Uint8Array): Uint8Array {
+function reencode(
+  ext: MeshoptView,
+  source: Uint8Array,
+  normals: boolean
+): Uint8Array {
   // (a filtered stream keeps its bytes: decoding applies the filter, and
   // the view would name it for a stream that no longer has it)
   if (ext.mode !== "ATTRIBUTES" || (ext.filter ?? "NONE") !== "NONE") {
     return source;
   }
-  const raw = new Uint8Array(ext.count * ext.byteStride);
-  MeshoptDecoder.decodeGltfBuffer(
-    raw,
-    ext.count,
-    ext.byteStride,
-    source,
-    ext.mode,
-    ext.filter
-  );
-  const v1 = MeshoptEncoder.encodeGltfBuffer(
-    raw,
-    ext.count,
-    ext.byteStride,
-    ext.mode,
-    1
-  );
-  return gzipped(v1) < gzipped(source) ? v1 : source;
+  const { count, byteStride, mode } = ext;
+  const raw = new Uint8Array(count * byteStride);
+  MeshoptDecoder.decodeGltfBuffer(raw, count, byteStride, source, mode);
+  const encode = (bytes: Uint8Array, version: number) =>
+    MeshoptEncoder.encodeGltfBuffer(bytes, count, byteStride, mode, version);
+  const bytes = normals ? octahedral(raw, count) : raw;
+  if (normals) {
+    ext.filter = "OCTAHEDRAL";
+  }
+  const v0 = normals ? encode(bytes, 0) : source;
+  const v1 = encode(bytes, 1);
+  return gzipped(v1) < gzipped(v0) ? v1 : v0;
 }
 
 /**
@@ -123,10 +161,15 @@ export function toKhrMeshopt(glb: Uint8Array): Uint8Array {
   };
   const slice = (offset = 0, byteLength = 0) =>
     bin.subarray(offset, offset + byteLength);
-  for (const view of json.bufferViews ?? []) {
+  const normals = normalViews(json);
+  for (const [i, view] of (json.bufferViews ?? []).entries()) {
     const ext = view.extensions?.[EXT] as MeshoptView | undefined;
     if (ext?.buffer === own) {
-      const bytes = reencode(ext, slice(ext.byteOffset, ext.byteLength));
+      const bytes = reencode(
+        ext,
+        slice(ext.byteOffset, ext.byteLength),
+        normals.has(i)
+      );
       ext.byteOffset = append(bytes);
       ext.byteLength = bytes.length;
     } else if (view.buffer === own) {

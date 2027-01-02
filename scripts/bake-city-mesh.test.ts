@@ -400,6 +400,28 @@ test("a BuildingPart inherits its Building's function: glow and tint", () => {
   ]);
 });
 
+test("a Building's parts wear one wall tint, two addresses two", () => {
+  const doc = fixture();
+  doc.CityObjects.shop.children = ["shop-part", "house"];
+  doc.CityObjects.house = {
+    ...doc.CityObjects.house,
+    attributes: { measuredHeight: 12 },
+    parents: ["shop"],
+    type: "BuildingPart",
+  };
+  const tints = (osm?: Parameters<typeof bakeCityMesh>[4]) =>
+    bakeCityMesh("t", structuredClone(doc), undefined, null, osm)
+      .objects.slice(1)
+      .map((o) => o.tint);
+  const [part, other] = tints({ house: { addr: "Hauptstraße 1" } });
+  expect(part).toEqual(other);
+  const [a, b] = tints({
+    house: { addr: "Hauptstraße 1" },
+    "shop-part": { addr: "Hauptstraße 3" },
+  });
+  expect(a).not.toEqual(b);
+});
+
 test("the OSM LUT flags objects by id: shop 1, heritage 2", () => {
   const baked = bakeCityMesh("t", fixture(), undefined, null, {
     "shop-part": { shop: 1 },

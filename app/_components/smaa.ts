@@ -77,6 +77,8 @@ const EDGE_GOES_ON = 0.8281;
 export interface Smaa {
   /** the antialiased colour at the pass's uv (the blend, run in place) */
   color: V4;
+  /** the two passes before it, in order, to build one at a time */
+  passes: readonly V4[];
   /** a pixel of the frame in uv follows the drawing buffer */
   setSize: (size: Vector2) => void;
   dispose: () => void;
@@ -306,6 +308,7 @@ export function createSmaa(input: TextureNode, size: Vector2): Smaa {
 
   return {
     color,
+    passes: [edges, weights],
     setSize: (next) => {
       texel.value.set(1 / next.x, 1 / next.y);
     },

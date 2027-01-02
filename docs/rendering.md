@@ -112,7 +112,7 @@ is the codebook.
 | Meadow lush ↔ dry | NDVI on class 1 only (`meadowNdvi`), its 8 m mip read through a cubic B-spline (`bsplineSample`) so it drifts rather than flecks or squares | DOP | `terrain-layer.ts` |
 | Meadow relief | low-frequency colour + normal mottle on class 1 | — (synth) | `terrain-layer.ts`: `grassMottle()` (colour), `terrainNormal(true)` (normal) |
 | Arable | class 9's loam turned toward a crop's green where the NDVI says something grows (the meadow's smoothed coarse read); faint furrows every 0.75 m along the field's long axis (the paving raster's frame), half as strong under a crop | Basis-DLM / OSM (the class), DOP (NDVI) | `terrain-layer.ts` `arableGround` |
-| Kerb stone | a 12 × 24 cm stone band on the kerb lines (the smoothed road edge; none over a road tunnel, whose road is not painted; none along a road OSM marks as out of town — a motorway, a `DE:rural` zone, 70 km/h and up), its face toward the road, its top falling to the pavement's level at the back (no second step on the pavement side), in the fine terrain glTF, casting; 12 cm over the road, 3 cm or flush along its lowered stretches (`low`: crossings, `kerb=*` nodes, driveways), ramped over 0.5 m | Basis-DLM (+ OSM islands, crossings, `kerb=*`, service ways) | `lib/city/kerbs.ts` (`kerbHeightAt`), `pipeline/bake/kerb_drops.py`, `kerb-layer.ts` |
+| Kerb stone | a 12 × 24 cm stone band on the kerb lines (the smoothed road edge; none over a road tunnel, whose road is not painted; none along a road OSM marks as out of town — a motorway, a `DE:rural` zone, 70 km/h and up), its face toward the road, its top falling to just under the pavement at the back (no second step on the pavement side, and no back face: it is in the ground), with columns only where the line or the ground bends, in the fine terrain glTF, casting; 12 cm over the road, 3 cm or flush along its lowered stretches (`low`: crossings, `kerb=*` nodes, driveways), ramped over 0.5 m | Basis-DLM (+ OSM islands, crossings, `kerb=*`, service ways) | `lib/city/kerbs.ts` (`kerbHeightAt`), `pipeline/bake/kerb_drops.py`, `kerb-layer.ts` |
 | Kerb shadow | the road strip out to 0.12 m · cot(sun elevation) across the kerb, when the sun stands behind it: −28 %; where the kerb band is drawn | Basis-DLM + sun | `ground-detail.ts` (`sunDirection`) |
 | Kerb band | signed distance (m) to the road edge, baked and smoothed (`edges_<t>.png`; else the class texels box-smoothed): a pale band 0.25 m on the pavement side, a gutter 0.35 m on the road side; only round a baked kerb line (the road-markings raster's kerb bit, `LANE_BITS.kerb`: none out of town, beside water or rails, over a tunnel, or along a lowered stretch — the bake leaves its texels out; the coarse level: where the far side is ground, classes 0–4, 6); fades out past ~0.5 m/px (*Bodendetail*) | Basis-DLM + OSM (out-of-town roads) | `ground-detail.ts` (`kerbLines`), `pipeline/bake/markings.py` |
 | Lawn edge | the same distance for the meadow (urban green included): a darker lip 0.25 m and a normal kink | Basis-DLM (+ DOP) | `ground-detail.ts` |
@@ -139,7 +139,7 @@ is the codebook.
 | Roofs on posts | an OSM roof, carport or shelter LoD2 lacks: a slab `roofDepth` (0.04 × √area, 0.2–0.7 m) under the measured top on 0.3 m posts (`roofPosts`: a roof under 5 m wide on both long edges, a wider one on rows under its middle); a LoD2 Überdachung or carport (`51009_1610`/`1611`) opened the same way — walls cut to a fascia, floor dropped, underside and posts added — where ≥ 1.8 m stays clear; flat-roof palette, `building` false, no windows (`WINDOWLESS`) | DOM1, OSM, LoD2 | `lib/city/open-roofs.ts`, `structures.ts` `roofMesh`, `city-roofs.ts` `withOpenRoofs` |
 | Landmark roof relief | on a landmark only, where DOM1 rises ≥ 3 m above its highest LoD2 roof on ≥ 60 m² (and ≥ 2 % of its footprint): the excess as its measured height field (1 m grid, lightly smoothed: half the cell, half a σ = 1 cell Gaussian over the patch) built as one surface, each corner the mean of the patch cells around it, walls along the patch's edge down to the cell's `floor` — the lowest LoD2 roof in the 3 × 3 around it, sunk 0.3 m (a tower LoD2 folded into a pitched nave stands on the slope, not at the ridge; surface-model voids below the LoD2 roof filled from the nearest measured cell in the bake) —, no bottom face — a truncated spire rises to a point, the Elbphilharmonie's crests roll over its flat 96 m block; a relief is a row that copies its host object (`of`) — tint, roof, flags, root — so it looks like the building and demolish takes it along; no footprint of its own (`source` = 2) | DOM1, LoD2, Wikidata | `lib/city/structures.ts` `reliefMesh`, `appendGapStructures`; `structures.py` `relief` |
 | Per-building attributes (the rows below) | `_FEATURE_ID_0` per vertex → `EXT_structural_metadata` property table → RGBA32F texture, three texels per object, read per vertex with `textureLoad` | LoD2 (+ DOP, OSM) | `city-layer.ts`, `lib/city/city-mesh.ts` `packObjectTexels`, `visual-style.ts` |
-| Wall tint | OSM `building:colour` when mapped, brought into the clay's register (hue kept, saturation ≤ 0.45, lightness held in [0.45, 0.9] plus the palette's jitter: a red wall is a dusty terracotta, not a signal red); else the palette family of OSM's `building:material` (brick → brick, stone/glass/metal → cool, concrete → neutral, wood/plaster → warm; for a landmark Wikidata's material where OSM has none); else `hash(objectid)` + `function` family (a part's own value, else its root Building's) + `measuredHeight` nudge, palette by the building's facade context (in a brick context every building, civic ones too; structures that are no building keep cool stone) — brick or plaster as the mapped walls within 300 m vote (distance-weighted; the tile's vote where fewer than 6 are mapped; glass and metal do not vote; `osm_buildings.py` `context`) (column `tint`). A part's own tags win over its building's | LoD2, OSM, Wikidata (+ synth) | `lib/city/building-tint.ts` `buildingTint`, `osmColourTint` at bake time (*Farbvariation*) |
+| Wall tint | OSM `building:colour` when mapped, brought into the clay's register (hue kept, saturation ≤ 0.45, lightness held in [0.45, 0.9] plus the palette's jitter: a red wall is a dusty terracotta, not a signal red); else the palette family of OSM's `building:material` (brick → brick, stone/glass/metal → cool, concrete → neutral, wood/plaster → warm; for a landmark Wikidata's material where OSM has none); else `hash(objectid)` + `function` family (a part's own value, else its root Building's) + `measuredHeight` nudge (a Building's parts share its id and its tallest part's height, unless they name two addresses: `wallTintSeeds`), palette by the building's facade context (in a brick context every building, civic ones too; structures that are no building keep cool stone) — brick or plaster as the mapped walls within 300 m vote (distance-weighted; the tile's vote where fewer than 6 are mapped; glass and metal do not vote; `osm_buildings.py` `context`) (column `tint`). A part's own tags win over its building's | LoD2, OSM, Wikidata (+ synth) | `lib/city/building-tint.ts` `buildingTint`, `osmColourTint` at bake time (*Farbvariation*) |
 | Roof colour | DOP median of the roof's sunlit texels, the flight's colour cast taken out on its carriageways (`dop_balance.py`), each scaled by its face's slope to a flat roof in the flight's sun (`dop_light.py`; the sun searched along the flight day's path, the flight's pooled sun where the tile's own is unsure, no slope scaling under an overcast flight); a face that differs from its building carries its own in its roof vertices' `_FACADE` slots (x, y, w), and so does a part of a roof drawn as its measured parts, read part by part; else OSM `roof:colour` in the clay's register (lightness [0.3, 0.8], saturation ≤ 0.45); else palette from `roofType` / `Dachneigung` (column `roof`); the scan's sheds and DOM1's buildings beyond LoD2 by their outline's sunlit texels (`scan`, `gaps`), else the slate palette | DOP, OSM, LoD2 | `roofColor()`, `appendedRoofColour`, baked into the property table (*Dachfarbe*) |
 | Roof chroma | hue-preserving vibrance lift, strongest on drab roofs; a grey roof mixed with the clay as a grey at its lightness, warmed only where its own colour is warm (*Dachwärme*) | — | `visual-style.ts` (*Dachsättigung*) |
 | Storey bands | OSM `building:levels` → eave height ÷ storeys where that gives 2.4–5.5 m (`mappedStoreyHeight`); else the eave split into whole storeys of about its mapped neighbours' (`osmbuild` `storey`: the median over ≥ 3 mapped objects within 200 m of its roof form and about its eave, else the tile's; `neighbourStorey`, 2.5–4.5 m); else `storeyHeight(measuredHeight)`, whole ~3.2 m storeys (column `storeyH`; LoD2's storeys attribute is ~4 % populated); none on a facade of its own (flag 512, `OBJECT_FLAG_OWN_FACADE`: a church, a palace, a hall, a listed public building OSM counts no storeys of — `ownFacade`, `partFacade`), whose storeys are not the height's 3.2 m | LoD2, OSM | `visual-style.ts` (*Höhenlinien*), `lib/city/building-tint.ts` `mappedStoreyHeight`; `pipeline/bake/osm_buildings.py` |
@@ -176,7 +176,7 @@ is the codebook.
 | Crown colour | NDVI 5×5 footprint max, recentred on the median; where the DOP has no near-IR (Munich) the GLI from its RGB, mapped onto the NDVI's scale | DOP | `crownColor` (+ hash sage fallback) |
 | Crown motion | wind sway (vertex), full within 120 m of the eye and gone by 260 m (a fraction of a pixel far off is no motion, only a shimmer), times the picture style's `sway` share; the crown brightens leaning into the gust and dims rocking back (× (1 ± 0.09 · gust), fixed); no glow of its own, against the light either (the backlit shimmer and translucency went 2026-11-06: they flattened the crown) | — | `crownSway`, `crownSwayShare`, `gustLit` |
 | Crown silhouette | every tree its own crown: the shared geometry pushed in and out by three broad waves over the direction from the crown's centre, their phases from where the tree stands, and its top leaned a little; every tree leans up to 0.7 m and its trunk crooks, the crown carried along (`treeGrowth`), and the trunk forks into three limbs inside the crown (`trunkLimbs`; the register's own trunks stay unforked, a set of their own in a cell that has both) — in the vertex stage, the cast shadow too; no build added; darker and cooler underneath and in the troughs between lobes (`crownOcclusion`, a colour factor per vertex, not while printed) | where the tree stands | `vegetation-layer.ts` `crownShape`, `crownOcclusion` |
-| Crown detail | three tiers per 250 m chunk, decided over the whole site on the 10 Hz pose tick (and in the frame the tiles in view change, or the eye jumps more than 25 m), the cadastre's own silhouettes (flame, cone, pine, dome) in the same plan, their cheap crown standing for mid and far: rich multi-tuft crown near (in 220 m / out 300 m) while the site's rich trees fit a budget of 2 500 (nearest chunks first), mid crown + trunk, far crown (80 tris, no trunk, dense chunks thinned to every other tree drawn 1.35× wider) past 650 m / back at 550 m | — | `lib/city/vegetation-lod.ts`, `createVegetationLod` (no switch: the rich crown is always allowed, since 2026-11-06) |
+| Crown detail | three tiers per 250 m chunk, decided over the whole site on the 10 Hz pose tick (and in the frame the tiles in view change, or the eye jumps more than 25 m), the cadastre's own silhouettes (flame, cone, pine, dome) in the same plan, their cheap crown standing for mid and far: rich multi-tuft crown near (in 220 m / out 300 m) while the site's rich trees fit a budget of 2 500 (nearest chunks first), mid crown + trunk, far crown (80 tris, no trunk, dense chunks thinned to every other tree drawn 1.35× wider) past 650 m / back at 550 m. On foot and in the air a cell wholly at its far tier draws its coarse level's crowns instead, a third of the trees √3 wider (`far-crowns.ts`): the tile's switch to that level at ≈ 0.8 km then changes no tree | — | `lib/city/vegetation-lod.ts`, `createVegetationLod` (no switch: the rich crown is always allowed, since 2026-11-06) |
 | Conifer crown | a canopy evergreen (`l: "e"`) or a register conifer → a three-tier lathe cone in the lobed crown's box; a canopy evergreen read as a pine (`pine: 1`) or a register pine → the pine's high, flat-topped crown (the lobed crown reshaped, starting at 0.55 h; a chunk set of its own, the same node build); a yew → the lobed crown down to the ground (on the same trunk; the coarse level a six-sided cone of one skirt), its own chunk set sharing the broad crowns' node build, an evergreen in the blue-green (`evergreenColor`), no season (a register larch keeps its leaf type's year); asked, outlined as its cone | Basis-DLM forest kind (`VEG`) / OSM `leaf_type`, DOP (leaf-off), cadastre | `conifer-crown.ts`, `vegetation-layer.ts`, `tree-inventory-layer.ts`, `coarse-crowns-layer.ts` |
 | Coarse-level trees | a fixed third of the fine level's trees (a hash of where each stands), as tall, crowns √3 wider, in their colours and season, no trunks; conifers (a register cone or a canopy evergreen) as a six-sided cone, cones and pines as their own sets (`coarseForm`), each crown from its own base — wherever the tile renderer shows the coarse terrain: far off, from the air, in Modell past 2.5 m/px or wherever a coarsened stream or a load leaves the fine level out, at any scale; the fine level draws every tree | where each tree stands (`drawnCoarse`) | `coarse-crowns-layer.ts`, `lib/city/coarse-crowns.ts`, `scripts/bake-trees.ts`, `dressing_<t>.c.drs.gz` |
 | Inventory tree | surveyed position, height `h`, crown diameter `d` → non-uniform instance scale; genus/cultivar → archetype (clear stem + crown shape: broadleaf / flame / tiered cone / pine / weeping dome; a yew a bush down to the ground); Hamburg's heights from genus and trunk (its register has none); leaf type + `Blut-`/gold cultivars → crown colour; trunk diameter `t` → trunk girth (fitted to the drawn trunk's radius at 1.3 m, flared foot included, × 1.3; else from the height); drops row/canopy trees inside its crown, except in DLM forest/copse (`f`); trunks + broadleaf crowns drawn in the canopy's chunk meshes; OSM `natural=tree` (`s: "osm"`) fills in where the register has no tree within max(3 m, its crown's radius); a city without a register shows all its OSM trees, as tall as DOM1 measures | Stadtbaumkataster Dresden, OSM | `tree-inventory-layer.ts`, `lib/city/tree-inventory.ts` |
@@ -373,7 +373,7 @@ change, not a re-bake
   own.** The sun's shadow camera is registered with the tiles renderer
   as a second camera, so a tile that casts into the view stays loaded
   even when it is behind the player — at a resolution of its own
-  (`SHADOW_STREAM_PX` in `lib/city/shadow-fit.ts`, 128 px), not at the
+  (`SHADOW_STREAM_PX` in `lib/city/shadow-fit.ts`, 384 px), not at the
   map's. The tile renderer measures an orthographic
   camera's error as a tile's geometric error over its pixel (the
   frustum's width over the resolution), whatever the distance: at the
@@ -381,11 +381,11 @@ change, not a re-bake
   at half-sizes of 110, 220, 440 and 880 m, against a target of 16, so every tile the
   frustum touched was refined to its fine level — up to four from the air
   (an iPhone flying at 228 m: 642 → 677 MB held). A desktop has the
-  memory for the fine level under the eye-level frustum: at 128 px the
-  coarse level's 21 px at 121 m still refine it (a neighbour behind the
+  memory for the fine level under the eye-level frustum: at 384 px the
+  coarse level's 19 px (12 m in a walk or a flight) at 121 m still refine it (a neighbour behind the
   player casts its own trees' shadows, and the whole-site boot asks for
   the spawn tile's fine level as early as it did), but no longer from
-  the air (11.6 px and less from 220 m on). **A phone's shadow camera
+  the air (10.5 px and less from 220 m on). **A phone's shadow camera
   streams nothing** (`shadowTilesStream`, plan 071; at the 64 px it
   streamed at until 2026-10-10 it refined no terrain, but kept every
   building tile and coarse level its frustum touched): those are tiles
@@ -457,9 +457,24 @@ as every other house's do under 6 (`NICHE_PREFILTER_PX`), so a street
 seen along its length does not crawl as the eye moves (a temporal
 antialiasing was built in its place and removed on 2026-11-10: windows
 smeared in a sideways walk and the frame rate dropped on a desktop). There is no tone mapping: the look was tuned
-without it. The GTAO sample count is a construction-time setting (16;
+without it. The effect is built once and shared by every pass that reads it
+(`contact-ao.ts`): three's node is set up again per material, each time as a
+program that differs only in a function's number, and so compiles anew. The GTAO sample count is a construction-time setting (16;
 8 on a phone and in the lite profile). 3DTilesRendererJS's fade and overlay plugins patch
 GLSL and stay unused.
+
+**The first pictures** draw without all this (since 2026-12-30): until the
+boot's light stage is through, the pastel frame is the scene, the grading
+and the veil (`finished.bare`). From `startEffects` on the passes build one
+at a time (`post-warmup.ts`), the first a second later, when the load screen
+has gone, then four frames or 0.4 s apart, held back while the camera
+moves (after 30 s of it they come one every 3 s): the contact shadows and
+the antialiasing under the bare picture, which then gives way, then the lens
+blur, which grows in, then the motion blur. All in two frames, their
+thirteen programs held an M1 Max up for 2.4 s on a first visit. three makes these programs inside the frame that first
+draws them, and on a visit with an empty shader cache they stood in the GPU
+process's queue before the first building's. A start in a graphic style or
+in Modell draws in full from its first frame.
 
 **The loading veil** (`load-veil.ts`, `lib/city/load-frontier.ts`) shows
 how far from the camera the city is complete. The frontier is the
@@ -954,9 +969,9 @@ the safety levels 1, 2 and 3:
 | Knob | full · desktop | full · mobile | lite (tests) |
 |---|---|---|---|
 | Tiles | the whole site streams (`tileset.json`), out to the fog's end × 1.1 (`streamFarFor`) | same, but to 2.2 km at most | spawn tile only (`tileset-spawn.json`; `&block=1` streams the site) |
-| Terrain | L0 TIN (±0.15 m) near, L1 512² grid beyond (the switch at ≈ 2.6 km from a tile for a viewport 1080 CSS px high; ≈ 2.1 km on an iPhone in portrait) | same | same |
+| Terrain | L0 TIN (±0.15 m) near, L1 512² grid beyond (on foot and in the air the switch at ≈ 0.8 km from a tile for a viewport 1080 CSS px high, ≈ 0.6 km on an iPhone in portrait; in Modell by the scale, 2.5 m a pixel) | same | same |
 | Shadow rings, four of | 2048² (1024², 1024², 512²) | 900² (900², 360², 360²) | 256² |
-| Shadow camera streams at | 128 px, by day; from level 2 never | never | as the tier |
+| Shadow camera streams at | 384 px, by day; from level 2 never | never | as the tier |
 | Rasters decoding at once (`RASTER_TURNS`) | 5 | 1 | as the tier |
 | Rasters downloading at once (`RASTER_FETCHES`), the nearest tile's first | 6 | 6 | as the tier |
 | Pixel ratio | ≤ 1.5 (1.25, 1.0, 1.0; ≤ 2 until 2026-10-10: a retina laptop's 5.2 MP of post stack, 1.5 is 56 % of it), × 0.85 / 0.72 / 0.6 while the GPU misses 50 fps (`lib/city/resolution-scale.ts`) | ≤ 1.5 (1.25, 1.0, 0.85), × 0.85 / 0.72 while it misses 40 fps | 0.5, never scaled |
@@ -1002,9 +1017,16 @@ the trail notes every step (`resolution`), and *Bild speichern* draws at
 the tier's full resolution, the scale taken back after it.
 
 The fine level's reach is the tile renderer's formula: a tile refines when
-its 40 m error exceeds 16 px, at a distance of 40 m × H / (16 px × 2 tan
-27.5°) for a viewport H CSS px high and the 55° field of view — 2.6 km at
-1080 px, 2.1 km at an iPhone's 874; each governor step halves it.
+its error exceeds 16 px, at a distance of error × H / (16 px × 2 tan
+27.5°) for a viewport H CSS px high and the 55° field of view. The tileset
+gives the coarse level 40 m; a perspective view takes 12 m
+(`ground-switch.ts`, since 2026-12-30): 0.78 km at 1080 px, 0.63 km at an
+iPhone's 874; each governor step halves it. The fine level is ≈ 2.5 MB on
+the line and most of a load's work, and at 40 m (2.6 km) five of them came
+with Dresden's first view, now two. What the farther ones showed goes with
+them: beyond the switch the ground has no kerbs, lane lines or furniture,
+and a third of the trees, their crowns √3 wider. Modell's sheets keep the
+40 m, 2.5 m a pixel: a map draws every tree.
 
 What one site tile costs (Dresden, as published; the `.glb.gz` are
 pre-gzipped glTF with meshopt compression and quantised positions):
@@ -1012,14 +1034,14 @@ pre-gzipped glTF with meshopt compression and quantised positions):
 | Content | Wire size per tile | Triangles |
 |---|---|---|
 | buildings `city_<tile>.glb.gz` | up to 4.3 MB, Dresden's fifteen 37 MB (2026-11-11, the bands' rounds one facet each; 41 MB with three to four, 59 MB while the bands were cut every metre); the far level, without doors and bands, up to 2.8 MB, 25 MB (33 MB with them) | up to 0.63 M a tile, 5.3 M over Dresden (7.1 M with the rounds faceted, 22.4 M before that); the far level up to 0.23 M, 2.2 M (3.5 M with doors and bands) |
-| fine terrain `terrain_<tile>_l0.glb.gz` (TIN, ADR 0030) | 1.3–3.6 MB | 0.30–0.49 M (TIN + skirt; the 1024² grid it replaced: ≈2.1 M, 2.15–2.45 MB) |
+| fine terrain `terrain_<tile>_l0.glb.gz` (TIN, ADR 0030) | 1.1–2.7 MB (1.3–3.6 until 2026-12-30: the kerbs) | 0.30–0.49 M (TIN + skirt; the 1024² grid it replaced: ≈2.1 M, 2.15–2.45 MB) |
 | coarse terrain `terrain_<tile>_l1.glb.gz` | 0.4–0.55 MB | ≈0.53 M (512² grid + skirt) |
 | footprints (minimap) | only on demand, 0.23–0.33 MB (the minimap's picture is one image of the site, 87 kB, not a tile's) | — |
 | class raster 4096² / 2048² | 0.22–0.25 / ≈0.08 MB | — |
-| NDVI raster | 0.3–0.45 MB | — |
-| paving raster (fine level) | 0.6–0.86 MB | — |
+| NDVI raster | ≈ 0.09 MB (0.2–0.35 until 2026-12-30: halved on the wire) | — |
+| paving raster (fine level) | 0.4–0.6 MB | — |
 | edge raster (fine level) | 0.34–0.46 MB | — |
-| kerb stones (in the fine terrain) | ≈ 0.2–0.4 MB | up to 319 k, indexed (up to 468 k vertices; 956 k as a triangle soup until 2026-11-11), as the stairs and walls are |
+| kerb stones (in the fine terrain) | ≈ 0.23 MB (the spawn tile; 0.81 MB until 2026-12-30) | 94 k there, on 100 k shared vertices (259 k on 379 k until 2026-12-30, with a back nobody saw and a column every 2.5 m) |
 | rails, ballast, sleepers, tram tracks and bridges (built at runtime from the line files, `mesh-kit.ts`) | — | welded and indexed, normals as signed bytes (`lib/city/weld.ts`): the yard tile 33408_5656 0.75 M triangles on 0.74 M vertices, 21 MB on the GPU (2.24 M vertices and 56 MB as a triangle soup until 2026-11-11); the tram tile 33410_5656 7 MB of tracks (14) |
 | canopy points (fine level) | 0.6–9.5 MB raw (forest tiles top) | up to 81 k trees: ≈ 9 MB of instance data once built (trunks, mid and rich crowns share one matrix buffer) |
 | cadastre trees, scan trees, hedges (fine level) | 0.4–0.8 / 0.65 (spawn only) / ≤ 0.03 MB raw | — |
@@ -1057,9 +1079,8 @@ stays their measure; the tile cache counts true bytes.
   asked, +6 while a picture style is on.
 - **Per tile.** A coarse terrain level holds, on every tier, its 1024²
   class raster (1 MiB) and the splat painted from it with its mips (5.3),
-  NDVI (1.3), sky view (1) and horizon (2): ~11 MiB (~30 at 2048², before
-  2026-10-10: the coarse level is a 40 m-error mesh 2.1–2.6 km out, where
-  2 m texels are about a pixel). A phone's tile showing its fine level
+  NDVI (0.3), sky view (0.3) and horizon (0.5): ~8 MiB (~11 until those
+  three were halved on 2026-12-30, ~30 at 2048² before 2026-10-10). A phone's tile showing its fine level
   holds its 2048² class raster and splat (25.3), the NDVI, sky view and
   horizon shared by file with the coarse level (a content root takes its
   rasters by kind from `tile-rasters.ts`, shared by file and weighed a
@@ -1340,9 +1361,9 @@ stays their measure; the tile cache counts true bytes.
   upload (≈ 20 MiB for a fine tile), and a second one in flight beside
   it would raise a phone's peak. A fine level that
   shows before its own trees hang — a phone shows it the moment it loads
-  — borrows its coarse level's crowns until they do
-  (`DressingPlugin.standInCrowns`, `coarseCrownsStandIn`): they are
-  loaded under it anyway, and move back when its own arrive.
+  — borrows all its coarse level's crowns until they do
+  (`DressingPlugin.standInCrowns`), and its far cells' for as long as it
+  shows (`far-crowns.ts`): they are loaded under it anyway.
 - **A failed allocation costs a dressing, not the page.** A compile the
   GPU had no room for (`lib/city/gpu-allocation.ts`: the
   `createAttribute` RangeError, WebKit's "Unable to …", an
@@ -2008,12 +2029,19 @@ the first one's state. r188's rewrite
 ([#35359](https://github.com/mrdoob/three.js/pull/35359)) builds each
 work item synchronously and restores the renderer around it
 (`_beginPreCompile`/`_finishPreCompile`, in a `finally`): compiles may
-now overlap. *Kept* all the same: every compile still waits for those in
-flight (`compileInTurn`, compile-lanes.ts), for two reasons that are no
-bug. Each call works through its own 8 ms budget before it waits for a
-frame, so N compiles side by side spend up to N × 8 ms of the scene's
-thread a frame while tiles stream in; and `betweenCompiles` (below) needs
-a moment with no compile in flight. Since a node build no longer yields
+now overlap. They
+do on a desktop since 2026-12-30: up to six drawables' pipelines are in
+flight (`PostProfile.compileWidth`), the builds still one after another
+with the thread given back between them (`compileInTurn`,
+compile-lanes.ts). On a visitor's first load the GPU process had compiled
+56 pipelines one by one, 22.9 s of work in 22.3 s (M1 Max, cold Metal
+cache), most of its threads idle. A phone keeps to one (a compiler's
+working memory counts against the page), and so does whatever holds a
+target or an output setting past its call (the outline, the name plate,
+`shadersOf`): it runs alone. A compile also waits for those started
+before it, because three hands a drawable the pipeline another compile is
+still waiting for and does not say so. `betweenCompiles` (below) lets no
+compile start until those in flight have ended. Since a node build no longer yields
 inside itself (r187 split it with `buildAsync`), one large build — the
 clay's — now runs in one piece: watch the trail's slowest frame while a
 tile lands on a phone.

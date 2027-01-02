@@ -1,11 +1,13 @@
 /**
  * The side files step 1 of scripts/prepare-data.ts bakes (side-files.ts
- * publishes the rest as they are): the colony crops and the downsampled
- * class rasters. Their entries name this module (bake-entries.ts
- * `colonies`, `classRaster`), which imports no other step: a change to
+ * publishes the rest as they are): the colony crops, the downsampled
+ * class rasters and the other rasters, packed. Their entries name this module (bake-entries.ts
+ * `colonies`, `classRaster`, `packedRaster`), which imports no other step: a change to
  * the lines re-bakes none of them.
  */
+import { readFileSync } from "node:fs";
 import { sideFileSource, tileArtifacts } from "../../lib/city/tile";
+import type { TileArtifact } from "../../lib/city/tile";
 import { BAKE_ENTRIES } from "../bake-entries";
 import { cropColonyRaster } from "../crop-raster";
 import type { ColonyCrop } from "../crop-raster";
@@ -13,6 +15,7 @@ import {
   downsampleClassRaster,
   downsampleInterleaved,
 } from "../downsample-raster";
+import { packRaster } from "../pack-raster";
 import {
   SITE,
   at,
@@ -79,10 +82,35 @@ export async function publishClassRaster(
   channels?: 2 | 4
 ): Promise<string> {
   const key = cacheKey([src], BAKE_ENTRIES.classRaster, channels ?? 1);
-  const bytes = await cached(file, key, async () =>
-    channels
-      ? await downsampleInterleaved(src, raster, channels)
-      : await downsampleClassRaster(src, raster)
+  const bytes = await cached(
+    file,
+    key,
+    async () =>
+      await packRaster(
+        channels
+          ? await downsampleInterleaved(src, raster, channels)
+          : await downsampleClassRaster(src, raster),
+        { channels }
+      )
+  );
+  return publish(file, bytes);
+}
+
+/** A committed raster packed as its row in the artifact table says
+ *  (scripts/pack-raster.ts), published. */
+export async function publishPackedRaster(
+  { file, pack }: TileArtifact,
+  src: string
+): Promise<string> {
+  const key = cacheKey(
+    [src],
+    BAKE_ENTRIES.packedRaster,
+    JSON.stringify(pack ?? {})
+  );
+  const bytes = await cached(
+    file,
+    key,
+    async () => await packRaster(readFileSync(src), pack)
   );
   return publish(file, bytes);
 }
