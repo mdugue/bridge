@@ -17,6 +17,7 @@ import {
   neighbourStorey,
   storeyHeight,
   wallColourSource,
+  wallTintSeeds,
 } from "./building-tint";
 import type { TintRgb } from "./building-tint";
 
@@ -48,6 +49,33 @@ test("missing/garbage attributes fall back to the housing family, never throw", 
   expect(
     inRange(buildingTint("x", { function: 42, measuredHeight: "tall" }))
   ).toBe(true);
+});
+
+test("one house has one plaster: its parts share seed and height", () => {
+  const part = { height: 4, id: "annexe", root: 0 };
+  expect(
+    wallTintSeeds([
+      { height: 0, id: "house", root: 0 },
+      { addr: "Münchner Platz 6", height: 21, id: "front", root: 0 },
+      part,
+      { height: 9, id: "neighbour", root: 3 },
+    ])
+  ).toEqual([
+    { height: 21, seed: "house" },
+    { height: 21, seed: "house" },
+    { height: 21, seed: "house" },
+    { height: 9, seed: "neighbour" },
+  ]);
+});
+
+test("a Building whose parts name two addresses is a row of houses", () => {
+  expect(
+    wallTintSeeds([
+      { height: 0, id: "row", root: 0 },
+      { addr: "Louisenstraße 60", height: 23, id: "a", root: 0 },
+      { addr: "Louisenstraße 62", height: 15, id: "b", root: 0 },
+    ]).map((t) => t.seed)
+  ).toEqual(["row", "a", "b"]);
 });
 
 const blueBias = (c: number[]) => c[2] - c[0];
