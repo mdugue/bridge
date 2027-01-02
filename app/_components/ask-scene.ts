@@ -6,7 +6,7 @@
  */
 import { useMemo } from "react";
 import type { RefObject } from "react";
-import { instantAt } from "@/lib/city/city-clock";
+import { cityStamp, instantAt } from "@/lib/city/city-clock";
 import { ownLightNote } from "@/lib/city/render-style";
 import { SITE_ZONE } from "@/lib/city/bike-counts";
 import { cardCredits } from "@/lib/city/card-lines";
@@ -183,6 +183,7 @@ export function useAskScene(
           neigung_grad: Math.round(c.pitchDeg),
           modus: h.getViewMode(),
           zeit: WHEN.format(current()),
+          uhr: cityStamp(current()),
           stil: values.style,
           ebenen: activeDataLayers(values).map((d) => d.key),
           ...(auswahl ? { auswahl } : {}),

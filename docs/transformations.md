@@ -5540,10 +5540,10 @@ GPU**.
 - **Trams by timetable** `❝ taken` `◎ detected` `≈ assumed` — in Dresden the DVB's scheduled tram trips (gtfs.de's
   Germany-wide GTFS from DELFI's NeTEx, CC BY 4.0; ≈ 290 MB, not
   committed) → `pipeline/bake/transit.py`, **site-wide** →
-  `data/dresden/transit/trams.json` (≈ 680 KB): 12 lines, 127 stop patterns, 264
-  running-time profiles, 2 598 / 2 002 / 1 629 trips on a working day /
+  `data/dresden/transit/trams.json` (≈ 690 KB): 12 lines, 128 stop patterns, 329
+  running-time profiles, 2 609 / 2 168 / 1 771 trips on a working day /
   Saturday / Sunday (the busiest day of each kind in the three weeks from
-  the feed's date: 3 October 2026, a holiday, lost to the 10th). The feed
+  the feed's date, 2 January 2027; a holiday's reduced service loses). The feed
   has no shapes:
   each leg is laid on the OSM tram tracks (`tram_<tile>.geojson`) as the
   shortest way between the tracks near its two platforms, a metre from
@@ -5573,6 +5573,20 @@ GPU**.
   mesh for all trams rewritten every frame; it widens from the air. **Not live positions**: a delay or a
   diversion is not shown. The sidebar says how many trams run and from
   which day's timetable.
+- **The traffic in numbers** (*Frag die Stadt*'s `verkehr`,
+  `lib/city/ask-traffic.ts`, not drawn) `❝ taken` `≈ assumed` — the two
+  layers' files read on the server. Streets: each named street once, by
+  its busiest counted section within the radius (500 m, else the nearest
+  beyond it), with the day's count, year, method and heavy share as
+  published; a section its source gives no name takes the street of the
+  nearest address (≤ 80 m) and says so; the hour is the day's count times
+  the flows' own curve (`traffic-hours.ts`), rounded to two places and
+  called an estimate. Trams: where the cars stand at the scene's clock,
+  and from the three nearest stops the next departure of each line and
+  destination (≤ 3 h). The stops' names and the trips' ends stand in
+  `transit/tram-stops.json`, apart from what a phone loads; the town's name
+  the feed writes before them is cut. `bun scripts/stadtwissen.ts <site>
+  verkehr kfz|strassenbahn` asks it.
 
 ---
 

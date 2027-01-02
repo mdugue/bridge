@@ -61,7 +61,8 @@ export function lineBearing(coords: readonly (readonly number[])[]): number {
   return (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI;
 }
 
-const METHOD: Record<TrafficMethod, string> = {
+/** How a section was counted, in words. */
+export const TRAFFIC_METHODS: Record<TrafficMethod, string> = {
   census: "Straßenverkehrszählung, beide Richtungen zusammen",
   detector: "Detektor, Jahresmittel",
   estimate: "Schätzung des Amts",
@@ -120,7 +121,7 @@ export function trafficHeading(t: TrafficInquiry): CardHeading {
 /** The counted section's card. */
 export function trafficCard(t: TrafficInquiry): InquiryCard {
   const p = t.properties;
-  const counted = [p.y ? String(p.y) : "", p.m ? METHOD[p.m] : ""]
+  const counted = [p.y ? String(p.y) : "", p.m ? TRAFFIC_METHODS[p.m] : ""]
     .filter(Boolean)
     .join(" · ");
   const hour = t.hour

@@ -76,6 +76,7 @@ import {
   COUNT_RADIUS,
   NEAR_RADIUS,
   RANK_LABELS,
+  TRAFFIC_LABELS,
 } from "@/lib/city/ask-tools";
 import { askFailure, codedRefusals } from "@/lib/city/ask-failure";
 import { createAskSession } from "@/lib/city/ask-session";
@@ -2115,7 +2116,15 @@ function designLine(args: Record<string, unknown>): string {
 const labelOf = (labels: Readonly<Record<string, string>>, v: unknown) =>
   labels[argText(v)] ?? "";
 
-/** `zaehle`, `rangfolge` and `miss` in the steps of an answer. */
+/** `verkehr` in the steps of an answer. */
+function trafficLine(args: Record<string, unknown>): string {
+  const what = labelOf(TRAFFIC_LABELS, args.was);
+  return args.name
+    ? `Sieht nach „${argText(args.name)}“ im Verkehr`
+    : `Sieht sich ${what} an`;
+}
+
+/** `zaehle`, `rangfolge`, `miss` and `verkehr` in the steps of an answer. */
 function countLine(name: string, args: Record<string, unknown>): string | null {
   const what = labelOf(COUNT_LABELS, args.was);
   const where = args.ganze_stadt
@@ -2126,6 +2135,9 @@ function countLine(name: string, args: Record<string, unknown>): string | null {
   }
   if (name === "rangfolge") {
     return `Ordnet ${what} nach ${labelOf(RANK_LABELS, args.nach)}${where}`;
+  }
+  if (name === "verkehr") {
+    return trafficLine(args);
   }
   return name === "miss" ? "Misst nach" : null;
 }
@@ -2348,6 +2360,7 @@ const LOOKUPS = new Set([
   "rangfolge",
   "miss",
   "miss_entwurf",
+  "verkehr",
 ]);
 
 /** The steps of a finished answer in one line: "3× nachgeschlagen ·

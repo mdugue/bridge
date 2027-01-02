@@ -152,6 +152,7 @@ describe("the visitor header", () => {
       blick_grad: 271.6,
       modus: "walk",
       zeit: "Samstag, 31. Oktober 2026 um 12:00",
+      uhr: "2026-10-31T12:00",
       stil: "pastel",
       ebenen: ["trees", "<script>"],
       fremd: "nie",
@@ -165,6 +166,7 @@ describe("the visitor header", () => {
       blick_grad: 272,
       modus: "walk",
       zeit: "Samstag, 31. Oktober 2026 um 12:00",
+      uhr: "2026-10-31T12:00",
       stil: "pastel",
       ebenen: ["trees"],
     });

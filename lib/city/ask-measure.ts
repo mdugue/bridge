@@ -357,7 +357,7 @@ function within(
 }
 
 /** Where a count looked, as a result says it. */
-function areaLine(area: CountArea): Record<string, unknown> {
+export function areaLine(area: CountArea): Record<string, unknown> {
   return area
     ? {
         mitte: { x: Math.round(area.x), y: Math.round(area.y) },

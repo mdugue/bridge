@@ -286,7 +286,7 @@ function seasonQuestions(now: Date): string[] {
 function cityQuestions(ctx: StarterContext): string[] {
   const out: string[] = [];
   if (ctx.layers.includes("tramLayer")) {
-    out.push("Wo fährt hier gerade eine Straßenbahn?");
+    out.push("Wann fährt hier die nächste Straßenbahn?");
   }
   if (ctx.layers.includes("trafficLayer")) {
     out.push("Welche Straße hier ist am stärksten befahren?");

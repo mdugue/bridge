@@ -22,6 +22,7 @@ import {
   requestBriefings,
   withBriefingEvent,
 } from "./ask-run";
+import { trafficOf } from "./ask-traffic";
 import type { StadtwissenIndex, WissenTile } from "./stadtwissen";
 
 const INDEX: StadtwissenIndex = {
@@ -420,6 +421,70 @@ describe("runAsk", () => {
     expect(closed.map((c) => c.type)).not.toContain("RUN_ERROR");
   });
 
+  test("verkehr counts round the visitor at the scene's time, or the one asked", async () => {
+    const traffic = trafficOf({
+      site: "dresden",
+      roads: [
+        {
+          attribution: "Zählung © Stadt",
+          features: [
+            {
+              geometry: {
+                coordinates: [
+                  [411_800, 5_656_400],
+                  [411_900, 5_656_400],
+                ],
+                type: "LineString",
+              },
+              properties: { n: "Uferstraße", t: 24_000 },
+            },
+          ],
+        },
+      ],
+    });
+    const adapter = fakeText();
+    adapter.setResponses([
+      {
+        toolCalls: [
+          {
+            name: "verkehr",
+            input: { datum: "", name: "", uhrzeit: "", was: "kfz" },
+          },
+        ],
+      },
+      {
+        toolCalls: [
+          { name: "verkehr", input: { was: "kfz", uhrzeit: "03:00" } },
+        ],
+      },
+      {
+        toolCalls: [
+          { name: "verkehr", input: { was: "kfz", uhrzeit: "25:00" } },
+        ],
+      },
+      { text: "Die Uferstraße." },
+    ]);
+    const chunks = await collect(
+      runAsk({
+        adapter,
+        knowledge: { ...knowledgeOf(INDEX, [TILE]), traffic },
+        messages: [{ role: "user", content: "Wie viel Verkehr ist hier?" }],
+        site: SITE,
+        threadId: "t-verkehr",
+        today: new Date("2026-10-29T12:00:00Z"),
+        visitor: { uhr: "2026-10-05T17:00", x: 411_803, y: 5_656_355 },
+      })
+    );
+    const results = chunks
+      .filter((c) => c.type === "TOOL_CALL_RESULT")
+      .map((c) => String(c.content));
+    expect(results[0]).toContain("Montag, 17:00 Uhr");
+    expect(results[0]).toContain('"kfz_am_tag":24000');
+    expect(results[0]).toContain('"umkreis_m":500');
+    expect(results[1]).toContain("Montag, 03:00 Uhr");
+    expect(results[2]).toContain("Diese Uhrzeit gibt es nicht.");
+  });
+
   test("the fixed prompt and tools reach the model, whatever the request", async () => {
     const adapter = fakeText();
     adapter.setResponses([
@@ -436,6 +501,7 @@ describe("runAsk", () => {
             "quellen",
             "rangfolge",
             "suche_stadt",
+            "verkehr",
             "vorschlaege",
             "was_ist_da",
             "zaehle",

@@ -375,7 +375,12 @@ async function judged(
   try {
     const verdict = await chat({
       adapter: run.fake ? fakeJudgeAdapter() : run.adapter(),
-      messages: [{ role: "user", content: judgeMessage(c, answer) }],
+      messages: [
+        {
+          role: "user",
+          content: judgeMessage(c, answer, run.site.layers),
+        },
+      ],
       systemPrompts: [QA_JUDGE_PROMPT],
       outputSchema: QA_VERDICT,
       reasoning: { level: "low", summary: false },

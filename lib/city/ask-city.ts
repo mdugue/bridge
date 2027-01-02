@@ -218,6 +218,8 @@ export interface AskVisitor {
   neigung_grad?: number;
   modus?: string;
   zeit?: string;
+  /** the same instant for the tools: the city's clock, "2026-07-18T14:00" */
+  uhr?: string;
   stil?: string;
   ebenen?: string[];
   /** the screen's width over its height: how `zeige` frames for it */
@@ -244,7 +246,7 @@ const VISITOR_CHARS = 1000;
 const VISITOR_NUMBERS = ["hoehe_ue_nn", "blick_grad", "neigung_grad"] as const;
 /** The most characters a word of the visitor header may have. */
 const VISITOR_WORD_CHARS = 80;
-const VISITOR_WORDS = ["modus", "zeit", "stil"] as const;
+const VISITOR_WORDS = ["modus", "zeit", "uhr", "stil"] as const;
 
 /**
  * The visitor header, checked: a position (x, y) and what else it names

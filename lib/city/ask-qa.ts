@@ -18,7 +18,8 @@ import type { Knowledge } from "./ask-knowledge";
 import { belegeOf, starterPool, withArticle } from "./ask-starters";
 import { SITE_ZONE, zonedTime } from "./bike-counts";
 import type { StarterKind } from "./ask-starters";
-import { cityClock } from "./city-clock";
+import { cityClock, cityStamp } from "./city-clock";
+import { RENDER_STYLES } from "./render-style";
 
 /** Where a case is asked: a pose before a landmark, or one far from any. */
 export interface QaPlace {
@@ -237,6 +238,7 @@ export function qaVisitor(c: Pick<QaCase, "at" | "place">): AskVisitor {
     neigung_grad: 0,
     modus: "walk",
     zeit: WHEN.format(new Date(c.at)),
+    uhr: cityStamp(new Date(c.at)),
     stil: "pastel",
     ebenen: [],
   };
@@ -289,7 +291,7 @@ export interface QaAnswer {
 }
 
 /** The most of a tool's result the judge reads (characters). */
-export const RESULT_CHARS = 1500;
+export const RESULT_CHARS = 4000;
 /** The most of the briefing the judge reads (characters). */
 export const VORAB_CHARS = 4000;
 
@@ -385,11 +387,27 @@ export const QA_VERDICT = z.object({
     .int()
     .min(0)
     .max(2)
-    .describe("ist die Antwort richtig, belegt, knapp und zeigt den Ort"),
+    .describe(
+      "ist die Antwort richtig und belegt und zeigt sie den Ort; Länge und Reihenfolge zählen hier nicht, dafür gibt es direkt und knapp"
+    ),
+  direkt: z
+    .boolean()
+    .describe("steht die Antwort auf die Frage schon im ersten Satz"),
+  knapp: z
+    .boolean()
+    .describe(
+      "ohne Angaben, nach denen nicht gefragt war, und ohne dieselbe Quelle mehrmals im Satz zu nennen"
+    ),
+  erfunden_stelle: z
+    .string()
+    .max(500)
+    .describe(
+      "die erfundene Stelle, wörtlich aus der Antwort; leer, wenn nichts erfunden ist"
+    ),
   erfunden: z
     .boolean()
     .describe(
-      "behauptet die Antwort etwas, das nicht in den Werkzeugergebnissen steht und nicht als allgemeines Wissen gekennzeichnet ist"
+      "behauptet die Antwort etwas über die Stadt oder das Stadtmodell, das in keinem Beleg steht (Vorab, Werkzeugergebnisse, Anweisung des Modells) und nicht als allgemeines Wissen gekennzeichnet ist"
     ),
   urteil: z.enum(["behalten", "anpassen", "ersetzen"]),
   vorschlag: z
@@ -398,7 +416,7 @@ export const QA_VERDICT = z.object({
     .describe(
       "bei anpassen oder ersetzen: die bessere Frage, höchstens 70 Zeichen, sonst leer"
     ),
-  begruendung: z.string().max(300).describe("ein Satz"),
+  begruendung: z.string().max(500).describe("ein Satz"),
 });
 
 export type QaVerdict = z.infer<typeof QA_VERDICT>;
@@ -406,12 +424,24 @@ export type QaVerdict = z.infer<typeof QA_VERDICT>;
 /** The judge's standing instructions. */
 export const QA_JUDGE_PROMPT = [
   "Du prüfst die Startfragen von „Frag die Stadt“, einem KI-Stadtführer in einem digitalen 3D-Stadtmodell aus offenen Geodaten. Bevor ein Besucher selbst etwas fragt, bietet die Karte ihm vier Fragen zum Antippen an; sie sollen zum Ort, zur Uhrzeit und zu dem passen, was das Stadtmodell weiß, und sie sollen neugierig machen.",
-  "Was das Stadtmodell weiß: zu Wahrzeichen Wikidatas Aussagen (Architekt, Baustil, Entstehung, Ereignisse, benannt nach …) und Höhe; zu Gebäuden Name, Adresse, Nutzung, Höhe, Dachform, Geschosse, Denkmalschutz, ob ein Laden darin ist — kein Baujahr; zu Denkmalen Name, Art, Material. Was es tun kann: die Ansicht hinfliegen, Uhrzeit und Datum stellen (Sonne, Schatten, Nacht), den Bildstil wechseln, Datenebenen zeigen.",
-  "Du bekommst eine Frage, den Ort, an dem sie angeboten wurde, was der Server vorab unter die Frage gelegt hat, die Werkzeuge, die das Modell aufgerufen hat, mit ihren Ergebnissen, und die Antwort. Was vorab unter der Frage stand, zählt wie ein Werkzeugergebnis als Daten. Sei streng: Eine Frage, die das Modell nur aus allgemeinem Wissen, nur ungefähr oder gar nicht beantworten kann, oder die an diesem Ort oder zu dieser Zeit keinen Sinn ergibt, wird angepasst oder ersetzt — mit einem konkreten Vorschlag, der dieselbe Neugier weckt und sich aus den Daten beantworten lässt. Eine gute Frage mit einer schwachen Antwort bleibt; sag dann in der Begründung, was an der Antwort fehlte.",
+  "Was das Stadtmodell weiß: zu Wahrzeichen Wikidatas Aussagen (Architekt, Baustil, Entstehung, Ereignisse, benannt nach …) und Höhe; zu Gebäuden Name, Adresse, Nutzung, Höhe, Dachform, Geschosse, Denkmalschutz, ob ein Laden darin ist — kein Baujahr; zu Denkmalen Name, Art, Material; zum Verkehr gezählte Kfz am Tag je Straße mit einer Schätzung für die Stunde und, wo es einen gibt, den Straßenbahnfahrplan mit Haltestellen und Abfahrten — keine Live-Daten. Was es tun kann: die Ansicht hinfliegen, Uhrzeit und Datum stellen (Sonne, Schatten, Nacht), den Bildstil wechseln, Datenebenen zeigen.",
+  "Du bekommst eine Frage, den Ort, an dem sie angeboten wurde, was der Server vorab unter die Frage gelegt hat, die Werkzeuge, die das Modell aufgerufen hat, mit ihren Ergebnissen, und die Antwort. Was vorab unter der Frage stand, zählt wie ein Werkzeugergebnis als Daten, und ebenso, was das Modell aus seiner Anweisung über Datenebenen und Bildstile weiß: Beschreibt die Antwort eine Ebene so, wie sie dort steht, ist das belegt. Auch was sich aus den Belegen ausrechnen lässt (Abstände, Höhenunterschiede), ist belegt, wenn es stimmt; rechne es nach. Bevor du etwas erfunden nennst, such die Stelle in der Antwort und prüf sie gegen alle Belege.",
+  "Sei streng: Eine Frage, die das Modell nur aus allgemeinem Wissen, nur ungefähr oder gar nicht beantworten kann, oder die an diesem Ort oder zu dieser Zeit keinen Sinn ergibt, wird angepasst oder ersetzt — mit einem konkreten Vorschlag, der dieselbe Neugier weckt und sich aus den Daten beantworten lässt. Eine gute Frage mit einer schwachen Antwort bleibt; sag dann in der Begründung, was an der Antwort fehlte.",
 ].join("\n\n");
 
+/** The data layers the answering model's instructions describe. */
+export type QaLayers = AskPromptSite["layers"];
+
+/** What the answering model's own instructions tell it of the layers and
+ *  styles: evidence too, or the judge calls a true description made up. */
+function instructedFacts(layers: QaLayers): string {
+  return [...layers, ...RENDER_STYLES]
+    .map((d) => `- ${d.label}: ${d.description}`)
+    .join("\n");
+}
+
 /** The judge's message for one answer. */
-export function judgeMessage(c: QaCase, a: QaAnswer): string {
+export function judgeMessage(c: QaCase, a: QaAnswer, layers: QaLayers): string {
   const calls = a.calls
     .map(
       (call) =>
@@ -426,6 +456,7 @@ export function judgeMessage(c: QaCase, a: QaAnswer): string {
           `Vorab vom Server unter die Frage gelegt (gilt als Quelle wie ein Werkzeugergebnis):${a.vorab}`,
         ]
       : []),
+    `Datenebenen und Bildstile, aus der Anweisung des Modells (gilt als Beleg):\n${instructedFacts(layers)}`,
     `Werkzeuge:\n${calls || "- keine"}`,
     `Antwort (${a.turns} Modellschritte, ${Math.round(a.totalMs / 100) / 10} s):\n${a.text.trim() || "(kein Text)"}`,
     ...(a.error ? [`Fehler: ${a.error}`] : []),

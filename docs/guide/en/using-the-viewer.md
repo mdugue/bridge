@@ -461,7 +461,11 @@ building?", "How far is it to the Kreuzkirche?") it answers by
 counting, ranking and measuring in the city model — every LoD2
 building, the trees of the street-tree register, the bridges, the
 tram stops; a ranking stands under the answer as bars, each a button
-that flies there. Without a key, a few questions answered
+that flies there. Questions about traffic ("Which street here is the
+busiest?", "When does the next tram leave Postplatz?") it answers from
+the city's traffic counts and the tram timetable, at the time set:
+vehicles counted per day with the year of the count, an estimate for the
+hour, the timetable for the trams, no live positions. Without a key, a few questions answered
 ahead stand above the key field (those about the nearest landmark
 first): a tap shows the answer with its sources and flies there,
 marked "Vorab erzählt von … (KI)" (told ahead by … (AI)); every
@@ -469,7 +473,9 @@ sentence in it stands so in Wikidata. It runs on your own key from a provider (A
 Google Gemini, OpenRouter or the Vercel AI Gateway; the picker offers
 a fast and a thorough model per maker) and at your cost, mostly under a
 cent per question; the key stays in your browser
-([privacy](/datenschutz#frag-die-stadt)). As a **voice guide**: *Sprechen* takes a question by
+([privacy](/datenschutz#frag-die-stadt)). How well the models answer is
+measured on a test bench:
+[How well Frag die Stadt answers](./answer-quality.md). As a **voice guide**: *Sprechen* takes a question by
 microphone (where the browser recognises speech), *Vorlesen* reads the
 answers aloud (switched on, the last one at once), and the *Hörmodus*
 softly darkens the edges and lets the scene rest — for walking with

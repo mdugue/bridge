@@ -41,7 +41,12 @@ load into the browser.
    counting, ranking and measuring among them (`zaehle`, `rangfolge`,
    `miss`, `ask-measure.ts`: a number in an answer is one the twin
    counted; the card draws a ranking's places as bars from the tool's
-   own result). The browser sends where the visitor stands in the model
+   own result). Traffic has a tool of its own (`verkehr`,
+   `ask-traffic.ts`, over the counted streets and the trams' timetable
+   copied beside the Stadtwissen): it says what a number is — a day's
+   count with its year, an hour's estimate, a timetable and no live
+   position — and it has no bicycle counts, whose live source only the
+   browser asks. The browser sends where the visitor stands in the model
    with every question (`x-frag-ort`), and `in_der_naehe` without a
    centre searches round it. Before the first turn the server
    looks up what most questions start with — the pose, the landmark
