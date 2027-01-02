@@ -361,3 +361,18 @@ test("a photo of a glass or metal wall gives no colour: it shows what the wall m
     expect(wallColourSource({}, "render", look)).toBe("material");
   }
 });
+
+const mappedWall = (material?: string, colour = "#5e5f51") =>
+  lightness(buildingTint("DESN_dark", {}, "render", { colour, material }));
+
+test("a dark wall colour stays dark on stone and brick, is lightened elsewhere", () => {
+  // #5e5f51: 0.345, give or take the jitter
+  expect(mappedWall("stone")).toBeCloseTo(0.345, 1);
+  expect(mappedWall("brick")).toBe(mappedWall("stone"));
+  expect(mappedWall()).toBeGreaterThan(mappedWall("stone") + 0.09);
+  expect(mappedWall("plaster")).toBe(mappedWall());
+  // and never darker than the floor: a black brick wall is a dark grey
+  expect(mappedWall("brick", "#000000")).toBeGreaterThan(0.26);
+  // a pale wall is the same whatever it is made of
+  expect(mappedWall("stone", "#d8d0c0")).toBe(mappedWall(undefined, "#d8d0c0"));
+});

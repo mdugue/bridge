@@ -59,6 +59,9 @@ Ten runs, from the end of October to the end of December 2026, compared
   now share one. That touches 14,290 buildings in five cities, 7,739 of
   them in Dresden
   ([change 403](https://github.com/mdugue/bridge/pull/403)).
+- **Dark stone stays dark.** The viewer draws wall colours pale. Where
+  OpenStreetMap names stone or brick, a dark colour is now kept, as on
+  Dresden's Hofkirche.
 
 The runs also showed faults in the check itself. It compared some photos
 twice, drew some views from inside a wall, and gave up when the photo
@@ -75,8 +78,6 @@ These proposals come from the same runs and are not decided:
 - **Sheds with a gabled roof** become flat boxes. 5,922 of Dresden's 6,625
   small buildings are drawn flat; how many of them have a gable is not
   known.
-- **Dark stone** is drawn lighter than OpenStreetMap says, on 7 buildings
-  in Dresden.
 - **Chimneys** are missing where OpenStreetMap draws them as an outline
   (up to 10 in Dresden), and 22 of 82 in all cities are as thick as the
   rule allows, probably too thick.

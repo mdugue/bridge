@@ -2001,8 +2001,9 @@ visual-variable codebook is in
   a part's own tags win; a part without its own inherits its root's,
   `inheritedLook`). **Colours are brought into the clay's register, never
   used raw** (`osmColourTint` in `lib/city/building-tint.ts`): hue kept,
-  saturation ≤ 0.45, lightness held in [0.45, 0.9] for walls and [0.3,
-  0.8] for roofs, plus the palette's per-building jitter — a red wall is a
+  saturation ≤ 0.45, lightness held in [0.45, 0.9] for walls ([0.3, 0.9]
+  where the material is stone or brick: dark there is patina or clinker,
+  not a symbol) and [0.3, 0.8] for roofs, plus the palette's per-building jitter — a red wall is a
   dusty terracotta, not a signal red. Walls: OSM colour > the material's
   palette family (brick → brick, stone / glass / metal → cool, concrete →
   neutral, wood / plaster → warm) > the use family (`function`). Roofs:

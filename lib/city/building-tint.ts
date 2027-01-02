@@ -156,6 +156,11 @@ const MATERIAL_FAMILY: Record<string, FamilyKey> = {
 /** Where a mapped colour's lightness is held (HSL, 0–1): walls stay pale,
  *  roofs may be darker — the clay's register, whatever a mapper wrote. */
 const WALL_LIGHTNESS: [number, number] = [0.45, 0.9];
+/** A wall OSM also names as stone or brick may be as dark as a roof: there
+ *  a dark colour is the patina of sandstone or the clinker itself (the
+ *  Hofkirche's `#5e5f51`), elsewhere more often a symbol. */
+const MASONRY_LIGHTNESS: [number, number] = [0.3, 0.9];
+const MASONRY = new Set(["brick", "stone"]);
 const ROOF_LIGHTNESS: [number, number] = [0.3, 0.8];
 /** And its saturation: a red wall stays a dusty red, not a signal. */
 const MAX_SATURATION = 0.45;
@@ -380,7 +385,11 @@ export function buildingTint(
   look: OsmLook = {}
 ): TintRgb {
   if (look.colour) {
-    const own = osmColourTint(objectId, look.colour, WALL_LIGHTNESS);
+    const own = osmColourTint(
+      objectId,
+      look.colour,
+      MASONRY.has(look.material ?? "") ? MASONRY_LIGHTNESS : WALL_LIGHTNESS
+    );
     if (own) {
       return own;
     }
