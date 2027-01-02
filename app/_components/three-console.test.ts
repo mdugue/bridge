@@ -1,6 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { error, warn } from "three/webgpu";
-import { routeThreeErrors, threeErrorText } from "./three-console";
+import {
+  isBackendEcho,
+  routeThreeErrors,
+  threeErrorText,
+} from "./three-console";
 
 let undo: (() => void) | null = null;
 afterEach(() => {
@@ -105,4 +109,43 @@ test("a second app's route replaces the first's: an error is noted once", () => 
     console.error = original;
   }
   expect(noted).toEqual(["second THREE.once", "second THREE.again"]);
+});
+
+test("three's echo of a GPU error or a lost device is printed, not noted", () => {
+  const noted: string[] = [];
+  const printed: unknown[] = [];
+  const original = console.error;
+  console.error = (message: unknown) => {
+    printed.push(message);
+  };
+  try {
+    undo = routeThreeErrors((text) => {
+      noted.push(text);
+    });
+    // what three's default onError and onDeviceLost print (Renderer.js)
+    error(
+      "WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid Texture] is invalid due to a previous error."
+    );
+    error(
+      "THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: gone\nReason: unknown"
+    );
+    error("WebGPURenderer: Render pipeline creation failed (clay_7): why");
+  } finally {
+    console.error = original;
+  }
+  expect(noted).toEqual([
+    "THREE.WebGPURenderer: Render pipeline creation failed (clay_7): why",
+  ]);
+  expect(printed).toHaveLength(3);
+});
+
+test("an error that only mentions a lost device is no echo", () => {
+  expect(
+    isBackendEcho("THREE.Loader: gave up, WebGPURenderer: Uncaptured")
+  ).toBe(false);
+  expect(
+    isBackendEcho(
+      "THREE.WebGPURenderer: Async render pipeline creation failed (a): Device Lost"
+    )
+  ).toBe(false);
 });

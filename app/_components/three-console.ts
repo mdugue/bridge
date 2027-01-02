@@ -10,6 +10,15 @@ import { getConsoleFunction, setConsoleFunction } from "three/webgpu";
  * calls are noted too, as text, and still printed as three prints them.
  * Its `log` and `warn` (deprecations, once-a-session hints) stay on the
  * console only.
+ *
+ * Two of three's errors are echoes: an uncaptured GPU error and a lost
+ * device reach the page through the renderer's `onError` and
+ * `onDeviceLost`, which create-app's `traceRenderer` notes (`gpu-error`,
+ * `device-lost`) before three's own handlers print the same words
+ * through here. Noted again as an `error`, each GPU error was two
+ * reports (Sentry CITY-WALK-1B and -1C beside -M and -G) and took two of
+ * the page's few (`PROBLEMS_PER_PAGE`), so the third error of a lost
+ * device's cascade never got its own. They are printed, not noted.
  */
 
 /** three's console function: a kind, its `THREE.`-prefixed message, the
@@ -29,6 +38,18 @@ export function threeErrorText(message: string, params: unknown[]): string {
     }
   }
   return parts.join(" ");
+}
+
+/** three's line for what the renderer's callbacks said already: its
+ *  default `onError` ("Uncaptured <api> <type>") and `onDeviceLost`
+ *  ("<api> Device Lost", which carries a `THREE.` of its own). */
+const BACKEND_ECHO =
+  /^(?:THREE\.)+WebGPURenderer: (?:Uncaptured |\S+ Device Lost)/u;
+
+/** Whether one of three's errors only repeats a GPU error or a device
+ *  loss the trail noted from the renderer's callback. */
+export function isBackendEcho(text: string): boolean {
+  return BACKEND_ECHO.test(text);
 }
 
 /** What three itself prints without a console function (utils.js). */
@@ -55,8 +76,8 @@ const routes = new WeakMap<ConsoleFunction, ConsoleFunction | null>();
 
 /**
  * Routes three's errors to `noteError` (the trail's coalescing error
- * note) as well as to the console function that was there before, or
- * the console. Returns the undo, which puts that function back. A route
+ * note; not the renderer callbacks' echoes, `isBackendEcho`) as well as
+ * to the console function that was there before, or the console. Returns the undo, which puts that function back. A route
  * set while another app's is still in place (StrictMode's second mount,
  * a reload's new app before the old one's teardown) replaces it instead
  * of passing on to it, so an error is noted once.
@@ -72,7 +93,10 @@ export function routeThreeErrors(
   const routed: ConsoleFunction = (type, message, ...params) => {
     if (type === "error") {
       try {
-        noteError(threeErrorText(message, params));
+        const text = threeErrorText(message, params);
+        if (!isBackendEcho(text)) {
+          noteError(text);
+        }
       } catch {
         // A trail that fails is no reason to lose the console line.
       }
