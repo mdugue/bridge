@@ -621,19 +621,39 @@ move the line's edge by up to two pixels.)
 redraw the finished frame; no material knows about them (the ground's
 Papier tones aside, below). They are one node (`stylize-effect.ts`) in a
 second pipeline pair — the default pastel draws the pair without it — and
-its mode and pen are uniforms, so a switch between styles rebuilds
-nothing. **No tier warms them** (`postProfileFor`: `warmStyles`
-`"outline-only"`, `warmPaper` off; since 2026-10-10 on the desktop too):
-the idle warm-up compiles only the outline's programs — no styled
-pipelines, no style dressing, no Papier programs. On a desktop it used to
-build all of them once the scene was idle, and from then on every tile
-that landed compiled its Papier and figure-ground programs with its own,
-for the rest of the session; on a phone those doubled the pipelines the
-GPU process holds and took half a minute of main thread on an iPhone,
-whose tab died of memory on a flight afterwards. The first switch to a
-style builds its pipelines and its dressing in that frame — one hitch,
-for a style most visits never pick (`PostStack.warmStyles` still prepares
-them all where a profile asks for `"all"`). The viewer's last style is kept in local storage
+its mode and pen are uniforms, so a style that was on before rebuilds
+nothing. **No tier warms them**: the idle warm-up compiles only the
+outline's programs — no styled pass, no style dressing, no Papier
+programs. All of them at idle, and Papier's and the Schwarzplan's again
+with every tile that landed, was the desktop's way until 2026-10-10; on a
+phone it doubled the pipelines the GPU process holds and took half a
+minute of main thread on an iPhone, whose tab died of memory on a flight
+afterwards.
+
+**A chosen style is built beside the frames, and then shows**
+(`style-switch.ts`; since 2027-01). The look store names the style that
+was chosen, the scene reads the one that shows: until
+`PostStack.prepareStyle` has compiled what the new one draws with, the
+frames go on in the last one, the camera free, and the switch is one
+frame. Built inside that frame, as it was before, Papier's 25 pipelines
+held an M1 Max for up to six seconds on a first visit (the GPU process
+makes a pipeline asked for synchronously while the page's own compositing
+waits for it), and ≈ 0.3 s on any later one. What is prepared, in turn:
+the pastel's passes that are still to come (`WarmUp.finished`), the
+style's one or two passes (`post-pass.ts`: `compileAsync` on a pass of its
+own, which three's `RenderPipeline` has no public way to), one
+representative per build of its dressing and of the scene under its swap,
+for each kind of camera in use, and a shown Ausschnitt's hold. The latest
+choice breaks an older one's build off; one that fails shows its style all
+the same. Left to the first frame: the few screen passes three builds anew
+for each graph that reads them (`RTTNode`: a few milliseconds of script,
+their pipelines there already). The HUD hears `styleComing`, the share
+that is built, and uncovers the style's swatch by it: on its card in the
+panel, and in a pill at the top of the scene (`style-coming.tsx`) once it
+has taken 250 ms. A picture and a plate wait for it (`streamBusy`). Under
+the load screen a style shows at once, as the first frame's own.
+
+The viewer's last style is kept in local storage
 (`style-memory.ts`). The table is `lib/city/render-style.ts`; per style it
 sets the node's mode, a weight on the fixed *Tuschelinien*,
 *Tiefenfärbung* and *Papierkorn* strengths, the vignette, animated film
@@ -804,7 +824,7 @@ It is drawn **after the frame, onto the canvas** (`PostStack.setOverlay`,
 pipelines, the picture styles and the outline stay as they were. For its
 render the renderer's tone mapping is off and its output colour space
 linear — the plate's colours are sRGB already — and both are restored
-after; its programs are compiled in `warmView`/`warmStyles` after the
+after; its programs are compiled in `warmView`/`warmOutline` after the
 outline's, each in its turn (`compileInTurn`) and onto the canvas, which
 stays the target (`compileInto`).
 
@@ -2120,6 +2140,18 @@ of a pipeline that failed to build. Before that error the trail notes
 (`three-console.ts` `pipelineFailureContext`) — what the stale target
 above would have needed to be placed from its first report (Sentry
 CITY-WALK-13).
+
+**three r188: `compileAsync` takes the renderer's `depth` for a target's.**
+A frame sets its render context's `depth` from the target it draws into
+(`renderTarget.depthBuffer`), `compileAsync` from `renderer.depth`, which
+speaks of the canvas. A pass compiled for a target without a depth buffer
+(the styled pass, the outline's mask and blur) so got a pipeline with a
+depth-stencil state, which no frame asks for: the first frame that drew it
+made another one, synchronously. *Worked around* in `compileInto`
+(compile-lanes.ts): the public `renderer.depth` is the target's for the
+length of the call, whose synchronous half reads it. *Once fixed* (the
+compile reads the target): `compileInto` sets the target alone. Not
+reported yet.
 
 **three r187–r188: an attribute whose GPU buffer failed to allocate stays
 half made** — its entry without a buffer — and the dispose of its

@@ -213,6 +213,8 @@ export function betweenCompiles(renderer: object, change: () => void): void {
 
 /** What `compileInto` needs of the renderer. */
 interface Targeted<Target> {
+  /** whether the canvas has a depth buffer */
+  depth: boolean;
   setRenderTarget: (target: Target | null) => void;
 }
 
@@ -225,14 +227,28 @@ interface Targeted<Target> {
  * shadow got the outline's two-channel output); r188 builds each item
  * inside its own state. Nothing has to put the target back: each frame
  * names the targets it draws into and ends on the canvas.
+ *
+ * For the call the renderer's own `depth` is the target's: a frame asks the
+ * target whether it has a depth buffer, `compileAsync` (r188) the renderer,
+ * so a pass without one got a pipeline no frame could use, and the first
+ * that drew it made its own (docs/rendering.md, "Workarounds for upstream
+ * bugs").
  */
-export async function compileInto<Target, T>(
+export async function compileInto<Target extends { depthBuffer: boolean }, T>(
   renderer: Targeted<Target>,
   into: Target | null,
   call: () => Promise<T>
 ): Promise<T> {
   renderer.setRenderTarget(into);
-  return await call();
+  const { depth } = renderer;
+  renderer.depth = into ? into.depthBuffer : depth;
+  let compiling: Promise<T>;
+  try {
+    compiling = call();
+  } finally {
+    renderer.depth = depth;
+  }
+  return await compiling;
 }
 
 /** A drawable's step as the record holds it: the material it compiled

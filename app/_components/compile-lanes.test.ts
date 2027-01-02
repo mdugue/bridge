@@ -242,22 +242,30 @@ test("compiles that allow it run side by side, resolve in order, and stay clear 
 });
 
 test("a compile is started into its target and leaves it set", async () => {
-  const set: (string | null)[] = [];
+  const mask = { depthBuffer: false };
+  const set: (typeof mask | null)[] = [];
   const renderer = {
-    setRenderTarget: (t: string | null) => {
+    depth: true,
+    setRenderTarget: (t: typeof mask | null) => {
       set.push(t);
     },
   };
-  let calledWith: string | null | undefined;
-  const result = await compileInto(renderer, "mask", async () => {
-    calledWith = set.at(-1);
+  let calledWith: unknown;
+  const call = async () => {
+    calledWith = [set.at(-1), renderer.depth];
     await settle();
     return 7;
-  });
-  expect(calledWith).toBe("mask");
-  expect(result).toBe(7);
-  // nothing put back after the call
-  expect(set).toEqual(["mask"]);
+  };
+  const compiling = compileInto(renderer, mask, call);
+  // the target's depth for the call alone: frames draw meanwhile
+  expect(calledWith).toEqual([mask, false]);
+  expect(renderer.depth).toBe(true);
+  expect(await compiling).toBe(7);
+  // no target put back after the call
+  expect(set).toEqual([mask]);
+  // the canvas has the renderer's own
+  await compileInto(renderer, null, call);
+  expect(calledWith).toEqual([null, true]);
 });
 
 test("a renderer's compile in flight is named while its turn runs, a failed one too", async () => {
