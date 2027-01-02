@@ -24,6 +24,12 @@ export function tramTimetableSource(dataDir: string): string {
 }
 export const TRAM_TIMETABLE_FILE = "trams.json";
 
+/** Its stops' names (tram-stops-file.ts), for the chat's server alone. */
+export function tramStopsSource(dataDir: string): string {
+  return `${dataDir}/transit/tram-stops.json`;
+}
+export const TRAM_STOPS_FILE = "tram-stops.json";
+
 /** The cars' yellow and their trail's gold (app/_components/tram-cars.ts;
  *  the HUD's swatch shows the same). */
 export const TRAM_TINTS = { car: 0xf2_cf_5c, trail: 0xf6_d3_6b } as const;
@@ -286,6 +292,7 @@ export interface RunningTram {
   /** the head's distance along the pattern (m) */
   head: number;
   pattern: number;
+  profile: number;
   /** the line ("11") */
   route: string;
   /** the line's index into `routes` */
@@ -320,6 +327,7 @@ export function runningTrams(
         out.push({
           head,
           pattern: prof.pattern,
+          profile,
           route: tt.routes[pattern.route] ?? "",
           routeIndex: pattern.route,
           seed: profile * DAY_SECONDS * 2 + start,

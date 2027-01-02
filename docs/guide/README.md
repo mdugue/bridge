@@ -16,6 +16,7 @@ beiden Sprachen; der Link zur Zwillingsseite steht oben.
 | [How the viewer comes by what it shows](./en/methods.md) | [Wie der Viewer zu einer Angabe kommt](./de/methods.md) | Taken, computed, detected or assumed: the four badges · Übernommen, berechnet, erkannt oder angenommen: die vier Abzeichen |
 | [From download to browser](./en/data-journey.md) | [Der Weg der Daten](./de/data-journey.md) | Source of truth vs. derivative, what the browser receives · Wahrheit vs. Derivat, was der Browser bekommt |
 | [Using the viewer](./en/using-the-viewer.md) | [Bedienung](./de/using-the-viewer.md) | Controls and the settings panel, label by label · Steuerung und Einstellungsfeld, Beschriftung für Beschriftung |
+| [How well Frag die Stadt answers](./en/answer-quality.md) | [Wie gut Frag die Stadt antwortet](./de/answer-quality.md) | The test bench's latest run: models, rates, what it does not say · Der letzte Lauf des Prüfstands: Modelle, Quoten, was er nicht sagt |
 | [Glossary](./en/glossary.md) | [Glossar](./de/glossary.md) | The abbreviations · Die Abkürzungen |
 
 Suggested reading order: *how it works* → *data sources* → *data journey*.

@@ -39,7 +39,7 @@ import {
   qaPlaces,
   qaVisitor,
 } from "@/lib/city/ask-qa";
-import type { QaAnswer, QaCase } from "@/lib/city/ask-qa";
+import type { QaAnswer, QaCase, QaLayers } from "@/lib/city/ask-qa";
 import {
   keyRefusal,
   refuse,
@@ -215,6 +215,7 @@ export async function POST(request: Request): Promise<Response> {
         : askAdapter(props.provider, props.model, key),
       abortController,
       key,
+      layers: promptSite.layers,
     });
   }
   const record = answerRecorder();
@@ -277,6 +278,7 @@ async function judged(
     adapter: ReturnType<typeof askAdapter>;
     abortController: AbortController;
     key: string;
+    layers: QaLayers;
   }
 ): Promise<Response> {
   // ended before the host's limit, as an answer is: Gemini's client
@@ -289,7 +291,9 @@ async function judged(
   try {
     const verdict = await chat({
       adapter: run.adapter,
-      messages: [{ role: "user", content: judgeMessage(c, answer) }],
+      messages: [
+        { role: "user", content: judgeMessage(c, answer, run.layers) },
+      ],
       systemPrompts: [QA_JUDGE_PROMPT],
       outputSchema: QA_VERDICT,
       reasoning: { level: "low", summary: false },

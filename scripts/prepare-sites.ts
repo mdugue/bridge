@@ -37,6 +37,7 @@ import {
 } from "../lib/city/site-index";
 import type { SiteIndex } from "../lib/city/site-index";
 import { siteReport } from "../lib/city/site-report";
+import { trafficFiles } from "../lib/city/traffic-files";
 import { SERVER_WISSEN_DIR, STADTWISSEN_FILE } from "../lib/city/stadtwissen";
 import type { StadtwissenIndex } from "../lib/city/stadtwissen";
 import { MANIFEST_FILE } from "../lib/city/tile";
@@ -214,7 +215,7 @@ log(
  * The Stadtwissen again, outside public/, for the chat's server tools
  * (ADR 0056; next.config.ts traces this folder into the chat's function
  * and no other): the index and each tile's directory under its published
- * name. Rewritten whole, so a site no longer built leaves nothing.
+ * name, the counted traffic and the trams' timetable. Rewritten whole, so a site no longer built leaves nothing.
  */
 function publishServerWissen(sites: ReadonlyMap<SiteId, DataManifest>) {
   const root = path.join(process.cwd(), SERVER_WISSEN_DIR);
@@ -233,6 +234,14 @@ function publishServerWissen(sites: ReadonlyMap<SiteId, DataManifest>) {
     ) as StadtwissenIndex;
     for (const tile of wissen.tiles) {
       copyFileSync(path.join(from, tile.file), path.join(to, tile.file));
+    }
+    // what `verkehr` reads, under plain names; a city without has none
+    const traffic = trafficFiles(wissen.tiles.map((t) => t.id));
+    for (const name of [traffic.trams, traffic.tramStops, ...traffic.roads]) {
+      const published = manifest.files[name];
+      if (published) {
+        copyFileSync(path.join(from, published), path.join(to, name));
+      }
     }
   }
 }
