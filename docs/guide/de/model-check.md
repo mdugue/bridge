@@ -62,6 +62,10 @@ und Bild verglichen. Daraus entstanden diese Änderungen am Modell:
   teilen sich die Teile eines Hauses einen. Das betrifft 14.290 Gebäude in
   fünf Städten, davon 7.739 in Dresden
   ([Änderung 403](https://github.com/mdugue/bridge/pull/403)).
+- **Dunkler Stein ist etwas dunkler.** Der Viewer zeichnet Wandfarben
+  blass. Wo OpenStreetMap Stein oder Ziegel nennt, darf eine dunkle Farbe
+  jetzt dunkler sein, etwa an der Dresdner Hofkirche. Der Unterschied ist
+  klein, denn jede Wandfarbe wird mit dem hellen Ton des Modells gemischt.
 
 Die Läufe zeigten auch Fehler an der Prüfung selbst. Sie verglich manche
 Fotos doppelt, zeichnete manche Ansicht aus einer Wand heraus und gab auf,
@@ -78,8 +82,6 @@ Diese Vorschläge stammen aus denselben Läufen und sind nicht entschieden:
 - **Schuppen mit Satteldach** werden zu flachen Quadern. In Dresden sind
   5.922 von 6.625 Kleinbauten flach gezeichnet; wie viele davon einen
   Giebel haben, ist nicht bekannt.
-- **Dunkler Stein** wird heller gezeichnet, als OpenStreetMap ihn angibt,
-  in Dresden an 7 Gebäuden.
 - **Schornsteine** fehlen, wo OpenStreetMap sie als Umriss zeichnet (in
   Dresden bis zu 10), und 22 von 82 in allen Städten sind so dick, wie die
   Regel es höchstens erlaubt, also wahrscheinlich zu dick.
