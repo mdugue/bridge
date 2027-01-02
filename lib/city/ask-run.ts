@@ -34,6 +34,7 @@ import type {
 import { scrubSecrets } from "@tanstack/ai/byok";
 import {
   ASK_LIMITS,
+  BRIEFING_EVENT,
   askReasoning,
   conversationProblem,
   lastQuestion,
@@ -43,7 +44,6 @@ import {
 import type { AskRequestProps, AskVisitor } from "./ask-city";
 import type { Briefing, BriefingEventValue } from "./ask-briefing";
 import {
-  BRIEFING_EVENT,
   briefingFor,
   briefingText,
   parseBriefings,

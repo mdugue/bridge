@@ -388,7 +388,7 @@ export function stepProblem(
   }
   const c = controlNamed(surface, step.ref);
   if (!c) {
-    return `Einen Regler „${step.ref}“ gibt es gerade nicht. Die Regler stehen unter bedienung.regler; die ${CITY_VIEW_LABEL} ist immer da.`;
+    return `Einen Regler „${step.ref}“ gibt es gerade nicht. Die Regler stehen unter „regler“ im Abschnitt „[Bedienung …]“; die ${CITY_VIEW_LABEL} ist immer da.`;
   }
   // the Stadtansicht named by its ref reads its words by its own rules
   return namesCityView(c.label)

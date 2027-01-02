@@ -334,7 +334,7 @@ const stepArg = z.union([
 export const operateTool = toolDefinition({
   name: "bediene",
   description: [
-    "Bedient die Ansicht und das Bedienfeld des Besuchers, so wie er es mit dem Finger tut: Uhrzeit, Bildstil, Datenebenen, Gehen/Fliegen/Modell, und jeden Regler, der unter „bedienung.regler“ im Vorab-Abschnitt steht (mit ref, label, actions und Wert). Jeder Schritt nennt ref (die ref oder das label eines Reglers), action (eine seiner actions) und args.",
+    "Bedient die Ansicht und das Bedienfeld des Besuchers, so wie er es mit dem Finger tut: Uhrzeit, Bildstil, Datenebenen, Gehen/Fliegen/Modell, und jeden Regler, der unter „regler“ im Abschnitt „[Bedienung …]“ steht (mit ref, label, actions und Wert). Jeder Schritt nennt ref (die ref oder das label eines Reglers), action (eine seiner actions) und args.",
     `Die ${CITY_VIEW_LABEL} (ref „${CITY_VIEW_LABEL}“) ist immer da: setTime(„20:15“ | „2026-06-21“ | „2026-06-21 20:15“, Ortszeit), setStyle(Stil), setLayer(Ebene, true|false), setLayers([Ebene, …]: genau diese an), setMode(„walk“ | „fly“ | „model“), select(Name) und show(Name) für einen Ort aus ihren items (was gerade im Bild ist).`,
     `Stile: ${RENDER_STYLES.map((st) => `${st.id} (${st.label}: ${st.description})`).join("; ")}.`,
     "Andere Regler: setValue(Wert aus items oder Zahl zwischen min und max), setChecked(true|false), setPressed(true|false), press().",
@@ -361,7 +361,7 @@ const SUGGESTION_CHARS = 70;
 export const suggestTool = toolDefinition({
   name: "vorschlaege",
   description:
-    "Zeigt unter deiner Antwort bis zu drei kurze Folgefragen als Knöpfe, die der Besucher antippen kann. Rufe es am Ende jeder Antwort einmal auf, im selben Zug wie den Text der Antwort, statt Folgefragen in den Text zu schreiben.",
+    "Zeigt unter deiner Antwort zwei kurze Folgefragen als Knöpfe, die der Besucher antippen kann. Rufe es am Ende jeder Antwort einmal auf, im selben Zug wie den Text der Antwort, statt Folgefragen in den Text zu schreiben.",
   inputSchema: z.object({
     fragen: z
       .array(z.string().min(3).max(SUGGESTION_CHARS))

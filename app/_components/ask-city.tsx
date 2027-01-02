@@ -56,6 +56,7 @@ import {
   askVisitorHeader,
   ASK_PROVIDER_BY_ID,
   ASK_PROVIDERS,
+  BRIEFING_EVENT,
   isAskProvider,
   maskedKey,
   plausibleKey,
@@ -63,7 +64,6 @@ import {
 } from "@/lib/city/ask-city";
 import type { AskModel, AskProviderId } from "@/lib/city/ask-city";
 import { nearReach } from "@/lib/city/ask-knowledge";
-import { BRIEFING_EVENT } from "@/lib/city/ask-briefing";
 import type { BriefingEventValue } from "@/lib/city/ask-briefing";
 import {
   evidenceCount,

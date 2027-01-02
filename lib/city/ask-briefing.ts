@@ -43,10 +43,6 @@ export const BRIEFING_MARK = "\n\n[Vorab aus dem Stadtmodell";
 /** Marks the course-so-far note under a question (`ask-history.ts`). */
 export const HISTORY_MARK = "\n\n[Bisher im Gespräch";
 
-/** The custom event that hands the card the briefing with the answer's
- *  stream, so it checks the answer against it too (`ask-evidence.ts`). */
-export const BRIEFING_EVENT = "frag:vorab";
-
 export interface Briefing {
   /** where the visitor stands and looks, rounded (absent while the
    *  scene loads) */
