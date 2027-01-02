@@ -150,11 +150,16 @@ function countingTools(k: Knowledge, visitor: AskVisitor | null) {
   ];
 }
 
+const filled = (text?: string) => (text?.trim() ? text : undefined);
+
 /** `verkehr`, at the scene's time or the one asked; the real time while
  *  the scene has not said its own. */
 function trafficNow(k: Knowledge, visitor: AskVisitor | null, today: Date) {
   return trafficTool.server((ask) => {
-    const { datum, uhrzeit } = ask;
+    // a model may fill what it does not mean with ""
+    const datum = filled(ask.datum);
+    const uhrzeit = filled(ask.uhrzeit);
+    const name = filled(ask.name);
     const problem = datum || uhrzeit ? timeProblem({ datum, uhrzeit }) : null;
     if (problem) {
       return { fehler: problem };
@@ -167,7 +172,7 @@ function trafficNow(k: Knowledge, visitor: AskVisitor | null, today: Date) {
     });
     // a name finds its street or line from anywhere: it needs no middle
     const found = countArea(ask, visitor);
-    const area = typeof found === "string" && ask.name ? null : found;
+    const area = typeof found === "string" && name ? null : found;
     if (typeof area === "string") {
       return { fehler: area };
     }
@@ -176,7 +181,7 @@ function trafficNow(k: Knowledge, visitor: AskVisitor | null, today: Date) {
       area,
       at: wallClock(cityStamp(then)) ?? then,
       count: ask.anzahl ?? RANK_SHOWN,
-      name: ask.name,
+      name,
       today,
     });
   });

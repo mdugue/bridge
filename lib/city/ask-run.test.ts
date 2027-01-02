@@ -384,7 +384,14 @@ describe("runAsk", () => {
     });
     const adapter = fakeText();
     adapter.setResponses([
-      { toolCalls: [{ name: "verkehr", input: { was: "kfz" } }] },
+      {
+        toolCalls: [
+          {
+            name: "verkehr",
+            input: { datum: "", name: "", uhrzeit: "", was: "kfz" },
+          },
+        ],
+      },
       {
         toolCalls: [
           { name: "verkehr", input: { was: "kfz", uhrzeit: "03:00" } },

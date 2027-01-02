@@ -229,7 +229,7 @@ const askedLines = (ask: TrafficAsk, everywhere: boolean): Result => ({
         gesucht_in: "das ganze Stadtmodell",
       }
     : areaLine(ask.area)),
-  zeit: `${WEEKDAY.format(ask.at)}, ${clock(secondsOfDay(ask.at))} Uhr`,
+  gilt_fuer: `${WEEKDAY.format(ask.at)}, ${clock(secondsOfDay(ask.at))} Uhr`,
 });
 
 /** The feed's and the register's short forms, folded. */
@@ -250,15 +250,21 @@ const wordsOf = (name: string): string[] =>
     .filter(Boolean)
     .map((w) => SHORT[w] ?? w.replace(/str$/u, "strasse"));
 
-/** Whether every word of the query begins a word of the name or of the
- *  town's ("Carola" finds "Carolabrücke", "Hauptbahnhof Leipzig" the
- *  Hauptbahnhof) — the town's alone finds nothing. */
-function named(name: string, query: string, site: string): boolean {
+/** The words a name is asked by: without the town's, and without what it
+ *  is ("Haltestelle Postplatz"). */
+const askedWords = (query: string, site: string): string[] =>
+  wordsOf(query).filter((w) => w !== site && !w.endsWith("haltestelle"));
+
+/** Whether every word asked begins a word of the name ("Carola" finds
+ *  "Carolabrücke"), a number being whole ("S 8" is not "S 82"); no word
+ *  asked finds nothing. */
+function named(name: string, words: readonly string[]): boolean {
   const hay = wordsOf(name);
-  const town = wordsOf(site);
-  const words = wordsOf(query).filter((w) => !town.includes(w));
   return (
-    words.length > 0 && words.every((w) => hay.some((h) => h.startsWith(w)))
+    words.length > 0 &&
+    words.every((w) =>
+      hay.some((h) => (/\d/u.test(w) ? h === w : h.startsWith(w)))
+    )
   );
 }
 
@@ -298,7 +304,7 @@ function middle(line: Point2[]): { x: number; y: number } {
 }
 
 /** The street of the address nearest a point ("Augustusstraße" of
- *  "Augustusstraße 1"). */
+ *  "Augustusstraße 1", "Straße des 17. Juni" of "… 135"). */
 function streetAt(k: Knowledge, x: number, y: number): string | undefined {
   let best = ADDRESS_M;
   let street: string | undefined;
@@ -306,7 +312,7 @@ function streetAt(k: Knowledge, x: number, y: number): string | undefined {
     const d = b.addr ? PMath.hypot(b.x - x, b.y - y) : Infinity;
     if (d < best) {
       best = d;
-      street = b.addr?.replace(/\s+\d.*$/u, "");
+      street = b.addr?.replace(/\s+\d+(?![\d.]).*$/u, "");
     }
   }
   return street;
@@ -382,7 +388,7 @@ function roadTraffic(
     return { fehler: "Für diese Stadt hat das Stadtmodell keine Kfz-Zählung." };
   }
   const placed = streetsOf(k, t)
-    .filter((s) => !name || named(s.label, name, t.site))
+    .filter((s) => !name || named(s.label, askedWords(name, t.site)))
     .map((s) => (area ? { ...s, d: lineDistance(s.line, area.x, area.y) } : s));
   // a street asked by name is looked for everywhere
   const within = placed.filter(
@@ -421,6 +427,8 @@ function roadTraffic(
 /** How many stops a tram answer lists, and how many departures each. */
 const STOPS = 3;
 const DEPARTURES = 6;
+/** How many of the stop asked by name: a hub's lines both ways. */
+const DEPARTURES_ASKED = 16;
 /** How far ahead a departure may be (s): the night's gaps reach past an
  *  hour. */
 const AHEAD_S = 3 * 3600;
@@ -462,13 +470,15 @@ interface Departure {
 }
 
 /** The next departure of each line and destination from a stop, the
- *  soonest first; a trip that ends there leaves no more. */
+ *  soonest first and `most` of them, with the lines that leaves out; a
+ *  trip that ends there leaves no more. */
 function departures(
   t: Trams,
   stop: TramStop,
   at: Date,
-  lines: readonly string[] | undefined
-): Departure[] {
+  lines: readonly string[] | undefined,
+  most: number
+): { abfahrten: Departure[]; weitere_linien?: string[] } {
   const calls = new Map<number, number[]>();
   // of two platforms in turn a trip leaves for good from the second
   const leaving = stop.calls.filter(
@@ -512,10 +522,16 @@ function departures(
       }
     }
   }
-  return [...first.values()]
+  const all = [...first.values()]
     .sort((a, b) => a.wait - b.wait)
-    .slice(0, DEPARTURES)
     .map(({ wait: _, ...d }) => d);
+  const abfahrten = all.slice(0, most);
+  const told = new Set(abfahrten.map((d) => d.linie));
+  const untold = new Set(all.map((d) => d.linie).filter((l) => !told.has(l)));
+  return {
+    abfahrten,
+    ...(untold.size > 0 ? { weitere_linien: [...untold] } : {}),
+  };
 }
 
 /** A stop with its platform nearest the middle asked. */
@@ -583,26 +599,33 @@ function tramTraffic(
       fehler: "Für diese Stadt hat das Stadtmodell keinen Straßenbahnfahrplan.",
     };
   }
-  const wanted = ask.name?.replace(
-    /^\s*(?:Straßenbahn|Linie|Tram|Bahn)\s+/iu,
+  // "Straßenbahnlinie 11", "Tram 11"
+  const line = foldName(ask.name ?? "").replace(
+    /^(?:strassenbahn|tram|bahn|linie|nummer|nr| )+/u,
     ""
   );
   // a trip of two lines in one carries both: "20/29"
-  const asked = t.tt.routes.filter(
-    (r) =>
-      wanted !== undefined &&
-      [r, ...r.split("/")].some((part) => foldName(part) === foldName(wanted))
+  const asked = t.tt.routes.filter((r) =>
+    [r, ...r.split("/")].some((part) => foldName(part) === line)
   );
   const lines = asked.length > 0 ? asked : undefined;
-  const byName = wanted !== undefined && lines === undefined;
+  const byName = ask.name !== undefined && lines === undefined;
+  const words = askedWords(ask.name ?? "", site);
+  const exact = (s: TramStop) =>
+    Number(wordsOf(s.name).join(" ") === words.join(" "));
   const served = t.stops
     .filter(
       (s) =>
-        (!byName || named(s.name, wanted, site)) &&
+        (!byName || named(s.name, words)) &&
         s.calls.some((c) => runs(lines, lineOf(t, c.pattern)))
     )
     .map((s) => placedStop(s, ask.area))
-    .sort((a, b) => a.d - b.d || a.stop.name.localeCompare(b.stop.name, "de"));
+    .sort(
+      (a, b) =>
+        exact(b.stop) - exact(a.stop) ||
+        a.d - b.d ||
+        a.stop.name.localeCompare(b.stop.name, "de")
+    );
   if (byName && served.length === 0) {
     return {
       fehler: `„${ask.name}“ ist im Fahrplan dieses Stadtmodells weder Linie noch Haltestelle.`,
@@ -617,7 +640,7 @@ function tramTraffic(
     (r) => !area || lines !== undefined || r.d <= area.r
   );
   const near = served.filter(
-    (s) => area && (wanted !== undefined || s.d <= area.r)
+    (s) => area && (ask.name !== undefined || s.d <= area.r)
   );
   // none within the radius: the nearest stop beyond it
   const found = near.length > 0 ? near : served.slice(0, 1);
@@ -634,12 +657,18 @@ function tramTraffic(
     })),
     ...(area
       ? {
-          haltestellen: stops.map(({ d, stop, x, y }) => ({
+          haltestellen: stops.map(({ d, stop, x, y }, i) => ({
             name: stop.name,
             abstand: Math.round(d),
             x: Math.round(x),
             y: Math.round(y),
-            abfahrten: departures(t, stop, ask.at, lines),
+            ...departures(
+              t,
+              stop,
+              ask.at,
+              lines,
+              byName && i === 0 ? DEPARTURES_ASKED : DEPARTURES
+            ),
           })),
           ...(found.length > stops.length
             ? { weitere_haltestellen: found.length - stops.length }

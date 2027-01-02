@@ -169,7 +169,7 @@ test("the busiest streets, each once by its busiest section, with the count's ye
   ]);
   // a count from a year to come keeps its number, not its year
   expect((r.strassen as object[])[1]).not.toHaveProperty("zaehljahr");
-  expect(r.zeit).toBe("Montag, 08:00 Uhr");
+  expect(r.gilt_fuer).toBe("Montag, 08:00 Uhr");
   expect(r.quelle).toBe("Verkehrsmengen, Stadt");
 });
 
@@ -382,4 +382,74 @@ test("a stop is one whatever its platforms, and a trip of two lines runs as both
   ]);
   expect(look("Linie 29").bahnen).toMatchObject([{ linie: "20/29" }]);
   expect(look("Leipzig")).toHaveProperty("fehler");
+});
+
+test("the line, the road and the stop asked for are the ones answered", () => {
+  const now = new Date(2026, 9, 5, 8, 1);
+  const tram = { at: now, kind: "strassenbahn" } as const;
+  for (const name of [
+    "Straßenbahn Linie 11",
+    "Straßenbahnlinie 11",
+    "Tram 11",
+  ]) {
+    expect(ask({ ...tram, name }).bahnen).toMatchObject([{ linie: "11" }]);
+  }
+  expect(
+    ask({ ...tram, name: "Haltestelle Mitte" }).haltestellen
+  ).toMatchObject([{ name: "Mitte" }]);
+  // named whole before one that only begins so, however near
+  const names = {
+    ...NAMES,
+    stops: NAMES.stops.with(3, "Dresden Mitte Nord"),
+  };
+  const near = {
+    ...K,
+    traffic: trafficOf({
+      roads: [
+        {
+          features: [
+            section(0, 0, { n: "S 82", t: 900 }),
+            section(0, 0, { n: "S 8", t: 800 }),
+            section(0, 0, { n: "S 1", t: 700 }),
+          ],
+        },
+      ],
+      site: "dresden",
+      tramStops: names,
+      trams: TRAMS,
+    }),
+  };
+  const look = (a: Partial<TrafficAsk>) =>
+    trafficIn(near, {
+      area: { r: 300, x: 0, y: 0 },
+      at: now,
+      count: 5,
+      kind: "kfz",
+      today: now,
+      ...a,
+    });
+  expect(
+    look({ kind: "strassenbahn", name: "Mitte" }).haltestellen
+  ).toMatchObject([{ name: "Mitte" }, { name: "Mitte Nord" }]);
+  expect(look({ name: "S 8" }).strassen).toMatchObject([{ name: "S 8" }]);
+});
+
+test("a street with a number in its name keeps it when an address names the section", () => {
+  const [house] = K.buildings;
+  const k = {
+    ...K,
+    buildings: [{ ...house, addr: "Straße des 17. Juni 135", x: 100, y: 0 }],
+    traffic: trafficOf({
+      roads: [{ features: [section(0, 0, { t: 900 })] }],
+      site: "hamburg",
+    }),
+  };
+  const r = trafficIn(k, {
+    area: null,
+    at: new Date(2026, 9, 5),
+    count: 5,
+    kind: "kfz",
+    today: new Date(2026, 9, 5),
+  });
+  expect(r.strassen).toMatchObject([{ name: "Straße des 17. Juni" }]);
 });

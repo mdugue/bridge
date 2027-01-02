@@ -196,7 +196,6 @@ export const trafficTool = toolDefinition({
     radius: lookArea.radius.default(TRAFFIC_RADIUS),
     name: z
       .string()
-      .min(1)
       .max(60)
       .optional()
       .describe(
