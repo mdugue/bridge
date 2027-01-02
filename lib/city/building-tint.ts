@@ -328,9 +328,48 @@ export function brickWalls(
   return wallFamily(attrs, facades, look).family === "brick";
 }
 
+/** One object of a building tree, as its wall tint reads it. */
+export interface TintedPart {
+  /** its own OSM address, if any */
+  addr?: string;
+  id: string;
+  /** its height (m) */
+  height: number;
+  /** its root Building's index among the objects */
+  root: number;
+}
+
+/**
+ * What seeds each object's wall tint, and the height it is cooled by. The
+ * survey cuts one house into BuildingParts wherever its eaves step, so the
+ * parts of a Building share its root's id and its tallest part's height:
+ * one house, one plaster. Where the parts name two addresses or more, the
+ * Building is a row of houses, and each part keeps its own.
+ */
+export function wallTintSeeds(
+  parts: readonly TintedPart[]
+): { height: number; seed: string }[] {
+  const trees = new Map<number, { addrs: Set<string>; height: number }>();
+  for (const { addr, height, root } of parts) {
+    const tree = trees.get(root) ?? { addrs: new Set<string>(), height: 0 };
+    if (addr) {
+      tree.addrs.add(addr);
+    }
+    tree.height = Math.max(tree.height, height);
+    trees.set(root, tree);
+  }
+  return parts.map(({ height, id, root }) => {
+    const tree = trees.get(root);
+    return tree && tree.addrs.size < 2
+      ? { height: tree.height, seed: parts[root].id }
+      : { height, seed: id };
+  });
+}
+
 /**
  * Stable linear-RGB tint for one building. `objectId` seeds the hash (so the
- * same building always gets the same colour across reloads/demolish), `attrs`
+ * same building always gets the same colour across reloads/demolish; a
+ * part's seed is `wallTintSeeds`'), `attrs`
  * is the CityJSON `attributes` bag (`function`, `measuredHeight`), `facades`
  * what the walls around it are made of.
  */

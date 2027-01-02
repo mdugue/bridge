@@ -1304,6 +1304,13 @@ visual-variable codebook is in
 ### Building detailing (all keyed off CityJSON attrs + the loader's `surfacetype`)
 - **Per-building clay tint** `≈ assumed` (*Farbvariation*) — deterministic `hash(objectid)` +
   `function` family + `measuredHeight` nudge → muted per-building wall colour.
+  A Building's parts share one seed (its root's id) and one height (its
+  tallest part's): the survey cuts a house into parts wherever its eaves
+  step, and they wore up to three plasters (`wallTintSeeds`, 2026-12-31;
+  14 290 Buildings with 40 722 drawn parts in Dresden, Leipzig, Meißen,
+  Grimma and Unna; Hamburg's and München's LoD2 has none). Where its parts
+  name two OSM addresses or more (495) it is a row of houses, and each part
+  keeps its own.
   **Source preference:** real per-building colour *(planned: DOP)* would replace
   the hash; the hash exists precisely so the look survives when `function` is 86 %
   "unspecified". **Palette:** `"render"` (sand, ochre, soft terracotta
