@@ -1207,13 +1207,16 @@ stays their measure; the tile cache counts true bytes.
 - **Those builders leave little to collect.** What they compute is kept
   as plain numbers, not as an object a step: a yard's triangles grow in
   fixed pieces of floats (`lib/city/float-run.ts`), since a `number[]`
-  leaves every smaller copy of itself behind, and its ballast asks the
-  beds and the ground through typed tables (`bed-index.ts`,
-  `lattice-heights.ts`). Until 2027-01 the scene's worker threw away
-  8 GB of objects in 40 s of flight over Dresden, 6 of them over the
-  ballast, and the page's process swelled while it waited for a
+  leaves every smaller copy of itself behind, and each piece is let go as
+  the mesh is packed from it; its ballast asks the beds and the ground
+  without an object a question (`bed-index.ts`, `lattice-heights.ts`);
+  the weld walks its columns by index. Until 2027-01 the scene's worker
+  threw away 8 GB of objects in 40 s of flight over Dresden, 6 of them
+  over the ballast, and the page's process swelled while it waited for a
   collection (M1 Max, a tour of eleven stops: 2.2 GB at the 90th
-  percentile, 1.9 with them gone).
+  percentile, 1.9 with the ballast's and the lists' gone). The rails of a
+  dense tile (33408_5656) now leave 0.5 GB behind where they left 6.2, and
+  their build holds 70 MB at once where it held 190 (Node, on its own).
 - **The stream camera.** The tile renderer streams for a twin of the
   walk/fly camera whose far plane ends where the fog does — the larger of
   the fog applied now and the look's own, × 1.1
@@ -1269,11 +1272,11 @@ stays their measure; the tile cache counts true bytes.
   and its coarse level stay wanted at every step; a portrait spawn view
   wanted ~380 MiB at the old raster sizes) loads its farthest tiles late,
   or once the governor's coarser target has let fine levels go.
-  A desktop sits at `min`: the renderer unloads what no view uses as soon
-  as the cache is past it, and `max` only bounds a view that wants more.
-  Its 600 MB (1.2 GB until 2027-01) follow from a tour of Dresden on an M1
-  Max: the page's process held 1.3 GB on average instead of 1.5, the GPU's
-  1.8 instead of 2.2. Flying back, the start view stood again after
+  On every tier the cache rests at `min`: the renderer unloads what no
+  view uses as soon as the cache is past it, and `max` only bounds a view
+  that wants more. A desktop's 600 MB (1.2 GB until 2027-01) follow from a
+  tour of Dresden on an M1 Max: the page's process held 1.3 GB on average
+  instead of 1.5, the GPU's 1.8 instead of 2.2. Flying back, the start view stood again after
   1.2–1.4 s instead of at once, two other places after 1.3–1.9 s at either
   size: unpacked and built anew from the browser's HTTP cache, no file
   requested of the server twice. 900 MB cost no time and saved half as

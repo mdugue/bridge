@@ -16,7 +16,7 @@ import type { Mesh3 } from "./mesh-kit";
 
 /** A run's floats in one list. */
 const all = (run: FloatRun): number[] =>
-  run.pieces().flatMap((piece) => [...piece]);
+  Array.from({ length: run.length }, (_, i) => run.at(i));
 
 /** Every triangle's geometric normal points the way its stored normal
  *  does: the kit's one guarantee (every material is FrontSide). */
@@ -102,15 +102,18 @@ test("ribbons, columns and struts face their normals", () => {
   expect(facesItsNormal(acc)).toBe(true);
 });
 
-test("an empty soup makes no mesh, a deck frame of the wrong length is left off", () => {
-  expect(meshFrom(mesh3(), 0xff_ff_ff, { cast: false })).toBeNull();
+/** A quad's mesh with `numbers` numbers of a deck's frame. */
+const withDeck = (numbers: number) => {
   const acc = mesh3();
   quad(acc, [0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1], [0, 1, 0]);
-  acc.deck = [0, 0, 0, 0];
-  const mesh = meshFrom(acc, 0xff_ff_ff, { cast: false });
-  expect(mesh?.geometry.getAttribute("aDeck")).toBeUndefined();
-  acc.deck = Array.from({ length: 6 * 4 }, () => 1);
-  const framed = meshFrom(acc, 0xff_ff_ff, { cast: false });
+  acc.deck = Array.from({ length: numbers }, () => 1);
+  return meshFrom(acc, 0xff_ff_ff, { cast: false });
+};
+
+test("an empty soup makes no mesh, a deck frame of the wrong length is left off", () => {
+  expect(meshFrom(mesh3(), 0xff_ff_ff, { cast: false })).toBeNull();
+  expect(withDeck(4)?.geometry.getAttribute("aDeck")).toBeUndefined();
+  const framed = withDeck(6 * 4);
   // the quad's two triangles share two corners
   expect(framed?.geometry.getAttribute("aDeck")?.count).toBe(4);
   expect(framed?.geometry.getAttribute("position").count).toBe(4);
@@ -122,22 +125,23 @@ test("a mesh reads through its index as the soup it was pushed as", () => {
   quad(acc, [0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1], [0, 1, 0]);
   quad(acc, [1, 0, 0], [2, 0, 0], [2, 0, 1], [1, 0, 1], [0, 1, 0]);
   quad(acc, [0, 0, 0], [1, 0, 0], [1, -1, 0], [0, -1, 0], [0, 0, -1]);
+  const [pos, nrm] = [all(acc.pos), all(acc.nrm)];
   const geometry = meshFrom(acc, 0xff_ff_ff, { cast: false })?.geometry;
+  // the soup is used up
+  expect([acc.pos.length, acc.nrm.length]).toEqual([0, 0]);
   // two quads in a row share an edge; the third shares positions with the
   // first but faces another way
   expect(geometry?.getAttribute("position").count).toBe(10);
   expect(geometry?.getIndex()?.array).toBeInstanceOf(Uint16Array);
   const soup = geometry?.toNonIndexed();
-  expect([...(soup?.getAttribute("position").array ?? [])]).toEqual(
-    all(acc.pos)
-  );
+  expect([...(soup?.getAttribute("position").array ?? [])]).toEqual(pos);
   const normal = soup?.getAttribute("normal");
   expect(normal?.normalized).toBe(true);
-  expect([...(normal?.array ?? [])].map((v) => v / 127)).toEqual(all(acc.nrm));
+  expect([...(normal?.array ?? [])].map((v) => v / 127)).toEqual(nrm);
 });
 
-test("a normal past the first run of numbers is scaled by its own length", () => {
-  // 22 000 corners: the normals' 66 000 numbers are more than one piece
+test("a normal past the first piece of its run is scaled by its own length", () => {
+  // 22 000 corners: the normals' 66 000 numbers are many pieces
   const positions = new FloatRun();
   const normals = new FloatRun();
   for (let i = 0; i < 22_000; i += 1) {
@@ -149,7 +153,7 @@ test("a normal past the first run of numbers is scaled by its own length", () =>
   const geometry = finished(geometrySteps(positions, normals));
   const normal = geometry?.getAttribute("normal");
   expect(normal?.count).toBe(22_000);
-  for (const i of [0, 1, 12_287, 12_288, 12_289, 21_999]) {
+  for (const i of [0, 1, 767, 768, 769, 21_999]) {
     expect([normal?.getX(i), normal?.getY(i), normal?.getZ(i)]).toEqual(
       i % 2 === 0 ? [76 / 127, 102 / 127, 0] : [0, 1, 0]
     );

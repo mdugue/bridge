@@ -8,32 +8,26 @@ const counted = (triples: number): FloatRun => {
   }
   return run;
 };
-const all = (run: FloatRun): number[] =>
-  run.pieces().flatMap((piece) => [...piece]);
-const upTo = (from: number, to: number) =>
-  Array.from({ length: to - from }, (_, i) => from + i);
+const upTo = (to: number) => Array.from({ length: to }, (_, i) => i);
 
-test("a run keeps its floats in order over its pieces", () => {
-  const run = counted(30_000);
-  expect(run.length).toBe(90_000);
-  expect(run.pieces().length).toBe(3);
-  expect(all(run)).toEqual(upTo(0, 90_000));
-  expect([0, 36_863, 36_864, 89_999].map((i) => run.at(i))).toEqual([
-    0, 36_863, 36_864, 89_999,
-  ]);
+test("a run reads back what was added, over all its pieces", () => {
+  const run = counted(3000);
+  expect(run.length).toBe(9000);
+  expect(upTo(9000).map((i) => run.at(i))).toEqual(upTo(9000));
   expect(new FloatRun().length).toBe(0);
-  expect(all(new FloatRun())).toEqual([]);
 });
 
-test("what is cut off leaves the run, and both go on growing", () => {
-  for (const from of [0, 99, 36_864, 50_001, 90_000]) {
-    const run = counted(30_000);
-    const tail = run.cut(from);
-    expect(all(run)).toEqual(upTo(0, from));
-    expect(all(tail)).toEqual(upTo(from, 90_000));
+test("a drained run gives its floats in order and is empty", () => {
+  // no piece, a part of one, whole ones, whole ones and a part
+  for (const triples of [0, 5, 1536, 3000]) {
+    const run = counted(triples);
+    const pieces = [...run.drained()];
+    expect(pieces.every((piece) => piece.length % 9 === 0)).toBe(
+      triples % 3 === 0
+    );
+    expect(pieces.flatMap((piece) => [...piece])).toEqual(upTo(3 * triples));
+    expect(run.length).toBe(0);
     run.add(1, 2, 3);
-    tail.add(4, 5, 6);
-    expect(all(run).slice(from)).toEqual([1, 2, 3]);
-    expect(all(tail).slice(-3)).toEqual([4, 5, 6]);
+    expect([run.length, run.at(2)]).toEqual([3, 3]);
   }
 });

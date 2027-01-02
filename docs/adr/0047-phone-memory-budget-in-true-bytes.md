@@ -24,7 +24,10 @@ just failed, in a loop, until a frozen canvas.
    blur holds no target: it draws in place of the FXAA on a phone and
    into the lens blur's idle copy on a desktop.
 3. **Fixed costs are counted**, and a phone's tile cache is derived from
-   the memory governor's soft line minus them.
+   the memory governor's soft line minus them. On every tier the cache
+   rests at its lower bound, and a tile let go is built anew when a view
+   comes back to it. A desktop's is 600 MB: a second or two on the way
+   back buys some 0.6 GB of the page's and the GPU's memory.
 4. **Fewer bytes a tile:** buffers the site shares are one copy; CPU copies
    go once a compile has uploaded them, except what is read on the CPU
    later; the shadow camera streams at a low resolution of its own; a
@@ -66,6 +69,9 @@ just failed, in a loop, until a frozen canvas.
   short of memory; a level is a new page.
 - **Counting background reclaims as losses:** every phone left in a pocket
   would end up plain.
+- **Another lower bound for a desktop's cache:** at 900 MB half the saving
+  for a start view that is back at once, at 400 MB little more saved than
+  at 600 — what a view uses stays in any case.
 - **Dropping every CPU copy:** collision, picking and the height samplers
   read them.
 - **Motion blur from a velocity buffer or a frame history (TAA):** a

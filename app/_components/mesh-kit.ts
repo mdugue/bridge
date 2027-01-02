@@ -155,19 +155,12 @@ export function quadXYZ(
   pushTri(acc, ax, ay, az, cx, cy, cz, dx, dy, dz, nx, ny, nz);
 }
 
-/** A vertex attribute's values, corner by corner: a run of triples, or a
- *  short list. */
-export type Values = FloatRun | readonly number[];
-
-const piecesOf = (src: Values): readonly ArrayLike<number>[] =>
-  src instanceof FloatRun ? src.pieces() : [src];
-
-/** The values as one array, a piece a step (build-steps.ts): a yard's or a
+/** The run as one array, a piece a step (build-steps.ts): a yard's or a
  *  tile's tram tracks are millions. */
-function* floats(src: Values): Steps<Float32Array> {
+function* floats(src: FloatRun): Steps<Float32Array> {
   const out = new Float32Array(src.length);
   let at = 0;
-  for (const piece of piecesOf(src)) {
+  for (const piece of src.drained()) {
     out.set(piece, at);
     at += piece.length;
     yield;
@@ -179,15 +172,17 @@ function* floats(src: Values): Steps<Float32Array> {
  *  degree): four bytes a vertex on the GPU where three floats were twelve.
  * @yields {void} after each piece, to hand the thread back
  */
-function* snorm8(src: Values): Steps<Int8Array<ArrayBuffer>> {
+function* snorm8(src: FloatRun): Steps<Int8Array<ArrayBuffer>> {
   const out = new Int8Array(src.length);
   let at = 0;
-  for (const piece of piecesOf(src)) {
+  for (const piece of src.drained()) {
     for (let k = 0; k < piece.length; k += 3) {
       const x = piece[k];
       const y = piece[k + 1];
       const z = piece[k + 2];
-      const scale = 127 / (Math.hypot(x, y, z) || 1);
+      // (a root: `Math.hypot` leaves garbage, and this is every corner)
+      const l2 = x * x + y * y + z * z;
+      const scale = 127 / (Math.sqrt(l2) || 1);
       out[at + k] = Math.round(x * scale);
       out[at + k + 1] = Math.round(y * scale);
       out[at + k + 2] = Math.round(z * scale);
@@ -202,14 +197,15 @@ function* snorm8(src: Values): Steps<Int8Array<ArrayBuffer>> {
  * Triangles given corner by corner as a geometry: welded (lib/city/weld.ts:
  * a soup's corners that agree in everything are one vertex) and indexed,
  * with 16-bit indices where they reach. A yard's ballast keeps a sixth of
- * its vertices, a rail's ribbon under half. `more`: further attributes, by
- * name, with how many values a vertex has.
- * @yields {void} after each run of numbers, to hand the thread back
+ * its vertices, a rail's ribbon under half. The soup is used up: `positions`
+ * and `normals` are empty afterwards. `more`: further attributes, by name,
+ * with how many values a vertex has.
+ * @yields {void} after each piece, to hand the thread back
  */
 export function* geometrySteps(
-  positions: Values,
-  normals: Values,
-  more: readonly (readonly [string, Values, number])[] = []
+  positions: FloatRun,
+  normals: FloatRun,
+  more: readonly (readonly [string, readonly number[], number])[] = []
 ): Steps<BufferGeometry | null> {
   if (positions.length === 0) {
     return null;
@@ -223,7 +219,8 @@ export function* geometrySteps(
   ];
   const others: [string, Float32Array, number][] = [];
   for (const [name, values, n] of more) {
-    const column = yield* floats(values);
+    const column = new Float32Array(values);
+    yield;
     columns.push([column, n]);
     others.push([name, column, n]);
   }

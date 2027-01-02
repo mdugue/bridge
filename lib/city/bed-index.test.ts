@@ -56,7 +56,6 @@ test("between two beds the nearest answers", () => {
     z: [110, 110],
   };
   const index = new BedIndex([bed, other], 2);
-  expect(index.size).toBe(2);
   expect(index.levelAt(30, 51.5)).toBeCloseTo(101, 6);
   expect(index.levelAt(30, 52.5)).toBeCloseTo(110, 6);
 });

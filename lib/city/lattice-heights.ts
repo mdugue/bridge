@@ -26,16 +26,13 @@ export class LatticeHeights {
   }
 
   set(x: number, z: number, height: number | null): void {
-    let slot = this.#slotOf(x, z);
-    if (this.#y[slot] === EMPTY) {
-      this.#count += 1;
-      if (this.#count * 2 > this.#y.length) {
-        this.#grow();
-        slot = this.#slotOf(x, z);
-      }
-      this.#x[slot] = x;
-      this.#z[slot] = z;
+    if (this.#count * 2 >= this.#y.length) {
+      this.#grow();
     }
+    const slot = this.#slotOf(x, z);
+    this.#count += this.#y[slot] === EMPTY ? 1 : 0;
+    this.#x[slot] = x;
+    this.#z[slot] = z;
     this.#y[slot] = height ?? Number.NaN;
   }
 
@@ -58,12 +55,10 @@ export class LatticeHeights {
     this.#x = new Int32Array(2 * x.length);
     this.#z = new Int32Array(2 * z.length);
     this.#y = new Float64Array(2 * y.length).fill(EMPTY);
+    this.#count = 0;
     for (let i = 0; i < y.length; i += 1) {
       if (y[i] !== EMPTY) {
-        const slot = this.#slotOf(x[i], z[i]);
-        this.#x[slot] = x[i];
-        this.#z[slot] = z[i];
-        this.#y[slot] = y[i];
+        this.set(x[i], z[i], y[i]);
       }
     }
   }

@@ -115,21 +115,41 @@ interface Hit {
   level: number;
 }
 
-/** The nearest point of a bed's segment `i` to (x, y) — none beyond the
- *  bed's ends (flat ends: a bed reaches no point beyond them) — and the
- *  level there. */
+/**
+ * How far along a bed's segment (0 to 1) the point nearest to another
+ * lies, both given from the segment's start: (px, py) and its end
+ * (ex, ey). Past the end of its bed — `first` and `last` say whether the
+ * segment has one — NaN: a bed ends flat, and a corner's outer side
+ * belongs to both its segments. The ground the bake lays under the beds
+ * and the ballast the viewer lays on them (bed-index.ts) both ask here.
+ */
+export function alongBed(
+  px: number,
+  py: number,
+  ex: number,
+  ey: number,
+  first: boolean,
+  last: boolean
+): number {
+  const l2 = ex * ex + ey * ey;
+  const along = l2 > 0 ? (px * ex + py * ey) / l2 : 0;
+  return (first && along < 0) || (last && along > 1)
+    ? Number.NaN
+    : Math.min(1, Math.max(0, along));
+}
+
+/** The nearest point of a bed's segment `i` to (x, y), none past the bed's
+ *  ends, and the level there. */
 function onSegment(bed: Bed, i: number, x: number, y: number): Hit | null {
   const [ax, ay] = bed.coords[i];
   const [bx, by] = bed.coords[i + 1];
   const ex = bx - ax;
   const ey = by - ay;
-  const l2 = ex * ex + ey * ey;
-  const along = l2 > 0 ? ((x - ax) * ex + (y - ay) * ey) / l2 : 0;
   const last = bed.coords.length - 2;
-  if ((i === 0 && along < 0) || (i === last && along > 1)) {
+  const t = alongBed(x - ax, y - ay, ex, ey, i === 0, i === last);
+  if (Number.isNaN(t)) {
     return null;
   }
-  const t = Math.min(1, Math.max(0, along));
   return {
     d: PMath.hypot(ax + ex * t - x, ay + ey * t - y),
     level: bed.z[i] + (bed.z[i + 1] - bed.z[i]) * t - bed.drop,
