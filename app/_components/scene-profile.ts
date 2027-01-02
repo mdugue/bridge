@@ -228,10 +228,10 @@ const TILE_CACHE_BYTES: Record<
   readonly { max: number; min: number }[]
 > = {
   desktop: [
-    { min: 1.2 * GB, max: 1.6 * GB },
-    { min: 1 * GB, max: 1.4 * GB },
-    { min: 0.8 * GB, max: 1.2 * GB },
-    { min: 0.6 * GB, max: 1 * GB },
+    { min: 600 * MB, max: 1.6 * GB },
+    { min: 500 * MB, max: 1.4 * GB },
+    { min: 400 * MB, max: 1.2 * GB },
+    { min: 300 * MB, max: 1 * GB },
   ],
   mobile: [
     { min: 150 * MB, max: 285 * MB },
@@ -244,10 +244,11 @@ const TILE_CACHE_BYTES: Record<
 /**
  * How much tile content the tile renderer keeps, in bytes, weighed as the
  * GPU holds it: the glTF, and the rasters and dressing the tile stream
- * adds (tile-stream.ts `bytesBeyondGltf`). Past `max` it unloads tiles
- * no longer in use, down to `min`, and it asks for no new tile while at or
- * above `max` — so `max` bounds the GPU memory of the tiles, give or take
- * those in flight (which weigh nothing until they land). Before the
+ * adds (tile-stream.ts `bytesBeyondGltf`). It rests at `min`: past it
+ * goes every tile no view uses. `max` bounds what a view wants: at or
+ * above it the cache asks for no new tile — so `max` bounds the GPU memory
+ * of the tiles, give or take those in flight (which weigh nothing until
+ * they land). Before the
  * rasters counted, a phone's cache sat at 173 MB of its 180 while the GPU
  * held 865 MB, and Safari's next buffer failed to allocate (the render
  * stopped); flying to the Dresdner Heide by the minimap had killed the
@@ -266,9 +267,9 @@ const TILE_CACHE_BYTES: Record<
  * four of 900², 2.1 at four of 360²), and the rest pays for what their casters
  * hold beside them, not for tiles. The 100 MiB are ~40 for the scene-wide sets (sky,
  * lamp pool, data layers, uniform buffers and shader text) and ~60 of
- * headroom: tiles in flight weigh nothing in the cache, it unloads only
- * past `max` and one tile over, and three counts a tree set's instance
- * matrices once per view. Against 420/378/340/306 MiB of soft line that
+ * headroom: tiles in flight weigh nothing in the cache, it keeps one tile
+ * past `max`, and three counts a tree set's instance matrices once per
+ * view. Against 420/378/340/306 MiB of soft line that
  * leaves 286, 249.5, 228 and 196 MiB, and `max` is that (rounded down).
  * The lines were 480/560 until 2026-11-01, `max` 335, 295, 271, 231: two
  * iPhones lost their GPU during a walk's glide below the hard line
@@ -285,7 +286,10 @@ const TILE_CACHE_BYTES: Record<
  * its coarse level stay wanted at every governor step) then loads its
  * farthest tiles late, or not until the governor's coarser error target
  * has let fine levels go — what the soft line would force a moment later.
- * The desktop keeps at level 0 what it always kept.
+ *
+ * A desktop's `min` is the memory of its page against the way back: a
+ * tile let go is built anew, from the browser's cache, in a second or two
+ * (ADR 0047; measured in docs/rendering.md, "The tile cache").
  *
  * `max − min` must exceed the largest tile (LARGEST_TILE_BYTES). The cache
  * never unloads a tile that would take it below `min`, and asks for no new

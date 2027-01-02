@@ -19,7 +19,7 @@
  *
  * The terrain bake (scripts/bake-tiles.ts `shapeDgm`) burns them into the
  * DGM and refines the TIN closer under them (`BED_TIN_ERROR`); the rail
- * layer lays its ballast on the same beds (`BedIndex`), so the ballast,
+ * layer lays its ballast on the same beds (bed-index.ts), so the ballast,
  * the sleepers and the rails stand on one surface the ground lies under.
  */
 import * as PMath from "./portable-math";
@@ -115,21 +115,41 @@ interface Hit {
   level: number;
 }
 
-/** The nearest point of a bed's segment `i` to (x, y) — none beyond the
- *  bed's ends (flat ends: a bed reaches no point beyond them) — and the
- *  level there. */
+/**
+ * How far along a bed's segment (0 to 1) the point nearest to another
+ * lies, both given from the segment's start: (px, py) and its end
+ * (ex, ey). Past the end of its bed — `first` and `last` say whether the
+ * segment has one — NaN: a bed ends flat, and a corner's outer side
+ * belongs to both its segments. The ground the bake lays under the beds
+ * and the ballast the viewer lays on them (bed-index.ts) both ask here.
+ */
+export function alongBed(
+  px: number,
+  py: number,
+  ex: number,
+  ey: number,
+  first: boolean,
+  last: boolean
+): number {
+  const l2 = ex * ex + ey * ey;
+  const along = l2 > 0 ? (px * ex + py * ey) / l2 : 0;
+  return (first && along < 0) || (last && along > 1)
+    ? Number.NaN
+    : Math.min(1, Math.max(0, along));
+}
+
+/** The nearest point of a bed's segment `i` to (x, y), none past the bed's
+ *  ends, and the level there. */
 function onSegment(bed: Bed, i: number, x: number, y: number): Hit | null {
   const [ax, ay] = bed.coords[i];
   const [bx, by] = bed.coords[i + 1];
   const ex = bx - ax;
   const ey = by - ay;
-  const l2 = ex * ex + ey * ey;
-  const along = l2 > 0 ? ((x - ax) * ex + (y - ay) * ey) / l2 : 0;
   const last = bed.coords.length - 2;
-  if ((i === 0 && along < 0) || (i === last && along > 1)) {
+  const t = alongBed(x - ax, y - ay, ex, ey, i === 0, i === last);
+  if (Number.isNaN(t)) {
     return null;
   }
-  const t = Math.min(1, Math.max(0, along));
   return {
     d: PMath.hypot(ax + ex * t - x, ay + ey * t - y),
     level: bed.z[i] + (bed.z[i + 1] - bed.z[i]) * t - bed.drop,
@@ -318,63 +338,4 @@ function createCellAsks(cells: number) {
   };
 
   return { add, lays, level, lowers, touched };
-}
-
-/** The beds' grid cell (m) for point queries. */
-const CELL_M = 8;
-
-/**
- * The beds for point queries: the level of the bed nearest (x, y) within
- * its half and `margin` of its centreline — the surface the rail layer lays its ballast
- * on (the profile, not the ground the bake laid `drop` under it).
- */
-export class BedIndex {
-  private readonly cells = new Map<string, { bed: Bed; i: number }[]>();
-  private readonly beds: readonly Bed[];
-  private readonly margin: number;
-  constructor(beds: readonly Bed[], margin: number) {
-    this.beds = beds;
-    this.margin = margin;
-    for (const bed of beds) {
-      const reach = bed.half + margin;
-      for (let i = 0; i + 1 < bed.coords.length; i += 1) {
-        const [ax, ay] = bed.coords[i];
-        const [bx, by] = bed.coords[i + 1];
-        const c0 = Math.floor((Math.min(ax, bx) - reach) / CELL_M);
-        const c1 = Math.floor((Math.max(ax, bx) + reach) / CELL_M);
-        const r0 = Math.floor((Math.min(ay, by) - reach) / CELL_M);
-        const r1 = Math.floor((Math.max(ay, by) + reach) / CELL_M);
-        for (let c = c0; c <= c1; c += 1) {
-          for (let r = r0; r <= r1; r += 1) {
-            const k = `${c}:${r}`;
-            let list = this.cells.get(k);
-            if (!list) {
-              list = [];
-              this.cells.set(k, list);
-            }
-            list.push({ bed, i });
-          }
-        }
-      }
-    }
-  }
-  /** The surface of the nearest bed within reach, or null. */
-  levelAt(x: number, y: number): number | null {
-    let best: Hit | null = null;
-    let drop = 0;
-    const list = this.cells.get(
-      `${Math.floor(x / CELL_M)}:${Math.floor(y / CELL_M)}`
-    );
-    for (const { bed, i } of list ?? []) {
-      const hit = onSegment(bed, i, x, y);
-      if (hit && hit.d <= bed.half + this.margin && (!best || hit.d < best.d)) {
-        best = hit;
-        ({ drop } = bed);
-      }
-    }
-    return best ? best.level + drop : null;
-  }
-  get size(): number {
-    return this.beds.length;
-  }
 }

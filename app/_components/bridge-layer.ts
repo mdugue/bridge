@@ -35,6 +35,7 @@ import type {
 } from "@/lib/city/bridge";
 import { ringToWorld } from "@/lib/city/decks";
 import type { DeckPoly, Ring2 } from "@/lib/city/decks";
+import type { FloatRun } from "@/lib/city/float-run";
 import type { BridgeFeature } from "@/lib/city/features";
 import { epsgToWorld, worldToEpsg } from "@/lib/city/ground-clamp";
 import type { GroundContext } from "@/lib/city/ground-clamp";
@@ -343,39 +344,42 @@ interface SlabLine {
   top: (x: number, z: number) => number;
 }
 
+/** The three floats of `run` from `i` on. */
+const triple = (run: FloatRun, i: number): number[] => [
+  run.at(i),
+  run.at(i + 1),
+  run.at(i + 2),
+];
+
 /**
- * Splits the upward faces of `acc` from vertex `first` on — the deck's top
- * and its approaches — at their longest edge until no edge is longer than
- * `step` m. The triangulation of a curved deck joins vertices far apart
- * along its arc (191 m on the Marienbrücke), and the frame, exact at each
- * vertex, interpolates truly only over a short reach of a curved axis.
- * Given the `slab`, its top and underside are split alike and every vertex
- * the split adds is set on the measured line at its station: the
- * triangulation's long faces joined an abutment to the middle of the span
- * and cut under the line's camber, 4.4 m on the Waldschlößchenbrücke.
+ * A deck and its approaches (`whole`) into `acc`, the upward faces split
+ * at their longest edge until no edge is longer than DECK_FRAME_STEP. The
+ * triangulation of a curved deck joins vertices far apart along its arc
+ * (191 m on the Marienbrücke), and the frame, exact at each vertex,
+ * interpolates truly only over a short reach of a curved axis. The slab's
+ * top and underside are split alike and every vertex the split adds is set
+ * on the measured line at its station: the triangulation's long faces
+ * joined an abutment to the middle of the span and cut under the line's
+ * camber, 4.4 m on the Waldschlößchenbrücke.
  * Elsewhere a face is planar, so its pieces are too; the sides stay as
  * they were (the slab's ring is split short, `onLine`).
  */
 function* splitDeckTop(
+  { nrm, pos }: Mesh3,
   acc: Mesh3,
-  first: number,
-  step: number,
-  slab?: SlabLine
+  slab: SlabLine
 ): Steps<void> {
-  const pos = acc.pos.splice(first * 3);
-  const nrm = acc.nrm.splice(first * 3);
   for (let t = 0; t < pos.length; t += 9) {
-    const n = nrm.slice(t, t + 3);
-    const corners = [0, 1, 2].map((k) => pos.slice(t + k * 3, t + k * 3 + 3));
-    const onSlab =
-      slab !== undefined && first + t / 3 < slab.end && Math.abs(n[1]) >= 0.5;
-    const lift =
-      slab && onSlab
-        ? (m: number[]) => {
-            m[1] = slab.top(m[0], m[2]) - (n[1] < 0 ? slab.depth : 0);
-          }
-        : null;
-    splitFace(acc, corners, n, n[1] >= 0.5 || onSlab ? step : 0, lift);
+    const n = triple(nrm, t);
+    const corners = [0, 3, 6].map((k) => triple(pos, t + k));
+    const onSlab = t / 3 < slab.end && Math.abs(n[1]) >= 0.5;
+    const lift = onSlab
+      ? (m: number[]) => {
+          m[1] = slab.top(m[0], m[2]) - (n[1] < 0 ? slab.depth : 0);
+        }
+      : null;
+    const step = n[1] >= 0.5 || onSlab ? DECK_FRAME_STEP : 0;
+    splitFace(acc, corners, n, step, lift);
     if ((t / 9 + 1) % DECK_RUN === 0) {
       yield;
     }
@@ -402,8 +406,8 @@ function splitFace(
     const longest = lens.indexOf(Math.max(...lens));
     if (step === 0 || lens[longest] <= limit) {
       for (const c of tri) {
-        acc.pos.push(c[0], c[1], c[2]);
-        acc.nrm.push(n[0], n[1], n[2]);
+        acc.pos.add(c[0], c[1], c[2]);
+        acc.nrm.add(n[0], n[1], n[2]);
       }
       continue;
     }
@@ -491,7 +495,10 @@ function* addDeckFrame(
       top.deck.push(0, 0, 0, 0);
       continue;
     }
-    const { s, offset } = frame.project(top.pos[v * 3], top.pos[v * 3 + 2]);
+    const { s, offset } = frame.project(
+      top.pos.at(v * 3),
+      top.pos.at(v * 3 + 2)
+    );
     const inside = Math.min(Math.max(s, ends[0] + inset), ends[1] - inset);
     const { left, right } = frame.edgesAt(inside);
     top.deck.push(s, offset, left, right);
@@ -523,16 +530,18 @@ function* drawDeck(
   const ring = laid?.ring ?? baked;
   const topY = laid?.topY ?? bakedY;
   const first = top.pos.length / 3;
-  addFootprint(top, ring, topY, depth, true);
-  const slabEnd = top.pos.length / 3;
+  // a deck with a frame is split on its way into `top`
+  const whole = frame ? mesh3() : top;
+  addFootprint(whole, ring, topY, depth, true);
+  const end = whole.pos.length / 3;
   for (const a of approaches(ring, topY, kind, frame?.ringS, ctx, out.decks)) {
-    addApproach(top, out.stone, a, depth);
+    addApproach(whole, out.stone, a, depth);
   }
   yield;
   if (frame) {
-    yield* splitDeckTop(top, first, DECK_FRAME_STEP, {
+    yield* splitDeckTop(whole, top, {
       depth,
-      end: slabEnd,
+      end,
       top: (x, z) => frame.deckAt(frame.project(x, z).s),
     });
   }

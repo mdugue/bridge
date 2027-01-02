@@ -397,8 +397,9 @@ change, not a re-bake
   from safety level 2, nor for two minutes after a memory emergency
   ([ADR 0047](./adr/0047-phone-memory-budget-in-true-bytes.md)).
   `displayActiveTiles` keeps every loaded tile drawn
-  (turning on the spot never blinks one); three's own frustum culling keeps
-  the off-screen ones out of the main pass.
+  (turning on the spot blinks none the cache still holds: "The tile
+  cache"); three's own frustum culling keeps the off-screen ones out of
+  the main pass.
 - **Lamps at night:** a `nightFactor = smoothstep(2°, −6°)` of sun altitude
   is one node, `sceneNight` (`scene-environment.ts`), which the lamp heads,
   halos and pools, the building dusk glow, the fountains, the lit columns,
@@ -1007,7 +1008,7 @@ the safety levels 1, 2 and 3:
 | Lamps lighting the walls and fountains (`STREET` in lamp-reflections.ts, a loop over each lit wall pixel at night only) | 48 | 12 | as the tier |
 | The walker's lantern (`lantern.ts`, one more light) | with a 512² cube shadow | no shadow | as the tier |
 | Tile contents at once | 5 parses, 6 downloads per origin (`STREAM_DOWNLOADS`; 3 until the boot's first frame, and only the spawn tile's first contents until they are in: `boot-line.ts`) | 2 parses, 4 downloads per origin (3 until the first frame) | as the tier |
-| Tile cache (GPU bytes: glTF + a tile's rasters and dressing) | 1.2–1.6 GB (1.0–1.4, 0.8–1.2, 0.6–1.0) | 150–285 MiB (118–249, 96–228, 64–196) | as the tier |
+| Tile cache (GPU bytes: glTF + a tile's rasters and dressing) | 0.6–1.6 GB (0.5–1.4, 0.4–1.2, 0.3–1.0) | 150–285 MiB (118–249, 96–228, 64–196) | as the tier |
 | Memory governor (`lib/city/memory-governor.ts`) | steps at 2 / 2.5 GB (a last one 10 s past 2.5); lines × 0.9 a level, starting at step 0 (0, 1, 2) | steps at 420 / 460 MB (a last one 10 s past 460; 480 / 560 until two walk crashes); lines × 0.9 a level, starting at step 0 (1, 2, 3) | as the tier |
 
 **The resolution follows the frame rate** (`lib/city/resolution-scale.ts`,
@@ -1204,6 +1205,19 @@ stays their measure; the tile cache counts true bytes.
   wall time did not grow (the 1.5 s hand-over wait timed out once in the
   flight, before and after). `?trace=1`'s dressing spans are wall time,
   the pauses and the frames between the slices included.
+- **Those builders leave little to collect.** What they compute is kept
+  as plain numbers, not as an object a step: a yard's triangles grow in
+  fixed pieces of floats (`lib/city/float-run.ts`), since a `number[]`
+  leaves every smaller copy of itself behind, and each piece is let go as
+  the mesh is packed from it; its ballast asks the beds and the ground
+  without an object a question (`bed-index.ts`, `lattice-heights.ts`);
+  the weld walks its columns by index. Until 2027-01 the scene's worker
+  threw away 8 GB of objects in 40 s of flight over Dresden, 6 of them
+  over the ballast, and the page's process swelled while it waited for a
+  collection (M1 Max, a tour of eleven stops: 2.2 GB at the 90th
+  percentile, 1.9 with the ballast's and the lists' gone). The rails of a
+  dense tile (33408_5656) now leave 0.5 GB behind where they left 6.2, and
+  their build holds 70 MB at once where it held 190 (Node, on its own).
 - **The stream camera.** The tile renderer streams for a twin of the
   walk/fly camera whose far plane ends where the fog does — the larger of
   the fog applied now and the look's own, × 1.1
@@ -1259,6 +1273,19 @@ stays their measure; the tile cache counts true bytes.
   and its coarse level stay wanted at every step; a portrait spawn view
   wanted ~380 MiB at the old raster sizes) loads its farthest tiles late,
   or once the governor's coarser target has let fine levels go.
+  On every tier the cache rests at `min`: the renderer unloads what no
+  view uses as soon as the cache is past it, and `max` only bounds a
+  view that wants more. A desktop's 600 MB (1.2 GB until 2027-01) follow
+  from a tour of Dresden on an M1 Max: the page's process held 1.3 GB on
+  average instead of 1.5, the GPU's 1.8 instead of 2.2. Flying back, the
+  start view stood again after 1.2–1.4 s instead of at once, two other
+  places after 1.3–1.9 s at either size: unpacked and built anew from
+  the browser's HTTP cache, no file requested of the server twice.
+  Turning round on the spot and back, far trees and a far bridge were
+  missing for up to 0.8 s at two of four places, nothing near; with 900
+  MB nothing was. 900 MB saved half as much, 400 MB little more than
+  600. Chrome marks a tab as heavy from 800 MB of its page's process on,
+  so a desktop's tab stays marked while it flies.
 - **The memory governor** (`lib/city/memory-governor.ts`) reads *held*
   once a second and, past each line, raises the tiles' error target (×2,
   ×4: coarser tiles in view) and lowers the cache's lower bound (tiles no
