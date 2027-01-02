@@ -5,15 +5,15 @@
   "published": {
     "files": 773,
     "boot": {
-      "bytes": 43732,
+      "bytes": 43734,
       "files": 3
     },
     "tiles": {
-      "bytes": 142046251,
+      "bytes": 142046667,
       "files": 712
     },
     "site": {
-      "bytes": 3496891,
+      "bytes": 3496890,
       "files": 40
     },
     "server": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 9614,
+        "bytes": 9616,
         "files": 1
       },
       "minimap": {
@@ -83,7 +83,7 @@
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2392,
+        "bytes": 2391,
         "files": 1
       },
       "tram-stops": {
@@ -112,21 +112,21 @@
     "far": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 3110135,
+        "bytes": 3110199,
         "files": 14
       },
       "median": {
         "tile": "33410_5654_2_sn",
-        "bytes": 2820359,
+        "bytes": 2820439,
         "files": 14
       },
       "largest": {
         "tile": "33414_5654_2_sn",
-        "bytes": 3890255,
+        "bytes": 3890259,
         "files": 14
       },
       "site": {
-        "bytes": 41662943,
+        "bytes": 41663359,
         "files": 208
       }
     },
@@ -259,12 +259,12 @@
     "all": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 10230498,
+        "bytes": 10230562,
         "files": 48
       },
       "median": {
         "tile": "33410_5654_2_sn",
-        "bytes": 10031434,
+        "bytes": 10031514,
         "files": 48
       },
       "largest": {
@@ -273,7 +273,7 @@
         "files": 48
       },
       "site": {
-        "bytes": 142046251,
+        "bytes": 142046667,
         "files": 712
       }
     },
@@ -417,16 +417,16 @@
     "readWith": "chromium 159.0.8154.112, google / swiftshader",
     "firstLoad": {
       "files": 51,
-      "gzip": 1155587,
+      "gzip": 1155606,
       "workerOnly": {
         "files": 9,
-        "gzip": 33944
+        "gzip": 33958
       }
     },
     "phoneLiteSpawnCache": {
-      "bytes": 114369256,
+      "bytes": 114364096,
       "contents": {
-        "city_33412_5656_2_sn_q0.glb.gz": 2266232,
+        "city_33412_5656_2_sn_q0.glb.gz": 2261072,
         "city_33412_5656_2_sn_q0_far.glb.gz": 949079,
         "terrain_33412_5656_2_sn_l0.glb.gz": 88271442,
         "terrain_33412_5656_2_sn_l1.glb.gz": 22882503
