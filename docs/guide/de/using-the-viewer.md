@@ -662,8 +662,11 @@ auf dem Telefon kommt es als Blatt von rechts über das Bild.
   Zeit wieder.
 
 Der Bildstil zeichnet dieselbe Stadt auf eine andere Art; er lässt sich
-jederzeit wechseln, per Klick oder mit `V`. Der Browser merkt sich den
-zuletzt gewählten Stil für den nächsten Besuch:
+jederzeit wechseln, per Klick oder mit `V`. Beim ersten Mal braucht ein
+Stil einen Moment: so lange bleibt die Stadt im bisherigen und lässt sich
+weiter bewegen, und das Farbfeld des neuen deckt sich auf, auf seiner
+Karte und oben im Bild (*Papier wird gezeichnet*). Der Browser merkt sich
+den zuletzt gewählten Stil für den nächsten Besuch:
 
 | Bildstil | So sieht er aus |
 |---|---|

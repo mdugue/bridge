@@ -14,6 +14,7 @@ import {
 } from "react";
 import type { ReactNode, RefObject } from "react";
 import dynamic from "next/dynamic";
+import { cn } from "cn";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useCoarsePointer } from "./use-coarse-pointer";
 import { loadPercent, loadStageStates } from "@/lib/city/load-stages";
@@ -90,6 +91,7 @@ import {
 import type { AskedInquiry, AskOver } from "./scene-status";
 import type { SceneTabId } from "./scene-tabs";
 import { StreamPill } from "./stream-pill";
+import { StylePill, useStyleComing } from "./style-coming";
 import { readStoredStyle, rememberStyle } from "./style-memory";
 import { INITIAL_MINUTES, summerDay, useSceneTime } from "./scene-time";
 import type { SunState } from "./sun-rig";
@@ -451,12 +453,21 @@ const DesignBarHost = ({
   ) : null;
 };
 
-/** The loading screen at pill size, once the scene is up (stream-pill.tsx). */
+/**
+ * The loading screen at pill size, once the scene is up (stream-pill.tsx);
+ * a picture style on its way takes its place.
+ */
 const ScenePill = () => {
   const { fractions, skipped } = useSceneStatus("progress");
   const busy = useSceneStatus("busy");
+  const coming = useStyleComing();
   return (
-    <StreamPill busy={busy} stages={loadStageStates(fractions, skipped)} />
+    <>
+      <div className={cn("contents", coming && "invisible")}>
+        <StreamPill busy={busy} stages={loadStageStates(fractions, skipped)} />
+      </div>
+      <StylePill coming={coming} />
+    </>
   );
 };
 

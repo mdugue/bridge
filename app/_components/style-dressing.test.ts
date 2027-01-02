@@ -79,7 +79,7 @@ test("noir's lamp cones share the heads' matrices and show for its frames", () =
   expect(cone?.visible).toBe(false);
 });
 
-test("prepare builds the dressing hidden, once", () => {
+test("prepare builds the dressing hidden, once, and names all of it", () => {
   const w = world();
   const dressing = createStyleDressing(w.scene);
   const made = dressing.prepare({ crowns: "paper", lampCones: true });
@@ -87,9 +87,8 @@ test("prepare builds the dressing hidden, once", () => {
   expect(made).toHaveLength(3);
   expect(made.every((o) => !o.visible)).toBe(true);
   expect(w.crowns.visible).toBe(true);
-  expect(dressing.prepare({ crowns: "paper", lampCones: true })).toHaveLength(
-    0
-  );
+  // again: nothing new, but what the first time's compiles may have missed
+  expect(dressing.prepare({ crowns: "paper", lampCones: true })).toEqual(made);
 });
 
 test("a tile's release leaves the cones' material to the other tiles", () => {

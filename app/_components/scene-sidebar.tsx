@@ -78,6 +78,7 @@ import type { SceneBudget } from "./scene-profile";
 import { useSceneStatus, useSceneStatusStore } from "./scene-status";
 import { SceneTabPanel, SceneTabs } from "./scene-tabs";
 import type { SceneTabId } from "./scene-tabs";
+import { StyleSwatch, useStyleComing } from "./style-coming";
 import { ShadowStudy, SunControls } from "./sun-controls";
 import type { SunState } from "./sun-rig";
 import { siteAttribution, siteShortCredit } from "@/lib/city/site";
@@ -160,7 +161,8 @@ const LookSliders = ({
 );
 
 /**
- * The picture style: a swatch card each, exactly one pressed.
+ * The picture style: a swatch card each, exactly one pressed — the chosen
+ * one, which fills in while the scene still builds it.
  */
 const StylePicker = ({
   onStyle,
@@ -168,48 +170,49 @@ const StylePicker = ({
 }: {
   onStyle: (style: RenderStyle) => void;
   style: RenderStyle;
-}) => (
-  <div className="flex flex-col gap-2">
-    <ToggleGroup
-      aria-label="Bildstil"
-      className="grid w-full grid-cols-4 gap-1.5"
-      id="render-style"
-      onValueChange={(value: string[]) => {
-        const next = value[0] as RenderStyle | undefined;
-        if (next) {
-          onStyle(next);
-        }
-      }}
-      size="sm"
-      spacing={1}
-      value={[style]}
-      variant="outline"
-    >
-      {RENDER_STYLES.map((def) => (
-        <ToggleGroupItem
-          className="h-auto min-w-0 flex-col gap-1.5 rounded-lg p-1 pb-1.5 text-[10px] text-muted-foreground leading-none tracking-tight data-pressed:border-ring data-pressed:bg-background data-pressed:text-foreground data-pressed:ring-1 data-pressed:ring-ring"
-          data-style={def.id}
-          key={def.id}
-          title={def.description}
-          value={def.id}
-        >
-          <span
-            aria-hidden
-            className="h-7 w-full rounded-md ring-1 ring-black/10 ring-inset"
-            style={{
-              background: `linear-gradient(135deg, ${def.swatch[0]} 0 55%, ${def.swatch[1]} 55% 100%)`,
-            }}
-          />
-          {def.label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-    <PanelNote>
-      {RENDER_STYLE_BY_ID[style].description}
-      <span className="hidden [@media(pointer:fine)]:inline"> · Taste V</span>
-    </PanelNote>
-  </div>
-);
+}) => {
+  const coming = useStyleComing();
+  return (
+    <div className="flex flex-col gap-2">
+      <ToggleGroup
+        aria-label="Bildstil"
+        className="grid w-full grid-cols-4 gap-1.5"
+        id="render-style"
+        onValueChange={(value: string[]) => {
+          const next = value[0] as RenderStyle | undefined;
+          if (next) {
+            onStyle(next);
+          }
+        }}
+        size="sm"
+        spacing={1}
+        value={[style]}
+        variant="outline"
+      >
+        {RENDER_STYLES.map((def) => (
+          <ToggleGroupItem
+            className="h-auto min-w-0 flex-col gap-1.5 rounded-lg p-1 pb-1.5 text-[10px] text-muted-foreground leading-none tracking-tight data-pressed:border-ring data-pressed:bg-background data-pressed:text-foreground data-pressed:ring-1 data-pressed:ring-ring"
+            data-style={def.id}
+            key={def.id}
+            title={def.description}
+            value={def.id}
+          >
+            <StyleSwatch
+              className="h-7 w-full rounded-md"
+              share={coming?.style === def.id ? coming.share : undefined}
+              style={def.id}
+            />
+            {def.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <PanelNote>
+        {RENDER_STYLE_BY_ID[style].description}
+        <span className="hidden [@media(pointer:fine)]:inline"> · Taste V</span>
+      </PanelNote>
+    </div>
+  );
+};
 
 /** Reports an element's width (px, rounded) now and as it resizes; the
  *  returned function stops. */

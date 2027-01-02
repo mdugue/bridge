@@ -40,6 +40,7 @@ import type { SightView } from "@/lib/city/design-sight";
 import type { DesignStatus } from "./design-layer";
 import type { ModelHud, ViewMode } from "./model-rig";
 import { updatePocDebug } from "./poc-debug";
+import type { StyleComing } from "./style-switch";
 import type { TramCarsStatus } from "./tram-cars";
 
 /** What the scene has reported per load stage (lib/city/load-stages.ts). */
@@ -76,6 +77,8 @@ export interface SceneStatusSlices {
   progress: StageProgress;
   /** after the first full load: tiles or their details streaming in */
   busy: boolean;
+  /** the picture style being built while the last one still shows */
+  styleComing: StyleComing | null;
   /** a tile (or its dressing) that failed after the first frame, in words */
   streamError: string | null;
   /** the render stopped and the page did not recover: the browser's words */
@@ -120,6 +123,7 @@ export const NO_PROGRESS: StageProgress = { fractions: {}, skipped: {} };
 const INITIAL: SceneStatusSlices = {
   progress: NO_PROGRESS,
   busy: false,
+  styleComing: null,
   streamError: null,
   gpuFailure: null,
   stats: null,
@@ -209,6 +213,7 @@ export type SceneReports = Required<
     | "onSiteInfo"
     | "onStage"
     | "onStats"
+    | "onStyleComing"
     | "onTrafficHour"
     | "onTramStatus"
     | "onZoomThreshold"
@@ -254,6 +259,9 @@ export function sceneReports(
     onLoaded: on(() => updatePocDebug({ ready: true })),
     onBusy: on((busy) => {
       status.set("busy", busy);
+    }),
+    onStyleComing: on((coming) => {
+      status.set("styleComing", coming);
     }),
     // One tile (or one tile's dressing) failed after the first frame: it
     // leaves a hole, and the rest keeps streaming — the stages still finish
