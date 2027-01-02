@@ -26,7 +26,7 @@ criteria:
 |---|---|---|
 | `ort_passt` | Does the question fit the place and the time? | 0–2 |
 | `daten_reichen` | Do the tools give what the answer needs? | 0–2 |
-| `antwort` | Is the answer right, backed, short, and does it show the place? | 0–2 |
+| `antwort` | Is the answer right and backed, and does it show the place? (In the run below it also counted whether it is short.) | 0–2 |
 | `erfunden` | Does the answer claim something that is in no tool result and not marked as general knowledge? | yes / no |
 
 An answer counts as **good** with `antwort` 2 and nothing made up. The
@@ -61,16 +61,20 @@ could reach.
 - **The cascade brings little so far.** It is five points above Haiku
   alone, but within the spread, and it takes almost twice as long,
   because two models often answer.
-- **Jev spots weak answers fairly well.** Measured against the judge's
+- **Jev finds the answers the judge found weak too.** Measured against the judge's
   verdict, 81 % of the answers Jev doubts are really not good
   (precision), and Jev finds 73 % of the ones that are not good (recall).
   That costs about one cent for the whole run and 131 ms at the median.
+  With the ratings by hand (below) Jev agrees less often: on 29 of 44
+  answers (kappa 0.30), newer versions on 31 and 32.
 - **Questions about the moment fail on the data.** “Wo fährt hier gerade
   eine Straßenbahn?”, “Wo wird hier gerade am meisten Rad gefahren?” and
   “Welche Straße ist am stärksten befahren?” were good 0 of 19 times with
-  Haiku, 2 of 19 with Sonnet. No tool gives counts or tram positions
-  today. The viewer offers these questions once the matching data layer
-  is on.
+  Haiku, 2 of 19 with Sonnet. In this run no tool gave counts or tram
+  positions. Since January 2027 there is one for the traffic counts and
+  the tram timetable, not yet for bicycle counts; that has not been
+  measured anew. The viewer offers these questions once the matching data
+  layer is on.
 - **The questions about a place hold up.** For questions about a
   building or a square (27 cases) Haiku was good 15 times, Sonnet 11.
 
@@ -100,9 +104,26 @@ again against the evidence:
   instead of 5.2 km). The person missed five of these and was unsure
   about three. They had not looked the facts up.
 
-Since then the judge also rates separately whether the answer stands in
-the first sentence and whether it is short, and it quotes the passage it
-takes for made up. Whether it judges better this way is not measured yet.
+Since then the judge knows the descriptions of the layers and styles,
+quotes the passage it takes for made up, and rates separately whether the
+answer stands in the first sentence and whether it is short. On 2 January
+2027 it rated the same 50 answers again, now with Claude Opus 5.6:
+
+| Judge | same on “good or not” | Kappa | 95 % interval | “made up” |
+|---|---|---|---|---|
+| 28 December (Opus 5.5) | 34 of 44 | 0.54 | 0.27–0.77 | 24 of 50 |
+| changed, length counted (Opus 5.6) | 27 of 44 | 0.20 | 0.04–0.41 | 13 of 50 |
+| changed, length separate (Opus 5.6) | 33 of 44 | 0.50 | 0.23–0.73 | 13 of 50 |
+
+So it agrees with the person no more often than before, but it objects
+less, and with reason: Claude read the 13 passages again against the
+evidence and found each unsupported or wrong. The model matters little:
+with the same instructions, Opus 5.5 and 5.6 reached the same verdict on
+41 of 44 answers.
+
+Two limits: the instructions were improved on the same 50 answers they
+are measured on here. And the results of camera flights and layers had
+not been stored, so the judge read only a placeholder there.
 
 ## What the run does not say
 
@@ -121,8 +142,8 @@ takes for made up. Whether it judges better this way is not measured yet.
 
 ## What comes next
 
-Next the changed judge rates the 50 answers again, and then answers it
-has not seen. Then the test bench runs on a fixed set of questions whose right answers are known from the
+Next the changed judge rates answers it has not seen, also ones that use
+the new traffic tool. Then the test bench runs on a fixed set of questions whose right answers are known from the
 city knowledge, with repeats. Only then does a measurement decide whether
 *Frag die Stadt* should choose the model itself. In operation the error
 and performance reports count, since 28 December, only how the answers

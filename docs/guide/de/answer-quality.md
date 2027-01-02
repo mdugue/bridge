@@ -26,7 +26,7 @@ festen Kriterien:
 |---|---|---|
 | `ort_passt` | Passt die Frage zu Ort und Uhrzeit? | 0–2 |
 | `daten_reichen` | Liefern die Werkzeuge, was die Antwort braucht? | 0–2 |
-| `antwort` | Ist die Antwort richtig, belegt, knapp, und zeigt sie den Ort? | 0–2 |
+| `antwort` | Ist die Antwort richtig und belegt, und zeigt sie den Ort? (Im Lauf unten zählte auch, ob sie knapp ist.) | 0–2 |
 | `erfunden` | Behauptet die Antwort etwas, das in keinem Werkzeugergebnis steht und nicht als allgemeines Wissen gekennzeichnet ist? | ja / nein |
 
 Als **gut** zählt eine Antwort mit `antwort` 2, in der nichts erfunden
@@ -62,16 +62,20 @@ und zeigt, was eine perfekte Weiche erreichen könnte.
 - **Die Kaskade bringt bisher wenig.** Sie liegt fünf Punkte über Haiku
   allein, aber innerhalb der Streuung, und sie braucht fast doppelt so
   lange, weil oft zwei Modelle antworten.
-- **Jev erkennt schwache Antworten recht gut.** Gegen das Urteil des
+- **Jev findet die Antworten, die auch der Richter schwach fand.** Gegen das Urteil des
   Richters gemessen sind 81 % der Antworten, die Jev anzweifelt, wirklich
   nicht gut (Precision), und Jev findet 73 % der nicht guten (Recall). Das
-  kostet für den ganzen Lauf rund einen Cent und im Median 131 ms.
+  kostet für den ganzen Lauf rund einen Cent und im Median 131 ms. Mit den
+  Urteilen von Hand (unten) stimmt Jev seltener überein: bei 29 von 44
+  Antworten (Kappa 0,30), neuere Fassungen bei 31 und 32.
 - **Fragen nach dem Moment scheitern an den Daten.** „Wo fährt hier
   gerade eine Straßenbahn?“, „Wo wird hier gerade am meisten Rad
   gefahren?“ und „Welche Straße ist am stärksten befahren?“ waren bei
-  Haiku 0 von 19 Mal gut, bei Sonnet 2 von 19. Kein Werkzeug liefert
-  heute Zählwerte oder Bahnpositionen. Diese Fragen bietet der Viewer an,
-  sobald die passende Datenebene an ist.
+  Haiku 0 von 19 Mal gut, bei Sonnet 2 von 19. In diesem Lauf lieferte kein
+  Werkzeug Zählwerte oder Bahnpositionen. Seit Januar 2027 gibt es eines
+  für die Verkehrszählung und den Straßenbahnfahrplan, für Radzählungen
+  noch nicht; neu gemessen ist das nicht. Diese Fragen bietet der Viewer
+  an, sobald die passende Datenebene an ist.
 - **Die Ortsfragen tragen.** Bei Fragen zu einem Gebäude oder Platz (27
   Fälle) war Haiku 15 Mal gut, Sonnet 11 Mal.
 
@@ -102,9 +106,27 @@ Kappa dort nichts. Der Richter sagte bei denselben 50 Antworten 24 Mal
   Entfernung (3,8 statt 5,2 km). Davon hat der Mensch fünf übersehen und
   war bei dreien unsicher. Er hat die Fakten nicht nachgeschlagen.
 
-Seither bewertet der Richter außerdem getrennt, ob die Antwort im ersten
-Satz steht und ob sie knapp ist, und er zitiert die Stelle, die er für
-erfunden hält. Ob er damit besser urteilt, ist noch nicht gemessen.
+Seither kennt der Richter die Beschreibungen der Ebenen und Stile, zitiert
+die Stelle, die er für erfunden hält, und bewertet getrennt, ob die
+Antwort im ersten Satz steht und ob sie knapp ist. Am 2. Januar 2027 hat
+er dieselben 50 Antworten noch einmal bewertet, jetzt mit Claude Opus 5.6:
+
+| Richter | „gut oder nicht“ gleich | Kappa | 95 %-Intervall | „erfunden“ |
+|---|---|---|---|---|
+| 28. Dezember (Opus 5.5) | 34 von 44 | 0,54 | 0,27–0,77 | 24 von 50 |
+| geändert, Länge zählte mit (Opus 5.6) | 27 von 44 | 0,20 | 0,04–0,41 | 13 von 50 |
+| geändert, Länge getrennt (Opus 5.6) | 33 von 44 | 0,50 | 0,23–0,73 | 13 von 50 |
+
+Er stimmt also nicht öfter mit dem Menschen überein als vorher, aber er
+beanstandet weniger, und das mit Grund: Claude hat die 13 Stellen an den
+Belegen nachgelesen und fand jede unbelegt oder falsch. Das Modell macht
+wenig aus: Opus 5.5 und 5.6 kamen mit derselben Anweisung bei 41 von 44
+Antworten zum selben Urteil.
+
+Zwei Einschränkungen: Die Anweisung wurde an denselben 50 Antworten
+verbessert, an denen sie hier gemessen ist. Und die Ergebnisse von
+Kamerafahrten und Ebenen waren nicht gespeichert, der Richter las dort
+nur einen Platzhalter.
 
 ## Was der Lauf nicht sagt
 
@@ -124,8 +146,8 @@ erfunden hält. Ob er damit besser urteilt, ist noch nicht gemessen.
 
 ## Wie es weitergeht
 
-Als Nächstes bewertet der geänderte Richter die 50 Antworten noch einmal
-und dann Antworten, die er noch nicht kennt. Danach
+Als Nächstes bewertet der geänderte Richter Antworten, die er noch nicht
+kennt, auch solche mit dem neuen Werkzeug für den Verkehr. Danach
 läuft der Prüfstand auf einem festen Satz Fragen, deren richtige
 Antworten aus dem Stadtwissen bekannt sind, mit Wiederholungen. Erst dann
 entscheidet eine Messung, ob *Frag die Stadt* das Modell selbst wählen

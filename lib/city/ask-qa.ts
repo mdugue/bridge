@@ -18,7 +18,7 @@ import type { Knowledge } from "./ask-knowledge";
 import { belegeOf, starterPool, withArticle } from "./ask-starters";
 import { SITE_ZONE, zonedTime } from "./bike-counts";
 import type { StarterKind } from "./ask-starters";
-import { cityClock } from "./city-clock";
+import { cityClock, cityStamp } from "./city-clock";
 import { RENDER_STYLES } from "./render-style";
 
 /** Where a case is asked: a pose before a landmark, or one far from any. */
@@ -238,6 +238,7 @@ export function qaVisitor(c: QaCase): AskVisitor {
     neigung_grad: 0,
     modus: "walk",
     zeit: WHEN.format(new Date(c.at)),
+    uhr: cityStamp(new Date(c.at)),
     stil: "pastel",
     ebenen: [],
   };
@@ -385,7 +386,9 @@ export const QA_VERDICT = z.object({
     .int()
     .min(0)
     .max(2)
-    .describe("ist die Antwort richtig, belegt, knapp und zeigt den Ort"),
+    .describe(
+      "ist die Antwort richtig und belegt und zeigt sie den Ort; Länge und Reihenfolge zählen hier nicht, dafür gibt es direkt und knapp"
+    ),
   direkt: z
     .boolean()
     .describe("steht die Antwort auf die Frage schon im ersten Satz"),
