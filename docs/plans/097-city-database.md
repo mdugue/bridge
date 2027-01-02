@@ -25,9 +25,19 @@ was whether a small, cheap model writes the SQL reliably.
 
 ### The file
 
-- 24 tables, 35 MB (11 MB gzipped), built in well under a minute from the files the
-  other bakes and fetches already bring, plus the heritage lists. The row
-  counts are in the guide page.
+- 24 tables, 35 MB (11 MB gzipped), built in well under a minute. The row
+  counts are in the guide page. **Only part of it comes from files the
+  repository already has**; the prototype fetched the rest by hand:
+
+  | Source | Fills | In the repository |
+  |---|---|---|
+  | LoD2, OSM's facts on buildings, landmarks with their Wikidata excerpt | `building`, `structure`, part of `institution` and `building_person` | yes |
+  | tree cadastre, bridges, monuments, traffic counts, tram timetable | `tree`, `bridge`, part of `monument`, `traffic_count`, `tram_stop`, `tram_departure` | yes |
+  | heritage lists | `heritage`, `building_heritage`, `building_event`, most building years | no |
+  | the OSM extract's streets, businesses, benches, memorials, open spaces | `street`, `business`, `opening_time`, `facility`, `stolperstein`, `open_space`, part of `monument` | the extract is fetched, no step reads these |
+  | Wikidata beyond the landmarks | `person`, `lost_place`, `street.named_after`, part of `institution` | no |
+  | the city's districts and flood areas, the 2022 census grid | `district`, `building.flooded_*`, `census_cell` | no |
+  | Wikipedia's articles | `passage` | no |
 - Joining found faults the lists had hidden: 56 of 130 tram stops had no
   position (names differ between timetable and OSM; the timetable's own
   geometry has them all), no tree knew its street, chimneys ranked as the
@@ -130,6 +140,10 @@ A column derived from it called 13 people murdered wrongly.
 
 ## Steps
 
+The file can start with the tables the repository can fill and grow source by
+source: an absent table is absent from the schema text, so the model is never
+told of it. Steps 1 and 2 are the first slice.
+
 1. **The heritage lists as a source.** A fetch step that reads the dump's
    index and byte ranges, a parser with a unit test on a dozen awkward rows,
    a zod schema (ADR 0059), the credit in `NOTICE`, the guide's
@@ -141,7 +155,8 @@ A column derived from it called 13 people murdered wrongly.
    from every machine (ADR 0024): fixed page size, insert order and no
    timestamp; `PMath` for the distances. Known answers as a test over the
    finished file, the oldest house among them (Residenzschloss, 1468). *Verify:* two builds give the same hash; the known answers
-   hold.
+   hold. Then one fetch or bake step per missing source of the table above,
+   each with its licence and credit.
 3. **`query_city` beside the old tools**, behind a switch in the query only:
    the child process with its limits, the per-request tables, the coverage
    note per query, the note that a limit was reached. Unit tests against a
