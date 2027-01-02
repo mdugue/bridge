@@ -125,11 +125,26 @@ async function askAfter(line: Line, ready: Promise<void>): Promise<void> {
   advance(line);
 }
 
+/** The compiles in flight on each renderer, by the names their callers gave. */
+const inFlight = new WeakMap<object, string[]>();
+
+/**
+ * The compiles in flight on `renderer`, oldest first and joined by "+", or
+ * null between turns: what the crash trail names beside an error of
+ * three's own (create-app.ts), since a pipeline that fails to build says
+ * its material, never which compile built it (Sentry CITY-WALK-13).
+ */
+export function compileInFlight(renderer: object): string | null {
+  const named = inFlight.get(renderer);
+  return named !== undefined && named.length > 0 ? named.join("+") : null;
+}
+
 /**
  * Runs `start` in its turn among the compiles of `renderer`, and resolves
  * as the compile it starts does. `start` makes the `compileAsync` call
  * itself, with whatever it sets up for the call's synchronous half (the
- * target, a swap, a clipping group) and puts back right after.
+ * target, a swap, a clipping group) and puts back right after. `label`
+ * names the turn while it runs (`compileInFlight`).
  *
  * Alone by default: once every compile queued before it has settled, and
  * with none started until it has. `width` lets up to that many be in
@@ -147,7 +162,8 @@ async function askAfter(line: Line, ready: Promise<void>): Promise<void> {
 export async function compileInTurn(
   renderer: object,
   start: () => Promise<void>,
-  width = 1
+  width = 1,
+  label = "compile"
 ): Promise<void> {
   const line = lineOf(renderer);
   // its turn: `advance` counts it in and lets it go on
@@ -156,6 +172,9 @@ export async function compileInTurn(
     void askAfter(line, Promise.resolve());
   });
   const before = line.settled;
+  const named = inFlight.get(renderer) ?? [];
+  inFlight.set(renderer, named);
+  named.push(label);
   try {
     const compiling = start();
     line.settled = bothSettled(before, compiling);
@@ -164,6 +183,7 @@ export async function compileInTurn(
     }
     await compiling;
   } finally {
+    named.splice(named.indexOf(label), 1);
     line.inFlight -= 1;
     advance(line);
   }

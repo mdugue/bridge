@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   betweenCompiles,
+  compileInFlight,
   compileInLanes,
   compileInto,
   compileInTurn,
@@ -265,4 +266,38 @@ test("a compile is started into its target and leaves it set", async () => {
   // the canvas has the renderer's own
   await compileInto(renderer, null, call);
   expect(calledWith).toEqual([null, true]);
+});
+
+test("a renderer's compile in flight is named while its turn runs, a failed one too", async () => {
+  const renderer = {};
+  const { step, end, fail } = heldSteps();
+  expect(compileInFlight(renderer)).toBeNull();
+  const first = watch(
+    compileInTurn(renderer, async () => await step(item("a")), 1, "outline")
+  );
+  const second = watch(
+    compileInTurn(renderer, async () => await step(item("b")), 1, "nameplate")
+  );
+  await settle();
+  expect(compileInFlight(renderer)).toBe("outline");
+  fail("a", new Error("lost"));
+  await settle();
+  expect(first.settled).toBe(true);
+  expect(compileInFlight(renderer)).toBe("nameplate");
+  end("b");
+  await settle();
+  expect(second.settled).toBe(true);
+  expect(compileInFlight(renderer)).toBeNull();
+  // side by side, each is named
+  for (const id of ["c", "d"]) {
+    watch(compileInTurn(renderer, async () => await step(item(id)), 2, id));
+  }
+  await settle();
+  await settle();
+  expect(compileInFlight(renderer)).toBe("c+d");
+  end("c");
+  await settle();
+  await settle();
+  expect(compileInFlight(renderer)).toBe("d");
+  end("d");
 });

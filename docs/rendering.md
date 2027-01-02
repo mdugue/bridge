@@ -2160,6 +2160,14 @@ compile is started into its target and leaves it set — the frames name
 their own. Kept in r188: a compile builds for the target current at the
 call, so naming it is how a compile says where it draws.
 
+**A failed pipeline in the crash trail.** three names only the material
+of a pipeline that failed to build. Before that error the trail notes
+`compiling`: the compiles in flight (`compile-lanes.ts`
+`compileInFlight`), how many are queued and the current render target
+(`three-console.ts` `pipelineFailureContext`) — what the stale target
+above would have needed to be placed from its first report (Sentry
+CITY-WALK-13).
+
 **three r188: `compileAsync` takes the renderer's `depth` for a target's.**
 A frame sets its render context's `depth` from the target it draws into
 (`renderTarget.depthBuffer`), `compileAsync` from `renderer.depth`, which

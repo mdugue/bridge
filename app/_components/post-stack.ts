@@ -1108,7 +1108,8 @@ export function createPostStack(
             async () => await now(object)
           );
         },
-        profile.compileWidth
+        profile.compileWidth,
+        "scene"
       );
     };
   const compileOne = inTurn(async (object) => await compileNow(object));
