@@ -67,6 +67,7 @@ import {
   roughJitter,
   mappedStoreyHeight,
   wallColourSource,
+  wallTintSeeds,
 } from "../lib/city/building-tint";
 import type {
   FacadeMaterial,
@@ -225,6 +226,20 @@ export function bakeCityMesh(
   // a facade of its own (a landmark's flag alone keeps its windows)
   const hosts: WindowExtra[] = [];
   const roofLut = roofColours?.roofs;
+  const heightOf = (index: number) => {
+    const own = doc.CityObjects[keys[index]].attributes?.measuredHeight;
+    return typeof own === "number"
+      ? own
+      : (maxZ.get(index) ?? 0) - (minZ.get(index) ?? 0);
+  };
+  const tints = wallTintSeeds(
+    keys.map((id, index) => ({
+      addr: osmLut?.[id]?.addr,
+      height: heightOf(index),
+      id,
+      root: rootOf(doc, keys, index),
+    }))
+  );
   const objects: CityObjectRow[] = keys.map((id, index) => {
     const o = doc.CityObjects[id];
     const root = rootOf(doc, keys, index);
@@ -237,8 +252,7 @@ export function bakeCityMesh(
     );
     const baseZ = minZ.get(index) ?? 0;
     const total = (maxZ.get(index) ?? baseZ) - baseZ;
-    const measuredH =
-      typeof own.measuredHeight === "number" ? own.measuredHeight : total;
+    const measuredH = heightOf(index);
     const roofMin = roofMinZ.get(index);
     const look = inheritedLook(osmLut?.[id], osmLut?.[keys[root]]);
     const osm = inheritedOsm(osmLut?.[id], osmLut?.[keys[root]]);
@@ -267,7 +281,14 @@ export function bakeCityMesh(
       ),
       glow: buildingGlows(attrs) ? 1 : 0,
       rough: r3(roughJitter(id)),
-      tint: rgb(buildingTint(id, attrs, context, look)),
+      tint: rgb(
+        buildingTint(
+          tints[index].seed,
+          { ...attrs, measuredHeight: tints[index].height },
+          context,
+          look
+        )
+      ),
       roof: rgb(roofColor(id, attrs, roofLut, look)),
       drawn: drawnOf(attrs, context, look, osm, {
         eaveH,
