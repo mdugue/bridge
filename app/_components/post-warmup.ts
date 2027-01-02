@@ -48,6 +48,9 @@ export interface WarmUp {
   /** once a frame: the next step, if its turn has come (`moving`: the
    *  camera is) */
   next: (moving: boolean) => void;
+  /** resolves once no step is left, or with `signal`; while it is waited
+   *  for, a moving camera holds the steps back no longer */
+  finished: (signal: AbortSignal) => Promise<void>;
 }
 
 export function createWarmUp(
@@ -60,6 +63,8 @@ export function createWarmUp(
   let startAt = Number.POSITIVE_INFINITY;
   let frames = 0;
   let last = 0;
+  // who waits for the last step (`finished`)
+  const waiting = new Set<() => void>();
   return {
     push: (...more) => {
       steps.push(...more);
@@ -70,10 +75,11 @@ export function createWarmUp(
     next: (moving) => {
       frames += 1;
       const now = clock();
-      const due = moving
-        ? now >= startAt + WARM_HOLD_MS && now - last >= WARM_MOVING_GAP_MS
-        : now >= startAt &&
-          (frames >= WARM_GAP_FRAMES || now - last >= WARM_GAP_MS);
+      const due =
+        moving && waiting.size === 0
+          ? now >= startAt + WARM_HOLD_MS && now - last >= WARM_MOVING_GAP_MS
+          : now >= startAt &&
+            (frames >= WARM_GAP_FRAMES || now - last >= WARM_GAP_MS);
       const step = due ? steps.shift() : undefined;
       if (!step) {
         return;
@@ -88,6 +94,23 @@ export function createWarmUp(
         renderer.setRenderTarget(previous);
       }
       step.done?.();
+      if (steps.length === 0) {
+        for (const resolve of waiting) {
+          resolve();
+        }
+        waiting.clear();
+      }
+    },
+    finished: async (signal) => {
+      if (steps.length > 0 && !signal.aborted) {
+        await new Promise<void>((resolve) => {
+          waiting.add(resolve);
+          signal.addEventListener("abort", () => {
+            waiting.delete(resolve);
+            resolve();
+          });
+        });
+      }
     },
   };
 }

@@ -61,6 +61,7 @@ const REPORTS: Record<ReportName, true> = {
   onStage: true,
   onStandIns: true,
   onStats: true,
+  onStyleComing: true,
   onTrafficHour: true,
   onTramStatus: true,
   onZoomThreshold: true,

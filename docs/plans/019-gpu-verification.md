@@ -177,8 +177,9 @@ checks have theirs in the index (069, 070, 071, 076, 077, 078, 080,
   on grazing streets), tone as intended, no NaN-black pixels.
 - [x] Papier: a wall shows from both sides (judged 2026-11-05 on a Mac GPU,
   plan 039 step 4; winter crowns are whole on purpose).
-- [ ] Papier: the style switch does not hitch once the scene is idle
-  (`PostStack.warmStyles`), with the double-sided stand-ins' programs.
+- [ ] Every style, the first time it is chosen: the camera stays free and
+  the HUD answers until it shows (`PostStack.prepareStyle`), Papier with
+  the double-sided stand-ins' programs.
 - [ ] Sin City rain after an hour in the style still falls in streaks, not
   columns (plan 039 step 2; an arithmetic fix, not watched for an hour).
 - [ ] Film noir's lamp cones at night under every lamp.
