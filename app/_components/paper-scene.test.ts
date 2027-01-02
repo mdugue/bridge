@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  BackSide,
   BoxGeometry,
   Color,
   DoubleSide,
@@ -56,12 +57,16 @@ function world() {
     new MeshBasicNodeMaterial({ transparent: true })
   );
   const sprites = new Points(new BoxGeometry(), new PointsNodeMaterial());
+  const sky = new Mesh(
+    new BoxGeometry(),
+    new MeshBasicNodeMaterial({ side: BackSide })
+  );
   const groundMaterial = new MeshStandardNodeMaterial();
   groundMaterial.userData.paperOwn = true;
   const ground = new Mesh(new BoxGeometry(), groundMaterial);
-  scene.add(solid, sheet, sprites, ground);
+  scene.add(solid, sheet, sprites, sky, ground);
   const fog = uniform(new Color(0x11_22_33));
-  return { scene, solid, sheet, sprites, ground, groundMaterial, fog };
+  return { scene, solid, sheet, sprites, sky, ground, groundMaterial, fog };
 }
 
 test("a Papier frame draws the scene in paper and restores it exactly", () => {
@@ -76,6 +81,8 @@ test("a Papier frame draws the scene in paper and restores it exactly", () => {
   // what the paper cannot stand in for is hidden for the frame
   expect(w.sheet.visible).toBe(false);
   expect(w.sprites.visible).toBe(false);
+  // and the sky's dome, whose inside the card never showed
+  expect(w.sky.visible).toBe(false);
   expect(w.solid.visible).toBe(true);
   // the ground papers itself under the shared uniform
   expect(w.groundMaterial.allowOverride).toBe(false);
@@ -86,6 +93,7 @@ test("a Papier frame draws the scene in paper and restores it exactly", () => {
   expect(w.scene.background).toBeNull();
   expect(w.sheet.visible).toBe(true);
   expect(w.sprites.visible).toBe(true);
+  expect(w.sky.visible).toBe(true);
   expect(w.groundMaterial.allowOverride).toBe(true);
   expect(paperGroundOn.value).toBe(0);
   expect(w.fog.value.getHex()).toBe(fogBefore);

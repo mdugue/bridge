@@ -2611,10 +2611,11 @@ test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
       // constants, compiled with the boot.
       { set: { fogAmount: 1 }, style: "pastel" },
       { set: { fogAmount: 0.35 }, style: "pastel" },
-      // The picture styles: the first non-default style compiles the
-      // stylize pass (one program for all of them), the next only moves its
-      // uniforms and the grain's film switch; pastel switches the pass off
-      // again. DoF is on here, so the style's gate runs too.
+      // The picture styles, each built beside the frames before it shows:
+      // the first non-default style compiles the stylize pass (one program
+      // for all of them), the next only moves its uniforms and the grain's
+      // film switch; pastel switches the pass off again. DoF is on here, so
+      // the style's gate runs too.
       { set: { style: "comic" }, style: "comic" },
       { set: { style: "sincity" }, style: "sincity" },
       // Papier swaps every surface for one paper material for the frame —
@@ -2626,7 +2627,23 @@ test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
       { set: { style: "figure" }, style: "figure" },
       { set: { style: "pastel" }, style: "pastel" },
     ];
+    const builtInFrames = async () =>
+      await page.evaluate(async () => {
+        const info = await window.__poc?.handle?.getRenderInfo();
+        return info?.framedBuilds.other ?? -1;
+      });
+    const styleShown = async () =>
+      await page.evaluate(async () => {
+        const handle = window.__poc?.handle;
+        await handle?.sync();
+        return handle?.streamBusy() === false;
+      });
+    // what a step builds in its frames is counted once the boot's compiles
+    // have all run: a tile that shows before its own builds there as well
+    await compilesSettled(page);
+    await waitForFrames(page, 2);
     for (const step of steps) {
+      const built = await builtInFrames();
       const applied = await page.evaluate((values) => {
         const look = window.__poc?.look;
         if (!look) {
@@ -2640,24 +2657,22 @@ test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
       if ("fogAmount" in step.set) {
         expect(applied.fog).toBe(step.set.fogAmount);
       }
+      if (step.style === "paper") {
+        // (the longest build: every surface of the scene a second time)
+        await expect(page.getByText("Papier wird gezeichnet")).toBeVisible();
+      }
+      await expect.poll(styleShown, { timeout: slow(120_000) }).toBe(true);
       await waitForFrames(page, 2);
+      // What is left to the frames is the few screen passes three builds
+      // anew with each graph that reads them; Papier's surfaces, built in
+      // its first frame, were 33.
+      expect(await builtInFrames()).toBeLessThan(built + 10);
       expectNoErrors(errors);
     }
     // Night (scene-environment.ts): the lamps' halos and pools are drawn
     // by their shared materials after dark only, and compiled ahead by day
-    // all the same — a first night builds nothing inside a frame. On
-    // SwiftShader a tile shows after its compile wait while its compile
-    // still waits for its turn: the night is asked once they have all run.
-    await expect
-      .poll(
-        async () =>
-          await page.evaluate(async () => {
-            const info = await window.__poc?.handle?.getRenderInfo();
-            return info?.compilesQueued ?? -1;
-          }),
-        { timeout: slow(120_000) }
-      )
-      .toBe(0);
+    // all the same — a first night builds nothing inside a frame.
+    await compilesSettled(page);
     const builtBefore = await page.evaluate(async () => {
       const handle = window.__poc?.handle;
       if (!handle) {
@@ -2671,10 +2686,7 @@ test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
     let builtAfter: number;
     try {
       await waitForFrames(page, 2);
-      builtAfter = await page.evaluate(async () => {
-        const info = await window.__poc?.handle?.getRenderInfo();
-        return info?.framedBuilds.other ?? -1;
-      });
+      builtAfter = await builtInFrames();
     } finally {
       // back to day for the tests after, whether or not the night held;
       // its shadow redraw lands here, not in theirs
