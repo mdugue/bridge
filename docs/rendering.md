@@ -642,9 +642,8 @@ waits for it), and ≈ 0.3 s on any later one. What is prepared, in turn:
 the pastel's passes that are still to come (`WarmUp.finished`), the
 style's one or two passes (`post-pass.ts`: `compileAsync` on a pass of its
 own, which three's `RenderPipeline` has no public way to), one
-representative per build of its dressing and of the scene under its swap
-for the camera that draws, and a shown Ausschnitt's hold (behind Modell
-the walk's camera gets its own once the style shows). The latest
+representative per build of its dressing and of the scene under its swap,
+for each kind of camera in use, and a shown Ausschnitt's hold. The latest
 choice breaks an older one's build off; one that fails shows its style all
 the same. Left to the first frame: the few screen passes three builds anew
 for each graph that reads them (`RTTNode`: a few milliseconds of script,

@@ -1390,13 +1390,9 @@ export function createPostStack(
    * them; another camera's are anchored from every drawable, as the
    * anchors key a pipeline (the buffers' strides and offsets too) — and
    * the swaps' (`papersWanted`), one drawable per build (the override's
-   * build is keyed by the source's material and layout), until `signal`.
+   * build is keyed by the source's material and layout).
    */
-  const compileBuilds = async (
-    roots: Object3D[],
-    only?: Camera,
-    signal?: AbortSignal
-  ) => {
+  const compileBuilds = async (roots: Object3D[], only?: Camera) => {
     const kinds = new Set([...papersWanted()].map(swapOf));
     // the representatives outlive one walk (every kind, every view): a
     // tile that leaves between two walks is heard too, not only during one
@@ -1417,8 +1413,7 @@ export function createPostStack(
           await compileAll(
             representatives,
             compileSwap(kind, view),
-            swapRecordsOf(view)[kind],
-            signal
+            swapRecordsOf(view)[kind]
           );
         }
       }
@@ -1465,22 +1460,6 @@ export function createPostStack(
           (pass) => pass !== null
         )
       : [];
-  let following: AbortController | null = null;
-  /** The swap of a style chosen in Modell, for the walk's camera standing
-   *  behind it: until the next style shows. */
-  const followWithWalk = async () => {
-    following?.abort();
-    following = null;
-    if (!style.paperScene || views.length === 1) {
-      return;
-    }
-    following = new AbortController();
-    try {
-      await compileBuilds([scene], camera, following.signal);
-    } catch {
-      // what is missing builds in the walk's first frame
-    }
-  };
   /** How many of `list` have not been through their step yet. */
   const freshIn = (list: Drawable[], done: WeakMap<Drawable, Compiling>) =>
     list.filter((d) => done.get(d)?.material !== d.material).length;
@@ -1515,12 +1494,9 @@ export function createPostStack(
     if (next.paperScene) {
       const list: Drawable[] = compileRepresentatives([scene]);
       const kind = swapOf(next.paperScene);
-      // for the camera that draws now and the one the view is on its way to
-      // (the last one asked for); the walk's, left standing behind Modell,
-      // follows once the style shows (`followWithWalk`)
-      const now = active();
-      const wanted = views.at(-1);
-      for (const view of views.filter((v) => v === now || v === wanted)) {
+      // the walk's camera behind Modell too: Modell may be left before the
+      // style shows, or in the moment it does
+      for (const view of views) {
         const step = compileSwap(kind, view);
         walks.push({ list, step, done: swapRecordsOf(view)[kind] });
       }
@@ -1793,14 +1769,9 @@ export function createPostStack(
       applyStyleWeights();
     },
     applyLook: (look) => {
-      const next = RENDER_STYLE_BY_ID[look.style];
-      const changed = next !== style;
-      style = next;
+      style = RENDER_STYLE_BY_ID[look.style];
       pruneSwaps();
       applyStyleWeights();
-      if (changed) {
-        void followWithWalk();
-      }
     },
     setLoadVeil: loadVeil.set,
     startEffects: () => {
