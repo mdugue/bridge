@@ -9,9 +9,9 @@ Modelle antworten und lässt jede Antwort bewerten. Diese Seite zeigt den
 letzten Lauf, wie er gemessen wurde und was er nicht sagt.
 
 **Die Zahlen sind vorläufig.** Die Antworten bewertet ein zweites
-Sprachmodell, der Richter. Ob er so urteilt wie ein Mensch, ist noch
-nicht geprüft. Bis dahin zeigen die Zahlen, wo es hakt, aber nicht, wie
-gut die Antworten wirklich sind.
+Sprachmodell, der Richter. Der erste Abgleich mit Urteilen von Hand
+(unten) zeigt: Er nennt zu oft etwas erfunden. Die Zahlen zeigen also, wo
+es hakt, aber nicht, wie gut die Antworten wirklich sind.
 
 ## So wird gemessen
 
@@ -75,12 +75,42 @@ und zeigt, was eine perfekte Weiche erreichen könnte.
 - **Die Ortsfragen tragen.** Bei Fragen zu einem Gebäude oder Platz (27
   Fälle) war Haiku 15 Mal gut, Sonnet 11 Mal.
 
+## Der Richter gegen Urteile von Hand
+
+Am 1. und 2. Januar 2027 hat ein Mensch 50 zufällig gezogene Antworten aus
+dem Lauf bewertet, ohne das Urteil des Richters oder das Modell zu
+sehen. Gezogen wurde nur aus Antworten ohne eigenes Nachschlagen, weil die
+Ergebnisse der anderen Werkzeuge nicht gespeichert waren. Cohens Kappa sagt,
+wie weit zwei Urteile über den Zufall hinaus übereinstimmen: 0 ist
+Zufall, 1 ist immer gleich.
+
+| Urteil | gleich | Kappa | 95 %-Intervall |
+|---|---|---|---|
+| gut oder nicht | 34 von 44 | 0,54 | 0,27–0,77 |
+| `antwort` 0–2 (quadratisch gewichtet) | 28 von 50 | 0,39 | 0,17–0,59 |
+| `erfunden` | 23 von 44 | nicht aussagekräftig | – |
+
+Sechs Antworten fehlen in der ersten und dritten Zeile: Dort war der
+Mensch bei `erfunden` unsicher. „Ja“ hat er nie gesagt, deshalb sagt
+Kappa dort nichts. Der Richter sagte bei denselben 50 Antworten 24 Mal
+„erfunden“. Nachgelesen an den Belegen:
+
+- **16 Mal lag er falsch.** Er kannte die Anweisung nicht, aus der die
+  Modelle wissen, wie eine Datenebene oder ein Bildstil aussieht, und
+  hielt richtige Beschreibungen für ausgedacht. Seitdem bekommt er sie.
+- **8 Mal hatte er einen Grund**, zum Beispiel bei einer falschen
+  Entfernung (3,8 statt 5,2 km). Davon hat der Mensch fünf übersehen und
+  war bei dreien unsicher. Er hat die Fakten nicht nachgeschlagen.
+
+Seither bewertet der Richter außerdem getrennt, ob die Antwort im ersten
+Satz steht und ob sie knapp ist, und er zitiert die Stelle, die er für
+erfunden hält. Ob er damit besser urteilt, ist noch nicht gemessen.
+
 ## Was der Lauf nicht sagt
 
-- **Der Richter ist nicht geprüft.** Er nennt rund die Hälfte aller
-  Antworten beider Modelle „erfunden“. Ob die Modelle so viel erfinden
-  oder der Richter zu streng ist, zeigt erst der Abgleich mit Urteilen
-  von Hand.
+- **Die Quoten stammen vom alten Richter.** Viel ändert sein Fehler an
+  ihnen wohl nicht: 14 der 16 falschen Urteile trafen Fragen nach dem
+  Moment, und die fand auch der Mensch nie gut. Nachgemessen ist es nicht.
 - **Ein Lauf, keine Wiederholung.** Jedes Modell antwortete auf jeden
   Fall einmal. Wie stark dieselbe Frage zwischen zwei Läufen schwankt, ist
   nicht gemessen.
@@ -94,7 +124,8 @@ und zeigt, was eine perfekte Weiche erreichen könnte.
 
 ## Wie es weitergeht
 
-Als Nächstes wird der Richter gegen Urteile von Hand abgeglichen. Danach
+Als Nächstes bewertet der geänderte Richter die 50 Antworten noch einmal
+und dann Antworten, die er noch nicht kennt. Danach
 läuft der Prüfstand auf einem festen Satz Fragen, deren richtige
 Antworten aus dem Stadtwissen bekannt sind, mit Wiederholungen. Erst dann
 entscheidet eine Messung, ob *Frag die Stadt* das Modell selbst wählen

@@ -9,9 +9,9 @@ and has every answer rated. This page shows the latest run, how it was
 measured and what it does not say.
 
 **The numbers are provisional.** The answers are rated by a second
-language model, the judge. Whether it judges as a person would has not
-been checked yet. Until then the numbers show where things go wrong, not
-how good the answers really are.
+language model, the judge. The first comparison with ratings by hand
+(below) shows that it calls too much made up. So the numbers show where
+things go wrong, not how good the answers really are.
 
 ## How it is measured
 
@@ -74,11 +74,42 @@ could reach.
 - **The questions about a place hold up.** For questions about a
   building or a square (27 cases) Haiku was good 15 times, Sonnet 11.
 
+## The judge against ratings by hand
+
+On 1 and 2 January 2027 a person rated 50 answers drawn at random from
+the run, without seeing the judge's verdict or the model. They were drawn
+only from answers without a lookup of their own, since the results of the
+other tools had not been stored. Cohen's kappa says how far two verdicts
+agree beyond chance: 0 is chance, 1 is always the same.
+
+| Verdict | same | Kappa | 95 % interval |
+|---|---|---|---|
+| good or not | 34 of 44 | 0.54 | 0.27–0.77 |
+| `antwort` 0–2 (quadratic weights) | 28 of 50 | 0.39 | 0.17–0.59 |
+| `erfunden` | 23 of 44 | not meaningful | – |
+
+Six answers are missing from the first and third rows: there the person
+was unsure about `erfunden`. They never said “yes”, so kappa says nothing
+there. On the same 50 answers the judge said “made up” 24 times. Read
+again against the evidence:
+
+- **16 times it was wrong.** It did not know the instructions that tell
+  the models what a data layer or a picture style looks like, and took
+  true descriptions for invented ones. It is given them since.
+- **8 times it had a reason**, a wrong distance for instance (3.8
+  instead of 5.2 km). The person missed five of these and was unsure
+  about three. They had not looked the facts up.
+
+Since then the judge also rates separately whether the answer stands in
+the first sentence and whether it is short, and it quotes the passage it
+takes for made up. Whether it judges better this way is not measured yet.
+
 ## What the run does not say
 
-- **The judge is not checked.** It calls about half of all answers of
-  both models “made up”. Whether the models make up that much or the
-  judge is too strict only a comparison with verdicts by hand will show.
+- **The rates come from the old judge.** Its mistake probably changes
+  them little: 14 of the 16 wrong verdicts were on questions about the
+  moment, and the person never found those good either. It has not been
+  measured again.
 - **One run, no repeat.** Each model answered each case once. How much
   the same question varies between two runs is not measured.
 - **Few cases per kind.** Apart from the questions about a place and
@@ -90,8 +121,8 @@ could reach.
 
 ## What comes next
 
-Next the judge is compared with verdicts by hand. Then the test bench
-runs on a fixed set of questions whose right answers are known from the
+Next the changed judge rates the 50 answers again, and then answers it
+has not seen. Then the test bench runs on a fixed set of questions whose right answers are known from the
 city knowledge, with repeats. Only then does a measurement decide whether
 *Frag die Stadt* should choose the model itself. In operation the error
 and performance reports count, since 28 December, only how the answers
