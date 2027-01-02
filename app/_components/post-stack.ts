@@ -1278,13 +1278,10 @@ export function createPostStack(
         true
       )
     );
-  /** The swap `kind`'s both sides, drawable by drawable: the swap carries
-   *  one drawable's position node over. */
-  const holdSwap = async (
-    held: CutHold,
-    kind: PaperKind,
-    roots: Object3D[]
-  ) => {
+  /** The step that holds a drawable's both sides under the swap `kind`
+   *  (one drawable at a time: the swap carries its position node over),
+   *  and the record of those that have been through it. */
+  const swapHold = (held: CutHold, kind: PaperKind) => {
     const swap = held.swaps.get(kind) ?? {
       sides: sidesOf(held, kind),
       done: new WeakMap(),
@@ -1304,7 +1301,7 @@ export function createPostStack(
         await side.anchor(drawable);
       }
     };
-    await compileAll(present(roots), step, swap.done);
+    return { step, done: swap.done };
   };
   /** Holds both sides of the cut for `roots`' drawables, one per build. */
   const holdAll = async (held: CutHold, roots: Object3D[]) => {
@@ -1323,7 +1320,8 @@ export function createPostStack(
       if (cut !== held) {
         return;
       }
-      await holdSwap(held, kind, roots);
+      const { step, done } = swapHold(held, kind);
+      await compileAll(present(roots), step, done);
     }
   };
   /** Lets a shown cut's swaps go that no style wanted now draws with. */
@@ -1392,9 +1390,13 @@ export function createPostStack(
    * them; another camera's are anchored from every drawable, as the
    * anchors key a pipeline (the buffers' strides and offsets too) — and
    * the swaps' (`papersWanted`), one drawable per build (the override's
-   * build is keyed by the source's material and layout).
+   * build is keyed by the source's material and layout), until `signal`.
    */
-  const compileBuilds = async (roots: Object3D[], only?: Camera) => {
+  const compileBuilds = async (
+    roots: Object3D[],
+    only?: Camera,
+    signal?: AbortSignal
+  ) => {
     const kinds = new Set([...papersWanted()].map(swapOf));
     // the representatives outlive one walk (every kind, every view): a
     // tile that leaves between two walks is heard too, not only during one
@@ -1415,7 +1417,8 @@ export function createPostStack(
           await compileAll(
             representatives,
             compileSwap(kind, view),
-            swapRecordsOf(view)[kind]
+            swapRecordsOf(view)[kind],
+            signal
           );
         }
       }
@@ -1462,6 +1465,22 @@ export function createPostStack(
           (pass) => pass !== null
         )
       : [];
+  let following: AbortController | null = null;
+  /** The swap of a style chosen in Modell, for the walk's camera standing
+   *  behind it: until the next style shows. */
+  const followWithWalk = async () => {
+    following?.abort();
+    following = null;
+    if (!style.paperScene || views.length === 1) {
+      return;
+    }
+    following = new AbortController();
+    try {
+      await compileBuilds([scene], camera, following.signal);
+    } catch {
+      // what is missing builds in the walk's first frame
+    }
+  };
   /** How many of `list` have not been through their step yet. */
   const freshIn = (list: Drawable[], done: WeakMap<Drawable, Compiling>) =>
     list.filter((d) => done.get(d)?.material !== d.material).length;
@@ -1496,9 +1515,20 @@ export function createPostStack(
     if (next.paperScene) {
       const list: Drawable[] = compileRepresentatives([scene]);
       const kind = swapOf(next.paperScene);
-      for (const view of views) {
+      // for the camera that draws now and the one the view is on its way to
+      // (the last one asked for); the walk's, left standing behind Modell,
+      // follows once the style shows (`followWithWalk`)
+      const now = active();
+      const wanted = views.at(-1);
+      for (const view of views.filter((v) => v === now || v === wanted)) {
         const step = compileSwap(kind, view);
         walks.push({ list, step, done: swapRecordsOf(view)[kind] });
+      }
+      if (cut) {
+        walks.push({
+          list: present([cut.group]),
+          ...swapHold(cut, next.paperScene),
+        });
       }
     }
     const total = walks.reduce(
@@ -1530,7 +1560,8 @@ export function createPostStack(
     } finally {
       unwatch();
     }
-    // an Ausschnitt's hold takes in what the style draws with as well
+    // an Ausschnitt's hold takes in the style's dressing as well, and a
+    // cut asked for meanwhile the swap
     if (cut && !signal.aborted) {
       await holdAll(cut, [cut.group]);
     }
@@ -1762,9 +1793,14 @@ export function createPostStack(
       applyStyleWeights();
     },
     applyLook: (look) => {
-      style = RENDER_STYLE_BY_ID[look.style];
+      const next = RENDER_STYLE_BY_ID[look.style];
+      const changed = next !== style;
+      style = next;
       pruneSwaps();
       applyStyleWeights();
+      if (changed) {
+        void followWithWalk();
+      }
     },
     setLoadVeil: loadVeil.set,
     startEffects: () => {

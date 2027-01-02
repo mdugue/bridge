@@ -2638,6 +2638,23 @@ test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
         await handle?.sync();
         return handle?.streamBusy() === false;
       });
+    // On SwiftShader a tile shows after its compile wait while its compile
+    // still waits for its turn, and then builds inside a frame: what a step
+    // builds there is counted once the boot's have all run.
+    const compilesRun = async () => {
+      await expect
+        .poll(
+          async () =>
+            await page.evaluate(async () => {
+              const info = await window.__poc?.handle?.getRenderInfo();
+              return info?.compilesQueued ?? -1;
+            }),
+          { timeout: slow(120_000) }
+        )
+        .toBe(0);
+      await waitForFrames(page, 2);
+    };
+    await compilesRun();
     for (const step of steps) {
       const built = await builtInFrames();
       const applied = await page.evaluate((values) => {
@@ -2667,19 +2684,8 @@ test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
     }
     // Night (scene-environment.ts): the lamps' halos and pools are drawn
     // by their shared materials after dark only, and compiled ahead by day
-    // all the same — a first night builds nothing inside a frame. On
-    // SwiftShader a tile shows after its compile wait while its compile
-    // still waits for its turn: the night is asked once they have all run.
-    await expect
-      .poll(
-        async () =>
-          await page.evaluate(async () => {
-            const info = await window.__poc?.handle?.getRenderInfo();
-            return info?.compilesQueued ?? -1;
-          }),
-        { timeout: slow(120_000) }
-      )
-      .toBe(0);
+    // all the same — a first night builds nothing inside a frame.
+    await compilesRun();
     const builtBefore = await page.evaluate(async () => {
       const handle = window.__poc?.handle;
       if (!handle) {
