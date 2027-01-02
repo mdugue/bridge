@@ -15,6 +15,10 @@ single building. A proposal names the bake step or runtime term, the rule
 that misfires, what in the data would tell the case apart, and how many
 places it would touch — not "make Hauptstraße 5 red".
 
+**First read [decided-rules.md](decided-rules.md)**: what the model does on
+purpose, each with its PR and reason. Without it a run reports last
+month's fix as this month's fault.
+
 ## Make the pairs
 
 ```bash
@@ -101,7 +105,11 @@ For each building both show, note what differs, by category:
 
 Ignore what the twin draws on purpose (stylised clay, windows without panes or mullions, no
 signage, no people or cars, the pastel light) and what the photo's season
-or time explains.
+or time explains, and what a row of [decided-rules.md](decided-rules.md)
+explains. A photo that contradicts a row is a **counterexample to that
+rule**: report it under the rule's name, with how many counterexamples
+the issue now holds, never as a new fault and never with a PR that
+reverses the rule. Reversing one is the maintainer's decision.
 
 ## Turn it into proposals
 
@@ -121,6 +129,30 @@ or time explains.
    container lacks the raw inputs (`data/_raw/`, the OSM extract, the
    Mapillary caches), and a bake on less rewrites committed outputs with
    less. Anything larger is an issue comment for the maintainer.
+
+## Before a rule changes
+
+A PR that changes a rule is checked at the twelve fixed places of
+[qa/street/](../../../qa/street/README.md), so that one rule's fix does not
+undo another's. Render them on the base and on the branch, each after its
+own `next build` (the server must be the build under test), in the
+container about 45 minutes a side:
+
+```bash
+mkdir -p shots && cp qa/street/street-*.json shots/
+# with the container's variables from "Make the pairs" in front:
+SHOTS_TAG=before bunx playwright test e2e/snapshot-shot.spec.ts --workers=1 -g "street-"
+SHOTS_TAG=after  bunx playwright test e2e/snapshot-shot.spec.ts --workers=1 -g "street-"
+```
+
+Compare the two plates of each place with its row in the README: every
+*Holds* still holds, and the *Open* the rule is meant for got better. Say
+both in the PR's body, place by place where something moved. One rule per
+PR, so a change can be traced to its rule. The PR also adds or rewrites
+the rule's row in `decided-rules.md`, moves what it settled from *Open* to
+*Holds*, and a change that needs a re-bake says that its "after" waits for
+the maintainer's bake. The places are not redrawn by the weekly run, and
+one is replaced only when the real place has changed.
 
 ## Report
 

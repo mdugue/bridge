@@ -46,7 +46,7 @@ building. A building that is wrong is a clue, not a task.
 ## What has changed so far
 
 Ten runs, from the end of October to the end of December 2026, compared
-38 pairs of photo and picture. Two changes to the model came of them:
+38 pairs of photo and picture. These changes to the model came of them:
 
 - **Facade colours from street photos.** The first runs kept finding
   walls in the wrong colour, because OpenStreetMap names a colour for only
@@ -94,9 +94,21 @@ These proposals come from the same runs and are not decided:
   found are left out.
 - **Light and shadow are not judged.** The pictures are drawn without a
   graphics card, and that is not accurate enough for it.
-- **Nothing yet compares old and new automatically.** Each changed rule
-  has a test of its own. A fixed set of places that every later change is
-  checked against does not exist.
+- **Old and new are compared by eye.** Each changed rule has a test of its
+  own, and twelve fixed places are drawn before and after a change (next
+  section). Whether they still fit is judged by looking, not measured.
+
+## How a fix stays fixed
+
+A later run knows nothing of an earlier one, so it could report a
+deliberate change as a fault. Three things are there to prevent that:
+
+- **A list of decided rules**, each with its reason, which every run reads
+  first.
+- **Counterexamples instead of new faults.** A photo that contradicts a
+  decided rule is counted against that rule. Only a human reverses it.
+- **Twelve fixed places in Dresden**, drawn before and after every change
+  to a rule. What was right there has to stay right.
 
 ## Where to go next
 
