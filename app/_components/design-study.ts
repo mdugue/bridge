@@ -553,6 +553,9 @@ export function createDesignStudy(deps: DesignStudyDeps): DesignStudy {
       deps.footprintsIn(around(ask.to.x, ask.to.y, 0));
     }
     await deps.footprintsSettled();
+    // (a stop that is already on its way is heard here: the slices' own
+    // pauses run ahead of the page's messages until the next frame)
+    await pause(0);
     const { cities, ready } = await tilesRound(at, reach, check);
     const subject = deps.subject() ?? first;
     const box = around(at.x, at.y, reach);

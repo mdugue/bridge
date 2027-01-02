@@ -2600,9 +2600,11 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
         const file = new File([new Uint8Array(bytes)], "ohne-lage.glb");
         await design.load([file], null, stead);
         const status = await design.status();
-        const measuring = design
-          .measure({ sun: { day: "2027-03-21", minutes: 720 }, to: null })
-          .then(() => "measured", String);
+        // (once to its end: with every tile here, nothing is left to wait
+        // for that would let a stop in)
+        const ask = { sun: { day: "2027-03-21", minutes: 720 }, to: null };
+        await design.measure(ask);
+        const measuring = design.measure(ask).then(() => "measured", String);
         await design.stopMeasuring();
         const ended = await measuring;
         await design.remove();
