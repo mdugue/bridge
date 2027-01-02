@@ -202,5 +202,7 @@ ohne Text ruhiger.
   eine Wahrheit ist, was ein Derivat, was der Browser tatsächlich bekommt.
 - [Bedienung](./using-the-viewer.md) — Steuerung und Einstellungsfeld,
   Beschriftung für Beschriftung.
+- [Wie Straßenfotos das Modell verbessern](./model-check.md) — die
+  wöchentliche Prüfung, was sie geändert hat und was offen ist.
 - [Glossar](./glossary.md) — die Abkürzungen.
 - Für Entwickler: [docs/README.md](../../README.md) (englisch).

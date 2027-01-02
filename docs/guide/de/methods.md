@@ -107,6 +107,9 @@ Infrarotkanal; das Grün aus den sichtbaren Farben stimmt mit dem echten
 Vegetationsindex nur mäßig überein (r ≈ 0,7), deshalb steht München in
 [Quellen nach Stadt](./sources-by-city.md) dort gelb.
 
+Einmal pro Woche wird das Bild außerdem mit Straßenfotos verglichen:
+[Wie Straßenfotos das Modell verbessern](./model-check.md).
+
 ## Alles im Überblick
 
 | Was gezeichnet wird | Woher | Wie |
