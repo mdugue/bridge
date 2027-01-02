@@ -161,7 +161,8 @@ import { compilesQueued } from "./compile-lanes";
 import { createDemolitions } from "./demolitions";
 import { createDesignLayer } from "./design-layer";
 import { createDesignSight } from "./design-sight-rays";
-import type { SightLine, SightPlace } from "@/lib/city/design-sight";
+import { createSightWatch } from "./design-sight-watch";
+import type { SightLine, SightPlace, SightView } from "@/lib/city/design-sight";
 import type { DesignLayer, DesignStatus } from "./design-layer";
 import { cutsGround, foldedThing, groundKeptUnderDesign } from "./design-site";
 import { graphOf, setGraph } from "./material-slots";
@@ -607,6 +608,9 @@ export interface CityWalkOptions {
   /** the stand-ins of the places the page named, where the settled view
    *  shows them (stand-in-watch.ts); `moving` once the camera moves */
   onStandIns?: (view: StandInView) => void;
+  /** the sight lines past the loaded designs while the page watches them
+   *  (`design.watchSight`), null: none */
+  onDesignSight?: (view: SightView | null) => void;
   /**
    * Modell's view for the HUD (the scale bar, the north arrow, the
    * projection cards, the minimap's footprint), throttled like the pose;
@@ -685,10 +689,17 @@ export type DesignControls = Pick<
   | "setReplaceExisting"
   | "setScale"
   | "status"
+  | "setFamily"
+  | "prepare"
+  | "show"
+  | "setShown"
 > & {
   /** where one stands: the walk or fly camera's eye, under Modell's too */
   standpoint: () => SitePoint;
   sightLines: (places: readonly SightPlace[], from?: SitePoint) => SightLine[];
+  /** the landmarks whose sight lines the scene keeps working out as the
+   *  view moves (`onDesignSight`), null: none (design-sight-watch.ts) */
+  watchSight: (places: readonly SightPlace[] | null) => void;
 };
 
 /** An HUD panel over the canvas, in NDC: [x0, y0, x1, y1]. */
@@ -3419,6 +3430,7 @@ async function bootApp(
       }
       hideReplaced();
       mapped = null;
+      sightWatch.restart();
       probe.refresh();
       postStack.sceneChanged();
       invalidateShadows();
@@ -3617,8 +3629,14 @@ async function bootApp(
     heightAt: siteHeightAt,
     cities: () => stream.cities,
     groundAlong: siteGround.along,
-    designMeshes: () => design?.meshes() ?? [],
+    designs: () => design?.designs() ?? [],
   });
+  const sightWatch = createSightWatch({
+    eye: () => cameraEye(),
+    study: designSight.study,
+    report: (view) => opts.onDesignSight?.(view),
+  });
+  streamHook.on(sightWatch.invalidate);
   // the first loaded building a sight line meets between two world points
   // (Y-up): of the tiles whose BVH is built only — a sight line never
   // builds one
@@ -3707,6 +3725,7 @@ async function bootApp(
           pickPending(false);
           // a stand-in that looked past this tile looks again
           standIns.invalidate();
+          sightWatch.invalidate();
         }
       });
   };
@@ -4369,7 +4388,9 @@ async function bootApp(
       }
       tickFocus(poseTick);
       if (poseTick) {
-        standIns.tick(viewMoving() || walkMovedNow);
+        const moving = viewMoving() || walkMovedNow;
+        standIns.tick(moving);
+        sightWatch.tick(moving);
       }
       // FPS at ~2 Hz on its own channel — must NOT churn the heavier stats
       // emit (a whole-scene walk; it also hands the HUD the footprints).
@@ -4869,7 +4890,14 @@ async function bootApp(
       setScale: (scale) => design?.setScale(scale),
       status: () => design?.status() ?? null,
       standpoint: cameraEye,
-      sightLines: (places, from = cameraEye()) => designSight(places, from),
+      sightLines: (places, from = cameraEye()) =>
+        designSight.lines(places, from),
+      watchSight: sightWatch.setPlaces,
+      setFamily: (names) => design?.setFamily(names),
+      prepare: async (files, kept) =>
+        (await design?.prepare(files, kept)) ?? null,
+      show: async (name) => (await design?.show(name)) ?? false,
+      setShown: (on) => design?.setShown(on),
     },
     // (an inquiry the HUD asks for marks the scene: draw it now)
     inquireAt: (ndc) => {

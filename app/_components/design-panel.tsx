@@ -30,10 +30,9 @@ import { cn } from "cn";
 import { settle } from "./scene-client";
 import type { CityWalkHandle } from "./scene-client";
 import type { DesignStatus } from "./design-layer";
-import { PanelNote, PanelSection } from "./panel-section";
+import { PanelFold, PanelNote, PanelSection } from "./panel-section";
 import { saveFile } from "./save-file";
 import { useSceneStatus } from "./scene-status";
-import { DesignInsight } from "./design-insight";
 import { clearVariants, loadPicked } from "./design-variants-store";
 import { errorMessage } from "./scene-protocol";
 
@@ -50,8 +49,12 @@ const SOURCE_TEXT: Record<PlacementSource, string> = {
   "file-plan": "Lage aus der Datei, aufs Gelände gesetzt (Höhen relativ).",
   "placement-file": "Lage aus der Lagedatei.",
   here: "Die Datei nennt keine Lage: vor dir abgesetzt.",
+  variant: "Die Datei nennt keine Lage: steht, wo die vorige Variante stand.",
   manual: "Von Hand platziert.",
 };
+
+/** What the folded placement holds. */
+const PLACE_HINT = "Koordinaten, Drehung, Maßstab";
 
 const MB = 1024 * 1024;
 
@@ -137,7 +140,9 @@ function savePlacement(text: string, design: string): void {
  * city on this device, where its coordinates put it or in front of the
  * player, then moved, turned, lifted, shown in white or its own colours,
  * with the buildings it replaces stepped aside. The placement can be kept
- * as a small file beside the design and loaded with it next time.
+ * as a small file beside the design and loaded with it next time. Several
+ * picked together are switched and compared in the bar over the picture
+ * (design-bar.tsx); this panel is the one's that is in the city.
  */
 export const DesignPanel = ({
   controls,
@@ -300,7 +305,6 @@ const DesignControlsView = ({
           </span>
         )}
       </div>
-      <DesignInsight controls={controls} status={status} />
       <p className="text-[11px] text-muted-foreground leading-snug">
         Fragst du <em>Frag die Stadt</em> aus der Karte eines Bauteils, gehen
         der Titel des Entwurfs, der Name des Bauteils, seine Maße und die Höhe
@@ -327,51 +331,55 @@ const DesignControlsView = ({
           Aufs Gelände
         </Button>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <NumberField
-          id={`${ids}-east`}
-          label="Ost"
-          onCommit={(east) => place({ east })}
-          step={0.5}
-          unit="m"
-          value={p.east}
-        />
-        <NumberField
-          id={`${ids}-north`}
-          label="Nord"
-          onCommit={(north) => place({ north })}
-          step={0.5}
-          unit="m"
-          value={p.north}
-        />
-        <NumberField
-          id={`${ids}-base`}
-          label="Höhe"
-          onCommit={(base) => place({ base })}
-          step={0.1}
-          unit="m NHN"
-          value={p.base}
-        />
-        <NumberField
-          id={`${ids}-rotation`}
-          label="Drehung"
-          onCommit={(rotation) => place({ rotation })}
-          step={1}
-          unit="°"
-          value={p.rotation}
-        />
+      <div className="-mx-4">
+        <PanelFold hint={PLACE_HINT} title="Lage genau">
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField
+              id={`${ids}-east`}
+              label="Ost"
+              onCommit={(east) => place({ east })}
+              step={0.5}
+              unit="m"
+              value={p.east}
+            />
+            <NumberField
+              id={`${ids}-north`}
+              label="Nord"
+              onCommit={(north) => place({ north })}
+              step={0.5}
+              unit="m"
+              value={p.north}
+            />
+            <NumberField
+              id={`${ids}-base`}
+              label="Höhe"
+              onCommit={(base) => place({ base })}
+              step={0.1}
+              unit="m NHN"
+              value={p.base}
+            />
+            <NumberField
+              id={`${ids}-rotation`}
+              label="Drehung"
+              onCommit={(rotation) => place({ rotation })}
+              step={1}
+              unit="°"
+              value={p.rotation}
+            />
+          </div>
+          <Slider
+            aria-label="Drehung"
+            max={180}
+            min={-180}
+            onValueChange={(rotation) => place({ rotation })}
+            step={1}
+            value={p.rotation}
+          />
+          {status.scalable && (
+            <ScaleControls controls={controls} ids={ids} status={status} />
+          )}
+        </PanelFold>
       </div>
-      <Slider
-        aria-label="Drehung"
-        max={180}
-        min={-180}
-        onValueChange={(rotation) => place({ rotation })}
-        step={1}
-        value={p.rotation}
-      />
-      {status.scalable && (
-        <ScaleControls controls={controls} ids={ids} status={status} />
-      )}
       <Field orientation="horizontal">
         <FieldLabel className="font-medium text-xs" htmlFor={`${ids}-replace`}>
           Bestand im Umriss ausblenden

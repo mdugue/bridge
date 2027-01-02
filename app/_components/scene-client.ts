@@ -876,6 +876,11 @@ function handleOf(
     status: designCall("status"),
     standpoint: designCall("standpoint"),
     sightLines: designCall("sightLines"),
+    watchSight: designCall("watchSight"),
+    setFamily: designCall("setFamily"),
+    prepare: designCall("prepare"),
+    show: designCall("show"),
+    setShown: designCall("setShown"),
   } as CityWalkHandle["design"];
   /** The page's part of an ending, once the scene's is done: the input
    *  first, then the channel, the worker and the canvas. */

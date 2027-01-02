@@ -8,11 +8,17 @@
  * the file. No THREE, no DOM.
  */
 
+/** One fact: a label and one line. */
+export interface DesignFact {
+  label: string;
+  value: string;
+}
+
 export interface DesignBrief {
   /** what the design calls itself, null where it names nothing */
   title: string | null;
-  /** its facts in the file's order, each a label and one line */
-  facts: { label: string; value: string }[];
+  /** its facts in the file's order */
+  facts: DesignFact[];
   /** the asset's copyright line */
   copyright: string | null;
 }

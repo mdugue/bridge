@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { variantGroups, variantMark } from "./design-variants";
+import {
+  factRows,
+  shortTitles,
+  variantGroups,
+  variantMark,
+} from "./design-variants";
 
 /** The groups by name, of files picked by name. */
 const groups = (...names: string[]) =>
@@ -32,5 +37,46 @@ describe("design variants", () => {
 
   test("marks", () => {
     expect([0, 1, 3].map(variantMark)).toEqual(["A", "B", "D"]);
+  });
+
+  test("titles lose what they share", () => {
+    expect(
+      shortTitles([
+        "Carolabrücke 3.0 – FHECOR · TSSB",
+        "Carolabrücke – GRASSL · gmp",
+      ])
+    ).toEqual(["FHECOR · TSSB", "GRASSL · gmp"]);
+    expect(
+      shortTitles(["Schule: Nord: Halle", "Schule: Nord: Hof – klein"])
+    ).toEqual(["Halle", "Hof – klein"]);
+    // nothing shared, nothing left without it, or one alone
+    expect(shortTitles(["Turm – hoch", "Riegel – lang"])).toEqual([
+      "Turm – hoch",
+      "Riegel – lang",
+    ]);
+    expect(shortTitles(["Halle", "Halle – West"])).toEqual([
+      "Halle",
+      "Halle – West",
+    ]);
+    expect(shortTitles(["Halle – West"])).toEqual(["Halle – West"]);
+  });
+
+  test("facts side by side, in the order they first come", () => {
+    expect(
+      factRows([
+        [
+          { label: "Breite", value: "32,5 m" },
+          { label: "Team", value: "A" },
+        ],
+        [
+          { label: "Team", value: "B" },
+          { label: "Höhe", value: "3 m" },
+        ],
+      ])
+    ).toEqual([
+      { label: "Breite", values: ["32,5 m", null] },
+      { label: "Team", values: ["A", "B"] },
+      { label: "Höhe", values: [null, "3 m"] },
+    ]);
   });
 });

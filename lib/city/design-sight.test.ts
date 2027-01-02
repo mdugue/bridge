@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
-  sightChange,
+  joinSight,
+  seenFrom,
   sightLines,
+  sightStudies,
+  sightSummary,
   sightTargets,
-  sightToday,
+  sightWord,
 } from "./design-sight";
 import type { SitePoint } from "./ask-view";
 
@@ -50,10 +53,6 @@ describe("sight lines", () => {
       (line.withDesign ?? 0) - (line.today ?? 0),
       -1
     );
-    expect(sightToday(line)).toMatch(/^heute ab 4\d m über dem Fuß zu sehen$/u);
-    expect(sightChange(line)).toMatch(
-      /^mit dem Entwurf \d+ m weniger zu sehen, ab \d+ m$/u
-    );
   });
 
   test("a design below what hides it today changes nothing", () => {
@@ -63,7 +62,6 @@ describe("sight lines", () => {
       design: wallAt(600, 112),
     });
     expect(line.withDesign).toBe(line.today);
-    expect(sightChange(line)).toBe("mit dem Entwurf unverändert");
   });
 
   test("hidden today, hidden by the design, out of reach, too near", () => {
@@ -72,14 +70,11 @@ describe("sight lines", () => {
       city: () => true,
     })[0];
     expect(hidden.today).toBeNull();
-    expect(sightToday(hidden)).toBe("heute verdeckt");
-    expect(sightChange(hidden)).toBe("");
     const covered = sightLines(eye, [tower], {
       ...free,
       design: () => true,
     })[0];
-    expect(sightToday(covered)).toBe("heute vom Fuß an zu sehen");
-    expect(sightChange(covered)).toBe("mit dem Entwurf ganz verdeckt");
+    expect(covered).toMatchObject({ today: 0, withDesign: null });
     const far = { ...tower, name: "Fern", x: 9000 };
     const near = { ...tower, name: "Nah", x: 30 };
     expect(sightLines(eye, [far, near], free)).toEqual([]);
@@ -109,6 +104,97 @@ describe("sight lines", () => {
     }));
     const names = sightLines(eye, targets, free).map((l) => l.name);
     expect(names).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((k) => `T${k}`));
+  });
+});
+
+/** Runs the work to its end, counting its rests. */
+const finish = (run: ReturnType<typeof sightStudies>) => {
+  let rests = 0;
+  let step = run.next();
+  while (!step.done) {
+    rests += 1;
+    step = run.next();
+  }
+  return { rests, studies: step.value };
+};
+
+/** A landmark past one design each. */
+const study = (
+  name: string,
+  today: number | null,
+  ...designs: [from: number | null, lost: number][]
+) => ({
+  name,
+  distance: 500,
+  today,
+  designs: designs.map(([from, lost]) => ({ from, lost })),
+});
+
+describe("sight studies", () => {
+  test("several designs at once say what each alone says", () => {
+    const city = wallAt(500, 130);
+    const walls = [wallAt(250, 125), wallAt(600, 112), () => true];
+    const { rests, studies } = finish(
+      sightStudies(eye, [tower], { city, ground: clear, designs: walls })
+    );
+    expect(studies).toHaveLength(1);
+    for (const [k, design] of walls.entries()) {
+      const [alone] = sightLines(eye, [tower], { ...free, city, design });
+      expect(studies[0].today).toBe(alone.today);
+      expect(studies[0].designs[k]).toEqual({
+        from: alone.withDesign,
+        lost: alone.lost,
+      });
+    }
+    // it can rest before every sample
+    expect(rests).toBe(61);
+  });
+
+  test("what a design does to a landmark, in a word", () => {
+    expect([seenFrom(null), seenFrom(0), seenFrom(46.6)]).toEqual([
+      "verdeckt",
+      "frei",
+      "ab 47 m",
+    ]);
+    const seen = study("A", 0, [0, 0.2], [47, 8.4], [0, 3], [null, 50]);
+    expect([0, 1, 2, 3].map((k) => sightWord(seen, k))).toEqual([
+      { loses: false, word: "wie heute", rest: "" },
+      { loses: true, word: "8 m verdeckt", rest: "ab 47 m" },
+      // (something in its middle)
+      { loses: true, word: "3 m verdeckt", rest: "" },
+      { loses: true, word: "ganz verdeckt", rest: "" },
+    ]);
+    expect([sightWord(seen, -1), sightWord(seen, 4)]).toEqual([null, null]);
+  });
+
+  test("the landmark a design takes the most of", () => {
+    const studies = [
+      study("A", 0, [3, 3], [0, 0]),
+      study("B", 0, [8, 8.4], [0, 0.3]),
+      study("C", null, [null, 0], [null, 0]),
+    ];
+    expect([0, 1, 2, -1].map((k) => sightSummary(studies, k))).toEqual([
+      "B: 8 m verdeckt",
+      "verdeckt kein Wahrzeichen",
+      "",
+      "",
+    ]);
+    expect(sightSummary([studies[2]], 0)).toBe("kein Wahrzeichen zu sehen");
+  });
+
+  test("leafing through designs from one standpoint fills the comparison", () => {
+    const a = { eye, names: ["a"], studies: [study("T", 0, [4, 4])] };
+    const b = { eye, names: ["b"], studies: [study("T", 0, [9, 9])] };
+    const both = joinSight(a, b);
+    expect(both.names).toEqual(["b", "a"]);
+    expect(both.studies).toEqual([study("T", 0, [9, 9], [4, 4])]);
+    // the newer word on a design counts
+    expect(joinSight(both, a).studies).toEqual([study("T", 0, [4, 4], [9, 9])]);
+    // a step further on, or another landmark in reach: nothing is known
+    const moved = { ...b, eye: { ...eye, x: 2 } };
+    expect(joinSight(a, moved)).toBe(moved);
+    const more = { ...b, studies: [...b.studies, study("U", 0, [0, 0])] };
+    expect(joinSight(a, more)).toBe(more);
   });
 });
 

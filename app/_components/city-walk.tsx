@@ -124,6 +124,14 @@ const LocateOffsiteDialog = dynamic(
  * by it.)
  */
 const AskCity = dynamic(async () => await import("./ask-city"), { ssr: false });
+// the loaded designs' bar: its chunk comes with the first design
+const DesignBar = dynamic(
+  async () => {
+    const { DesignBar: Bar } = await import("./design-bar");
+    return Bar;
+  },
+  { ssr: false }
+);
 // the Stadtansicht (city-view-host.tsx): its chunk comes with the bridge,
 // once the chat opens or the browser offers WebMCP
 const CityViewHost = dynamic(
@@ -413,6 +421,36 @@ const ShellLoadScreen = (props: {
   );
 };
 
+/**
+ * The loaded designs' bar (design-bar.tsx), from the first design on: the
+ * cards' column and the panel leave it its room at the top.
+ */
+const DesignBarHost = ({
+  onTab,
+  walking,
+  ...props
+}: {
+  coarse: boolean;
+  handleRef: RefObject<CityWalkHandle | null>;
+  onTab: (tab: SceneTabId) => void;
+  walking: boolean;
+}) => {
+  const { isMobile, open, setOpen } = useSidebar();
+  const loaded = useSceneStatus("design") !== null;
+  const asked = useSceneStatus("inquiry") !== null;
+  // (a phone's panel covers the picture, and its bar)
+  return loaded && !(isMobile && open) ? (
+    <DesignBar
+      {...props}
+      beside={!props.coarse && (walking || asked)}
+      onSettings={() => {
+        onTab("mehr");
+        setOpen(true);
+      }}
+    />
+  ) : null;
+};
+
 /** The loading screen at pill size, once the scene is up (stream-pill.tsx). */
 const ScenePill = () => {
   const { fractions, skipped } = useSceneStatus("progress");
@@ -428,7 +466,7 @@ const StreamErrorLine = () => {
   return message ? (
     <output
       aria-live="polite"
-      className="pointer-events-none absolute top-15 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-destructive/90 px-3 py-1 text-[11px] text-white dark:text-background"
+      className="pointer-events-none absolute top-15 left-1/2 z-20 peer-data-designs/designs:top-29 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-destructive/90 px-3 py-1 text-[11px] text-white dark:text-background"
     >
       {message}
     </output>
@@ -1326,6 +1364,15 @@ const CityWalk = ({ budget, manifestError, tilesetUrl }: Props) => {
                 stops={walking?.walk.stops}
               />
               <CentreMark shown={immersive || aimingCentre} />
+
+              {/* (before the pill and the lines under it: they stand clear
+                of it, `peer/designs`) */}
+              <DesignBarHost
+                coarse={coarse}
+                handleRef={handleRef}
+                onTab={setTab}
+                walking={walking !== null}
+              />
 
               {/* The loading screen, at pill size. It retires itself once the
                 last layer has landed and it has been readable for a moment. */}

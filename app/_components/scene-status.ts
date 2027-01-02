@@ -35,6 +35,8 @@ import type { TrafficHourStatus } from "@/lib/city/traffic-hours";
 import { layerErrorText } from "./boot-error";
 import type { ZoomThreshold } from "./camera-zoom";
 import type { CityWalkOptions, CityWalkStats, SiteInfo } from "./create-app";
+import { joinSight } from "@/lib/city/design-sight";
+import type { SightView } from "@/lib/city/design-sight";
 import type { DesignStatus } from "./design-layer";
 import type { ModelHud, ViewMode } from "./model-rig";
 import { updatePocDebug } from "./poc-debug";
@@ -99,6 +101,9 @@ export interface SceneStatusSlices {
   pose: PlayerPose | null;
   /** the loaded design (ADR 0054), for the *Entwurf* panel */
   design: DesignStatus | null;
+  /** the landmarks past the loaded designs from where the camera is, while
+   *  the designs' bar shows them */
+  designSight: SightView | null;
   /** the stand-ins over the canvas (ADR 0065), as the scene last placed
    *  them */
   standIns: StandInView;
@@ -129,6 +134,7 @@ const INITIAL: SceneStatusSlices = {
   trafficHour: null,
   pose: null,
   design: null,
+  designSight: null,
   standIns: { moving: false, points: [] },
   canGoBack: false,
   threshold: null,
@@ -164,6 +170,7 @@ export function createSceneStatus(
       tramStatus: dataEqual,
       trafficHour: dataEqual,
       design: dataEqual,
+      designSight: dataEqual,
     },
     schedule,
   });
@@ -188,6 +195,7 @@ export type SceneReports = Required<
     | "onBikeCounts"
     | "onBusy"
     | "onDesign"
+    | "onDesignSight"
     | "onStandIns"
     | "onError"
     | "onErrorCleared"
@@ -302,6 +310,9 @@ export function sceneReports(
     }),
     onPose: on((pose) => {
       status.set("pose", pose);
+    }),
+    onDesignSight: on((view) => {
+      status.update("designSight", (known) => view && joinSight(known, view));
     }),
     onDesign: on((design) => {
       status.set("design", design);

@@ -287,12 +287,17 @@ const MinimapCard = ({
   );
 };
 
+/** The design bar's keys (design-bar.tsx), while a design is loaded. */
+const DESIGN_KEYS = { key: ", / .", action: "voriger / nächster Entwurf" };
+
 /** How you move, in full: the bar over the scene shows the first few. */
 const ControlTable = ({ coarse }: { coarse: boolean }) => {
   const mode = useSceneStatus("mode");
+  const design = useSceneStatus("design") !== null;
+  const hints = hintsFor(coarse, mode);
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 text-xs">
-      {hintsFor(coarse, mode).map((hint) => (
+      {(design && !coarse ? [...hints, DESIGN_KEYS] : hints).map((hint) => (
         <Fragment key={hint.key}>
           <span className="justify-self-start">
             <PanelKey>{hint.key}</PanelKey>

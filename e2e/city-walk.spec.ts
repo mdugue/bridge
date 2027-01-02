@@ -508,6 +508,13 @@ async function dragAcrossCanvas(
   );
 }
 
+/** A file as the visitor picks it. */
+const pickedFile = (name: string, bytes: Uint8Array) => ({
+  name,
+  mimeType: "",
+  buffer: Buffer.from(bytes),
+});
+
 /**
  * Opens the menu if it is closed. It boots closed by design — the first
  * frame is meant to be unobstructed (ADR 0071) — so every spec that reads a
@@ -2508,6 +2515,92 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     await page.evaluate(async () => {
       await window.__poc?.handle?.design.remove();
     });
+    expectNoErrors(errors);
+  });
+
+  test("designs picked together are a press apart, and their sight lines keep up with the camera", async () => {
+    const church = await page.evaluate(async () => {
+      const r = await fetch("/api/wissen?site=dresden&was=wahrzeichen");
+      const places = (await r.json()) as WissenPlace[];
+      return places.find((p) => p.name === "Frauenkirche");
+    });
+    if (!church) {
+      throw new Error("no Frauenkirche");
+    }
+    /** in the air over EPSG (x, y) */
+    const stand = async (x: number, y: number) => {
+      await page.evaluate(
+        ([e, n]) => {
+          const handle = window.__poc?.handle;
+          const now = handle?.getCameraState();
+          if (now) {
+            const pos = {
+              x: now.pos.x + e - now.epsg.x,
+              y: 148,
+              z: now.pos.z - n + now.epsg.y,
+            };
+            handle?.applyCameraState({ ...now, mode: "fly", pos });
+          }
+        },
+        [x, y] as const
+      );
+    };
+    const status = async () =>
+      await page.evaluate(
+        async () => (await window.__poc?.handle?.design.status()) ?? null
+      );
+    const eye = [church.x + 500, church.y + 300] as const;
+    await stand(...eye);
+    // a low block aside, a tower between here and the Frauenkirche, and one
+    // whose file names no place
+    const low = await designBlockGlb([412_300, 112, -5_657_420], {
+      scene: "Ufer: Riegel",
+    });
+    const tower = await designBlockGlb(
+      [(eye[0] + church.x) / 2, 60, -(eye[1] + church.y) / 2],
+      { height: 400, scene: "Ufer: Turm" }
+    );
+    await openMenu(page);
+    await page.getByRole("tab", { name: "Mehr" }).click();
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([
+        pickedFile("riegel.glb", low),
+        pickedFile("turm.glb", tower),
+        pickedFile("frei.glb", await designBlockGlb([0, 0, 0])),
+      ]);
+    const bar = page.getByTestId("design-bar");
+    await expect(bar.getByRole("radio")).toHaveCount(4);
+    // the others are read while the first is looked at
+    await expect(bar.getByRole("radio", { name: "B: Ufer: Turm" })).toBeVisible(
+      { timeout: 30_000 }
+    );
+    await bar.getByRole("button", { name: "Vergleichen" }).click();
+    const row = bar.getByRole("row", { name: /Frauenkirche/u });
+    await expect(row.getByRole("cell").nth(1)).toHaveText("ganz verdeckt", {
+      timeout: 30_000,
+    });
+    await expect(row.getByRole("cell").nth(0)).toHaveText("wie heute");
+    expect(await status()).toMatchObject({ name: "riegel.glb", shown: true });
+    await bar.getByRole("button", { name: "Turm" }).click();
+    await expect.poll(status).toMatchObject({ name: "turm.glb", shown: true });
+    // by key to the next, which stands where this one stood, and on to today
+    await page.keyboard.press(".");
+    await expect.poll(status).toMatchObject({
+      name: "frei.glb",
+      source: "variant",
+    });
+    const free = await status();
+    expect(free?.placement.north).toBeCloseTo((eye[1] + church.y) / 2, 0);
+    await page.keyboard.press(".");
+    await expect.poll(status).toMatchObject({ shown: false });
+    await expect(bar.getByRole("radio", { name: "Heute" })).toBeChecked();
+    // a walk aside: the tower no longer hides it
+    await stand(eye[0] - 300, eye[1] + 300);
+    await expect(row).toContainText("mit allen wie heute", { timeout: 30_000 });
+    await page.getByRole("button", { name: "Entfernen" }).click();
+    await expect(bar).toBeHidden();
+    await closeMenu(page);
     expectNoErrors(errors);
   });
 
