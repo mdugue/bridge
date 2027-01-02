@@ -68,6 +68,9 @@ import { showAnswer } from "./ask-shown";
 import { operateAnswer, parseSurfaces, surfaceText } from "./ask-surface";
 import type { Surface } from "./ask-surface";
 import { verifyAskToken } from "./ask-token";
+import { trafficIn, trafficSources } from "./ask-traffic";
+import { cityStamp, instantAt, wallClock } from "./city-clock";
+import { timeProblem } from "./scene-clock";
 import {
   BROWSER_TOOLS,
   countTool,
@@ -86,13 +89,15 @@ import {
   showTool,
   sourcesTool,
   suggestTool,
+  trafficTool,
 } from "./ask-tools";
 
 /** The site as the tools read it. */
 type ToolSite = Pick<AskPromptSite, "holds" | "layers">;
 
-/** Where a count or a ranking looks: the whole model, the point asked,
- *  or round the visitor — a string where that is not known yet. */
+/** Where a count, a ranking or the traffic looks: the whole model, the
+ *  point asked, or round the visitor — a string where that is not known
+ *  yet. */
 function countArea(
   ask: { ganze_stadt?: boolean; radius?: number; x?: number; y?: number },
   visitor: AskVisitor | null
@@ -145,11 +150,49 @@ function countingTools(k: Knowledge, visitor: AskVisitor | null) {
   ];
 }
 
+const filled = (text?: string) => (text?.trim() ? text : undefined);
+
+/** `verkehr`, at the scene's time or the one asked; the real time while
+ *  the scene has not said its own. */
+function trafficNow(k: Knowledge, visitor: AskVisitor | null, today: Date) {
+  return trafficTool.server((ask) => {
+    // a model may fill what it does not mean with ""
+    const datum = filled(ask.datum);
+    const uhrzeit = filled(ask.uhrzeit);
+    const name = filled(ask.name);
+    const problem = datum || uhrzeit ? timeProblem({ datum, uhrzeit }) : null;
+    if (problem) {
+      return { fehler: problem };
+    }
+    const [day, time] =
+      visitor?.uhr && wallClock(visitor.uhr) ? visitor.uhr.split("T") : [];
+    const then = instantAt(today, {
+      datum: datum ?? day,
+      uhrzeit: uhrzeit ?? time,
+    });
+    // a name finds its street or line from anywhere: it needs no middle
+    const found = countArea(ask, visitor);
+    const area = typeof found === "string" && name ? null : found;
+    if (typeof area === "string") {
+      return { fehler: area };
+    }
+    return trafficIn(k, {
+      kind: ask.was,
+      area,
+      at: wallClock(cityStamp(then)) ?? then,
+      count: ask.anzahl ?? RANK_SHOWN,
+      name,
+      today,
+    });
+  });
+}
+
 /** The Stadtwissen tools, bound to one site's knowledge and
  *  the visitor's pose (null while the scene loads). */
 export function knowledgeTools(
   k: Knowledge,
-  visitor: AskVisitor | null = null
+  visitor: AskVisitor | null = null,
+  today: Date = new Date()
 ) {
   return [
     searchTool.server(({ anfrage }) => {
@@ -179,7 +222,13 @@ export function knowledgeTools(
     }),
     factsTool.server(({ id }) => factsOf(k, id) ?? { fehler: "unbekannte id" }),
     ...countingTools(k, visitor),
-    sourcesTool.server(() => ({ quellen: sourcesOf(k) })),
+    trafficNow(k, visitor, today),
+    sourcesTool.server(() => ({
+      quellen: [
+        ...sourcesOf(k),
+        ...(k.traffic ? trafficSources(k.traffic) : []),
+      ],
+    })),
     // the chips are the card's: the server only takes them in
     suggestTool.server(() => ({
       ok: true,
@@ -611,7 +660,7 @@ export function runAsk(run: AskRun) {
     ...(run.parentRunId ? { parentRunId: run.parentRunId } : {}),
     systemPrompts: [askSystemPrompt(run.site, run.today, run.voice)],
     tools: [
-      ...knowledgeTools(run.knowledge, run.visitor ?? null),
+      ...knowledgeTools(run.knowledge, run.visitor ?? null, run.today),
       ...shownTools(
         run.site,
         run.visitor ?? null,

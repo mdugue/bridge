@@ -1,7 +1,7 @@
 /**
  * *Frag die Stadt*'s tools (ADR 0056, 0064), defined once for both sides.
  * The server answers the Stadtwissen ones (`suche_stadt`, `in_der_naehe`,
- * `fakten`, `zaehle`, `rangfolge`, `miss`, `quellen`) and takes in the
+ * `fakten`, `zaehle`, `rangfolge`, `miss`, `verkehr`, `quellen`) and takes in the
  * follow-up questions (`vorschlaege`, the card's chips). The ones that
  * change the view (`SHOWN_TOOLS`: `zeige`, and `bediene`, which works the
  * page's controls through the agent bridge as a visitor's finger would)
@@ -77,8 +77,8 @@ export const factsTool = toolDefinition({
   }),
 });
 
-/** Where a count or a ranking looks (the shared part of their input). */
-const countArea = {
+/** Where a tool looks: round a point, or in the whole model. */
+const lookArea = {
   x: coordinate
     .optional()
     .describe("Rechtswert der Mitte (m); ohne x und y: um den Besucher"),
@@ -93,6 +93,11 @@ const countArea = {
     .boolean()
     .optional()
     .describe("true: im ganzen Stadtmodell statt im Umkreis"),
+};
+
+/** Where a count or a ranking looks, and for what. */
+const countArea = {
+  ...lookArea,
   filter: z
     .string()
     .min(2)
@@ -164,6 +169,49 @@ export const rankTool = toolDefinition({
       .boolean()
       .optional()
       .describe("true: das andere Ende (die niedrigsten, jüngsten, kürzesten)"),
+  }),
+});
+
+/** What `verkehr` answers about, with the card's word for each. */
+export const TRAFFIC_LABELS = {
+  kfz: "den Kfz-Verkehr",
+  strassenbahn: "die Straßenbahnen",
+} as const;
+export type TrafficKind = keyof typeof TRAFFIC_LABELS;
+export const TRAFFIC_KINDS = Object.keys(TRAFFIC_LABELS) as [
+  TrafficKind,
+  ...TrafficKind[],
+];
+/** Where `verkehr` looks when the model names no radius (m): a counted
+ *  street or a stop is seldom nearer. */
+export const TRAFFIC_RADIUS = 500;
+
+export const trafficTool = toolDefinition({
+  name: "verkehr",
+  description:
+    "Der Verkehr in Zahlen. kfz: die am stärksten befahrenen Straßen mit gezählten Fahrzeugen am Tag, Zähljahr und Zählweise, dazu eine Schätzung für die Stunde der Szenenzeit. strassenbahn: welche Bahnen nach Fahrplan gerade wo fahren (Linie, Ziel, nächster Halt, Abstand) und die nächsten Abfahrten der nächsten Haltestellen. Ohne x und y um den Besucher, ohne uhrzeit und datum zur Szenenzeit. Für „Welche Straße ist am stärksten befahren?“, „Wie viel Verkehr ist auf …?“, „Wo fährt gerade eine Straßenbahn?“, „Wann kommt die nächste Bahn?“. Radverkehr kennt es nicht.",
+  inputSchema: z.object({
+    was: z.enum(TRAFFIC_KINDS),
+    ...lookArea,
+    radius: lookArea.radius.default(TRAFFIC_RADIUS),
+    name: z
+      .string()
+      .max(60)
+      .optional()
+      .describe(
+        "nur diese Straße, Linie („11“) oder Haltestelle („Postplatz“), auch außerhalb des Umkreises"
+      ),
+    uhrzeit: z
+      .string()
+      .max(5)
+      .optional()
+      .describe("HH:MM statt der Szenenzeit"),
+    datum: z
+      .string()
+      .max(10)
+      .optional()
+      .describe("JJJJ-MM-TT statt des Datums der Szene"),
+    anzahl: z.number().int().min(1).max(RANK_MAX).default(RANK_SHOWN),
   }),
 });
 

@@ -11,6 +11,7 @@ import {
   qaPlaces,
   qaVisitor,
 } from "./ask-qa";
+import type { QaLayers } from "./ask-qa";
 import { runAsk } from "./ask-run";
 import type {
   StadtwissenIndex,
@@ -163,8 +164,17 @@ test("an answer is recorded with its text, calls, turns and timings", async () =
   expect(a.totalMs).toBe(ms);
   const message = judgeMessage(
     qaCases(K, SITE, qaPlaces(K, 1), new Date(2026, 10, 1))[0],
-    a
+    a,
+    [
+      {
+        key: "trafficLayer",
+        label: "Kfz-Verkehr",
+        description: "gläserne Ströme",
+      },
+    ] as unknown as QaLayers
   );
+  expect(message).toContain("Kfz-Verkehr: gläserne Ströme");
+  expect(message).toContain("Film noir");
   expect(message).toContain("suche_stadt");
   expect(message).toContain("laut Wikidata");
 });
@@ -174,6 +184,9 @@ test("the verdict's shape holds the judge to its scale", () => {
     ort_passt: 2,
     daten_reichen: 1,
     antwort: 0,
+    direkt: true,
+    knapp: true,
+    erfunden_stelle: "",
     erfunden: false,
     urteil: "ersetzen",
     vorschlag: "Wie hoch ist die Frauenkirche?",
