@@ -97,12 +97,15 @@ import {
 import type { LandmarkFactsExtras } from "../lib/city/landmark-facts";
 import { LANDMARK_FACTS_FILE_SPEC } from "../lib/city/landmark-facts-file";
 import { MURALS_FILE_SPEC } from "../lib/city/murals-file";
+import { TRAM_STOPS_FILE_SPEC } from "../lib/city/tram-stops-file";
 import { TRAMS_FILE } from "../lib/city/tram-timetable-file";
 import { HORIZON_LEGEND_FILE } from "../lib/city/horizon-legend-file";
 import { parseBakeFile } from "../lib/city/bake-file";
 import type { BakeFile } from "../lib/city/bake-file";
 import {
+  TRAM_STOPS_FILE,
   TRAM_TIMETABLE_FILE,
+  tramStopsSource,
   tramTimetableSource,
 } from "../lib/city/tram-timetable";
 import {
@@ -233,6 +236,12 @@ const landmarkFacts = existsSync(factsSource)
 const trams = existsSync(tramSource)
   ? publishParsed(TRAM_TIMETABLE_FILE, tramSource, TRAMS_FILE)
   : undefined;
+// its stops' names, for the chat's server alone: no manifest member names
+// them to the viewer
+const stopsSource = at(tramStopsSource(siteDataDir(SITE)));
+if (trams && existsSync(stopsSource)) {
+  publishParsed(TRAM_STOPS_FILE, stopsSource, TRAM_STOPS_FILE_SPEC);
+}
 // The murals on their walls, site-wide (pipeline/bake/murals.py): optional,
 // each drawing's pen lines and wash under their own published names, the
 // file naming them so.

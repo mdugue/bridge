@@ -12,10 +12,14 @@
  *                                          point, or in the whole model
  *   rang <was> <nach> [x y r] [-- filter]  the first places by hoehe, alter
  *                                          or laenge
+ *   verkehr <kfz|strassenbahn> [x y r] [YYYY-MM-DDTHH:MM] [-- name]
+ *                                          the busiest counted streets, or
+ *                                          the trams by timetable
  *   miss <name> <name>                     distance and heights between two
  *                                          places the twin knows
  *
- * The last three answer as Frag die Stadt's tools do (lib/city/ask-measure.ts).
+ * The last four answer as Frag die Stadt's tools do (lib/city/ask-measure.ts,
+ * lib/city/ask-traffic.ts).
  */
 import {
   countIn,
@@ -28,8 +32,12 @@ import {
   COUNT_KINDS,
   COUNT_RADIUS,
   RANK_MEASURES,
+  RANK_SHOWN,
+  TRAFFIC_KINDS,
 } from "../lib/city/ask-tools";
 import type { CountKind, RankMeasure } from "../lib/city/ask-tools";
+import { trafficIn } from "../lib/city/ask-traffic";
+import { cityStamp, wallClock } from "../lib/city/city-clock";
 import {
   matchesQuery,
   nearby,
@@ -46,7 +54,7 @@ import { siteFromArgs } from "../sites";
 import { loadStadtwissen } from "./stadtwissen-files";
 
 const { site, rest } = siteFromArgs(process.argv.slice(2));
-const { index, tiles } = loadStadtwissen(site.id);
+const { index, tiles, traffic } = loadStadtwissen(site.id);
 const buildings = (): WissenBuilding[] => tiles().flatMap((t) => t.buildings);
 const monuments = (): WissenMonument[] => tiles().flatMap((t) => t.monuments);
 const monument = (m: WissenMonument & { d?: number }) =>
@@ -140,6 +148,32 @@ switch (command) {
     );
     break;
   }
+  case "verkehr": {
+    // verkehr <kfz|strassenbahn> [x y r] [YYYY-MM-DDTHH:MM] [-- name]
+    const [was, ...more] = args;
+    const kind = TRAFFIC_KINDS.find((k) => k === was);
+    if (!kind) {
+      throw new Error(`was: ${TRAFFIC_KINDS.join(" | ")}`);
+    }
+    const cut = more.indexOf("--");
+    const stamp = more.slice(0, cut === -1 ? undefined : cut).find(wallClock);
+    const { area, filter } = countArgs(more.filter((w) => w !== stamp));
+    const today = new Date();
+    json(
+      trafficIn(
+        { ...knowledge(), traffic: traffic() },
+        {
+          kind,
+          area,
+          at: wallClock(stamp ?? cityStamp(today)) ?? today,
+          count: RANK_SHOWN,
+          name: filter,
+          today,
+        }
+      )
+    );
+    break;
+  }
   case "miss": {
     const [from, to] = args;
     json(measure(knowledge(), { name: from }, { name: to ?? "" }, null));
@@ -203,7 +237,7 @@ switch (command) {
   }
   default: {
     out(
-      "such <Wörter> | nah <x> <y> [Radius] | wahrzeichen [Wörter] | quellen | zaehle <was> [x y r] [-- Filter] | rang <was> <nach> [x y r] [-- Filter] | miss <Name> <Name>"
+      "such <Wörter> | nah <x> <y> [Radius] | wahrzeichen [Wörter] | quellen | zaehle <was> [x y r] [-- Filter] | rang <was> <nach> [x y r] [-- Filter] | verkehr <kfz|strassenbahn> [x y r] [JJJJ-MM-TTThh:mm] [-- Name] | miss <Name> <Name>"
     );
   }
 }

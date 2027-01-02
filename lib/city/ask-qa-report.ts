@@ -19,6 +19,15 @@ export interface QaResult {
 
 type Verdict = QaVerdict["urteil"];
 
+/** What the verdict holds against an answer, after its scores. */
+function verdictNotes(v: QaVerdict): string {
+  return [
+    v.direkt ? "" : ", nicht direkt",
+    v.knapp ? "" : ", nicht knapp",
+    v.erfunden ? `, erfunden: „${v.erfunden_stelle}“` : "",
+  ].join("");
+}
+
 /** A question template's verdict over its places and models. */
 export interface QaQuestionSum {
   template: string;
@@ -204,7 +213,7 @@ export function qaReport(
       "",
       ...(r.answer.error ? [`Fehler: ${r.answer.error}`, ""] : []),
       v
-        ? `Urteil: **${v.urteil}** (Ort ${v.ort_passt}, Daten ${v.daten_reichen}, Antwort ${v.antwort}${v.erfunden ? ", erfunden" : ""}) — ${v.begruendung}${v.vorschlag ? ` Vorschlag: „${v.vorschlag}“` : ""}`
+        ? `Urteil: **${v.urteil}** (Ort ${v.ort_passt}, Daten ${v.daten_reichen}, Antwort ${v.antwort}${verdictNotes(v)}) — ${v.begruendung}${v.vorschlag ? ` Vorschlag: „${v.vorschlag}“` : ""}`
         : "Urteil: (die Bewertung schlug fehl)",
       ""
     );

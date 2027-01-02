@@ -7,6 +7,7 @@
  */
 import { ASK_LIMITS } from "./ask-city";
 import { SHOW_RADIUS } from "./ask-tools";
+import type { TrafficKnowledge } from "./ask-traffic";
 import * as PMath from "./portable-math";
 import {
   matchesQuery,
@@ -60,6 +61,9 @@ export interface Knowledge {
   landmarkRadius: ReadonlyMap<string, number>;
   monuments: readonly WissenMonument[];
   sources: StadtwissenIndex["sources"];
+  /** the counted motor traffic and the trams' timetable, set by the
+   *  chat's loader where the build published them (ask-traffic.ts) */
+  traffic?: TrafficKnowledge;
 }
 
 export function knowledgeOf(
