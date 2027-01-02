@@ -118,7 +118,15 @@ export function claimsOf(sentence: string): Claim[] {
 
 /** The keys whose strings are names the data knows; under `aussagen`
  *  (Wikidata's statements) every value is one, "; " between several. */
-const NAME_KEYS = new Set(["name", "adresse", "teil_von", "label"]);
+const NAME_KEYS = new Set([
+  "name",
+  "adresse",
+  "teil_von",
+  "label",
+  "ziel",
+  "naechster_halt",
+  "haelt_an",
+]);
 
 /** Keys whose values are no fact about the city: ids, links, positions
  *  in the scene's metres, a distance from the visitor, the view, the
@@ -134,6 +142,7 @@ const NOT_FACTS = new Set([
   "abstand",
   "umkreis_m",
   "zeit",
+  "uhr",
   "platz",
   "blick_grad",
   "neigung_grad",

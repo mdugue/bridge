@@ -114,7 +114,7 @@ def test_no_track_near_a_platform_no_leg():
 def test_the_timetable_of_each_kind_of_day(tmp_path):
     feed = T.site_trams(_feed_zip(tmp_path / "f.zip"), _site(), EPSG)
     days = {"weekday": datetime.date(2026, 10, 1), "saturday": datetime.date(2026, 10, 10)}
-    doc = T.build_timetable(feed, _tracks(), days)
+    doc, names = T.build_timetable(feed, _tracks(), days)
     assert doc["routes"] == ["11"]
     # eastbound and westbound are two patterns; t3 runs t1's with times
     # of its own (no stand at b)
@@ -130,6 +130,13 @@ def test_the_timetable_of_each_kind_of_day(tmp_path):
     [(saturday, start)] = doc["days"]["saturday"]["trips"]
     assert start == 32_400
     assert doc["profiles"][saturday] == {"pattern": 0, "t": [0, 0, 180, 180]}
+    # the names stand beside the file, by its patterns and profiles: t1
+    # goes on to a stop off the site, t3 ends on it
+    called = names["stops"]
+    assert [called[i] for i in names["patterns"][0]] == ["a_e", "b_e"]
+    assert [called[i] for i in names["patterns"][1]] == ["b_w", "a_w"]
+    assert called[names["towards"][weekday[0][0]]] == "far"
+    assert called[names["towards"][saturday]] == "b_e"
 
 
 def test_a_bridge_track_is_marked_on_its_pattern():
@@ -191,6 +198,10 @@ def test_the_file_is_written(tmp_path, monkeypatch):
     doc = json.loads(out.read_text())
     assert "DELFI" in doc["attribution"] and "OpenStreetMap" in doc["attribution"]
     assert doc["days"]["weekday"]["date"] == "2026-10-01"
+    names = json.loads((data / "transit" / "tram-stops.json").read_text())
+    assert "DELFI" in names["attribution"]
+    assert len(names["patterns"]) == len(doc["patterns"])
+    assert len(names["towards"]) == len(doc["profiles"])
     # the filtered feed is cached beside the raw one
     assert list(gtfs.glob("trams_*.json"))
 
@@ -219,7 +230,7 @@ def test_the_timetable_carries_its_operators(tmp_path):
     import datetime
 
     feed = T.site_trams(_feed_zip(tmp_path / "f.zip"), _site(), EPSG)
-    doc = T.build_timetable(feed, _tracks(), {"weekday": datetime.date(2026, 10, 1)})
+    doc, _ = T.build_timetable(feed, _tracks(), {"weekday": datetime.date(2026, 10, 1)})
     assert doc["agencies"] == ["Verkehrsverbund Oberelbe"]
     assert doc["routeAgency"] == [0] * len(doc["routes"])
 

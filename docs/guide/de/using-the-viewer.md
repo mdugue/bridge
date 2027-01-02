@@ -486,7 +486,12 @@ weit ist es zur Kreuzkirche?“) beantwortet es, indem es im
 Stadtmodell zählt, ordnet und misst — jedes LoD2-Gebäude, die Bäume
 des Baumkatasters, die Brücken, die Straßenbahnhaltestellen; eine
 Rangfolge steht unter der Antwort als Balken, jeder ein Knopf, der
-hinfliegt. Ohne Schlüssel stehen über dem
+hinfliegt. Fragen zum Verkehr („Welche Straße hier ist am stärksten
+befahren?“, „Wann fährt die nächste Bahn am Postplatz?“) beantwortet es
+aus der Verkehrszählung der Stadt und dem Straßenbahnfahrplan, zur
+eingestellten Uhrzeit: gezählte Kfz am Tag mit dem Jahr der Zählung, für
+die Stunde eine Schätzung, für die Bahnen der Fahrplan, keine
+Live-Positionen. Ohne Schlüssel stehen über dem
 Schlüsselfeld einige Fragen, die vorab beantwortet sind (die zum
 nächstgelegenen Wahrzeichen zuerst): Ein Tipp zeigt die Antwort mit
 ihren Quellen und fliegt hin, als „Vorab erzählt von … (KI)“

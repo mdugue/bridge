@@ -341,6 +341,7 @@ export const SITE_FILES: readonly (readonly [string, SiteClass, RegExp])[] = [
   ["site-map", "site", /^site-map\.webp$/u],
   // read by the server alone (app/api/frag, app/_lib/built-sites.ts)
   ["stadtwissen", "server", /^stadtwissen(?:_\w+)?\.json$/u],
+  ["tram-stops", "server", /^tram-stops\.json$/u],
   ["site-stats", "server", /^site-stats\.json$/u],
 ];
 

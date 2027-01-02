@@ -68,6 +68,9 @@ import { showAnswer } from "./ask-shown";
 import { operateAnswer, parseSurfaces, surfaceText } from "./ask-surface";
 import type { Surface } from "./ask-surface";
 import { verifyAskToken } from "./ask-token";
+import { trafficIn, trafficSources } from "./ask-traffic";
+import { cityStamp, wallClock } from "./city-clock";
+import { timeProblem } from "./scene-clock";
 import {
   BROWSER_TOOLS,
   countTool,
@@ -86,16 +89,20 @@ import {
   showTool,
   sourcesTool,
   suggestTool,
+  TRAFFIC_RADIUS,
+  trafficTool,
 } from "./ask-tools";
 
 /** The site as the tools read it. */
 type ToolSite = Pick<AskPromptSite, "holds" | "layers">;
 
-/** Where a count or a ranking looks: the whole model, the point asked,
- *  or round the visitor — a string where that is not known yet. */
+/** Where a count, a ranking or the traffic looks: the whole model, the
+ *  point asked, or round the visitor — a string where that is not known
+ *  yet. */
 function countArea(
   ask: { ganze_stadt?: boolean; radius?: number; x?: number; y?: number },
-  visitor: AskVisitor | null
+  visitor: AskVisitor | null,
+  radius = COUNT_RADIUS
 ): CountArea | string {
   if (ask.ganze_stadt) {
     return null;
@@ -108,7 +115,7 @@ function countArea(
     return "Wo der Besucher steht, ist nicht bekannt (die Szene lädt noch): nenne x und y oder ganze_stadt.";
   }
   const r = Math.min(
-    Math.max(ask.radius ?? COUNT_RADIUS, COUNT_RADIUS_MIN),
+    Math.max(ask.radius ?? radius, COUNT_RADIUS_MIN),
     ASK_LIMITS.countRadius
   );
   return { x: at.x, y: at.y, r };
@@ -145,11 +152,44 @@ function countingTools(k: Knowledge, visitor: AskVisitor | null) {
   ];
 }
 
+/** `verkehr`, at the scene's time or the one asked; the real time while
+ *  the scene has not said its own. */
+function trafficNow(k: Knowledge, visitor: AskVisitor | null, today: Date) {
+  return trafficTool.server((ask) => {
+    const { datum, uhrzeit } = ask;
+    const problem = datum || uhrzeit ? timeProblem({ datum, uhrzeit }) : null;
+    if (problem) {
+      return { fehler: problem };
+    }
+    const now = cityStamp(today);
+    const [day, time] = (
+      visitor?.uhr && wallClock(visitor.uhr) ? visitor.uhr : now
+    ).split("T");
+    const asked = uhrzeit === "24:00" ? "23:59" : uhrzeit;
+    const at = wallClock(`${datum ?? day}T${asked ?? time}`);
+    // a name finds its street or line from anywhere: it needs no middle
+    const found = countArea(ask, visitor, TRAFFIC_RADIUS);
+    const area = typeof found === "string" && ask.name ? null : found;
+    if (typeof area === "string" || !at) {
+      return { fehler: area ?? "Diese Zeit gibt es nicht." };
+    }
+    return trafficIn(k, {
+      kind: ask.was,
+      area,
+      at,
+      count: ask.anzahl ?? RANK_SHOWN,
+      name: ask.name,
+      today,
+    });
+  });
+}
+
 /** The Stadtwissen tools, bound to one site's knowledge and
  *  the visitor's pose (null while the scene loads). */
 export function knowledgeTools(
   k: Knowledge,
-  visitor: AskVisitor | null = null
+  visitor: AskVisitor | null = null,
+  today: Date = new Date()
 ) {
   return [
     searchTool.server(({ anfrage }) => {
@@ -179,7 +219,13 @@ export function knowledgeTools(
     }),
     factsTool.server(({ id }) => factsOf(k, id) ?? { fehler: "unbekannte id" }),
     ...countingTools(k, visitor),
-    sourcesTool.server(() => ({ quellen: sourcesOf(k) })),
+    trafficNow(k, visitor, today),
+    sourcesTool.server(() => ({
+      quellen: [
+        ...sourcesOf(k),
+        ...(k.traffic ? trafficSources(k.traffic) : []),
+      ],
+    })),
     // the chips are the card's: the server only takes them in
     suggestTool.server(() => ({
       ok: true,
@@ -611,7 +657,7 @@ export function runAsk(run: AskRun) {
     ...(run.parentRunId ? { parentRunId: run.parentRunId } : {}),
     systemPrompts: [askSystemPrompt(run.site, run.today, run.voice)],
     tools: [
-      ...knowledgeTools(run.knowledge, run.visitor ?? null),
+      ...knowledgeTools(run.knowledge, run.visitor ?? null, run.today),
       ...shownTools(
         run.site,
         run.visitor ?? null,

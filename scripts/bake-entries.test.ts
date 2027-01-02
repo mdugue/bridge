@@ -26,6 +26,7 @@ const NOT_A_BAKE: Record<string, string> = {
   "lib/city/murals-file.ts": "checked uncached every run",
   "lib/city/horizon-legend-file.ts":
     "the tileset's extras, read uncached every run",
+  "lib/city/tram-stops-file.ts": "checked uncached every run",
   "lib/city/tram-timetable-file.ts": "checked uncached every run",
   "lib/city/murals.ts": "published uncached every run",
   "lib/city/landmarks.ts": "the tileset's extras, built uncached every run",

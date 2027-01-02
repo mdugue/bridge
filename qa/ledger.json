@@ -3,7 +3,7 @@
   "site": "dresden",
   "tiles": 15,
   "published": {
-    "files": 772,
+    "files": 773,
     "boot": {
       "bytes": 43715,
       "files": 3
@@ -13,12 +13,12 @@
       "files": 712
     },
     "site": {
-      "bytes": 3498515,
+      "bytes": 3496890,
       "files": 40
     },
     "server": {
-      "bytes": 6560614,
-      "files": 17
+      "bytes": 6574093,
+      "files": 18
     },
     "kinds": {
       "konserve": {
@@ -86,9 +86,14 @@
         "bytes": 2391,
         "files": 1
       },
+      "tram-stops": {
+        "class": "server",
+        "bytes": 13479,
+        "files": 1
+      },
       "trams": {
         "class": "site",
-        "bytes": 124653,
+        "bytes": 123028,
         "files": 1
       },
       "walk-photos": {
@@ -400,12 +405,12 @@
   },
   "code": {
     "product": {
-      "total": 168487,
-      "app": 70386,
-      "lib": 46939,
+      "total": 169278,
+      "app": 70420,
+      "lib": 47602,
       "components": 1345,
-      "scripts": 14214,
-      "pipeline/bake": 35603
+      "scripts": 14275,
+      "pipeline/bake": 35636
     }
   },
   "browser": {
