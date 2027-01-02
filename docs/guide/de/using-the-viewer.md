@@ -486,7 +486,12 @@ weit ist es zur Kreuzkirche?“) beantwortet es, indem es im
 Stadtmodell zählt, ordnet und misst — jedes LoD2-Gebäude, die Bäume
 des Baumkatasters, die Brücken, die Straßenbahnhaltestellen; eine
 Rangfolge steht unter der Antwort als Balken, jeder ein Knopf, der
-hinfliegt. Ohne Schlüssel stehen über dem
+hinfliegt. Fragen zum Verkehr („Welche Straße hier ist am stärksten
+befahren?“, „Wann fährt die nächste Bahn am Postplatz?“) beantwortet es
+aus der Verkehrszählung der Stadt und dem Straßenbahnfahrplan, zur
+eingestellten Uhrzeit: gezählte Kfz am Tag mit dem Jahr der Zählung, für
+die Stunde eine Schätzung, für die Bahnen der Fahrplan, keine
+Live-Positionen. Ohne Schlüssel stehen über dem
 Schlüsselfeld einige Fragen, die vorab beantwortet sind (die zum
 nächstgelegenen Wahrzeichen zuerst): Ein Tipp zeigt die Antwort mit
 ihren Quellen und fliegt hin, als „Vorab erzählt von … (KI)“
@@ -495,7 +500,9 @@ gekennzeichnet; jeder Satz darin steht so bei Wikidata. Es läuft mit deinem eig
 die Auswahl nennt je Hersteller ein schnelles und ein gründliches
 Modell) und auf deine
 Kosten, meist unter einem Cent je Frage; der Schlüssel bleibt in
-deinem Browser ([Datenschutz](/datenschutz#frag-die-stadt)). Als **Sprachführer**: *Sprechen* nimmt
+deinem Browser ([Datenschutz](/datenschutz#frag-die-stadt)). Wie gut
+die Modelle antworten, misst ein Prüfstand:
+[Wie gut Frag die Stadt antwortet](./answer-quality.md). Als **Sprachführer**: *Sprechen* nimmt
 eine Frage per Mikrofon an (wo der Browser Sprache erkennt),
 *Vorlesen* liest die Antworten vor (eingeschaltet gleich die letzte),
 und der *Hörmodus* dunkelt die Ränder leicht ab und lässt die Szene

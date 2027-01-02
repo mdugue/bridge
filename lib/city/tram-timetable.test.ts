@@ -96,7 +96,14 @@ test("the trams on their way, the night's from the day before included", () => {
   expect(runningTrams(TT, "weekday", "weekday", 360)).toEqual([]);
   const morning = runningTrams(TT, "weekday", "weekday", 3600 + 130);
   expect(morning).toEqual([
-    { head: 400, pattern: 0, route: "11", routeIndex: 0, seed: 3600 },
+    {
+      head: 400,
+      pattern: 0,
+      profile: 0,
+      route: "11",
+      routeIndex: 0,
+      seed: 3600,
+    },
   ]);
   expect(runningTrams(TT, "sunday", "saturday", 3600)).toEqual([]);
 });
