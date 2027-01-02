@@ -33,8 +33,11 @@ export interface SightWatch {
   setPlaces: (places: readonly SightPlace[] | null) => void;
   /** a design, a tile or a BVH came or went */
   invalidate: () => void;
-  /** another design, or the same elsewhere: what was worked out is wrong */
+  /** another design in the city: a new round is due at once */
   restart: () => void;
+  /** other files, or one moved: what was worked out holds no more, for
+   *  the ones the scene does not hold either */
+  forget: () => void;
   /** the 10 Hz tick; `moving`: the view is under way */
   tick: (moving: boolean) => void;
 }
@@ -96,6 +99,10 @@ export function createSightWatch({
       dirty = true;
     },
     restart,
+    forget: () => {
+      restart();
+      tell(null);
+    },
     tick: (moving) => {
       if (!places) {
         return;

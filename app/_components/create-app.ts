@@ -3412,6 +3412,24 @@ async function bootApp(
       }
     }
   };
+  // a part picked of a design that left the city is no pick any more
+  let designStood: Object3D | undefined;
+  const dropDesignPicks = () => {
+    const [stands] = design?.meshes() ?? [];
+    if (stands === designStood) {
+      return;
+    }
+    designStood = stands;
+    const parts = [...probe.picks().picks.entries()].filter(
+      ([, pick]) => pick.kind === "design"
+    );
+    for (const [i] of parts.toReversed()) {
+      probe.remove(i);
+    }
+    if (parts.length > 0) {
+      report();
+    }
+  };
   const hideReplaced = (): boolean => {
     cutGround();
     let changed = false;
@@ -3457,6 +3475,7 @@ async function bootApp(
       hideReplaced();
       mapped = null;
       sightWatch.restart();
+      dropDesignPicks();
       probe.refresh();
       postStack.sceneChanged();
       invalidateShadows();
@@ -3473,6 +3492,7 @@ async function bootApp(
         });
       }
     },
+    edited: () => sightWatch.forget(),
     reserve: tileMemory.reserve,
     report: (status) => opts.onDesign?.(status),
   });
@@ -3649,7 +3669,7 @@ async function bootApp(
   // where no ground is loaded: the framing's slopes
   const siteHeightAt = (x: number, y: number): number | null =>
     siteGround.heightAt(x, y) ?? groundPlate?.heightAt(x, y) ?? null;
-  // the *Entwurf*'s sight lines to the landmarks, at the visitor's word
+  // the *Entwurf*'s sight lines to the landmarks, while the page asks
   const designSight = createDesignSight({
     offset,
     heightAt: siteHeightAt,
@@ -4908,9 +4928,7 @@ async function bootApp(
     design: {
       applyPlacementFile: (text) =>
         design?.applyPlacementFile(text) ?? "Keine Szene.",
-      load: async (...args) => {
-        await design?.load(...args);
-      },
+      load: async (files, kept) => (await design?.load(files, kept)) ?? null,
       placeHere: () => design?.placeHere(),
       placementText: () => design?.placementText() ?? null,
       remove: () => design?.remove(),
@@ -4936,14 +4954,19 @@ async function bootApp(
             aspect: camera.aspect,
             headingDeg: pose.getCameraState().headingDeg,
           };
-          flyToViewpoint(
-            designOverlook(status.placement, status.size, from, status.name)
-          );
+          flyToViewpoint(designOverlook(status.placement, status.size, from));
         }
       },
-      setFamily: (names) => design?.setFamily(names),
-      prepare: async (files, kept) =>
-        (await design?.prepare(files, kept)) ?? null,
+      setFamily: (names) => {
+        design?.setFamily(names);
+        sightWatch.forget();
+      },
+      prepare: async (files) => {
+        const read = (await design?.prepare(files)) ?? null;
+        // (one more for the sight lines to see past)
+        sightWatch.invalidate();
+        return read;
+      },
       show: async (name) => (await design?.show(name)) ?? false,
       setShown: (on) => design?.setShown(on),
     },

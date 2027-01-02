@@ -259,6 +259,11 @@ export function standingBase(box: DesignBox, ground: number): number {
   return box.min[1] < 0 && box.max[1] > 0 ? ground + box.min[1] : ground;
 }
 
+/** The ground a design with `box` stands on at `base`: `standingBase` the
+ *  other way round. */
+export const groundOf = (box: DesignBox, base: number): number =>
+  base - standingBase(box, 0);
+
 /**
  * Where a design without a place of its own lands: on the ground ahead of
  * the player, far enough that its near side stands `gap` m before them.

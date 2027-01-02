@@ -130,14 +130,24 @@ export const LINE_REACH_M = 4;
 
 /** The vertex pressed under the design where it reaches (its lowest
  *  height there; the mesh's own frame in, and out: a quantised glTF's
- *  too) — only a vertex within `reach` m over that floor, where given. */
-function pressedUnderDesign(reach: number | null): V3 {
+ *  too) — only a vertex within `reach` m over that floor, where given, and
+ *  where the ground is only cut (`CUT`) just what stands on it (`cut`). */
+function pressedUnderDesign({
+  cut = false,
+  reach,
+}: {
+  cut?: boolean;
+  reach?: number;
+} = {}): V3 {
   return Fn(() => {
     const world = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.toVar();
     const texel = siteTexel(world.xz);
     const pressed = min(world.y, texel.x.sub(SITE_UNDER_M));
-    let press = step(0.25, texel.y).mul(step(texel.y, CORE));
-    if (reach !== null) {
+    let press = step(0.25, texel.y);
+    if (!cut) {
+      press = press.mul(step(texel.y, CORE));
+    }
+    if (reach !== undefined) {
       press = press.mul(step(world.y, texel.x.add(reach)));
     }
     const y = mix(world.y, pressed, press);
@@ -145,15 +155,22 @@ function pressedUnderDesign(reach: number | null): V3 {
   })();
 }
 
-/** The ground's vertex pressed under the design — one node for every
- *  ground material (terrain, its baked walls, kerbs, stairs, fences) and
- *  the water. */
-export const groundUnderDesign = pressedUnderDesign(null);
+/** The ground's vertex pressed under the design: the terrain's and the
+ *  water's. */
+export const groundUnderDesign = pressedUnderDesign();
+
+/** The same for what stands on the ground (its baked walls, kerbs, stairs,
+ *  fences): pressed too where the ground is cut, which its fragments are
+ *  not. */
+export const wallUnderDesign = pressedUnderDesign({ cut: true });
 
 /** A line's vertex pressed under the design (rail-layer.ts: rails,
  *  ballast, platforms, the tram's tracks) where it lies within
  *  `LINE_REACH_M` of its floor. */
-export const lineUnderDesign = pressedUnderDesign(LINE_REACH_M);
+export const lineUnderDesign = pressedUnderDesign({
+  cut: true,
+  reach: LINE_REACH_M,
+});
 
 /**
  * The ground's fragments to keep: none in the site's core above the
@@ -270,11 +287,11 @@ export function setDesignSite(
   }
   const data = raster.image.data as Float32Array;
   data.fill(0);
-  const flag = (c: number, r: number, cell: number) => {
-    if (cell === SITE_CUT) {
+  const flag = (i: number) => {
+    if (mask.cells[i] === SITE_CUT) {
       return CUT;
     }
-    return inCore(mask, c, r) ? CORE : EDGE;
+    return inCore(mask, i) ? CORE : EDGE;
   };
   for (let r = 0; r < mask.rows; r += 1) {
     for (let c = 0; c < mask.cols; c += 1) {
@@ -282,7 +299,7 @@ export function setDesignSite(
       if (mask.cells[i] !== 0) {
         const floor = mask.floors[i];
         data[i * 2] = Number.isNaN(floor) ? NO_FLOOR : floor;
-        data[i * 2 + 1] = flag(c, r, mask.cells[i]);
+        data[i * 2 + 1] = flag(i);
       }
     }
   }

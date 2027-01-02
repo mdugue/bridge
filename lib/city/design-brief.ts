@@ -113,10 +113,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** What an exporter calls a scene or a root nobody named (Blender's
+ *  "Scene", three's "AuxScene", "Sketchfab_model", "RootNode"). */
+const EXPORTERS_NAME =
+  /^(?:(?:aux|default|sketchfab)?[ _]?(?:scene|model)|(?:scene )?root(?:[ _]?node)?|world)(?:[ ._]?\d+)?$/iu;
+
 /** The brief of a design from what its file says of itself; null where it
  *  says nothing. */
 export function designBrief(source: BriefSource): DesignBrief | null {
-  const title = plain(source.sceneName) ?? plain(source.rootName);
+  const title =
+    [source.sceneName, source.rootName]
+      .map(plain)
+      .find((name) => name !== null && !EXPORTERS_NAME.test(name)) ?? null;
   const facts: DesignBrief["facts"] = [];
   const seen = new Set<string>();
   for (const extras of [source.sceneExtras, source.rootExtras]) {

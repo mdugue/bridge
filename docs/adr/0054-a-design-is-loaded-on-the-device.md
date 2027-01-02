@@ -55,8 +55,9 @@ unannounced (ADR 0043).
    thing: the card says what the file says (a part by the file's own
    name, the design's title and copyright from its brief), where it was
    placed, the part's size and the asked point's height over the ground.
-   A glTF's brief is its scene's name and the flat `extras` of its scene
-   and root node; nothing deeper is read.
+   A glTF's brief is its scene's name (not one an exporter gave it, as
+   "Scene") and the flat `extras` of its scene and root node; nothing
+   deeper is read.
 8. **Its bytes come out of the tile cache**, within a per-tier budget;
    past it the textures go first, then the design is refused with the
    numbers.
@@ -65,9 +66,12 @@ unannounced (ADR 0043).
    a desktop all of them stay read while they fit one design's budget
    together, so a switch is a change of what is drawn; on a phone, and
    past that budget, the others are the browser's handles to the picked
-   files and are read again. A variant keeps the placement it was moved
-   to; one whose file names no place stands where the one before it
-   stood.
+   files and are read again, the one in the city let go before the next
+   is built. A variant keeps the placement it was moved to; one whose file
+   names no place stands on the plot of the one in the city, its ±0 on the
+   same ground. Files picked anew take the place of those before them once
+   one of them was read; one that cannot be read holds none of the others
+   back.
 10. **They are compared over the picture, not in the panel.** A bar at
     the picture's top (ADR 0071) holds today and every design one press
     apart (`,` and `.` at a keyboard) and opens one table of all of
@@ -94,7 +98,8 @@ unannounced (ADR 0043).
     facade loses on a day, its shadow's length at an hour; the sight lines
     of decision 11 — of one design, or of up to four variants in turn,
     their differences subtracted there and not by the model. Meanwhile
-    the designs are held: no switch and no other file comes between. The
+    the designs are held: no switch and no other file comes between; a
+    variant whose file cannot be read is passed over and counted. The
     result, with the design's title and its place to the metre, goes to
     the visitor's provider; never the file, its name or its geometry.
     When it fails the model hears that it did, and the bar says why: a

@@ -78,11 +78,15 @@ const SHOTS_DESIGN = (process.env.SHOTS_DESIGN ?? "")
   .filter(Boolean);
 
 /** The design's files as the page is handed them: its own, and a
- *  placement file of its name beside it. */
+ *  placement file of its name beside it (`a.lage.json`, or as the panel
+ *  saves an IFC's, `a.ifc.lage.json`). */
 function designFiles(design: string): { name: string; data: string }[] {
-  const placement = design.replace(/\.[^./]+$/u, ".lage.json");
+  const placement = [
+    design.replace(/\.[^./]+$/u, ".lage.json"),
+    `${design}.lage.json`,
+  ].find((path) => existsSync(path));
   return [design, placement]
-    .filter((path, i) => i === 0 || existsSync(path))
+    .filter((path) => path !== undefined)
     .map((path) => ({
       name: nodePath.basename(path),
       data: readFileSync(path).toString("base64"),
@@ -110,7 +114,10 @@ async function showDesign(page: Page, design: string): Promise<void> {
           name
         )
     );
-    await handle.design.load(picked);
+    const refused = await handle.design.load(picked);
+    if (refused) {
+      throw new Error(refused);
+    }
   }, designFiles(design));
 }
 

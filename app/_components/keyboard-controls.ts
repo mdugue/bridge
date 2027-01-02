@@ -113,6 +113,18 @@ function ownsKeys(target: EventTarget | null): boolean {
   return el?.closest?.("[data-keys-own]") != null;
 }
 
+/** Whether a key press is free for a shortcut of the scene or its HUD:
+ *  not held, not typed, not one the part it is aimed at takes itself. */
+export const isFreeKey = (
+  e: Pick<KeyboardEvent, "code" | "repeat" | "target">
+): boolean =>
+  !(
+    e.repeat ||
+    isTextEntry(e.target) ||
+    isControlKey(e.code, e.target) ||
+    ownsKeys(e.target)
+  );
+
 export function attachKeyboardControls(
   { document, window }: KeyboardTargets,
   actions: KeyboardActions
@@ -121,12 +133,7 @@ export function attachKeyboardControls(
     // Held keys auto-repeat. Movement doesn't care (the key set is
     // idempotent), but the one-shot actions must fire once per press —
     // holding R used to re-parse the whole tile on every repeat.
-    if (
-      e.repeat ||
-      isTextEntry(e.target) ||
-      isControlKey(e.code, e.target) ||
-      ownsKeys(e.target)
-    ) {
+    if (!isFreeKey(e)) {
       return;
     }
     // macOS browsers send no keyup for a key released while ⌘ is down, so a

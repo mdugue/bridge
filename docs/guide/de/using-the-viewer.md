@@ -539,7 +539,9 @@ deinem Browser, nicht geschätzt vom Sprachmodell:
   Frage bis zu vier davon nacheinander und stellt sie nebeneinander
   („Welche Variante nimmt den Nachbarn am wenigsten Sonne?“). Danach
   zeigt das Bild wieder, was es vorher zeigte, auch *Heute*. Solange
-  gemessen wird, schaltet die Leiste nicht um.
+  gemessen wird, schaltet die Leiste nicht um. Eine Variante, deren Datei
+  sich nicht lesen lässt, bleibt außen vor, und die Leiste nennt den
+  Grund.
 
 Steht die Kamera weit weg, fliegt sie zuerst zum Entwurf: nur dort sind
 die Gebäude um ihn herum geladen. Gerechnet ist mit den Gebäuden des

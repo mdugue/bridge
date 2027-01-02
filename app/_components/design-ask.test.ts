@@ -9,7 +9,8 @@ import {
 } from "./design-variants-store";
 
 /** A scene that measures the design in it as its name says: `turm 48.glb`
- *  is 48 m high. What was asked of it, in order. */
+ *  is 48 m high, `bad….glb` does not read. What was asked of it, in
+ *  order. */
 function scene() {
   const asked: string[] = [];
   let name: string | null = null;
@@ -23,9 +24,13 @@ function scene() {
   };
   const design = {
     load: async (files: File[]) => {
+      await Promise.resolve();
+      if (files[0].name.startsWith("bad")) {
+        throw new Error("Die Datei ließ sich nicht lesen.");
+      }
       ({ name } = files[0]);
       shown = true;
-      await Promise.resolve();
+      return null;
     },
     // (it keeps no design but the one in it, like a phone)
     prepare: async () => await Promise.resolve(null),
@@ -167,6 +172,18 @@ test("the variants are measured in one call, the shown one alone without", async
   // the sun's day only where the shade is asked for
   await askDesign({ was: ["schatten"] }, s.host);
   expect(s.asked.at(-1)).toBe("measure turm 48.glb 2027-03-21");
+});
+
+test("a variant that does not read holds none of the others back", async () => {
+  const s = scene();
+  await s.load("turm 48.glb", "bad.glb", "riegel 12.glb");
+  const answer = await askDesign(
+    { was: ["masse", "sichtachsen"], varianten: true },
+    s.host
+  );
+  expect(heights(answer)).toEqual(["A48", "C12"]);
+  expect(answer.hinweise).toContain("1 weitere Varianten sind nicht gemessen.");
+  expect(variantsState().error).toBe("Die Datei ließ sich nicht lesen.");
 });
 
 test("under today's city the design is brought in for the measuring", async () => {

@@ -511,7 +511,8 @@ model:
   ("Welche Variante nimmt den Nachbarn am wenigsten Sonne?", which
   variant takes the least sun). Afterwards the picture shows what it
   did before, *Heute* (today) too; while it measures, the bar does not
-  switch.
+  switch. A variant whose file cannot be read is left out, and the bar
+  says why.
 
 With the camera far away it flies to the design first: only there are the
 buildings round it loaded. The sums use the city model's buildings,

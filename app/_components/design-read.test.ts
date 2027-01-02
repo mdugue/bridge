@@ -82,6 +82,21 @@ describe("reading a design", () => {
     expect(model.weight.triangles).toBe(4);
   });
 
+  test("a node without a word for a name goes by its mesh's", async () => {
+    const io = new WebIO();
+    const glb = await boxGlb([0, 0, 0]);
+    const doc = await io.readBinary(new Uint8Array(await glb.arrayBuffer()));
+    for (const node of doc.getRoot().listNodes()) {
+      node.setName(" ");
+    }
+    const model = await readDesign(
+      [new File([await io.writeBinary(doc)], "haus.glb")],
+      25_833,
+      "mobile"
+    );
+    expect(model.parts.info.map((p) => p.name)).toEqual(["top", "side"]);
+  });
+
   test("a mirrored node keeps its faces outward", async () => {
     const model = await readDesign(
       [await boxGlb([0, 0, 0], -1)],

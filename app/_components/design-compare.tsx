@@ -308,9 +308,7 @@ export const DesignCompare = ({
           </th>
           {entries.map((e, column) => (
             <th
-              className={cn(
-                "sticky top-0 z-2 min-w-36 bg-popover p-1 text-left align-top font-normal max-md:min-w-30"
-              )}
+              className="sticky top-0 z-2 min-w-36 bg-popover p-1 text-left align-top font-normal max-md:min-w-30"
               key={e.name}
               scope="col"
             >

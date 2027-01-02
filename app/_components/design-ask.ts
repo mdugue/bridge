@@ -78,27 +78,27 @@ async function measured(
 ): Promise<MeasuredDesign[]> {
   const { design } = host.scene;
   const wants = new Set(ask.was);
-  let sights: SightLine[][] | null = null;
+  // (by the variant's mark: a file may fail between the two rounds)
+  const sights = new Map<string | null, SightLine[]>();
   if (wants.has("sichtachsen")) {
     const places = await host.places();
     const eye = await design.standpoint();
-    sights = await each(async () => {
+    await each(async (mark) => {
       host.signal?.throwIfAborted();
-      return await design.sightLines(places, eye);
+      sights.set(mark, await design.sightLines(places, eye));
     });
   }
   if (wants.has("masse") || wants.has("schatten")) {
     await host.goTo(place);
   }
-  const designs = await each(async (mark, shown) => {
+  return await each(async (mark, shown) => {
     host.signal?.throwIfAborted();
     const figures = await design.measure({ sun, to: ask.abstand_zu ?? null });
     if (!figures) {
       throw new Error("Es ist kein Entwurf geladen.");
     }
-    return { mark, shown, figures };
+    return { mark, shown, figures, sight: sights.get(mark) ?? null };
   });
-  return designs.map((d, i) => ({ ...d, sight: sights?.[i] ?? null }));
 }
 
 async function answered(
@@ -134,7 +134,7 @@ async function answered(
         sizes: ask.was.includes("masse"),
         shadow: shaded ? moment : null,
         to: ask.abstand_zu?.name ?? null,
-        left: several ? Math.max(0, count - VARIANTS_MOST) : 0,
+        left: several ? count - designs.length : 0,
       })
     : refusal(BUSY);
 }

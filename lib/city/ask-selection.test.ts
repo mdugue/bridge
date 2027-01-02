@@ -90,6 +90,17 @@ describe("the selection a question carries", () => {
     expect(
       sameSelection({ art: "Baum", x: 1, y: 1 }, { art: "Baum", x: 9, y: 1 })
     ).toBe(false);
+    // a tower's parts stand over one another
+    const base = {
+      art: "Entwurf",
+      hoehe_ue_nn: 115,
+      name: "Sockel",
+      x: 1,
+      y: 1,
+    };
+    expect(sameSelection(base, { ...base, x: 2 })).toBe(true);
+    expect(sameSelection(base, { ...base, name: "Dach" })).toBe(false);
+    expect(sameSelection(base, { ...base, hoehe_ue_nn: 180 })).toBe(false);
     expect(selectionQuestions({ art: "Denkmal" })[0]).toBe(
       "Wer oder was ist das?"
     );

@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { BRIEF_FACTS, designBrief } from "./design-brief";
 
+const title = (sceneName: string, rootName?: string) =>
+  designBrief({ sceneName, rootName })?.title ?? null;
+
 describe("designBrief", () => {
   test("takes the scene's name, its flat extras and the copyright", () => {
     const brief = designBrief({
@@ -34,6 +37,13 @@ describe("designBrief", () => {
     });
     expect(brief?.title).toBe("Pavillon");
     expect(brief?.facts.map((f) => f.label)).toEqual(["Bauherr in", "Hoehe m"]);
+  });
+
+  test("an exporter's own name for a scene is no title", () => {
+    expect(title("Scene", "Turm A")).toBe("Turm A");
+    expect(title("AuxScene")).toBeNull();
+    expect(title("Scene.001", "Sketchfab_model")).toBeNull();
+    expect(title("Scene Nord")).toBe("Scene Nord");
   });
 
   test("leaves out what is deep, empty, not finite or said twice", () => {
