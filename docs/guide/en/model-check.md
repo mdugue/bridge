@@ -59,6 +59,9 @@ Ten runs, from the end of October to the end of December 2026, compared
   now share one. That touches 14,290 buildings in five cities, 7,739 of
   them in Dresden
   ([change 403](https://github.com/mdugue/bridge/pull/403)).
+- **Ribbon windows on offices, clinics and universities.** Flat-roofed
+  ones without measured windows now have ribbons instead of single
+  windows: 327 buildings in seven cities, 108 in Dresden.
 
 The runs also showed faults in the check itself. It compared some photos
 twice, drew some views from inside a wall, and gave up when the photo
@@ -70,8 +73,6 @@ These proposals come from the same runs and are not decided:
 
 - **Sculptures nobody measured** stand as a rounded block, 167 of them in
   Dresden.
-- **Ribbon windows** on offices, clinics and university buildings are
-  drawn as single windows, on at least 61 buildings in Dresden.
 - **Sheds with a gabled roof** become flat boxes. 5,922 of Dresden's 6,625
   small buildings are drawn flat; how many of them have a gable is not
   known.

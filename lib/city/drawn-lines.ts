@@ -103,6 +103,7 @@ const TYPE: Record<WindowType, string> = {
   tall: "Stadthaus mit hohen Geschossen",
   storey: "Mehrfamilienhaus",
   house: "kleines Haus",
+  band: "Büro-, Klinik- oder Hochschulbau mit Flachdach",
   block: "Block mit Flachdach",
   low: "Flachbau",
   palace: "Schloss, Museum oder Amtsgebäude",
@@ -745,11 +746,16 @@ function windowsFrom(
           ...palaceStoreys(o, places),
         };
       }
-      const type = windowType(
-        hasObjectFlag(o.flags, OBJECT_FLAG_FLAT_ROOF),
-        o.eaveH,
-        look.storeyH
-      );
+      // only the type's own ribbons nearly meet (lib/city/windows.ts
+      // `ribbonWindows`): nothing measured them
+      const type =
+        windowForm(look.windows) === "Band"
+          ? "band"
+          : windowType(
+              hasObjectFlag(o.flags, OBJECT_FLAG_FLAT_ROOF),
+              o.eaveH,
+              look.storeyH
+            );
       return {
         ...base,
         method: "assumed",

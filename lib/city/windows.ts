@@ -374,6 +374,7 @@ export function unpackStyle(style: number): WindowStyle {
 
 /** A building's type, as its windows go (`windowType`). */
 export type WindowType =
+  | "band"
   | "block"
   | "house"
   | "low"
@@ -454,6 +455,17 @@ export const TYPES: Record<
     head: 0.45,
     hMax: 1.6,
     seen: 1.87,
+    depth: 0.09,
+    sill: 0.85,
+  },
+  // a block whose use is an office's, a clinic's or a university's
+  // (`ribbonWindows`): ribbon windows, a slim pier every 3.6 m. Nothing
+  // measured (`seen`): the photos read piers, not ribbons
+  band: {
+    axis: 3.6,
+    w: 3.15,
+    head: 0.45,
+    hMax: 1.6,
     depth: 0.09,
     sill: 0.85,
   },
@@ -571,6 +583,45 @@ export function flatTownHouse(h: {
   );
 }
 
+/** ALKIS uses whose flat-roofed blocks carry ribbon windows: an office
+ *  building, administration, a tax or district office, a university, a
+ *  research institute, a clinic. Not the undivided commerce (`2000`:
+ *  shops, hotels and offices alike), not schools. */
+const RIBBON_USES = new Set([
+  "31001_2020",
+  "31001_3010",
+  "31001_3017",
+  "31001_3018",
+  "31001_3019",
+  "31001_3023",
+  "31001_3024",
+  "31001_3050",
+  "31001_3051",
+  "31001_3052",
+]);
+
+/**
+ * Whether a building no photo measured draws ribbon windows: a flat-roofed
+ * one of an office's, a clinic's or a university's use (`RIBBON_USES`), as
+ * such houses were built from the 1950s on. Not a listed one and not one of
+ * brick: those are mostly older, with windows one by one. A building under
+ * `BLOCK_EAVE_M` is type `low` all the same (`storeyAndType`).
+ */
+export function ribbonWindows(h: {
+  brick?: boolean;
+  flat: boolean;
+  fn?: string;
+  listed: boolean;
+}): boolean {
+  return (
+    h.flat &&
+    !h.listed &&
+    !(h.brick ?? false) &&
+    h.fn !== undefined &&
+    RIBBON_USES.has(h.fn)
+  );
+}
+
 /**
  * The storey height the windows and the storey lines keep: `storeyH` (OSM's
  * levels, else its neighbours' storey or the height's estimate), snapped so
@@ -627,6 +678,8 @@ export interface WindowHost {
   storeys?: number;
   /** a flat-roofed town house (`flatTownHouse`): windows of type `tall` */
   town?: boolean;
+  /** ribbon windows where no photo measured any (`ribbonWindows`) */
+  ribbon?: boolean;
   /** brick walls (lib/city/building-tint.ts `brickWalls`): no type's
    *  Fasche — a plastered surround is a rendered front's */
   brick?: boolean;
@@ -882,7 +935,7 @@ export function windowSpecs(
     const { from, m } = host.palace
       ? { from: mine ? ("measured" as const) : ("type" as const), m: mine }
       : rhythmOf(host, mine, byRoot.get(host.root), donors);
-    const { storey, kind } = storeyAndType(host);
+    const { storey, kind } = storeyAndType(host, from);
     const { reach, spec } = overGround(host, storey, (plinth) => {
       const style = styleOf({ ...host, plinth }, kind, m, from);
       const type = TYPES[kind];
@@ -893,7 +946,7 @@ export function windowSpecs(
         storey
       );
       // a ground floor whose lifted windows would lie wider than tall: none
-      if (fit.axis > 0 && !style.noGround && squat(fit, style.lift)) {
+      if (fit.axis > 0 && !style.noGround && squat(fit, kind, style.lift)) {
         fit.style = packStyle({ ...style, noGround: true });
       }
       return fit;
@@ -947,16 +1000,19 @@ function overGround(
 
 /** A host's storey and type: a palace's (`palaceStorey`), else its
  *  storey snapped to the eave (`windowStorey`), and the type its roof and
- *  storey give. */
-function storeyAndType(host: WindowHost): { kind: WindowType; storey: number } {
+ *  storey give — a block's ribbon windows (`WindowHost.ribbon`) only where
+ *  its rhythm comes from its type, never over a measured one. */
+function storeyAndType(
+  host: WindowHost,
+  from: WindowSource
+): { kind: WindowType; storey: number } {
   if (host.palace) {
     return { kind: "palace", storey: palaceStorey(host.eaveH, host.storeys) };
   }
   const storey = windowStorey(host.eaveH, host.storeyH);
-  return {
-    kind: windowType(host.flat, host.eaveH, storey, host.town ?? false),
-    storey,
-  };
+  const kind = windowType(host.flat, host.eaveH, storey, host.town ?? false);
+  const ribbon = kind === "block" && from === "type" && (host.ribbon ?? false);
+  return { kind: ribbon ? "band" : kind, storey };
 }
 
 /** A host's window style: its type's reveal and sill, the photos' grid,
@@ -988,9 +1044,10 @@ function styleOf(
 }
 
 /** Whether a ground floor's windows, `lift` higher, would lie wider than
- *  tall. */
-const squat = (spec: WindowSpec, lift: number) =>
-  spec.h - lift < WINDOW_ROWS.squat * spec.w;
+ *  tall. A ribbon always does: it is held to a block's window's width. */
+const squat = (spec: WindowSpec, kind: WindowType, lift: number) =>
+  spec.h - lift <
+  WINDOW_ROWS.squat * (kind === "band" ? TYPES.block.w : spec.w);
 
 // --- the layout, as the shader draws it ------------------------------------
 
