@@ -12,7 +12,7 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 import { sizeLine, whole } from "@/lib/city/card-lines";
 import type { DesignBrief } from "@/lib/city/design-brief";
-import { seenFrom, sightWord } from "@/lib/city/sight-words";
+import { leftAlone, seenFrom, sightWord } from "@/lib/city/sight-words";
 import type { SightStudy, SightView } from "@/lib/city/design-sight";
 import { factRows } from "@/lib/city/design-variants";
 import type { DesignStatus } from "./design-layer";
@@ -56,8 +56,8 @@ const Values = ({
   shown,
   values,
 }: {
-  /** what it says for all of them at once, null where they differ */
-  same: ReactNode;
+  /** what it says for all of them at once, where they do not differ */
+  same?: ReactNode;
   /** the column in the city, -1 for none */
   shown: number;
   values: readonly { key: string; value: ReactNode }[];
@@ -99,11 +99,6 @@ const SightRow = ({
         {whole.format(study.distance)} m · heute {seenFrom(study.today)}
       </th>
       <Values
-        same={
-          words.every(({ said }) => said && !said.loses) && (
-            <span className="text-muted-foreground">mit allen wie heute</span>
-          )
-        }
         shown={shown}
         values={words.map(({ key, said }) => ({
           key,
@@ -159,18 +154,30 @@ const FactRow = ({
   </tr>
 );
 
-/** What the sight lines count, and what they leave out. */
-function sightNote(view: SightView | null, replaced: number): string {
+/** The landmarks' names, null without any. */
+const namesOf = (studies: readonly SightStudy[]) =>
+  studies.length > 0 ? studies.map((s) => s.name).join(", ") : null;
+
+/** What the sight lines count, and what they leave out. `same`: the
+ *  landmarks no design takes anything of. */
+function sightNote(
+  view: SightView | null,
+  same: readonly SightStudy[],
+  designs: number,
+  replaced: number
+): string {
   if (!view) {
     return "Rechnet …";
   }
   if (view.studies.length === 0) {
     return "Kein Wahrzeichen in Reichweite.";
   }
-  const hidden = view.studies.filter((s) => s.today === null);
+  const unchanged = namesOf(same);
+  const hidden = namesOf(view.studies.filter((s) => s.today === null));
   return [
-    hidden.length > 0 &&
-      `Von hier heute schon verdeckt: ${hidden.map((s) => s.name).join(", ")}.`,
+    unchanged &&
+      `Mit ${designs > 1 ? "jedem" : "dem"} Entwurf wie heute zu sehen: ${unchanged}.`,
+    hidden && `Von hier heute schon verdeckt: ${hidden}.`,
     "„Ab“ nennt die Höhe über dem Fuß des Wahrzeichens, von der an es zu sehen ist. Von der Kamera aus, mit den Gebäuden in der Nähe und dem Gelände; fernere Gebäude und Bäume zählen nicht. Nur auf diesem Gerät gerechnet.",
     replaced > 0 &&
       `Die ${replaced} ausgeblendeten Gebäude im Umriss des Entwurfs fehlen in allen Rechnungen.`,
@@ -195,7 +202,10 @@ const Sights = ({
   const missing =
     onAll && view && entries.some((e) => !view.names.includes(e.name));
   const span = entries.length + 1;
+  const files = entries.map((e) => e.name);
   const seen = view?.studies.filter((s) => s.today !== null) ?? [];
+  const same = seen.filter((s) => leftAlone(s, files, view?.names ?? []));
+  const changed = seen.filter((s) => !same.includes(s));
   return (
     <tbody>
       <Group span={span}>
@@ -213,7 +223,7 @@ const Sights = ({
           </Button>
         )}
       </Group>
-      {seen.map((study) => (
+      {changed.map((study) => (
         <SightRow
           entries={entries}
           key={study.name}
@@ -224,8 +234,8 @@ const Sights = ({
       ))}
       <tr>
         <td className={CELL} colSpan={span}>
-          <PanelNote className="sticky left-2.5 w-fit max-w-[min(44rem,70vw)]">
-            {sightNote(view, replaced)}
+          <PanelNote className="sticky left-2.5 w-fit max-w-[min(44rem,calc(100cqw-1.5rem))]">
+            {sightNote(view, same, entries.length, replaced)}
           </PanelNote>
         </td>
       </tr>

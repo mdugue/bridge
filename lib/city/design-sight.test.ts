@@ -5,7 +5,7 @@ import {
   sightStudies,
   sightTargets,
 } from "./design-sight";
-import { seenFrom, sightSummary, sightWord } from "./sight-words";
+import { leftAlone, seenFrom, sightSummary, sightWord } from "./sight-words";
 import type { SitePoint } from "./ask-view";
 
 const eye: SitePoint = { x: 0, y: 0, z: 110 };
@@ -163,6 +163,22 @@ describe("sight studies", () => {
       { loses: true, word: "ganz verdeckt", rest: "" },
     ]);
     expect([sightWord(seen, -1), sightWord(seen, 4)]).toEqual([null, null]);
+  });
+
+  test("a landmark is left alone when every design is known to take nothing", () => {
+    const church = {
+      name: "Turm",
+      distance: 300,
+      today: 0,
+      designs: [
+        { from: 0, lost: 0 },
+        { from: 9, lost: 9 },
+      ],
+    };
+    expect(leftAlone(church, ["a"], ["a", "b"])).toBe(true);
+    expect(leftAlone(church, ["a", "b"], ["a", "b"])).toBe(false);
+    // (b is not worked out yet)
+    expect(leftAlone(church, ["a", "b"], ["a"])).toBe(false);
   });
 
   test("the landmark a design takes the most of", () => {
