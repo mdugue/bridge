@@ -62,6 +62,10 @@ und Bild verglichen. Daraus entstanden diese Änderungen am Modell:
   teilen sich die Teile eines Hauses einen. Das betrifft 14.290 Gebäude in
   fünf Städten, davon 7.739 in Dresden
   ([Änderung 403](https://github.com/mdugue/bridge/pull/403)).
+- **Skulpturen aus Blech sind flach.** Hat niemand eine Skulptur vermessen
+  und nennt OpenStreetMap nur Stahl, Eisen oder Metall, ist sie eine dünne
+  Platte statt eines abgerundeten Blocks: 58 in allen Städten, 10 in
+  Dresden.
 
 Die Läufe zeigten auch Fehler an der Prüfung selbst. Sie verglich manche
 Fotos doppelt, zeichnete manche Ansicht aus einer Wand heraus und gab auf,
@@ -72,7 +76,8 @@ wenn der Fotodienst um langsamere Anfragen bat. Das ist behoben.
 Diese Vorschläge stammen aus denselben Läufen und sind nicht entschieden:
 
 - **Skulpturen, die niemand vermessen hat,** stehen als abgerundeter Block
-  da, in Dresden 167 Stück.
+  da. Die aus Blech sind jetzt eine dünne Platte, in Dresden 10 Stück. Bei
+  den anderen sagen die Daten nicht, wie sie aussehen.
 - **Fensterbänder** an Büros, Kliniken und Universitätsgebäuden werden als
   einzelne Fenster gezeichnet, in Dresden an mindestens 61 Gebäuden.
 - **Schuppen mit Satteldach** werden zu flachen Quadern. In Dresden sind

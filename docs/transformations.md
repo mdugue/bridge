@@ -4250,7 +4250,11 @@ the pointer), it answers in a card ([ADR 0042](./adr/0042-inquiry-cards-on-deman
   body-sized pillar on a 1.6 m pedestal, a head-sized one on a slender
   plinth, a broad mass without a pedestal, an upright slab, a low rounded
   block, a four-sided needle on its base), scaled whole to a tagged
-  `height`; still no figure. A measured `relief` wins over any form.
+  `height`; still no figure. A free sculpture nothing measured whose
+  `material` is sheet metal alone (Metall, Stahl, Edelstahl, Eisen;
+  `sheetMetal`) is an upright plate 0.15 m thick instead of a mass
+  (`≈ assumed`; 58 in six cities, 10 of them in Dresden); bronze is cast
+  and stays a mass. A measured `relief` wins over any form.
   Free-standing OSM sculptures and memorials the DLM lacks are added
   (160 on Dresden's fifteen tiles, mostly park and estate sculptures; not
   inside a LoD2 footprint, not within 3 m of one kept). The card names the

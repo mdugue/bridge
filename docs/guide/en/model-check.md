@@ -59,6 +59,9 @@ Ten runs, from the end of October to the end of December 2026, compared
   now share one. That touches 14,290 buildings in five cities, 7,739 of
   them in Dresden
   ([change 403](https://github.com/mdugue/bridge/pull/403)).
+- **Sheet-metal sculptures are flat.** Where nobody measured a sculpture
+  and OpenStreetMap names only steel, iron or metal, it is a thin plate
+  instead of a rounded block: 58 in all cities, 10 in Dresden.
 
 The runs also showed faults in the check itself. It compared some photos
 twice, drew some views from inside a wall, and gave up when the photo
@@ -68,8 +71,9 @@ service asked it to slow down. Those are fixed.
 
 These proposals come from the same runs and are not decided:
 
-- **Sculptures nobody measured** stand as a rounded block, 167 of them in
-  Dresden.
+- **Sculptures nobody measured** stand as a rounded block. Those of sheet
+  metal are now a thin plate, 10 in Dresden. For the others the data does
+  not say what they look like.
 - **Ribbon windows** on offices, clinics and university buildings are
   drawn as single windows, on at least 61 buildings in Dresden.
 - **Sheds with a gabled roof** become flat boxes. 5,922 of Dresden's 6,625

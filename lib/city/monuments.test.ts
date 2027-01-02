@@ -136,6 +136,27 @@ test("a typed monument is its form's parts, scaled whole to a tagged height", ()
   expect(Math.max(...tiny.map((p) => p.lift + p.height))).toBeGreaterThan(1);
 });
 
+const sculpture = (material?: string, height?: number) =>
+  monumentMarker(
+    { kind: "statue", source: "osm", form: "sculpture", material, height },
+    "statue",
+    [0, 0]
+  ).pieces;
+
+test("an unmeasured sculpture of sheet metal is a plate, a cast or carved one a mass", () => {
+  for (const material of ["Metall", "Stahl", "Edelstahl, Eisen"]) {
+    const [plate, ...rest] = sculpture(material);
+    expect(rest).toEqual([]);
+    expect(plate.solid).toBe("block");
+    expect(plate.depth).toBeLessThanOrEqual(0.2);
+    expect(plate.height).toBe(2);
+  }
+  expect(sculpture("Stahl", 3)[0].height).toBeCloseTo(3);
+  for (const material of [undefined, "Bronze", "Sandstein", "Metall, Glas"]) {
+    expect(sculpture(material)[0].solid).toBe("pillar");
+  }
+});
+
 test("an untyped monument keeps its kind's one marker", () => {
   expect(markerPieces("stone")).toEqual([
     { ...MARKER_SHAPE.stone, lift: 0, solid: "block" },
