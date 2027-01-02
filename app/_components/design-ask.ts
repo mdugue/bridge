@@ -18,10 +18,9 @@ import type { SightLine, SightPlace } from "@/lib/city/design-sight";
 import { variantMark } from "@/lib/city/design-variants";
 import type { DesignStatus } from "./design-layer";
 import {
-  eachVariant,
+  eachDesign,
   holdVariants,
   sayFailed,
-  variantAt,
   variantsState,
 } from "./design-variants-store";
 import type { CityWalkHandle } from "./scene-client";
@@ -42,11 +41,11 @@ export interface DesignAskHost {
 
 /** What a failed measuring says to the model. Not the scene's own words:
  *  a file reader's name files of the visitor's, and those stay here; the
- *  panel shows them. */
+ *  designs' bar shows them. */
 const FAILED =
-  "Die Messung ist nicht gelungen: Der Entwurf wurde dabei verändert, oder eine Variante ließ sich nicht laden; dann nennt das Bedienfeld unter „Eigener Entwurf“ den Grund. Sag das so.";
+  "Die Messung ist nicht gelungen: Der Entwurf wurde dabei verändert, oder eine Variante ließ sich nicht laden; dann nennt die Entwurfsleiste über dem Bild den Grund. Sag das so.";
 const BUSY =
-  "Im Bedienfeld wird gerade eine Variante geladen oder verglichen. Gleich noch einmal fragen.";
+  "Gerade wird ein Entwurf geladen oder umgeschaltet. Gleich noch einmal fragen.";
 
 const refusal = (hinweis: string) => ({ ok: false, hinweis });
 
@@ -62,28 +61,10 @@ function placeOf({ placement, size }: DesignStatus): AskTarget {
   };
 }
 
-/** One design as it stands, or each variant in turn. */
+/** The design as it stands, or each variant in turn. */
 type Each = <T>(
   visit: (mark: string | null, shown: boolean) => Promise<T>
 ) => Promise<T[]>;
-
-function eachDesign(
-  { design }: DesignAskHost["scene"],
-  several: boolean,
-  name: string
-): Each {
-  return async (visit) => {
-    if (several) {
-      return await eachVariant(
-        design,
-        async (k, shown) => await visit(variantMark(k), shown),
-        VARIANTS_MOST
-      );
-    }
-    const at = variantAt(variantsState().list, name);
-    return [await visit(at === -1 ? null : variantMark(at), true)];
-  };
-}
 
 /** What was asked of each design, in the order the figures need: the
  *  sight lines from where the visitor stands, while the city round them is
@@ -137,16 +118,17 @@ async function answered(
   const count = variantsState().list.length;
   const several = ask.varianten === true && count > 1;
   const shaded = ask.was.includes("schatten");
-  const work = async () =>
-    await measured(
-      ask,
-      shaded ? moment : null,
-      host,
-      placeOf(status),
-      eachDesign(host.scene, several, status.name)
+  const each: Each = async (visit) =>
+    await eachDesign(
+      design,
+      several ? VARIANTS_MOST : 1,
+      async (k, stood) => await visit(count > 0 ? variantMark(k) : null, stood)
     );
-  // (with variants about, no switch comes between)
-  const designs = count > 1 ? await holdVariants(work) : await work();
+  // (no switch comes between)
+  const designs = await holdVariants(
+    async () =>
+      await measured(ask, shaded ? moment : null, host, placeOf(status), each)
+  );
   return designs
     ? designAnswer(designs, {
         sizes: ask.was.includes("masse"),

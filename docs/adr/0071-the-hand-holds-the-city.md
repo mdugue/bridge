@@ -56,7 +56,13 @@ sidebar covered a quarter of the first picture.
    foot (pushed past its rim it runs), the height slider in the air, since
    straight up and down is the one way no gesture goes. No *Näher* and
    *Weiter* where two fingers do it.
-10. **One material, light and dark.** What floats over the city is thin
+10. **One bar over the picture, for loaded designs only.** Choosing
+    between designs and today is neither a move of the view nor a
+    setting: it is what one came for, done again and again with the eye
+    on the picture. So it stands at the picture's top in the middle
+    (`design-bar.tsx`), from the first design loaded to the last one
+    gone; what else speaks there moves below it.
+11. **One material, light and dark.** What floats over the city is thin
     glass (`hud-glass.ts`) in the panel's own paper: light or dark as the
     device asks (`prefers-color-scheme`, `theme-dark` in `globals.css`),
     and dark over a night in both, where a light pane would glare. A
@@ -69,7 +75,9 @@ sidebar covered a quarter of the first picture.
   scene; the pose stays `camera-pose.ts`'s (ADR 0032), Modell's the rig's
   (ADR 0044).
 - A new control that acts at once is a `RailButton`; one that is set or
-  read belongs in a tab of the panel. Neither gets a float of its own.
+  read belongs in a tab of the panel. Neither gets a float of its own;
+  the designs' bar is the one exception, and takes what belongs to
+  comparing designs.
 - What a hover may outline must be what a click there would ask about.
 - Nothing announces itself over the picture unasked: hints yield to a
   card, a question and the panel, and are gone once dismissed.
@@ -82,5 +90,8 @@ sidebar covered a quarter of the first picture.
   who scrolls towards a square expects to arrive there.
 - **A highlight that follows the pointer at once, or a cursor ring on the
   ground:** the picture flickers with every move of the mouse.
+- **The designs switched in the panel:** it is as wide as a phone, covers
+  the picture being compared, and hid the switch under the first design's
+  facts.
 - **The panel open at the start on a desktop:** it showed what there is to
   set before there was anything to see.

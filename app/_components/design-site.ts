@@ -18,6 +18,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
+import { inCore, SITE_CUT } from "@/lib/city/design-cover";
 import type { SiteMask } from "@/lib/city/design-cover";
 import type { RecenterOffset } from "@/lib/city/ground-clamp";
 import type { FeatureInquiry } from "@/lib/city/inquiry-features";
@@ -44,12 +45,14 @@ import type { F, V2, V3 } from "./shader-chunks";
  *
  * One set of uniforms for the site, read behind a uniform branch: without
  * a design the vertex stages pay one comparison. The raster is made when
- * the first design is loaded (a 1×1 stand-in until then) and kept at most
- * `SITE_SIDE` cells a side.
+ * the first design is loaded (a 1×1 stand-in until then) and holds at most
+ * `SITE_CELLS` cells, row after row whatever the site's shape: a bridge
+ * 650 m long and 130 m across keeps its 1 m cells.
  */
 
-/** The most cells the site's raster has along either axis. */
-export const SITE_SIDE = 512;
+/** The raster's side (texels), and the most cells a site has in it. */
+const SITE_SIDE = 512;
+export const SITE_CELLS = SITE_SIDE * SITE_SIDE;
 /** How far under the design's floor the ground goes (m). */
 export const SITE_UNDER_M = 0.05;
 
@@ -69,10 +72,15 @@ const site = {
 };
 let raster: DataTexture | null = null;
 
-/** The raster's flags: a cell the design reaches, and one whose eight
- *  neighbours it reaches too (the site's core, where the ground is cut). */
+/** The raster's flags: a cell the design reaches, one whose eight
+ *  neighbours it reaches too (the site's core, where the ground is cut),
+ *  and one where the ground is cut but not pressed (`SITE_CUT`). */
 const EDGE = 0.5;
 const CORE = 1;
+const CUT = 2;
+/** The floor of a cell whose ground stays (design-cover.ts
+ *  `keepGroundAtWalls`): over any ground, so nothing is pressed. */
+const NO_FLOOR = 1e6;
 
 /** The site's texel at scene (x, z): (the design's lowest height there,
  *  its flag; 0 off the site) — inside a `Fn`: it declares a variable. The
@@ -88,12 +96,14 @@ function siteTexel(xz: V2): V2 {
       .mul(step(0, r))
       .mul(step(c, site.cols.sub(1)))
       .mul(step(r, site.rows.sub(1)));
+    // (whole numbers below 2¹⁸: exact in a float)
+    const i = clamp(r, 0, site.rows.sub(1))
+      .mul(site.cols)
+      .add(clamp(c, 0, site.cols.sub(1)));
+    const row = i.div(SITE_SIDE).floor();
     const read = textureLoad(
       site.raster,
-      ivec2(
-        clamp(c, 0, site.cols.sub(1)).toInt(),
-        clamp(r, 0, site.rows.sub(1)).toInt()
-      )
+      ivec2(i.sub(row.mul(SITE_SIDE)).toInt(), row.toInt())
     );
     texel.assign(vec2(read.r, read.g.mul(inBox)));
   });
@@ -126,7 +136,7 @@ function pressedUnderDesign(reach: number | null): V3 {
     const world = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.toVar();
     const texel = siteTexel(world.xz);
     const pressed = min(world.y, texel.x.sub(SITE_UNDER_M));
-    let press = step(0.25, texel.y);
+    let press = step(0.25, texel.y).mul(step(texel.y, CORE));
     if (reach !== null) {
       press = press.mul(step(world.y, texel.x.add(reach)));
     }
@@ -171,7 +181,7 @@ export function inDesignSiteAt(x: number, z: number): boolean {
     return false;
   }
   const data = raster.image.data as Float32Array;
-  return data[(r * SITE_SIDE + c) * 2 + 1] >= 0.25;
+  return data[(r * site.cols.value + c) * 2 + 1] >= 0.25;
 }
 
 /** Whether a thing a question met is one the design's site folded away:
@@ -234,21 +244,21 @@ export function cutsGround(bounds: readonly number[]): boolean {
 /** What the site's raster holds on the GPU while a design is loaded
  *  (bytes): two float32 per cell — the design's lifts it from the tile
  *  cache with its own (design-layer.ts). */
-export const SITE_BYTES = SITE_SIDE * SITE_SIDE * 8;
+export const SITE_BYTES = SITE_CELLS * 8;
 
 /** Sets the design's site, or clears it (`null`). */
 export function setDesignSite(
   mask: SiteMask | null,
   offset: RecenterOffset
 ): void {
-  if (!mask || mask.cols > SITE_SIDE || mask.rows > SITE_SIDE) {
+  if (!mask || mask.cols * mask.rows > SITE_CELLS) {
     site.on.value = 0;
     siteBox = null;
     return;
   }
   if (!raster) {
     raster = new DataTexture(
-      new Float32Array(SITE_SIDE * SITE_SIDE * 2),
+      new Float32Array(SITE_CELLS * 2),
       SITE_SIDE,
       SITE_SIDE,
       RGFormat,
@@ -260,22 +270,19 @@ export function setDesignSite(
   }
   const data = raster.image.data as Float32Array;
   data.fill(0);
-  const at = (c: number, r: number) =>
-    c >= 0 && r >= 0 && c < mask.cols && r < mask.rows
-      ? mask.cells[r * mask.cols + c]
-      : 0;
+  const flag = (c: number, r: number, cell: number) => {
+    if (cell === SITE_CUT) {
+      return CUT;
+    }
+    return inCore(mask, c, r) ? CORE : EDGE;
+  };
   for (let r = 0; r < mask.rows; r += 1) {
     for (let c = 0; c < mask.cols; c += 1) {
-      if (at(c, r) === 1) {
-        let core = true;
-        for (let dr = -1; dr <= 1 && core; dr += 1) {
-          for (let dc = -1; dc <= 1 && core; dc += 1) {
-            core = at(c + dc, r + dr) === 1;
-          }
-        }
-        const i = (r * SITE_SIDE + c) * 2;
-        data[i] = mask.floors[r * mask.cols + c];
-        data[i + 1] = core ? CORE : EDGE;
+      const i = r * mask.cols + c;
+      if (mask.cells[i] !== 0) {
+        const floor = mask.floors[i];
+        data[i * 2] = Number.isNaN(floor) ? NO_FLOOR : floor;
+        data[i * 2 + 1] = flag(c, r, mask.cells[i]);
       }
     }
   }

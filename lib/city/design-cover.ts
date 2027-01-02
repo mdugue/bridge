@@ -15,7 +15,7 @@ import type { DesignPlacement } from "./design-placement";
 import { DEG2RAD } from "./pose";
 import { extendHull } from "./open-roofs";
 
-/** A design's plan: cells of `cell` m from (x0, y0), EPSG; 1 where it
+/** A design's plan: cells of `cell` m from (x0, y0), EPSG; not 0 where it
  *  stands. */
 export interface PlanMask {
   x0: number;
@@ -39,11 +39,20 @@ export const COVER_SHARE = 0.5;
 const MAX_CELLS = 16_000_000;
 
 /** A design's site: its plan with its ground plate (every triangle laid
- *  flat), and per cell the lowest height the design reaches there (m NHN;
- *  NaN where it reaches none) — where the ground has to go under it. */
+ *  flat; `SITE_CUT` where the ground is only cut, see `keepGroundAtWalls`),
+ *  and per cell the lowest height the design reaches there (m NHN; NaN
+ *  where it reaches none, or where it leaves the ground alone) — where the
+ *  ground has to go under it. */
 export interface SiteMask extends PlanMask {
   floors: Float32Array;
 }
+
+/** A site's cell just inside a wall or a pier that goes through the
+ *  ground: the ground over its floor is cut there, not pressed down. */
+export const SITE_CUT = 2;
+/** How far inside such a wall the ground is only cut (m): the ground's
+ *  triangles reach from a pressed vertex out past the wall. */
+const CUT_BAND_M = 4;
 
 /** The design's vertices placed (x, y EPSG, z NHN), in doubles. */
 function placedVertices(
@@ -75,11 +84,11 @@ function placedVertices(
 }
 
 /** An empty mask over the placed vertices' box, its cell grown from
- *  `cell` until it fits `MAX_CELLS` and `maxSide`. */
+ *  `cell` until it has at most `maxCells`. */
 function emptyMask(
   xy: Float64Array,
   cell: number,
-  maxSide: number
+  maxCells: number
 ): { mask: PlanMask; minZ: number } {
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
@@ -94,10 +103,7 @@ function emptyMask(
     minZ = Math.min(minZ, xy[v + 2]);
   }
   let size = cell;
-  while (
-    ((maxX - minX) / size + 2) * ((maxY - minY) / size + 2) > MAX_CELLS ||
-    Math.max(maxX - minX, maxY - minY) / size + 1 > maxSide
-  ) {
+  while (((maxX - minX) / size + 2) * ((maxY - minY) / size + 2) > maxCells) {
     size *= 2;
   }
   const cols = Math.ceil((maxX - minX) / size) + 1;
@@ -153,9 +159,11 @@ export function planMask(
 
 /**
  * The design's plan (`planMask`) and its site in one pass over its
- * triangles: the site takes the flat ones at its lowest level too, on
- * cells of at least `cell` and at most `maxSide` a side, with the lowest
- * height the design reaches in each (`SiteMask`).
+ * triangles: the site takes the flat ones at its lowest level too, in at
+ * most `maxCells` cells of at least `cell` m, with the lowest height the
+ * design reaches in each (`SiteMask`). With `heightAt`, the ground stays
+ * at the design's rim where a wall or a pier goes through it
+ * (`keepGroundAtWalls`).
  */
 export function designMasks(
   positions: ArrayLike<number>,
@@ -163,11 +171,14 @@ export function designMasks(
   place?: DesignPlacement,
   {
     cell = PLAN_CELL_M,
-    maxSide = Number.POSITIVE_INFINITY,
+    maxCells = MAX_CELLS,
     ground = null,
+    heightAt = null,
   }: {
     cell?: number;
-    maxSide?: number;
+    maxCells?: number;
+    /** today's ground at EPSG (x, y), null where none is loaded */
+    heightAt?: ((x: number, y: number) => number | null) | null;
     /** 1 for each triangle that is ground whatever its form (a landscape
      *  plan's surfaces, design-plan.ts): in the site, not in the plan */
     ground?: ArrayLike<number> | null;
@@ -177,25 +188,31 @@ export function designMasks(
     return null;
   }
   const xy = placedVertices(positions, place);
-  const { mask: plan, minZ } = emptyMask(xy, cell, Number.POSITIVE_INFINITY);
-  const { mask: siteCells } = emptyMask(xy, cell, maxSide);
+  const { mask: plan, minZ } = emptyMask(xy, cell, MAX_CELLS);
+  const { mask: siteCells } = emptyMask(xy, cell, maxCells);
   const site: SiteMask = {
     ...siteCells,
     floors: new Float32Array(siteCells.cols * siteCells.rows).fill(Number.NaN),
   };
+  const tops = heightAt
+    ? new Float32Array(site.floors.length).fill(Number.NaN)
+    : undefined;
   eachTriangle(xy, index, (p, t) => {
     if (!ground?.[t] && !isGround(p, minZ)) {
       markTriangle(plan, p);
     }
-    markTriangle(site, p, site.floors);
+    markTriangle(site, p, site.floors, tops);
   });
+  if (heightAt && tops) {
+    keepGroundAtWalls(site, tops, heightAt);
+  }
   return { plan, site };
 }
 
-/** The cell a plan is measured on (m), and the most cells a side of it:
- *  past them the cell doubles. */
+/** The cell a plan is measured on (m), and the most of them: past that the
+ *  cell doubles. */
 const FINE_CELL_M = 0.05;
-const FINE_SIDE = 1500;
+const FINE_CELLS = 2_250_000;
 
 /** The plan a design is measured by: its cells, and the outline round its
  *  corners themselves. */
@@ -267,12 +284,12 @@ export function finePlan(
     return null;
   }
   const xy = placedVertices(positions, place);
-  const { mask, minZ } = emptyMask(xy, FINE_CELL_M, FINE_SIDE);
+  const { mask, minZ } = emptyMask(xy, FINE_CELL_M, FINE_CELLS);
   const outer = outermost(mask);
   const mark = (edges: boolean) => {
     eachTriangle(xy, index, (p, t) => {
       if (!ground?.[t] && !isGround(p, minZ)) {
-        markTriangle(mask, p, undefined, edges);
+        markTriangle(mask, p, undefined, undefined, edges);
         outer.add(p[0], p[1]);
         outer.add(p[3], p[4]);
         outer.add(p[6], p[7]);
@@ -286,6 +303,108 @@ export function finePlan(
   }
   const hull = convexHull(outer.points());
   return hull.length < 3 ? null : { ...mask, hull, walls };
+}
+
+/** Whether all eight neighbours of a marked cell are marked too: the
+ *  site's core, as against its rim. */
+export function inCore(mask: PlanMask, c: number, r: number): boolean {
+  for (let dr = -1; dr <= 1; dr += 1) {
+    for (let dc = -1; dc <= 1; dc += 1) {
+      const x = c + dc;
+      const y = r + dr;
+      if (
+        x < 0 ||
+        y < 0 ||
+        x >= mask.cols ||
+        y >= mask.rows ||
+        mask.cells[y * mask.cols + x] === 0
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** Calls `each` with every cell beside cell `i`, -1 for one off the mask. */
+function eachBeside(
+  { cols, rows }: PlanMask,
+  i: number,
+  each: (beside: number) => void
+): void {
+  const c = i % cols;
+  const r = Math.floor(i / cols);
+  for (let y = r - 1; y <= r + 1; y += 1) {
+    for (let x = c - 1; x <= c + 1; x += 1) {
+      if (x !== c || y !== r) {
+        const on = x >= 0 && y >= 0 && x < cols && y < rows;
+        each(on ? y * cols + x : -1);
+      }
+    }
+  }
+}
+
+/**
+ * Leaves the ground alone where the design goes through it, from under the
+ * ground to over it, along the edge of what is under it: a pier, an
+ * abutment, a house wall with its foundation meets the ground that is
+ * there, whether the sky is beside it or the deck it carries. Cut or
+ * pressed down to the foundation's foot there, as it is further in, the
+ * ground would open a trench around it. Behind that edge the ground is
+ * only cut for a few metres (`SITE_CUT`).
+ */
+function keepGroundAtWalls(
+  site: SiteMask,
+  tops: Float32Array,
+  heightAt: (x: number, y: number) => number | null
+): void {
+  const { cells, cols, floors } = site;
+  /** the design goes from under the ground (`z`) to over it in cell `i` */
+  const through = (i: number): number | null => {
+    const z = heightAt(
+      site.x0 + ((i % cols) + 0.5) * site.cell,
+      site.y0 + (Math.floor(i / cols) + 0.5) * site.cell
+    );
+    return z !== null && floors[i] < z && tops[i] > z ? z : null;
+  };
+  let edge: number[] = [];
+  for (let i = 0; i < cells.length; i += 1) {
+    // the highest floor beside it: where that is its own, it is no edge
+    // (most cells, whose ground is not asked for)
+    let beside = Number.NEGATIVE_INFINITY;
+    if (cells[i] !== 0) {
+      eachBeside(site, i, (j) => {
+        beside = Math.max(
+          beside,
+          j < 0 || cells[j] === 0 ? Number.POSITIVE_INFINITY : floors[j]
+        );
+      });
+    }
+    if (beside > floors[i]) {
+      const z = through(i);
+      if (z !== null && beside >= z) {
+        edge.push(i);
+      }
+    }
+  }
+  const seen = new Set(edge);
+  const kept = edge;
+  for (let d = site.cell; d <= CUT_BAND_M; d += site.cell) {
+    const next: number[] = [];
+    for (const i of edge) {
+      eachBeside(site, i, (j) => {
+        if (j >= 0 && cells[j] !== 0 && !seen.has(j) && through(j) !== null) {
+          seen.add(j);
+          next.push(j);
+          cells[j] = SITE_CUT;
+        }
+      });
+    }
+    edge = next;
+  }
+  for (const i of kept) {
+    floors[i] = Number.NaN;
+  }
 }
 
 /** Whether a triangle lies flat at the design's lowest level. */
@@ -309,13 +428,15 @@ function isGround(p: readonly number[], minZ: number): boolean {
 /**
  * Marks the cells a triangle laid flat touches: those whose middle it
  * covers, and with `edges` those its edges cross (a wall laid flat is all
- * edge). With `floors`, each marked cell keeps the lowest height the triangle has
- * there (at the cell's middle, or where an edge crosses it).
+ * edge). With `floors`, each marked cell keeps the lowest height the
+ * triangle has there (at the cell's middle, or where an edge crosses it),
+ * with `tops` the highest.
  */
 function markTriangle(
   mask: PlanMask,
   p: readonly number[],
   floors?: Float32Array,
+  tops?: Float32Array,
   edges = true
 ): void {
   const { x0, y0, cell, cols, rows, cells } = mask;
@@ -333,6 +454,9 @@ function markTriangle(
       cells[i] = 1;
       if (floors && !(floors[i] <= z)) {
         floors[i] = z;
+      }
+      if (tops && !(tops[i] >= z)) {
+        tops[i] = z;
       }
     }
   };
@@ -383,7 +507,7 @@ function markTriangle(
 }
 
 /** The lowest height the design reaches at EPSG (x, y), or null where its
- *  site does not reach. */
+ *  site does not reach or leaves the ground alone. */
 export function siteFloor(site: SiteMask, x: number, y: number): number | null {
   const c = Math.floor((x - site.x0) / site.cell);
   const r = Math.floor((y - site.y0) / site.cell);
@@ -403,7 +527,7 @@ export function inPlan(mask: PlanMask, x: number, y: number): boolean {
     r >= 0 &&
     c < mask.cols &&
     r < mask.rows &&
-    mask.cells[r * mask.cols + c] === 1
+    mask.cells[r * mask.cols + c] !== 0
   );
 }
 
@@ -506,7 +630,7 @@ export function planHull(mask: PlanMask): [number, number][] | null {
     let first = -1;
     let last = -1;
     for (let c = 0; c < mask.cols; c += 1) {
-      if (mask.cells[r * mask.cols + c] === 1) {
+      if (mask.cells[r * mask.cols + c] !== 0) {
         if (first < 0) {
           first = c;
         }

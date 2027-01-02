@@ -8,6 +8,7 @@ import {
   Vector3,
 } from "three/webgpu";
 import type { AskHit, AskSet, Xyz } from "@/lib/city/ask-solids";
+import { DESIGN_LIMITS } from "@/lib/city/design-budget";
 import type { DesignTier } from "@/lib/city/design-budget";
 import type { DesignBrief } from "@/lib/city/design-brief";
 import {
@@ -50,7 +51,7 @@ import type { PlayerPose } from "@/lib/city/pose";
 import {
   releaseDesignSite,
   SITE_BYTES,
-  SITE_SIDE,
+  SITE_CELLS,
   SITE_UNDER_M,
   setDesignSite,
 } from "./design-site";
@@ -69,10 +70,13 @@ import { releaseRenderState, sceneMaterial } from "./three-utils";
  * footprints its plan covers step aside (city-layer.ts `setHidden`) and
  * come back when it moves or goes.
  *
- * One design at a time. It lives in the Y-up scene frame under the city's
- * clipping group (Modell's Ausschnitt cuts it with the city) and is built
- * only when a file is loaded; the module ships with the scene (ADR 0040).
- * Its bytes are taken from the tile cache while it is loaded (`reserve`,
+ * One design in the city at a time, or none of the loaded ones (*Heute*).
+ * It lives in the Y-up scene frame under the city's clipping group
+ * (Modell's Ausschnitt cuts it with the city) and is built only when a file
+ * is loaded; the module ships with the scene (ADR 0040). On a desktop the
+ * others of its family — the variants picked with it — stay read on a
+ * shelf, so one takes another's place at once; a phone holds one. Their
+ * bytes are taken from the tile cache while they are kept (`reserve`,
  * lib/city/design-budget.ts), so a phone's page holds no more than before.
  */
 
@@ -103,7 +107,12 @@ export interface DesignStatus {
   fileColours: boolean;
   /** the file carries textures or colours of its own */
   hasLooks: boolean;
+  /** it stands in the city; false: the city as it is today (*Heute*) */
+  shown: boolean;
 }
+
+/** What a comparison says of a design without its being in the city. */
+export type DesignSummary = Pick<DesignStatus, "brief" | "name" | "size">;
 
 /** Where a design was left, in its scale: what it comes back with when it
  *  is loaded again (the panel's variants). */
@@ -124,7 +133,7 @@ export interface DesignSubject {
   /** the objects it stands in for, by tile */
   hidden: ReadonlyMap<string, ReadonlySet<number>>;
   mesh: Mesh;
-  /** whether it is loaded and placed as it was when asked */
+  /** whether it stands in the city as it did when asked */
   still: () => boolean;
 }
 
@@ -163,13 +172,23 @@ export interface DesignLayerDeps {
 
 export interface DesignLayer {
   /** reads the design among `files` (a placement file among them is
-   *  applied); one that brings no place goes to `stead`'s where given;
-   *  rejects with the reason in words */
-  load: (
+   *  applied); rejects with the reason in words */
+  load: (files: readonly File[], kept?: KeptPlace | null) => Promise<void>;
+  /** the files (their names) that belong together: one of them that leaves
+   *  the city stays read on a desktop, every other kept one goes */
+  setFamily: (names: readonly string[]) => void;
+  /** reads one of the family to the shelf, beside the one in the city;
+   *  null where it is not kept (a phone, no room) */
+  prepare: (
     files: readonly File[],
-    kept?: KeptPlace | null,
-    stead?: DesignPlacement | null
-  ) => Promise<void>;
+    kept?: KeptPlace | null
+  ) => Promise<DesignSummary | null>;
+  /** puts a kept design in the city, or brings back the one that was there
+   *  (after `setShown(false)`); false: it is not kept, `load` reads it */
+  show: (name: string) => Promise<boolean>;
+  /** whether the loaded design stands in the city, or the city is as it is
+   *  today */
+  setShown: (on: boolean) => void;
   /** applies a placement file; the reason in words when it is refused */
   applyPlacementFile: (text: string) => string | null;
   /** moves, turns or lifts it */
@@ -198,13 +217,17 @@ export interface DesignLayer {
   outline: () => [number, number][] | null;
   /** what the collider walks against */
   meshes: () => Mesh[];
+  /** the loaded designs, each where it stands or would: the one in the
+   *  city and the kept ones (the sight lines compare them) */
+  designs: () => { name: string; mesh: Mesh }[];
   /** what a question meets of it: its parts (lib/city/ask-solids.ts) */
   asks: () => AskSet<DesignInquiry>[];
   /** a part's own triangles in world positions (its outline): none when
    *  another design came since it was asked (`file`) */
   partShape: (file: string, part: number) => Float32Array;
   status: () => DesignStatus | null;
-  /** what it is measured by, where it stands now; null without a design */
+  /** what it is measured by, where it stands now; null without a design in
+   *  the city */
   subject: () => DesignSubject | null;
   dispose: () => void;
 }
@@ -254,6 +277,15 @@ function fileMaterials(model: DesignModel): MeshStandardNodeMaterial[] {
 function hasLooks(model: DesignModel): boolean {
   return model.looks.some(
     (l) => l.map !== null || l.color.getHex() !== 0xff_ff_ff
+  );
+}
+
+/** Whether a file tells its parts apart by its looks: a texture, or more
+ *  than one colour. An export's one grey says nothing. */
+function tellsApart(model: DesignModel): boolean {
+  return (
+    model.looks.some((l) => l.map !== null) ||
+    new Set(model.looks.map((l) => l.color.getHex())).size > 1
   );
 }
 
@@ -480,10 +512,51 @@ const discard = (
 
 export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
   let current: Loaded | null = null;
+  /** the current one stands in the city */
+  let shown = true;
+  /** the designs kept beside it, by file (`setFamily`) */
+  const shelf = new Map<string, Loaded>();
+  let family: ReadonlySet<string> = new Set();
+  /** the visitor's word on the file's colours, null until said: then a
+   *  file that tells its parts apart by them shows them */
+  let colours: boolean | null = null;
   let replaceExisting = true;
   let planTimer: ReturnType<typeof setTimeout> | null = null;
   /** counts loads: a load overtaken by the next is dropped */
   let loads = 0;
+
+  /** the design as it stands in the city, null without one or under
+   *  *Heute* */
+  const standing = () => (shown ? current : null);
+  const reserve = () => {
+    let bytes = 0;
+    for (const loaded of [...shelf.values(), ...(current ? [current] : [])]) {
+      bytes += loaded.model.bytes;
+    }
+    // (its site's raster with it: made with the first replan)
+    deps.reserve(bytes > 0 ? bytes + SITE_BYTES : 0);
+  };
+  /** whether the shelf takes one more: a desktop's, within one design's
+   *  budget for all of them */
+  const fits = (model: DesignModel): boolean => {
+    const limits = DESIGN_LIMITS[deps.tier];
+    let { bytes } = model;
+    let { triangles } = model.weight;
+    for (const loaded of [...shelf.values(), ...(current ? [current] : [])]) {
+      if (loaded.model !== model) {
+        bytes += loaded.model.bytes;
+        triangles += loaded.model.weight.triangles;
+      }
+    }
+    return (
+      deps.tier === "desktop" &&
+      family.has(model.name) &&
+      bytes <= limits.bytes &&
+      triangles <= limits.triangles
+    );
+  };
+  const letGo = (loaded: Loaded) =>
+    discard(loaded.model, loaded.mesh, loaded.files);
 
   const status = (): DesignStatus | null => {
     if (!current) {
@@ -510,6 +583,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       replaceExisting,
       fileColours: current.fileColours,
       hasLooks: hasLooks(current.model),
+      shown,
     };
   };
   const report = () => deps.report(status());
@@ -530,7 +604,7 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
   /** the plan and what it covers, now */
   const replan = () => {
     planTimer = null;
-    const loaded = current;
+    const loaded = standing();
     if (!loaded) {
       return;
     }
@@ -539,7 +613,11 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       g.getAttribute("position").array,
       g.getIndex()?.array ?? null,
       loaded.placement,
-      { maxSide: SITE_SIDE, ground: loaded.model.groundTriangles }
+      {
+        maxCells: SITE_CELLS,
+        ground: loaded.model.groundTriangles,
+        heightAt: deps.heightAt,
+      }
     );
     loaded.mask = masks?.plan ?? null;
     loaded.outline = loaded.mask ? planHull(loaded.mask) : null;
@@ -580,6 +658,11 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
   const moved = (now = false) => {
     if (!current) {
       return;
+    }
+    // who moves it wants to see it
+    if (!shown) {
+      shown = true;
+      deps.parent.add(current.mesh);
     }
     pose(current);
     if (planTimer !== null) {
@@ -677,22 +760,66 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     };
   };
 
-  const remove = () => {
-    loads += 1;
+  /** takes the current design out of the city: what stepped aside for it
+   *  comes back, its site and its plan go */
+  const clearSite = () => {
     if (planTimer !== null) {
       clearTimeout(planTimer);
       planTimer = null;
     }
+    current?.mesh.removeFromParent();
+    current?.hidden.clear();
+    releaseDesignSite();
+    deps.capGround(null);
+  };
+  /** the current design to the shelf, or gone */
+  const putAway = () => {
     const loaded = current;
     if (!loaded) {
       return;
     }
+    clearSite();
     current = null;
-    loaded.mesh.removeFromParent();
-    discard(loaded.model, loaded.mesh, loaded.files);
-    releaseDesignSite();
-    deps.capGround(null);
+    if (fits(loaded.model)) {
+      shelf.set(loaded.model.name, loaded);
+    } else {
+      letGo(loaded);
+    }
+  };
+  const emptyShelf = (keep?: (name: string) => boolean) => {
+    for (const [name, loaded] of shelf) {
+      if (!keep?.(name)) {
+        shelf.delete(name);
+        letGo(loaded);
+      }
+    }
+  };
+
+  const remove = () => {
+    loads += 1;
+    family = new Set();
+    colours = null;
+    emptyShelf();
+    shown = true;
+    if (!current) {
+      return;
+    }
+    putAway();
     deps.reserve(0);
+    deps.changed();
+    report();
+  };
+
+  const setShown = (on: boolean) => {
+    if (!current || shown === on) {
+      return;
+    }
+    if (on) {
+      moved(true);
+      return;
+    }
+    clearSite();
+    shown = false;
     deps.changed();
     report();
   };
@@ -709,32 +836,47 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     return null;
   };
 
+  /** the file's materials, built off the frames on a stand-in that shares
+   *  the geometry (its render state let go after: the pipelines stay
+   *  cached) */
+  const buildFiles = async (loaded: Loaded) => {
+    if (loaded.files) {
+      return;
+    }
+    const files = fileMaterials(loaded.model);
+    const standIn = new Mesh(loaded.model.geometry, files);
+    await deps.compile(standIn);
+    releaseRenderState(standIn);
+    // (a design gone meanwhile, or a second call that built them first)
+    const kept = loaded === current || shelf.has(loaded.model.name);
+    if (!kept || loaded.files) {
+      for (const m of files) {
+        m.dispose();
+      }
+    } else {
+      loaded.files = files;
+    }
+  };
+  const wantsColours = ({ model }: Loaded) =>
+    model.prefersColours || (colours ?? tellsApart(model));
+  const dress = (loaded: Loaded, on: boolean) => {
+    loaded.fileColours = on;
+    loaded.mesh.material = on && loaded.files ? loaded.files : whiteMaterial();
+  };
+
   const setFileColours = async (on: boolean) => {
+    colours = on;
     const loaded = current;
     if (!loaded || loaded.fileColours === on) {
       return;
     }
-    if (on && !loaded.files) {
-      const files = fileMaterials(loaded.model);
-      // built off the frames, on a stand-in that shares the geometry
-      // (its render state let go after: the pipelines stay cached)
-      const standIn = new Mesh(loaded.model.geometry, files);
-      await deps.compile(standIn);
-      releaseRenderState(standIn);
-      // (a design gone meanwhile, or a second call that built them first)
-      if (current !== loaded || loaded.files) {
-        for (const m of files) {
-          m.dispose();
-        }
-      } else {
-        loaded.files = files;
-      }
-      if (current !== loaded) {
+    if (on) {
+      await buildFiles(loaded);
+      if (current !== loaded || !loaded.files) {
         return;
       }
     }
-    loaded.fileColours = on;
-    loaded.mesh.material = on && loaded.files ? loaded.files : whiteMaterial();
+    dress(loaded, on);
     deps.changed();
     report();
   };
@@ -771,94 +913,181 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
       hidden,
       mesh,
       still: () =>
-        current === loaded &&
+        standing() === loaded &&
         loaded.placement === placement &&
         loaded.scale === scale &&
         replaceExisting === replaces,
     };
   };
+
+  /** reads, builds and poses a design without showing it, and the reason
+   *  its placement file was refused; null when `stale` says it was
+   *  overtaken meanwhile */
+  const read = async (
+    files: readonly File[],
+    kept: KeptPlace | null | undefined,
+    stale: () => boolean
+  ): Promise<{ loaded: Loaded; refused: string | null } | null> => {
+    const model = await readDesign(files, deps.epsg, deps.tier, deps.heightAt);
+    if (stale()) {
+      model.geometry.dispose();
+      for (const look of model.looks) {
+        look.map?.dispose();
+      }
+      return null;
+    }
+    const mesh = new Mesh(model.geometry, whiteMaterial());
+    mesh.name = `design:${model.name}`;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    // the collider's and the picks' BVH, built once: a design is one
+    // mesh, at most DESIGN_LIMITS' triangles
+    model.geometry.computeBoundsTree();
+    const loaded: Loaded = {
+      model,
+      mesh,
+      ...firstPlacement(model),
+      files: null,
+      fileColours: false,
+      mask: null,
+      outline: null,
+      hidden: new Map(),
+      ask: null,
+      boxes: null,
+      scale: { ...METRES },
+    };
+    pose(loaded);
+    await deps.compile(mesh);
+    // a placement file picked with it: read before the design shows, so
+    // a refused one still leaves the design placed, planned and reported
+    const placementPicked = files.find((f) => /\.json$/iu.test(f.name));
+    const parsed =
+      kept ??
+      (placementPicked
+        ? parsePlacementFile(await placementPicked.text(), deps.epsg)
+        : null);
+    if (stale()) {
+      letGo(loaded);
+      return null;
+    }
+    if (parsed && "placement" in parsed) {
+      takePlace(loaded, parsed);
+      pose(loaded);
+    }
+    return {
+      loaded,
+      refused: parsed && "error" in parsed ? parsed.error : null,
+    };
+  };
+
+  /** puts a read design in the city, in the colours asked for */
+  const bring = async (loaded: Loaded) => {
+    // variants are compared on one plot: one whose file names no place
+    // stands where the one before it stood
+    const before = current;
+    if (
+      before &&
+      family.has(loaded.model.name) &&
+      (loaded.source === "here" || loaded.source === "variant")
+    ) {
+      loaded.placement = before.placement;
+      loaded.source = "variant";
+      pose(loaded);
+    }
+    putAway();
+    const twin = shelf.get(loaded.model.name);
+    if (twin) {
+      shelf.delete(loaded.model.name);
+      letGo(twin);
+    }
+    current = loaded;
+    shown = true;
+    const on = wantsColours(loaded);
+    if (!on || loaded.files) {
+      dress(loaded, on);
+    }
+    reserve();
+    deps.parent.add(loaded.mesh);
+    moved(true);
+    // the tiles' footprints its plan asked for: planned again once they
+    // are here, so this resolves with the buildings it covers set aside
+    await deps.footprintsSettled();
+    if (standing() === loaded) {
+      moved(true);
+    }
+    // (a design loaded or removed meanwhile is not this one)
+    if (on && !loaded.fileColours && current === loaded) {
+      await buildFiles(loaded);
+      if (current === loaded && loaded.files) {
+        dress(loaded, true);
+        deps.changed();
+        report();
+      }
+    }
+  };
+
   return {
-    load: async (files, kept, stead) => {
+    load: async (files, kept) => {
       loads += 1;
       const load = loads;
-      const model = await readDesign(
-        files,
-        deps.epsg,
-        deps.tier,
-        deps.heightAt
-      );
-      if (load !== loads) {
-        model.geometry.dispose();
-        for (const look of model.looks) {
-          look.map?.dispose();
-        }
+      const got = await read(files, kept, () => load !== loads);
+      if (!got) {
         return;
       }
-      remove();
-      loads = load;
-      const mesh = new Mesh(model.geometry, whiteMaterial());
-      mesh.name = `design:${model.name}`;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      // the collider's and the picks' BVH, built once: a design is one
-      // mesh, at most DESIGN_LIMITS' triangles
-      model.geometry.computeBoundsTree();
-      const ahead = firstPlacement(model);
-      const first =
-        stead && ahead.source === "here"
-          ? { ...ahead, placement: stead, source: "variant" as const }
-          : ahead;
-      const loaded: Loaded = {
-        model,
-        mesh,
-        ...first,
-        files: null,
-        fileColours: false,
-        mask: null,
-        outline: null,
-        hidden: new Map(),
-        ask: null,
-        boxes: null,
-        scale: { ...METRES },
-      };
-      pose(loaded);
-      await deps.compile(mesh);
-      // a placement file picked with it: read before the design shows, so
-      // a refused one still leaves the design placed, planned and reported
-      const placementPicked = files.find((f) => /\.json$/iu.test(f.name));
-      const parsed =
-        kept ??
-        (placementPicked
-          ? parsePlacementFile(await placementPicked.text(), deps.epsg)
-          : null);
-      if (load !== loads) {
-        discard(model, mesh, null);
-        return;
-      }
-      if (parsed && "placement" in parsed) {
-        takePlace(loaded, parsed);
-        pose(loaded);
-      }
-      current = loaded;
-      // (its site's raster with it: made with the first replan)
-      deps.reserve(model.bytes + SITE_BYTES);
-      deps.parent.add(mesh);
-      moved(true);
-      // the tiles' footprints its plan asked for: planned again once they
-      // are here, so `load` resolves with the buildings it covers set aside
-      await deps.footprintsSettled();
-      if (current === loaded) {
-        moved(true);
-      }
-      // (setFileColours acts on what is current: a design loaded or
-      // removed meanwhile is not this plan)
-      if (model.prefersColours && current === loaded) {
-        await setFileColours(true);
-      }
-      if (parsed && "error" in parsed) {
-        throw new Error(parsed.error);
+      await bring(got.loaded);
+      if (got.refused !== null) {
+        throw new Error(got.refused);
       }
     },
+    setFamily: (names) => {
+      family = new Set(names);
+      emptyShelf((name) => family.has(name));
+      reserve();
+    },
+    prepare: async (files, kept) => {
+      const { name } = files[0];
+      const mine = family;
+      // (a new family: another pick, or the designs were removed)
+      const stale = () => family !== mine || current?.model.name === name;
+      if (deps.tier !== "desktop" || stale() || shelf.has(name)) {
+        return null;
+      }
+      const got = await read(files, kept, stale);
+      if (!got) {
+        return null;
+      }
+      const { loaded } = got;
+      if (!fits(loaded.model)) {
+        letGo(loaded);
+        return null;
+      }
+      shelf.set(loaded.model.name, loaded);
+      reserve();
+      if (wantsColours(loaded)) {
+        await buildFiles(loaded);
+      }
+      return {
+        name: loaded.model.name,
+        brief: loaded.model.brief,
+        size: designSize(loaded.model.box),
+      };
+    },
+    show: async (name) => {
+      if (current?.model.name === name) {
+        setShown(true);
+        return true;
+      }
+      const loaded = shelf.get(name);
+      if (!loaded) {
+        return false;
+      }
+      // (a file still being read no longer takes its place)
+      loads += 1;
+      shelf.delete(name);
+      await bring(loaded);
+      return true;
+    },
+    setShown,
     applyPlacementFile,
     setPlacement,
     moveBy: (east, north) => {
@@ -933,20 +1162,29 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
           )
         : null,
     remove,
-    hiddenFor: (tile) => current?.hidden.get(tile) ?? NONE,
+    hiddenFor: (tile) => standing()?.hidden.get(tile) ?? NONE,
     refresh: () => {
-      if (current) {
+      if (standing()) {
         moved();
       }
     },
-    outline: () => current?.outline ?? null,
-    meshes: () => (current ? [current.mesh] : []),
+    outline: () => standing()?.outline ?? null,
+    meshes: () => {
+      const loaded = standing();
+      return loaded ? [loaded.mesh] : [];
+    },
+    designs: () =>
+      [...(current ? [current] : []), ...shelf.values()].map((loaded) => ({
+        name: loaded.model.name,
+        mesh: loaded.mesh,
+      })),
     asks: () => {
-      if (!current) {
+      const loaded = standing();
+      if (!loaded) {
         return [];
       }
-      current.ask ??= askSet(current, deps.offset, deps.heightAt);
-      return [current.ask];
+      loaded.ask ??= askSet(loaded, deps.offset, deps.heightAt);
+      return [loaded.ask];
     },
     partShape: (file, part) =>
       current?.model.name === file
@@ -959,7 +1197,8 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
         clearTimeout(planTimer);
         replan();
       }
-      return current ? subjectOf(current) : null;
+      const loaded = standing();
+      return loaded ? subjectOf(loaded) : null;
     },
     dispose: () => {
       remove();

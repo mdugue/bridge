@@ -535,6 +535,13 @@ async function dragAcrossCanvas(
   );
 }
 
+/** A file as the visitor picks it. */
+const pickedFile = (name: string, bytes: Uint8Array) => ({
+  name,
+  mimeType: "",
+  buffer: Buffer.from(bytes),
+});
+
 /**
  * Opens the menu if it is closed. It boots closed by design — the first
  * frame is meant to be unobstructed (ADR 0071) — so every spec that reads a
@@ -2588,18 +2595,19 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     expectNoErrors(errors);
   });
 
-  test("a variant without a place takes the last one's, and a stopped measuring ends", async () => {
-    const glb = await normGlb(NORM_BODIES[0], null);
-    const at = { east: 412_300, north: 5_657_420, base: 112, rotation: 30 };
+  test("a stopped measuring ends, and today's city has no design to measure", async () => {
+    const glb = await normGlb(NORM_BODIES[0], {
+      east: 412_300,
+      north: 5_657_420,
+      base: 112,
+    });
     const seen = await page.evaluate(
-      async ([bytes, stead]) => {
+      async (bytes) => {
         const design = window.__poc?.handle?.design;
         if (!design) {
           throw new Error("handle not published");
         }
-        const file = new File([new Uint8Array(bytes)], "ohne-lage.glb");
-        await design.load([file], null, stead);
-        const status = await design.status();
+        await design.load([new File([new Uint8Array(bytes)], "quader.glb")]);
         // (once to its end: with every tile here, nothing is left to wait
         // for that would let a stop in)
         const ask = { sun: { day: "2027-03-21", minutes: 720 }, to: null };
@@ -2607,14 +2615,15 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
         const measuring = design.measure(ask).then(() => "measured", String);
         await design.stopMeasuring();
         const ended = await measuring;
+        await design.setShown(false);
+        const today = await design.measure(ask);
         await design.remove();
-        return { ended, placement: status?.placement, source: status?.source };
+        return { ended, today };
       },
-      [[...glb], at] as const
+      [...glb]
     );
-    expect(seen.placement).toEqual(at);
-    expect(seen.source).toBe("variant");
     expect(seen.ended).toContain("abgebrochen");
+    expect(seen.today).toBeNull();
     expectNoErrors(errors);
   });
 
@@ -2665,7 +2674,12 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       await expect(question).toHaveText(
         "Wie hoch und wie groß ist der Entwurf?"
       );
-      await question.click();
+      // the designs' bar offers them too
+      const bar = page.getByTestId("design-bar");
+      await bar.getByRole("button", { name: "Entwurf befragen" }).click();
+      await expect(bar).toContainText("nie die Datei");
+      await bar.getByTestId("design-question").nth(1).click();
+      await expect(bar.getByTestId("design-question")).toHaveCount(0);
     });
     await expect(card).toContainText("30 m hoch", { timeout: slow(60_000) });
     await withFramesHeld(page, async () => {
@@ -2688,6 +2702,92 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       sessionStorage.clear();
       await window.__poc?.handle?.design.remove();
     });
+    expectNoErrors(errors);
+  });
+
+  test("designs picked together are a press apart, and their sight lines keep up with the camera", async () => {
+    const church = await page.evaluate(async () => {
+      const r = await fetch("/api/wissen?site=dresden&was=wahrzeichen");
+      const places = (await r.json()) as WissenPlace[];
+      return places.find((p) => p.name === "Frauenkirche");
+    });
+    if (!church) {
+      throw new Error("no Frauenkirche");
+    }
+    /** in the air over EPSG (x, y) */
+    const stand = async (x: number, y: number) => {
+      await page.evaluate(
+        ([e, n]) => {
+          const handle = window.__poc?.handle;
+          const now = handle?.getCameraState();
+          if (now) {
+            const pos = {
+              x: now.pos.x + e - now.epsg.x,
+              y: 148,
+              z: now.pos.z - n + now.epsg.y,
+            };
+            handle?.applyCameraState({ ...now, mode: "fly", pos });
+          }
+        },
+        [x, y] as const
+      );
+    };
+    const status = async () =>
+      await page.evaluate(
+        async () => (await window.__poc?.handle?.design.status()) ?? null
+      );
+    const eye = [church.x + 500, church.y + 300] as const;
+    await stand(...eye);
+    // a low block aside, a tower between here and the Frauenkirche, and one
+    // whose file names no place
+    const low = await designBlockGlb([412_300, 112, -5_657_420], {
+      scene: "Ufer: Riegel",
+    });
+    const tower = await designBlockGlb(
+      [(eye[0] + church.x) / 2, 60, -(eye[1] + church.y) / 2],
+      { height: 400, scene: "Ufer: Turm" }
+    );
+    await openMenu(page);
+    await page.getByRole("tab", { name: "Mehr" }).click();
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([
+        pickedFile("riegel.glb", low),
+        pickedFile("turm.glb", tower),
+        pickedFile("frei.glb", await designBlockGlb([0, 0, 0])),
+      ]);
+    const bar = page.getByTestId("design-bar");
+    await expect(bar.getByRole("radio")).toHaveCount(4);
+    // the others are read while the first is looked at
+    await expect(bar.getByRole("radio", { name: "B: Ufer: Turm" })).toBeVisible(
+      { timeout: 30_000 }
+    );
+    await bar.getByRole("button", { name: "Vergleichen" }).click();
+    const row = bar.getByRole("row", { name: /Frauenkirche/u });
+    await expect(row.getByRole("cell").nth(1)).toHaveText("ganz verdeckt", {
+      timeout: 30_000,
+    });
+    await expect(row.getByRole("cell").nth(0)).toHaveText("wie heute");
+    expect(await status()).toMatchObject({ name: "riegel.glb", shown: true });
+    await bar.getByRole("button", { name: "Turm" }).click();
+    await expect.poll(status).toMatchObject({ name: "turm.glb", shown: true });
+    // by key to the next, which stands where this one stood, and on to today
+    await page.keyboard.press(".");
+    await expect.poll(status).toMatchObject({
+      name: "frei.glb",
+      source: "variant",
+    });
+    const free = await status();
+    expect(free?.placement.north).toBeCloseTo((eye[1] + church.y) / 2, 0);
+    await page.keyboard.press(".");
+    await expect.poll(status).toMatchObject({ shown: false });
+    await expect(bar.getByRole("radio", { name: "Heute" })).toBeChecked();
+    // a walk aside: the tower no longer hides it
+    await stand(eye[0] - 300, eye[1] + 300);
+    await expect(row).toContainText("mit allen wie heute", { timeout: 30_000 });
+    await page.getByRole("button", { name: "Entfernen" }).click();
+    await expect(bar).toBeHidden();
+    await closeMenu(page);
     expectNoErrors(errors);
   });
 
@@ -2884,10 +2984,11 @@ test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
       // constants, compiled with the boot.
       { set: { fogAmount: 1 }, style: "pastel" },
       { set: { fogAmount: 0.35 }, style: "pastel" },
-      // The picture styles: the first non-default style compiles the
-      // stylize pass (one program for all of them), the next only moves its
-      // uniforms and the grain's film switch; pastel switches the pass off
-      // again. DoF is on here, so the style's gate runs too.
+      // The picture styles, each built beside the frames before it shows:
+      // the first non-default style compiles the stylize pass (one program
+      // for all of them), the next only moves its uniforms and the grain's
+      // film switch; pastel switches the pass off again. DoF is on here, so
+      // the style's gate runs too.
       { set: { style: "comic" }, style: "comic" },
       { set: { style: "sincity" }, style: "sincity" },
       // Papier swaps every surface for one paper material for the frame —
@@ -2899,7 +3000,23 @@ test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
       { set: { style: "figure" }, style: "figure" },
       { set: { style: "pastel" }, style: "pastel" },
     ];
+    const builtInFrames = async () =>
+      await page.evaluate(async () => {
+        const info = await window.__poc?.handle?.getRenderInfo();
+        return info?.framedBuilds.other ?? -1;
+      });
+    const styleShown = async () =>
+      await page.evaluate(async () => {
+        const handle = window.__poc?.handle;
+        await handle?.sync();
+        return handle?.streamBusy() === false;
+      });
+    // what a step builds in its frames is counted once the boot's compiles
+    // have all run: a tile that shows before its own builds there as well
+    await compilesSettled(page);
+    await waitForFrames(page, 2);
     for (const step of steps) {
+      const built = await builtInFrames();
       const applied = await page.evaluate((values) => {
         const look = window.__poc?.look;
         if (!look) {
@@ -2913,24 +3030,22 @@ test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
       if ("fogAmount" in step.set) {
         expect(applied.fog).toBe(step.set.fogAmount);
       }
+      if (step.style === "paper") {
+        // (the longest build: every surface of the scene a second time)
+        await expect(page.getByText("Papier wird gezeichnet")).toBeVisible();
+      }
+      await expect.poll(styleShown, { timeout: slow(120_000) }).toBe(true);
       await waitForFrames(page, 2);
+      // What is left to the frames is the few screen passes three builds
+      // anew with each graph that reads them; Papier's surfaces, built in
+      // its first frame, were 33.
+      expect(await builtInFrames()).toBeLessThan(built + 10);
       expectNoErrors(errors);
     }
     // Night (scene-environment.ts): the lamps' halos and pools are drawn
     // by their shared materials after dark only, and compiled ahead by day
-    // all the same — a first night builds nothing inside a frame. On
-    // SwiftShader a tile shows after its compile wait while its compile
-    // still waits for its turn: the night is asked once they have all run.
-    await expect
-      .poll(
-        async () =>
-          await page.evaluate(async () => {
-            const info = await window.__poc?.handle?.getRenderInfo();
-            return info?.compilesQueued ?? -1;
-          }),
-        { timeout: slow(120_000) }
-      )
-      .toBe(0);
+    // all the same — a first night builds nothing inside a frame.
+    await compilesSettled(page);
     const builtBefore = await page.evaluate(async () => {
       const handle = window.__poc?.handle;
       if (!handle) {
@@ -2944,10 +3059,7 @@ test.describe("desktop viewer, look", { tag: "@desktop-look" }, () => {
     let builtAfter: number;
     try {
       await waitForFrames(page, 2);
-      builtAfter = await page.evaluate(async () => {
-        const info = await window.__poc?.handle?.getRenderInfo();
-        return info?.framedBuilds.other ?? -1;
-      });
+      builtAfter = await builtInFrames();
     } finally {
       // back to day for the tests after, whether or not the night held;
       // its shadow redraw lands here, not in theirs

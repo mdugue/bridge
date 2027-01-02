@@ -108,7 +108,7 @@ export const PLACED: Readonly<Record<PlacementSource, [string, Method]>> = {
   "file-plan": ["Lage aus der Datei, auf das Gelände gesetzt", "detected"],
   "placement-file": ["aus der Lagedatei", "taken"],
   here: ["vor dem Standort abgesetzt", "assumed"],
-  variant: ["an den Platz der vorigen Variante gesetzt", "assumed"],
+  variant: ["am Platz der vorigen Variante abgesetzt", "assumed"],
   manual: ["von Hand gesetzt", "taken"],
 };
 

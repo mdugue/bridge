@@ -510,8 +510,9 @@ Karte.
 ### Einen Entwurf befragen
 
 Steht ein eigener Entwurf in der Stadt (*Erkunden* › *Mehr* › *Eigener
-Entwurf*), kannst du nach ihm fragen wie nach einem Gebäude. Unter dem
-Dateinamen und als erste Vorschläge stehen die naheliegenden Fragen:
+Entwurf*), kannst du nach ihm fragen wie nach einem Gebäude. In der
+Entwurfsleiste über dem Bild (*Entwurf befragen*) und als erste
+Vorschläge im Gespräch stehen die naheliegenden Fragen:
 „Wem nimmt der Entwurf Sonne?“, „Wie hoch und wie groß ist der Entwurf?“,
 „Welche Wahrzeichen verdeckt der Entwurf von hier?“. Gemessen wird in
 deinem Browser, nicht geschätzt vom Sprachmodell:
@@ -530,7 +531,8 @@ deinem Browser, nicht geschätzt vom Sprachmodell:
 - **Varianten** — hast du mehrere Entwürfe auf einmal gewählt, misst eine
   Frage bis zu vier davon nacheinander und stellt sie nebeneinander
   („Welche Variante nimmt den Nachbarn am wenigsten Sonne?“). Danach
-  steht wieder die da, die vorher dastand.
+  zeigt das Bild wieder, was es vorher zeigte, auch *Heute*. Solange
+  gemessen wird, schaltet die Leiste nicht um.
 
 Steht die Kamera weit weg, fliegt sie zuerst zum Entwurf: nur dort sind
 die Gebäude um ihn herum geladen. Gerechnet ist mit den Gebäuden des
@@ -695,8 +697,11 @@ auf dem Telefon kommt es als Blatt von rechts über das Bild.
   Zeit wieder.
 
 Der Bildstil zeichnet dieselbe Stadt auf eine andere Art; er lässt sich
-jederzeit wechseln, per Klick oder mit `V`. Der Browser merkt sich den
-zuletzt gewählten Stil für den nächsten Besuch:
+jederzeit wechseln, per Klick oder mit `V`. Beim ersten Mal braucht ein
+Stil einen Moment: so lange bleibt die Stadt im bisherigen und lässt sich
+weiter bewegen, und das Farbfeld des neuen deckt sich auf, auf seiner
+Karte und oben im Bild (*Papier wird gezeichnet*). Der Browser merkt sich
+den zuletzt gewählten Stil für den nächsten Besuch:
 
 | Bildstil | So sieht er aus |
 |---|---|
@@ -816,7 +821,8 @@ scharfen Linien.
   wird. Gebäude, deren Grundriss der Entwurf zu mehr als der Hälfte
   überdeckt, treten beiseite (*Bestand im Umriss ausblenden*); flache
   Bodenplatten am tiefsten Punkt des Entwurfs zählen dabei nicht. Der
-  Entwurf ist modellweiß, oder in den *Farben der Datei*; er wirft
+  Entwurf steht in den *Farben der Datei*, wenn sie welche mitbringt,
+  sonst modellweiß; er wirft
   Schatten, man läuft nicht durch ihn hindurch, und Modell und
   Verschattungsstudie zeigen ihn mit. Auf dem Handy darf er höchstens
   250 000 Dreiecke und 40 MB haben (am Rechner 3 Millionen und 400 MB);
@@ -835,20 +841,26 @@ scharfen Linien.
   nennt den Titel; was eine Reihenfolge hat, steht dort als Liste, nicht
   als Paare (JSON hält die Reihenfolge von Schlüsseln nicht). Mehrere
   `.glb`-, `.ifc`- oder `.3dm`-Dateien auf einmal gewählt werden
-  *Varianten*: eine steht in der Stadt, die anderen schaltest du im Feld
-  um, jede mit ihrer Lage (eine `….lage.json` mit demselben Namen gehört
-  zu ihrer Variante). Nennt eine Datei keine Lage, steht ihre Variante
-  da, wo die vorige stand: verglichen wird auf demselben Grundstück.
-  *Sichtachsen von hier* rechnet von der Kamera aus
-  für die Wahrzeichen in Reichweite, ab welcher Höhe über ihrem Fuß sie
-  heute zu sehen sind — an den Gebäuden in der Nähe der Kamera und dem
-  Gelände vorbei; fernere Gebäude und Bäume zählen nicht — und ab
-  welcher mit dem Entwurf; *Sichtachsen vergleichen* lädt jede Variante
-  nacheinander und stellt ihre Werte vom selben Standpunkt
-  nebeneinander. Auch das geschieht nur in deinem Browser. Über den
-  Entwurf kannst du auch [*Frag die Stadt* befragen](#einen-entwurf-befragen);
-  die Karte eines Bauteils bietet es an („Wie fügt sich das in die
-  Umgebung ein?“).
+  *Varianten* für einen Platz, jede mit ihrer Lage (eine `….lage.json`
+  mit demselben Namen gehört zu ihrer Variante; nennt eine Datei keinen
+  Ort, steht sie dort, wo die vorige stand).
+  Sobald ein Entwurf geladen ist, steht oben über dem Bild die
+  *Entwurfsleiste*: *Heute* zeigt die Stadt ohne Entwurf, *A*, *B*, …
+  jeden Entwurf, einen Druck voneinander entfernt (an der Tastatur `,`
+  und `.`), das Flugzeug fliegt hin, der Regler öffnet das Feld hier.
+  *Vergleichen* (bei einem einzigen Entwurf: *Steckbrief*) stellt alle
+  in einer Tabelle nebeneinander; ein Druck auf den Kopf einer Spalte
+  stellt diesen Entwurf in die Stadt. *Sichtachsen von hier* rechnet
+  dabei ständig mit, während du dich bewegst: für die Wahrzeichen in
+  Reichweite, ab welcher Höhe über ihrem Fuß sie heute zu sehen sind —
+  an den Gebäuden in der Nähe der Kamera und dem Gelände vorbei; fernere
+  Gebäude und Bäume zählen nicht —, und wie viele Meter jeder Entwurf
+  davon verdeckt. Das Handy hält nur einen Entwurf bereit und rechnet nur
+  bei offener Tabelle; *Für alle rechnen* geht dort die Entwürfe einmal
+  durch. Auch das geschieht nur in deinem Browser. *Entwurf befragen*
+  (die Funken in der Leiste) legt die naheliegenden Fragen für
+  [*Frag die Stadt*](#einen-entwurf-befragen) bereit; die Karte eines
+  Bauteils bietet eigene an („Wie fügt sich das in die Umgebung ein?“).
 - **Werkzeuge** — *Gebäude abreißen* entfernt das Gebäude in der Bildmitte
   (`R` das unter dem Mauszeiger), auf jeder Kachel im Blick; das
   lässt sich nicht rückgängig machen. *Immersiver Modus* fängt den

@@ -5707,6 +5707,9 @@ GPU**.
   reaches in each cell (a sloping plate's slope, a house's lowest floor);
   on the tiles under it the ground is also cut
   where a triangle reaching out of the site lifts it through the plate.
+  Where the design goes into the ground, its edge cells keep the ground
+  and up to 4 m behind them it is only cut, so the ground closes up to a
+  pier or an abutment (`keepGroundAtWalls`, `lib/city/design-cover.ts`).
   Rails, ballast, platforms and tram tracks within 4 m over that floor go
   under it too (`lineUnderDesign`; a line on a bridge above it stays).
   The walked ground follows (`Ground.setCap`). A building's plinths,
@@ -5724,9 +5727,12 @@ GPU**.
   one level of pairs; at most 16, each line cut at 240 characters) and
   its asset's copyright, in the panel and on the card. Several whole
   designs picked at once are **variants** (`lib/city/design-variants.ts`):
-  one in the scene, the rest the browser's file handles. **Sight lines**
-  `= computed` (`lib/city/design-sight.ts`, `design-sight-rays.ts`, at
-  the visitor's press): from where one stands to the eight nearest of
+  one drawn, the rest kept beside it on a desktop, the browser's file
+  handles on a phone, switched and compared in the bar over the picture
+  (`design-bar.tsx`, `design-compare.tsx`). **Sight lines**
+  `= computed` (`lib/city/design-sight.ts`, `design-sight-rays.ts`, worked
+  out again as one moves, while the bar shows them,
+  `design-sight-watch.ts`): from where one stands to the eight nearest of
   the site's landmarks within 4 km, up to 60 rays up each one's height to
   25 m short of its point, against the building tiles with a BVH (those
   near the camera, some 400 m), the ground and the design; the lowest
@@ -5735,8 +5741,8 @@ GPU**.
   or one the design stands in for. **Measured for a question**
   `= computed` `≈ assumed` (*Frag die Stadt*'s `miss_entwurf`,
   `design-study.ts`): the area its plan covers from above (cells
-  of 5 cm, larger past 75 m, whose middle a triangle covers; ground
-  plates left out), its
+  of 5 cm, larger where the design's bounds hold more than some
+  5600 m², whose middle a triangle covers; ground plates left out), its
   sides (the narrowest rectangle round its corners), the gap over the
   ground from the plan's edge to the nearest LoD2 footprints within
   150 m (a building's objects taken together); and the sun it takes

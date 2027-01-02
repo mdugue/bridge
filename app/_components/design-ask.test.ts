@@ -2,13 +2,18 @@ import { expect, test } from "bun:test";
 import type { DesignAsk, DesignFigures } from "@/lib/city/design-figures";
 import { askDesign } from "./design-ask";
 import type { DesignAskHost } from "./design-ask";
-import { loadPicked, variantsState } from "./design-variants-store";
+import {
+  loadPicked,
+  showVariant,
+  variantsState,
+} from "./design-variants-store";
 
 /** A scene that measures the design in it as its name says: `turm 48.glb`
  *  is 48 m high. What was asked of it, in order. */
 function scene() {
   const asked: string[] = [];
   let name: string | null = null;
+  let shown = true;
   const running = new AbortController();
   const placed = {
     placement: { base: 100, east: 10, north: 20, rotation: 0 },
@@ -19,10 +24,24 @@ function scene() {
   const design = {
     load: async (files: File[]) => {
       ({ name } = files[0]);
+      shown = true;
       await Promise.resolve();
     },
+    // (it keeps no design but the one in it, like a phone)
+    prepare: async () => await Promise.resolve(null),
+    setFamily: async () => {
+      await Promise.resolve();
+    },
+    setShown: async (on: boolean) => {
+      shown = on;
+      await Promise.resolve();
+    },
+    show: async (wanted: string) => {
+      shown ||= wanted === name;
+      return await Promise.resolve(wanted === name);
+    },
     status: async () =>
-      await Promise.resolve(name === null ? null : { ...placed, name }),
+      await Promise.resolve(name === null ? null : { ...placed, name, shown }),
     standpoint: async () => {
       asked.push("standpoint");
       return await Promise.resolve({ x: 1, y: 2, z: 3 });
@@ -37,6 +56,7 @@ function scene() {
     },
     measure: async (ask: DesignAsk) => {
       asked.push(`measure ${name} ${ask.sun?.day ?? null}`);
+      expect(shown).toBe(true);
       if (name?.startsWith("weg")) {
         throw new Error("geheim.bin fehlt.");
       }
@@ -68,7 +88,7 @@ function scene() {
     },
   };
   const host: DesignAskHost = {
-    // reason: the asking calls these six of the handle's design controls
+    // reason: the asking and the store call these of the handle's controls
     scene: { design } as unknown as DesignAskHost["scene"],
     year: 2027,
     places: async () => await Promise.resolve([]),
@@ -149,6 +169,18 @@ test("the variants are measured in one call, the shown one alone without", async
   expect(s.asked.at(-1)).toBe("measure turm 48.glb 2027-03-21");
 });
 
+test("under today's city the design is brought in for the measuring", async () => {
+  const s = scene();
+  await s.load("turm 48.glb");
+  await showVariant(s.host.scene.design, "today");
+  const answer = await askDesign({ was: ["masse"] }, s.host);
+  expect(heights(answer)).toEqual(["48"]);
+  expect(answer.entwuerfe).toMatchObject([
+    { steht_gerade_in_der_stadt: false },
+  ]);
+  expect(await s.host.scene.design.status()).toMatchObject({ shown: false });
+});
+
 test("what cannot be measured is said, and nothing is left busy", async () => {
   const s = scene();
   const none = await askDesign({ was: ["masse"] }, s.host);
@@ -160,7 +192,7 @@ test("what cannot be measured is said, and nothing is left busy", async () => {
   );
   expect(wrong.ok).toBe(false);
   const changed = await askDesign({ was: ["masse"], varianten: true }, s.host);
-  // why is the panel's to say: a reader's words may name a file
+  // why is the bar's to say: a reader's words may name a file
   expect(changed.hinweis).toContain("nicht gelungen");
   expect(JSON.stringify(changed)).not.toContain("geheim");
   expect(variantsState()).toMatchObject({

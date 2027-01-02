@@ -483,11 +483,12 @@ and opens its card.
 
 With a design of your own in the city (*Erkunden* › *Mehr* › *Eigener
 Entwurf*) you can ask about it as about a building. The likely questions
-stand under the file's name and as the first suggestions: "Wem nimmt der
-Entwurf Sonne?" (whose sun does it take), "Wie hoch und wie groß ist der
-Entwurf?" (how high and how large), "Welche Wahrzeichen verdeckt der
-Entwurf von hier?" (which landmarks does it hide from here). The figures
-are measured in your browser, not guessed by the language model:
+stand in the designs' bar over the picture (*Entwurf befragen*) and as the
+chat's first suggestions: "Wem nimmt der Entwurf Sonne?" (whose sun does
+it take), "Wie hoch und wie groß ist der Entwurf?" (how high and how
+large), "Welche Wahrzeichen verdeckt der Entwurf von hier?" (which
+landmarks does it hide from here). The figures are measured in your browser, not guessed by the language
+model:
 
 - **Sizes and gaps** — height, top above sea level (NHN), area seen from
   above, length and width, which buildings it replaces, how far off the
@@ -502,8 +503,9 @@ are measured in your browser, not guessed by the language model:
 - **Variants** — with several designs picked at once, one question
   measures up to four of them in turn and sets them side by side
   ("Welche Variante nimmt den Nachbarn am wenigsten Sonne?", which
-  variant takes the least sun). Afterwards the one that stood there
-  before is back.
+  variant takes the least sun). Afterwards the picture shows what it
+  did before, *Heute* (today) too; while it measures, the bar does not
+  switch.
 
 With the camera far away it flies to the design first: only there are the
 buildings round it loaded. The sums use the city model's buildings,
@@ -658,8 +660,11 @@ on a phone it comes in from the right as a sheet over the picture.
   style back brings the time set back.
 
 A picture style draws the same city another way; switch it at any time,
-with a click or with `V`. The browser remembers the last style for your
-next visit:
+with a click or with `V`. The first time, a style takes a moment: until
+then the city stays in the last one, yours to move in, and the new
+style's swatch uncovers itself, on its card and at the top of the scene
+(*Papier wird gezeichnet*, "Papier is being drawn"). The browser
+remembers the last style for your next visit:
 
 | Style | What it looks like |
 |---|---|
@@ -773,9 +778,9 @@ styles and Modell keep their sharp lines.
   *Lage sichern* saves the placement, with its scale, as a small file (`….lage.json`) to
   load with the design next time. Buildings whose footprint the design
   covers for more than half step aside (*Bestand im Umriss ausblenden*);
-  flat plates at the design's lowest point do not count. The design is
-  model-maker's white, or in the file's own colours (*Farben der Datei*);
-  it casts shadows, you cannot walk through it, and Modell and the shading
+  flat plates at the design's lowest point do not count. The design has
+  the file's own colours (*Farben der Datei*) where it brings any, else it
+  is model-maker's white; it casts shadows, you cannot walk through it, and Modell and the shading
   study show it. On a phone it may have at most 250,000 triangles and
   40 MB (3 million and 400 MB on a computer); textures that do not fit
   are left out. With the buildings, the trees, hedges, lamps and street
@@ -791,21 +796,26 @@ styles and Modell keep their sharp lines.
   under the file's name, and the card names the title; what has an
   order goes there as a list, not as pairs (JSON keeps no order of
   keys). Several `.glb`,
-  `.ifc` or `.3dm` files picked at once become *Varianten* (variants):
-  one stands in the city, the panel switches to the others, each with
-  its placement (a `….lage.json` of the same name goes with its
-  variant). One whose file names no place stands where the one before it
-  stood: they are compared on one plot. *Sichtachsen von hier* (sight
-  lines from here) works out,
-  from the camera, for the landmarks in reach from what height over
-  their foot they are seen today — past the buildings near the camera
-  and the ground; buildings farther off and trees are not counted — and
-  from what height with the design;
-  *Sichtachsen vergleichen* loads each variant in turn and sets their
-  values from one standpoint side by side. That too happens in your
-  browser alone. You can also [ask *Frag die Stadt* about the
-  design](#asking-about-a-design); a part's card offers it ("Wie fügt
-  sich das in die Umgebung ein?", how does it fit in).
+  `.ifc` or `.3dm` files picked at once become *Varianten* (variants) for
+  one plot, each with its placement (a `….lage.json` of the same name
+  goes with its variant; one whose file names no place stands where the
+  one before it stood). As soon as a design is loaded, the designs' bar
+  stands over the picture: *Heute* (today) shows the city without one,
+  *A*, *B*, … each design, one press apart (`,` and `.` at a keyboard);
+  the plane flies there, the sliders open this panel. *Vergleichen*
+  (compare; *Steckbrief* with a single design) sets all of them side by
+  side in a table, and a press on a column's head puts that design in the
+  city. *Sichtachsen von hier* (sight lines from here) keeps up with you
+  as you move: for the landmarks in reach, from what height over their
+  foot they are seen today — past the buildings near the camera and the
+  ground; buildings farther off and trees are not counted — and how many
+  metres of that each design hides. A phone keeps only one design ready
+  and works the lines out only while the table is open; *Für alle
+  rechnen* (for all) goes through the designs once there. That too
+  happens in your browser alone. *Entwurf befragen* (ask about the
+  design, the sparkles in the bar) has the likely questions for [*Frag die
+  Stadt*](#asking-about-a-design) ready; a part's card offers its own
+  ("Wie fügt sich das in die Umgebung ein?", how does it fit in).
 - **Werkzeuge** ("tools") — *Gebäude abreißen* demolishes the building at
   the centre of the picture (`R` the one under the pointer), on any tile in
   view; it is not undoable. *Immersiver Modus* locks the mouse pointer for a

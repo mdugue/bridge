@@ -1,15 +1,16 @@
 /**
  * Sight lines from where one stands (ADR 0054): for each of the site's
  * landmarks in reach, from what height above its foot it is seen today —
- * past the loaded buildings and the ground — and with the loaded design
- * in the way too. A landmark is sampled as a vertical line at its point,
- * each ray stopped `margin` short of it (its own walls do not hide it).
- * What the rays meet is the caller's (the scene's BVHs, the ground); this
- * module only aims them and counts. No THREE, no DOM.
+ * past the loaded buildings and the ground — and with each of the loaded
+ * designs in the way too. A landmark is sampled as a vertical line at its
+ * point, each ray stopped `margin` short of it (its own walls do not hide
+ * it). What the rays meet is the caller's (the scene's BVHs, the ground);
+ * this module only aims them and counts, and can be stopped between two
+ * samples: the scene works a walk's sight lines off in small portions
+ * (design-sight-watch.ts). No THREE, no DOM.
  */
 
 import type { SitePoint } from "./ask-view";
-import { whole } from "./card-lines";
 import { clamp } from "./math";
 
 export interface SightTarget {
@@ -59,12 +60,75 @@ export interface SightLine {
   lost: number;
 }
 
+/** Whether something stands between two points. */
+export type SightBlocker = (from: SitePoint, to: SitePoint) => boolean;
+
 /** What stands between two points: today's buildings, the ground, the
  *  design. */
-export type SightBlockers = Record<
-  "city" | "ground" | "design",
-  (from: SitePoint, to: SitePoint) => boolean
->;
+export type SightBlockers = Record<"city" | "ground" | "design", SightBlocker>;
+
+/** What a design leaves of a landmark: the lowest height over its foot
+ *  seen past it (null: none), and how much less of it is seen (m). */
+export interface SightPast {
+  from: number | null;
+  lost: number;
+}
+
+/** One landmark from one eye: today, and past each design. */
+export interface SightStudy {
+  name: string;
+  /** from the eye, over the ground (m) */
+  distance: number;
+  /** the lowest height over its foot seen today (m), null: hidden */
+  today: number | null;
+  designs: SightPast[];
+}
+
+/** The sight lines past every loaded design, as the scene reports them
+ *  while the page asks: `names` are the designs' files, in the order of
+ *  each study's `designs`. */
+export interface SightView {
+  /** where they were worked out from */
+  eye: SitePoint;
+  names: string[];
+  studies: SightStudy[];
+}
+
+/** How far apart two eyes are still one standpoint (m). */
+const SAME_EYE_M = 0.5;
+
+export const sameEye = (a: SitePoint, b: SitePoint): boolean =>
+  Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) <= SAME_EYE_M;
+
+/** `next` with what `before` knew of designs the scene no longer holds,
+ *  where both were worked out from one standpoint: a phone holds one, and
+ *  who leafs through them fills the comparison. */
+export function joinSight(
+  before: SightView | null,
+  next: SightView
+): SightView {
+  if (!before || !sameEye(before.eye, next.eye)) {
+    return next;
+  }
+  const gone = [...before.names.entries()].filter(
+    ([, name]) => !next.names.includes(name)
+  );
+  const known = new Map(before.studies.map((s) => [s.name, s]));
+  if (gone.length === 0 || next.studies.some((s) => !known.has(s.name))) {
+    return next;
+  }
+  return {
+    eye: next.eye,
+    names: [...next.names, ...gone.map(([, name]) => name)],
+    studies: next.studies.map((s) => ({
+      ...s,
+      designs: [
+        ...s.designs,
+        ...gone.flatMap(([k]) => known.get(s.name)?.designs[k] ?? []),
+      ],
+    })),
+  };
+}
 
 /** The places as targets: each on the loaded ground under it, else on
  *  the ground the twin knows for it; one with neither is left out. */
@@ -107,56 +171,70 @@ function shortOf(from: SitePoint, to: SitePoint, margin: number): SitePoint {
   };
 }
 
-/** One landmark's sight line from `eye`. */
-function sightLine(
+/** One landmark from `eye`, a pause after each of its samples. */
+function* studyOf(
   eye: SitePoint,
   target: SightTarget,
   distance: number,
-  blockers: SightBlockers
-): SightLine {
+  city: SightBlocker,
+  ground: SightBlocker,
+  designs: readonly SightBlocker[]
+): Generator<undefined, SightStudy> {
   const heights = sampleHeights(target.height);
   let today: number | null = null;
-  let withDesign: number | null = null;
-  let hiddenByDesign = 0;
+  const past = designs.map(() => ({ from: null as number | null, hidden: 0 }));
   let overGround = false;
   for (const h of heights) {
+    yield;
     const to = shortOf(
       eye,
       { x: target.x, y: target.y, z: target.foot + h },
       target.margin
     );
-    if (blockers.city(eye, to)) {
+    if (city(eye, to)) {
       continue;
     }
     // the ray after one that clears the ground runs above it all the way:
     // the long march over the ground is not walked again
-    overGround ||= !blockers.ground(eye, to);
+    overGround ||= !ground(eye, to);
     if (!overGround) {
       continue;
     }
     today ??= h;
-    if (blockers.design(eye, to)) {
-      hiddenByDesign += 1;
-    } else {
-      withDesign ??= h;
+    for (const [k, design] of designs.entries()) {
+      if (design(eye, to)) {
+        past[k].hidden += 1;
+      } else {
+        past[k].from ??= h;
+      }
     }
   }
   return {
     name: target.name,
     distance,
     today,
-    withDesign,
-    lost: (hiddenByDesign / heights.length) * target.height,
+    designs: past.map(({ from, hidden }) => ({
+      from,
+      lost: (hidden / heights.length) * target.height,
+    })),
   };
 }
 
-/** The sight lines from `eye` to the landmarks in reach, nearest first. */
-export function sightLines(
+/**
+ * The landmarks in reach of `eye`, nearest first, past each design: work
+ * that can rest between any two rays.
+ * @yields {undefined} where it can rest
+ */
+export function* sightStudies(
   eye: SitePoint,
   targets: readonly SightTarget[],
-  blockers: SightBlockers
-): SightLine[] {
-  return targets
+  blockers: {
+    city: SightBlocker;
+    ground: SightBlocker;
+    designs: readonly SightBlocker[];
+  }
+): Generator<undefined, SightStudy[]> {
+  const near = targets
     .map((target) => ({
       target,
       distance: Math.hypot(target.x - eye.x, target.y - eye.y),
@@ -166,34 +244,43 @@ export function sightLines(
         distance > target.margin * 2 && distance <= REACH_M
     )
     .sort((a, b) => a.distance - b.distance)
-    .slice(0, MOST)
-    .map(({ target, distance }) => sightLine(eye, target, distance, blockers));
+    .slice(0, MOST);
+  const out: SightStudy[] = [];
+  for (const { target, distance } of near) {
+    out.push(
+      yield* studyOf(
+        eye,
+        target,
+        distance,
+        blockers.city,
+        blockers.ground,
+        blockers.designs
+      )
+    );
+  }
+  return out;
 }
 
-/** What the design changes on a sight line, in words: "mit dem Entwurf
- *  unverändert", "… 8 m weniger zu sehen, ab 47 m", "… ganz verdeckt";
- *  "" where it is hidden today. */
-export function sightChange(line: SightLine): string {
-  if (line.today === null) {
-    return "";
+/** The sight lines from `eye` to the landmarks in reach, nearest first,
+ *  in one go. */
+export function sightLines(
+  eye: SitePoint,
+  targets: readonly SightTarget[],
+  blockers: SightBlockers
+): SightLine[] {
+  const run = sightStudies(eye, targets, {
+    ...blockers,
+    designs: [blockers.design],
+  });
+  let step = run.next();
+  while (!step.done) {
+    step = run.next();
   }
-  if (line.withDesign === null) {
-    return "mit dem Entwurf ganz verdeckt";
-  }
-  const lost = Math.round(line.lost);
-  if (lost < 1) {
-    return "mit dem Entwurf unverändert";
-  }
-  return `mit dem Entwurf ${whole.format(lost)} m weniger zu sehen, ab ${whole.format(line.withDesign)} m`;
-}
-
-/** "heute ab 47 m über dem Fuß zu sehen" / "heute verdeckt". */
-export function sightToday(line: SightLine): string {
-  if (line.today === null) {
-    return "heute verdeckt";
-  }
-  if (line.today < 1) {
-    return "heute vom Fuß an zu sehen";
-  }
-  return `heute ab ${whole.format(line.today)} m über dem Fuß zu sehen`;
+  return step.value.map(({ name, distance, today, designs: [past] }) => ({
+    name,
+    distance,
+    today,
+    withDesign: past.from,
+    lost: past.lost,
+  }));
 }

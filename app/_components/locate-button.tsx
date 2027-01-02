@@ -132,7 +132,7 @@ export const LocateMessage = ({ message }: { message: string | null }) => {
     <output
       aria-live="polite"
       className={cn(
-        "pointer-events-none absolute top-24 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-xl px-3 py-1 text-center text-[11px]",
+        "pointer-events-none absolute top-24 left-1/2 peer-data-designs/designs:top-38 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-xl px-3 py-1 text-center text-[11px]",
         HUD_GLASS
       )}
     >

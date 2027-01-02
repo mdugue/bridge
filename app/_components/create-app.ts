@@ -163,7 +163,9 @@ import { createDesignLayer } from "./design-layer";
 import { createDesignSight } from "./design-sight-rays";
 import { createDesignStudy } from "./design-study";
 import type { DesignStudy } from "./design-study";
-import type { SightLine, SightPlace } from "@/lib/city/design-sight";
+import { createSightWatch } from "./design-sight-watch";
+import type { SightLine, SightPlace, SightView } from "@/lib/city/design-sight";
+import { designOverlook } from "@/lib/city/design-view";
 import type { DesignLayer, DesignStatus } from "./design-layer";
 import { cutsGround, foldedThing, groundKeptUnderDesign } from "./design-site";
 import { graphOf, setGraph } from "./material-slots";
@@ -287,6 +289,8 @@ import { createFrameMeter } from "./frame-meter";
 import { createLoadVeilFollow } from "./load-veil-follow";
 import { frameOf } from "./frame-steps";
 import { createSceneCapture } from "./scene-capture";
+import { createStyleSwitch } from "./style-switch";
+import type { StyleComing } from "./style-switch";
 import { showFarCrowns } from "./far-crowns";
 import { bindGroundSwitch } from "./ground-switch";
 import { createGroundReachFollow, reachViewOf } from "./ground-reach-follow";
@@ -583,6 +587,9 @@ export interface CityWalkOptions {
    * (a flight streams new tiles in). Fires on changes only.
    */
   onBusy?: (busy: boolean) => void;
+  /** the picture style being built while the last one still shows
+   *  (style-switch.ts), and how far it is; null: none */
+  onStyleComing?: (coming: StyleComing | null) => void;
   /** a manual look or move ended live mode (camera-pose.ts) */
   onFollowEnd?: () => void;
   /** whether there is a view to go back to (`goBack`) */
@@ -609,6 +616,9 @@ export interface CityWalkOptions {
   /** the stand-ins of the places the page named, where the settled view
    *  shows them (stand-in-watch.ts); `moving` once the camera moves */
   onStandIns?: (view: StandInView) => void;
+  /** the sight lines past the loaded designs while the page watches them
+   *  (`design.watchSight`), null: none */
+  onDesignSight?: (view: SightView | null) => void;
   /**
    * Modell's view for the HUD (the scale bar, the north arrow, the
    * projection cards, the minimap's footprint), throttled like the pose;
@@ -687,6 +697,10 @@ export type DesignControls = Pick<
   | "setReplaceExisting"
   | "setScale"
   | "status"
+  | "setFamily"
+  | "prepare"
+  | "show"
+  | "setShown"
 > & {
   /** where one stands: the walk or fly camera's eye, under Modell's too */
   standpoint: () => SitePoint;
@@ -695,6 +709,11 @@ export type DesignControls = Pick<
    *  without one; rejects where it changes meanwhile or is stopped */
   measure: DesignStudy["measure"];
   stopMeasuring: DesignStudy["stop"];
+  /** the landmarks whose sight lines the scene keeps working out as the
+   *  view moves (`onDesignSight`), null: none (design-sight-watch.ts) */
+  watchSight: (places: readonly SightPlace[] | null) => void;
+  /** flies where all of the design is in the picture */
+  visit: () => void;
 };
 
 /** An HUD panel over the canvas, in NDC: [x0, y0, x1, y1]. */
@@ -747,7 +766,8 @@ export interface SceneApp {
   focusNdc: () => { x: number; y: number } | undefined;
   /** A glide (the pose's or Modell's) or a dolly zoom is under way. */
   viewMoving: () => boolean;
-  /** Tiles or their dressing are still streaming in for the view. */
+  /** Tiles or their dressing are still streaming in for the view, or the
+   *  chosen picture style is being built. */
   streamBusy: () => boolean;
   /** makes a pick of the selection the active one (its card) */
   selectPick: (index: number) => void;
@@ -1659,6 +1679,11 @@ async function bootApp(
     disposed = true;
   });
   const framedBuilds = framedBuildCounter(renderer);
+  // the look as it shows: a chosen style is built first (style-switch.ts)
+  const shownLook = createStyleSwitch(opts.look, (coming) =>
+    opts.onStyleComing?.(coming)
+  );
+  cleanups.push(shownLook.dispose);
 
   const camera = new PerspectiveCamera(
     DEFAULT_FOV,
@@ -1781,7 +1806,7 @@ async function bootApp(
   // lowest terrain landed.
   const sceneFog = createSceneFog(
     SKY_COLOR,
-    fogRangeFor(opts.look.get().fogAmount)
+    fogRangeFor(shownLook.get().fogAmount)
   );
   installSceneFog(scene, sceneFog);
   // How deep the valley haze pools: a share of the site's own relief.
@@ -1959,7 +1984,7 @@ async function bootApp(
   const env = createSceneEnvironment({
     initialDate: opts.initialDate,
     climate: seasonShiftFor(opts.site.id),
-    look: opts.look,
+    look: shownLook,
     castersChanged: invalidateShadows,
   });
   cleanups.push(
@@ -2004,7 +2029,7 @@ async function bootApp(
   const hooks: SpineHooks = {
     frame: frameHook,
     streamChange: streamHook,
-    look: opts.look,
+    look: shownLook,
     clock: env.clock,
   };
   // each site tile's rectangle (the stream's and the loading veil's)
@@ -2228,7 +2253,7 @@ async function bootApp(
   // the dragged hour)
   let shownSun = opts.initialDate;
   const relight = (asked: Date, preview = false): SunState => {
-    const date = styleInstant(RENDER_STYLE_BY_ID[opts.look.get().style], asked);
+    const date = styleInstant(RENDER_STYLE_BY_ID[shownLook.get().style], asked);
     const state = sunRig.update(date, preview);
     streamShadowTiles(state.aboveHorizon);
     sunAltitude = state.altitudeDeg;
@@ -2249,7 +2274,7 @@ async function bootApp(
     const state = relight(asked, preview);
     env.date(asked);
     // the HUD reads where the sun stands at the instant it asked for
-    return RENDER_STYLE_BY_ID[opts.look.get().style].ownLight
+    return RENDER_STYLE_BY_ID[shownLook.get().style].ownLight
       ? sunStateAt(asked, latLng)
       : state;
   };
@@ -2258,7 +2283,7 @@ async function bootApp(
   // Fog: until the first streaming pass has landed, the world may end at the
   // spawn tile's edge; a tighter fog turns that edge into haze. The slider
   // value is kept and re-applied once the stream has settled.
-  let { fogAmount } = opts.look.get();
+  let { fogAmount } = shownLook.get();
   let worldPartial = extras.tiles.length > 1;
   // The site's edge haze, kept to restore after Modell (which shows the
   // site's edge as an edge).
@@ -2452,7 +2477,7 @@ async function bootApp(
       applyFog();
     },
   };
-  let lastStyle = opts.look.get().style;
+  let lastStyle = shownLook.get().style;
   // When the trees' crown tiers are picked (stepVegetation, below): on the
   // pose tick, and in the next frame when the tiles in view change.
   const crownTiers = createLodSchedule();
@@ -2503,8 +2528,8 @@ async function bootApp(
     );
     wantDataLayers(layersOn.length > 0);
   };
-  applyLook(opts.look.get());
-  cleanups.push(opts.look.subscribe(applyLook));
+  applyLook(shownLook.get());
+  cleanups.push(shownLook.subscribe(applyLook));
 
   // Wall collision against the buildings of every visible tile, and the
   // vertical rays that keep the camera out of them — through each tile's
@@ -2605,7 +2630,7 @@ async function bootApp(
     }
     groundSwitch.setParallel(parallel);
     postStack.setModel(parallel);
-    sunRig.setParallel(parallel, paperOf(opts.look.get().style));
+    sunRig.setParallel(parallel, paperOf(shownLook.get().style));
     if (!parallel && cuts.cutOut()) {
       // the Ausschnitt is a Modell thing: a walk sees the whole city
       setCutOut(false);
@@ -3431,6 +3456,7 @@ async function bootApp(
       }
       hideReplaced();
       mapped = null;
+      sightWatch.restart();
       probe.refresh();
       postStack.sceneChanged();
       invalidateShadows();
@@ -3629,7 +3655,7 @@ async function bootApp(
     heightAt: siteHeightAt,
     cities: () => stream.cities,
     groundAlong: siteGround.along,
-    designMeshes: () => design?.meshes() ?? [],
+    designs: () => design?.designs() ?? [],
   });
   const designStudy = createDesignStudy({
     offset,
@@ -3644,6 +3670,12 @@ async function bootApp(
       await Promise.all(footprintLoads);
     },
   });
+  const sightWatch = createSightWatch({
+    eye: () => cameraEye(),
+    study: designSight.study,
+    report: (view) => opts.onDesignSight?.(view),
+  });
+  streamHook.on(sightWatch.invalidate);
   // the first loaded building a sight line meets between two world points
   // (Y-up): of the tiles whose BVH is built only — a sight line never
   // builds one
@@ -3732,6 +3764,7 @@ async function bootApp(
           pickPending(false);
           // a stand-in that looked past this tile looks again
           standIns.invalidate();
+          sightWatch.invalidate();
         }
       });
   };
@@ -4162,7 +4195,7 @@ async function bootApp(
     parallel: () => modelRig.parallel(),
     unsettled: () => sunRig.shadowBusy() || !postStack.getFocusInfo().settled,
     resized: () => postStack.setSize(),
-    resizing: () => postStack.sizing(),
+    early: () => postStack.sizing() || shownLook.pending(),
   });
   cleanups.push(capture.drop);
   // Each fine ground level on the rasters its distance asks for: the full
@@ -4247,6 +4280,7 @@ async function bootApp(
       moved ||
       exporting ||
       !sceneSettled ||
+      shownLook.pending() ||
       !postStack.getFocusInfo().settled ||
       dataLayersMove ||
       loadVeil.shown() ||
@@ -4394,7 +4428,9 @@ async function bootApp(
       }
       tickFocus(poseTick);
       if (poseTick) {
-        standIns.tick(viewMoving() || walkMovedNow);
+        const moving = viewMoving() || walkMovedNow;
+        standIns.tick(moving);
+        sightWatch.tick(moving);
       }
       // FPS at ~2 Hz on its own channel — must NOT churn the heavier stats
       // emit (a whole-scene walk; it also hands the HUD the footprints).
@@ -4663,6 +4699,10 @@ async function bootApp(
   stage("light", 1);
   streamTimings.markOnce("boot:light-done");
   postStack.startEffects();
+  shownLook.start(async (style, run) => {
+    opts.trail?.note("style building", style);
+    await postStack.prepareStyle(style, run);
+  });
 
   // --- everything after the first frame -------------------------------------
   // The rest of the site keeps streaming (the renderer decides what, from
@@ -4670,24 +4710,14 @@ async function bootApp(
   // moment after the gate at which nothing is loading and nothing waits to
   // be dressed.
 
-  // The picture styles' programs compile once the scene has loaded and its
-  // thread is idle (`whenIdle`), so the first switch to a style does not
-  // hitch — at no cost to the boot, which never draws a style the viewer
-  // did not pick.
-  let stylesWarming = false;
-  const warm = () => {
+  // The outline's programs compile once the scene has loaded and its thread
+  // is idle, so the first question builds nothing. A picture style's are
+  // built when it is chosen (style-switch.ts).
+  const warmOutline = () => {
     if (!disposed) {
-      opts.trail?.note("styles warming");
-      void postStack.warmStyles().then(() => opts.trail?.note("styles warm"));
+      void postStack.warmOutline().then(() => opts.trail?.note("outline warm"));
     }
   };
-  function warmStylesWhenIdle(): void {
-    if (stylesWarming) {
-      return;
-    }
-    stylesWarming = true;
-    whenIdle(warm, 4000);
-  }
 
   /** "Loaded" on the trace: the time since the veil dropped, and the
    *  summary printed now and 20 s on (`?trace=1`). */
@@ -4742,7 +4772,7 @@ async function bootApp(
       worldPartial = false;
       applyFog();
       opts.onLoaded?.();
-      warmStylesWhenIdle();
+      whenIdle(warmOutline, 4000);
       traceLoaded();
     }
     if (step.busy !== undefined) {
@@ -4894,9 +4924,28 @@ async function bootApp(
       setScale: (scale) => design?.setScale(scale),
       status: () => design?.status() ?? null,
       standpoint: cameraEye,
-      sightLines: (places, from = cameraEye()) => designSight(places, from),
+      sightLines: (places, from = cameraEye()) =>
+        designSight.lines(places, from),
       measure: designStudy.measure,
       stopMeasuring: designStudy.stop,
+      watchSight: sightWatch.setPlaces,
+      visit: () => {
+        const status = design?.status();
+        if (status) {
+          const from = {
+            aspect: camera.aspect,
+            headingDeg: pose.getCameraState().headingDeg,
+          };
+          flyToViewpoint(
+            designOverlook(status.placement, status.size, from, status.name)
+          );
+        }
+      },
+      setFamily: (names) => design?.setFamily(names),
+      prepare: async (files, kept) =>
+        (await design?.prepare(files, kept)) ?? null,
+      show: async (name) => (await design?.show(name)) ?? false,
+      setShown: (on) => design?.setShown(on),
     },
     // (an inquiry the HUD asks for marks the scene: draw it now)
     inquireAt: (ndc) => {
@@ -4982,7 +5031,7 @@ async function bootApp(
     getGlideTarget: pose.getGlideTarget,
     focusNdc: modelRig.focusNdc,
     viewMoving,
-    streamBusy: () => !sceneSettled,
+    streamBusy: () => !sceneSettled || shownLook.pending(),
     shadowBusy: sunRig.shadowBusy,
     stopGlide: pose.cancelGlide,
     getPose: viewPose,

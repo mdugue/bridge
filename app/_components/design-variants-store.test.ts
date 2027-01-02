@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
-import type { SightLine } from "@/lib/city/design-sight";
-import type { DesignStatus, KeptPlace } from "./design-layer";
+import type { KeptPlace } from "./design-layer";
 import {
-  compareVariants,
+  clearVariants,
   designsLoaded,
-  eachVariant,
+  eachDesign,
   holdVariants,
+  leafThrough,
   loadPicked,
   showVariant,
   variantsState,
@@ -18,175 +18,255 @@ const PLACED: KeptPlace = {
   source: "file",
 };
 
-const visitVariants: typeof eachVariant = async (c, visit, most) => {
-  const out = await holdVariants(async () => await eachVariant(c, visit, most));
-  if (!out) {
-    throw new Error("busy");
-  }
-  return out;
-};
+type Design = KeptPlace & { name: string };
 
-/** A scene that holds one design: what was loaded, in order, and from
- *  where the sight lines were asked. A file named `bad…` does not read. */
-function scene() {
-  const loaded: string[] = [];
-  const asked: string[] = [];
-  let city: (KeptPlace & { name: string }) | null = null;
-  let eye = { x: 1, y: 2, z: 3 };
+const facts = (name: string) => ({
+  brief: { title: `Titel ${name}` },
+  name,
+  size: [1, 2, 3],
+});
+
+/** A scene that holds one design and, where it `keeps` them, its family's
+ *  others: what it read, in order, and what it showed (null: today). A
+ *  file named `bad…` does not read. */
+function scene({ keeps }: { keeps: boolean }) {
+  const read: string[] = [];
+  const shown: (string | null)[] = [];
+  const held = new Map<string, Design>();
+  let family: readonly string[] = [];
+  let city: Design | null = null;
+  let today = false;
+  const reads = async (files: File[], kept?: KeptPlace | null) => {
+    const [{ name }] = files;
+    await Promise.resolve();
+    if (name.startsWith("bad")) {
+      throw new Error("Die Datei ließ sich nicht lesen.");
+    }
+    read.push(name);
+    return { ...(kept ?? PLACED), name };
+  };
+  const bring = (design: Design) => {
+    if (city && keeps && family.includes(city.name)) {
+      held.set(city.name, city);
+    }
+    held.delete(design.name);
+    city = design;
+    today = false;
+    shown.push(design.name);
+  };
   const controls = {
-    load: async (
-      files: File[],
-      kept?: KeptPlace | null,
-      stead?: KeptPlace["placement"] | null
-    ) => {
-      const [{ name }] = files;
+    load: async (files: File[], kept?: KeptPlace | null) => {
+      bring(await reads(files, kept));
+    },
+    prepare: async (files: File[]) => {
+      if (!keeps) {
+        return null;
+      }
+      const design = await reads(files);
+      held.set(design.name, design);
+      return facts(design.name);
+    },
+    setFamily: async (names: readonly string[]) => {
+      family = names;
       await Promise.resolve();
-      if (name.startsWith("bad")) {
-        throw new Error("Die Datei ließ sich nicht lesen.");
+    },
+    setShown: async (on: boolean) => {
+      today = !on;
+      shown.push(on && city ? city.name : null);
+      await Promise.resolve();
+    },
+    show: async (name: string) => {
+      await Promise.resolve();
+      const design = city?.name === name ? city : held.get(name);
+      if (design) {
+        bring(design);
       }
-      loaded.push(name);
-      city = { ...(kept ?? PLACED), name };
-      if (name.startsWith("lose") && !kept && stead) {
-        city = { ...city, placement: stead, source: "variant" };
-      }
-      // (the visitor walks on while it loads)
-      eye = { ...eye, x: eye.x + 10 };
+      return design !== undefined;
     },
     status: async () =>
       await Promise.resolve(
-        city && { ...city, brief: { title: `Titel ${city.name}` } }
+        city && { ...city, ...facts(city.name), shown: !today }
       ),
-    standpoint: async () => await Promise.resolve(eye),
-    sightLines: async (_: unknown, from: { x: number }) => {
-      asked.push(`${city?.name} von ${from.x}`);
-      return await Promise.resolve([{ name: city?.name }] as SightLine[]);
-    },
   };
   return {
-    asked,
-    // reason: the store calls these four of the handle's design controls
+    // reason: the store calls these of the handle's design controls
     controls: controls as unknown as CityWalkHandle["design"],
-    loaded,
-    place: (patch: Partial<DesignStatus>) => {
+    place: (patch: Partial<KeptPlace>) => {
       city &&= { ...city, ...patch };
     },
-    shown: () => city,
+    read,
+    shown,
+    standing: () => city,
   };
 }
 
 const files = (...names: string[]) => names.map((n) => new File([], n));
+/** the others were read */
+const settled = async () => await Bun.sleep(5);
 
-test("the first picked design goes in the city, each keeps where it was left", async () => {
-  const s = scene();
-  await loadPicked(s.controls, files("a.glb", "b.glb"));
-  expect(s.loaded).toEqual(["a.glb"]);
-  expect(variantsState().list.map((v) => v.title)).toEqual([
+test("where the scene keeps them, each is read once and says what it is", async () => {
+  const s = scene({ keeps: true });
+  await loadPicked(s.controls, files("a.glb", "bad.glb", "c.glb"));
+  expect(s.shown).toEqual(["a.glb"]);
+  await settled();
+  expect(variantsState().list.map((v) => v.brief?.title ?? null)).toEqual([
     "Titel a.glb",
     null,
+    "Titel c.glb",
   ]);
+  await showVariant(s.controls, 2);
+  await showVariant(s.controls, 0);
+  expect(s.read).toEqual(["a.glb", "c.glb"]);
+  expect(s.shown).toEqual(["a.glb", "c.glb", "a.glb"]);
+});
+
+test("where it keeps none, each is read again where it was left", async () => {
+  const s = scene({ keeps: false });
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
   // rescaled only: its place is still the file's
   const scale = { factor: 2, unit: "cm" } as const;
   s.place({ scale });
   await showVariant(s.controls, 1);
-  expect(s.shown()).toMatchObject({ ...PLACED, name: "b.glb" });
+  expect(s.standing()).toMatchObject({ ...PLACED, name: "b.glb" });
   await showVariant(s.controls, 0);
-  expect(s.shown()).toMatchObject({ ...PLACED, name: "a.glb", scale });
-});
-
-test("a comparison asks each once from one standpoint and ends where it began", async () => {
-  const s = scene();
-  await loadPicked(s.controls, files("a.glb", "b.glb", "c.glb"));
-  await showVariant(s.controls, 1);
-  s.loaded.length = 0;
-  await compareVariants(s.controls, async () => await Promise.resolve([]));
-  expect(s.loaded).toEqual(["a.glb", "c.glb", "b.glb"]);
-  expect(new Set(s.asked.map((a) => a.split(" von ")[1])).size).toBe(1);
-  expect(variantsState().compared?.map(([line]) => line.name)).toEqual([
-    "a.glb",
-    "b.glb",
-    "c.glb",
+  expect(s.standing()).toMatchObject({ ...PLACED, name: "a.glb", scale });
+  expect(variantsState().list.map((v) => v.brief?.title)).toEqual([
+    "Titel a.glb",
+    "Titel b.glb",
   ]);
 });
 
-test("a visit measures at most so many, the city's own first, and puts it back whatever fails", async () => {
-  const s = scene();
+test("today's city and back, and the last one asked for wins", async () => {
+  const s = scene({ keeps: true });
+  await loadPicked(s.controls, files("a.glb", "b.glb", "c.glb", "d.glb"));
+  await settled();
+  await showVariant(s.controls, "today");
+  const first = showVariant(s.controls, 1);
+  void showVariant(s.controls, 2);
+  void showVariant(s.controls, 3);
+  expect(variantsState().wanted).toBe(3);
+  await first;
+  expect(s.shown).toEqual(["a.glb", null, "b.glb", "d.glb"]);
+  expect(variantsState()).toMatchObject({ busy: false, wanted: null });
+});
+
+test("leafing through them ends where it began, or with the visitor's pick", async () => {
+  const s = scene({ keeps: false });
   await loadPicked(s.controls, files("a.glb", "b.glb", "c.glb"));
-  await showVariant(s.controls, 2);
-  expect(designsLoaded(true)).toBe(3);
-  const seen: string[] = [];
-  const visited = await visitVariants(
-    s.controls,
-    async (k, shown) => {
-      expect(variantsState().busy).toBe(true);
-      seen.push(`${k} ${s.shown()?.name} ${shown}`);
-      return await Promise.resolve(k);
+  const seen = new Set(["a.glb"]);
+  const known = {
+    has: (name: string) => seen.has(name),
+    wait: async (name: string) => {
+      await Promise.resolve();
+      seen.add(name);
     },
-    2
-  );
-  expect(seen).toEqual(["2 c.glb true", "0 a.glb false"]);
-  // in the order of their letters
-  expect(visited).toEqual([0, 2]);
-  expect(s.shown()?.name).toBe("c.glb");
-  const failing = visitVariants(
-    s.controls,
-    async (k) => {
-      if (k === 0) {
-        throw new Error("weg");
-      }
-      return await Promise.resolve(k);
-    },
-    3
-  );
-  // the caller's to say
-  await expect(failing).rejects.toThrow("weg");
-  expect(variantsState()).toMatchObject({ busy: false, error: null });
-  expect(s.shown()?.name).toBe("c.glb");
-});
-
-test("a variant without a place of its own stands where the one before it does", async () => {
-  const s = scene();
-  await loadPicked(s.controls, files("lose a.glb", "lose b.glb"));
-  const moved = { base: 104, east: 30, north: 40, rotation: 90 };
-  s.place({ placement: moved, source: "manual" });
+  };
+  await leafThrough(s.controls, "today", known);
+  expect(s.shown).toEqual(["a.glb", "b.glb", "c.glb", null]);
+  seen.clear();
+  const leafing = leafThrough(s.controls, "today", known);
   await showVariant(s.controls, 1);
-  expect(s.shown()).toMatchObject({ placement: moved, source: "variant" });
-});
-
-test("one switch or comparison at a time, and none into other files", async () => {
-  const s = scene();
-  await loadPicked(s.controls, files("a.glb", "b.glb"));
-  const visit = visitVariants(
-    s.controls,
-    async (k) => {
-      expect(await holdVariants(async () => await Promise.resolve(k))).toBe(
-        null
-      );
-      // the visitor picks other files meanwhile
-      await loadPicked(s.controls, files("c.glb", "d.glb"));
-      return k;
-    },
-    2
-  );
-  await expect(visit).rejects.toThrow("andere Dateien");
-  expect(s.shown()?.name).toBe("c.glb");
+  await leafing;
+  expect(s.standing()?.name).toBe("b.glb");
+  expect(s.shown.at(-1)).toBe("b.glb");
 });
 
 test("a variant that does not read says so and leaves the city's as it was", async () => {
-  const s = scene();
+  const s = scene({ keeps: true });
   await loadPicked(s.controls, files("a.glb", "bad.glb"));
   await showVariant(s.controls, 1);
-  expect(s.shown()?.name).toBe("a.glb");
+  expect(s.standing()?.name).toBe("a.glb");
   expect(variantsState()).toMatchObject({
     busy: false,
     error: "Die Datei ließ sich nicht lesen.",
+    wanted: null,
   });
 });
 
-test("one design is no variant", async () => {
-  const s = scene();
+test("who holds the variants is not switched under", async () => {
+  const s = scene({ keeps: true });
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
+  await holdVariants(async () => {
+    await showVariant(s.controls, 1);
+  });
+  expect(s.shown).toEqual(["a.glb"]);
+  expect(variantsState().wanted).toBeNull();
+});
+
+/** `eachDesign` for one that holds them: what each visit saw. */
+const visits = async (c: CityWalkHandle["design"], most: number) => {
+  const seen: string[] = [];
+  const out = await holdVariants(
+    async () =>
+      await eachDesign(c, most, async (k, stood) => {
+        expect(variantsState().busy).toBe(true);
+        const status = await c.status();
+        seen.push(`${k} ${status?.name} ${stood}`);
+        return k;
+      })
+  );
+  return { out, seen };
+};
+
+test("a visit takes at most so many, the city's own first, and leaves the picture as it was", async () => {
+  const s = scene({ keeps: false });
+  await loadPicked(s.controls, files("a.glb", "b.glb", "c.glb"));
+  await showVariant(s.controls, 2);
+  expect(designsLoaded(true)).toBe(3);
+  expect(await visits(s.controls, 2)).toEqual({
+    // in the order of their letters
+    out: [0, 2],
+    seen: ["2 c.glb true", "0 a.glb false"],
+  });
+  expect(s.shown.at(-1)).toBe("c.glb");
+  // under *Heute* each is brought in, and today's city comes back
+  await showVariant(s.controls, "today");
+  expect(await visits(s.controls, 1)).toEqual({
+    out: [2],
+    seen: ["2 c.glb false"],
+  });
+  expect(s.shown.at(-1)).toBeNull();
+});
+
+test("a visit that fails is its caller's to say, and the picture comes back", async () => {
+  const s = scene({ keeps: true });
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
+  await settled();
+  const failing = holdVariants(
+    async () =>
+      await eachDesign(s.controls, 2, async (k) => {
+        await Promise.resolve();
+        if (k === 1) {
+          throw new Error("weg");
+        }
+      })
+  );
+  await expect(failing).rejects.toThrow("weg");
+  expect(variantsState()).toMatchObject({ busy: false, error: null });
+  expect(s.standing()?.name).toBe("a.glb");
+});
+
+test("while they are measured no other files come, and removed ones end it", async () => {
+  const s = scene({ keeps: true });
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
+  const visit = holdVariants(
+    async () =>
+      await eachDesign(s.controls, 2, async () => {
+        const other = loadPicked(s.controls, files("c.glb"));
+        await expect(other).rejects.toThrow("gleich noch einmal");
+        clearVariants();
+      })
+  );
+  await expect(visit).rejects.toThrow("entfernt");
+  expect(s.read).not.toContain("c.glb");
+});
+
+test("one design is no variant, and comes back after today's city", async () => {
+  const s = scene({ keeps: true });
   await loadPicked(s.controls, files("a.glb", "a.lage.json"));
   expect(variantsState().list).toEqual([]);
-  expect(s.loaded).toEqual(["a.glb"]);
-  expect(designsLoaded(true)).toBe(1);
-  expect(designsLoaded(false)).toBe(0);
+  expect([designsLoaded(true), designsLoaded(false)]).toEqual([1, 0]);
+  await showVariant(s.controls, "today");
+  await showVariant(s.controls, 0);
+  expect(s.shown).toEqual(["a.glb", null, "a.glb"]);
 });
