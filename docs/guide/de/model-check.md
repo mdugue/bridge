@@ -98,9 +98,24 @@ Diese Vorschläge stammen aus denselben Läufen und sind nicht entschieden:
   dasselbe Gebäude nicht finden lässt, fallen weg.
 - **Licht und Schatten werden nicht beurteilt.** Die Bilder entstehen ohne
   Grafikkarte, und dafür ist das nicht genau genug.
-- **Alt und neu vergleicht noch nichts automatisch.** Jede geänderte Regel
-  hat ihren eigenen Test. Einen festen Satz von Orten, an dem jede spätere
-  Änderung geprüft wird, gibt es nicht.
+- **Alt und neu werden mit dem Auge verglichen.** Jede geänderte Regel hat
+  ihren eigenen Test, und zwölf feste Orte werden vor und nach einer
+  Änderung gezeichnet (nächster Abschnitt). Ob sie noch passen, wird
+  angesehen, nicht gemessen.
+
+## Damit eine Korrektur bleibt
+
+Ein späterer Lauf weiß nichts von einem früheren. Er könnte also eine
+bewusste Änderung als Fehler melden. Drei Dinge sollen das verhindern:
+
+- **Eine Liste entschiedener Regeln** mit Begründung, die jeder Lauf
+  zuerst liest.
+- **Gegenbeispiele statt neuer Fehler.** Ein Foto, das einer entschiedenen
+  Regel widerspricht, zählt als Gegenbeispiel zu ihr. Zurücknehmen kann
+  sie nur ein Mensch.
+- **Zwölf feste Orte in Dresden**, die vor und nach jeder Änderung an
+  einer Regel gezeichnet werden. Was dort gestimmt hat, muss weiter
+  stimmen.
 
 ## Wie es weitergeht
 

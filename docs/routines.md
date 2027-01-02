@@ -43,6 +43,11 @@ there is nothing to say, and never merges, resolves or deletes.
   carry no name, named or addressed buildings ≥ 8 m without
   `building:levels` (not churches, halls, towers or a landmark's parts),
   listed buildings without name or address. Writes `osm-gaps/<site>/`.
+- `qa/street/` — twelve fixed places an earlier model-faults run compared
+  with a photo, as snapshots, with what must hold at each. A PR that
+  changes a model rule renders them before and after; the skill's
+  `decided-rules.md` lists what the model does on purpose, so a later run
+  reports a contradiction as a counterexample, not as a new fault.
 - `bun scripts/street-photos.ts <site> [--n N] [--seed S] [--skip FILE]`
   — the newest usable Panoramax photo in each of N 400 m cells (a street,
   not MapComplete's close-ups; flat, aimed, placed within 6 m; none
