@@ -749,9 +749,11 @@ not sky.
   world column), the shadow rigid (`castShadowPositionNode`); occlusion
   and the gust's brightness pulse in `colorNode`, no `emissiveNode` (the
   backlit glow flattened the crown, removed 2026-11-06).
-- Phones cache **168–336 MiB** of tile content at safety level 0 (148–296,
-  136–272, 96–232 at levels 1–3; `tileCacheBytesFor` in
-  `app/_components/scene-profile.ts`, `lruCache.min/maxBytesSize`),
+- Phones cache **150–285 MiB** of tile content at safety level 0 (118–249,
+  96–228, 64–196 at levels 1–3), desktops 0.6–1.6 GB; `tileCacheBytesFor`
+  in `app/_components/scene-profile.ts`, `lruCache.min/maxBytesSize`. The
+  cache **rests at `min`** (past it goes what no view uses); `max` only
+  bounds what a view wants. It is
   weighed as the GPU holds it (the renderer's `resourceTracker`: the glTF
   the renderer tracks itself, the rest the dressing plugin's `weigh`,
   less the site-shared buffers; a tile that left is never re-weighed —

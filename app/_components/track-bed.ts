@@ -12,9 +12,9 @@ import {
 } from "three/tsl";
 import { footprint } from "./bridge-surface";
 import { gdNoise } from "./shader-chunks";
-import { finished } from "@/lib/city/build-steps";
-import { geometrySteps } from "./mesh-kit";
-import type { Pt } from "./mesh-kit";
+import type { Steps } from "@/lib/city/build-steps";
+import { geometrySteps, mesh3 } from "./mesh-kit";
+import type { Mesh3, Pt } from "./mesh-kit";
 import type { F, V2, V3 } from "./shader-chunks";
 import { sceneMaterial } from "./three-utils";
 
@@ -56,16 +56,13 @@ const CONCRETE = 0xb9_b4_ab;
 const TIMBER = 0x6e_5e_50;
 const GAP = 0x3a_36_33;
 
-/** The sleepers' ribbons: positions, normals and (station, open) per
- *  vertex. */
-export interface SleeperRibbons {
+/** The sleepers' ribbons, with (station, open) per vertex. */
+export interface SleeperRibbons extends Mesh3 {
   bed: number[];
-  nrm: number[];
-  pos: number[];
 }
 
 export function sleeperRibbons(): SleeperRibbons {
-  return { pos: [], nrm: [], bed: [] };
+  return { ...mesh3(), bed: [] };
 }
 
 /**
@@ -110,8 +107,8 @@ export function addSleepers(
       [l1, i + 1],
       [r1, i + 1],
     ] as const) {
-      acc.pos.push(p[0], p[1], p[2]);
-      acc.nrm.push(0, 1, 0);
+      acc.pos.add(p[0], p[1], p[2]);
+      acc.nrm.add(0, 1, 0);
       acc.bed.push(d[k], open[k] ? 1 : 0);
     }
   }
@@ -149,11 +146,11 @@ function sleeperColour(bed: V2): V3 {
 }
 
 /** The ribbons as one mesh on the scene-wide sleeper material; null when
- *  empty. Never casts (it lies on the bed). */
-export function sleeperMesh(acc: SleeperRibbons): Mesh | null {
-  const g = finished(
-    geometrySteps(acc.pos, acc.nrm, [["aSleeper", acc.bed, 2]])
-  );
+ *  empty. Never casts (it lies on the bed).
+ * @yields {void} after each run of corners, to hand the thread back
+ */
+export function* sleeperMesh(acc: SleeperRibbons): Steps<Mesh | null> {
+  const g = yield* geometrySteps(acc.pos, acc.nrm, [["aSleeper", acc.bed, 2]]);
   if (!g) {
     return null;
   }

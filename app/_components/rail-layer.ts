@@ -22,6 +22,7 @@ import {
   runLevelAt,
 } from "@/lib/city/levels";
 import type { Level, LevelLine, LevelRun } from "@/lib/city/levels";
+import { BedIndex } from "@/lib/city/bed-index";
 import { OVERPASS_DEPTH_M, OVERPASS_M } from "@/lib/city/catenary";
 import {
   DECK_REACH_M,
@@ -30,6 +31,7 @@ import {
   railPrefer,
   railSteep,
 } from "@/lib/city/line-levels";
+import { LatticeHeights } from "@/lib/city/lattice-heights";
 import { platformTops, TrackIndex } from "@/lib/city/platform-level";
 import type { TrackSample } from "@/lib/city/platform-level";
 import { decodeProfile } from "@/lib/city/line-profile";
@@ -38,7 +40,6 @@ import { subdividePolyline } from "@/lib/city/polyline";
 import type { Point2 } from "@/lib/city/polyline";
 import {
   BURIED_M,
-  BedIndex,
   RAIL_BED_HALF_M,
   TRACK_PITCH_M,
 } from "@/lib/city/track-beds";
@@ -247,32 +248,37 @@ function* addDrapedArea(
   if (!outer || outer.length < 3) {
     return;
   }
-  const heights = new Map<number, number | null>();
+  const heights = new LatticeHeights();
+  const ground = (x: number, z: number): number | null => {
+    const e = worldToEpsg(x, z, ctx.offset);
+    const g = ctx.heightAt(e.x, e.y);
+    return g === null ? null : g + raise;
+  };
   const yAt = (x: number, z: number): number | null => {
     // a 1/64 m lattice: shared corners and midpoints are sampled once
-    const key = Math.round(x * 64) * 2 ** 26 + Math.round(z * 64) + 2 ** 25;
-    let y = heights.get(key);
+    const kx = Math.round(x * 64);
+    const kz = Math.round(z * 64);
+    let y = heights.get(kx, kz);
     if (y === undefined) {
-      const e = worldToEpsg(x, z, ctx.offset);
-      const g = ctx.heightAt(e.x, e.y);
-      y = g === null ? null : g + raise;
-      heights.set(key, y);
+      y = ground(x, z);
+      heights.set(kx, kz, y);
     }
     return y;
   };
+  const len2 = (p: XZ, q: XZ): number => (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
   const mid = (p: XZ, q: XZ): XZ => ({
     x: (p.x + q.x) / 2,
     z: (p.z + q.z) / 2,
   });
-  const centre = (a: XZ, b: XZ, c: XZ): XZ => ({
-    x: (a.x + b.x + c.x) / 3,
-    z: (a.z + b.z + c.z) / 3,
-  });
-  const limits = (a: XZ, b: XZ, c: XZ) => {
-    const m = centre(a, b, c);
-    return how.fine && how.fineAt?.(m.x, m.z) ? how.fine : how;
-  };
-  const flat = (a: XZ, b: XZ, c: XZ, tolerance: number): boolean => {
+  // `mx`, `mz`: the triangle's centre
+  const flat = (
+    a: XZ,
+    b: XZ,
+    c: XZ,
+    mx: number,
+    mz: number,
+    tolerance: number
+  ): boolean => {
     const ya = yAt(a.x, a.z);
     const yb = yAt(b.x, b.z);
     const yc = yAt(c.x, c.z);
@@ -281,21 +287,17 @@ function* addDrapedArea(
     }
     // the plane through the corners against the ground at the edge
     // midpoints and the centre
-    const probes: [XZ, number][] = [
-      [mid(a, b), (ya + yb) / 2],
-      [mid(b, c), (yb + yc) / 2],
-      [mid(c, a), (yc + ya) / 2],
-      [centre(a, b, c), (ya + yb + yc) / 3],
-    ];
-    return probes.every(([p, plane]) => {
-      const y = yAt(p.x, p.z);
-      return y === null || Math.abs(y - plane) <= tolerance;
-    });
+    const on = (y: number | null, plane: number): boolean =>
+      y === null || Math.abs(y - plane) <= tolerance;
+    return (
+      on(yAt((a.x + b.x) / 2, (a.z + b.z) / 2), (ya + yb) / 2) &&
+      on(yAt((b.x + c.x) / 2, (b.z + c.z) / 2), (yb + yc) / 2) &&
+      on(yAt((c.x + a.x) / 2, (c.z + a.z) / 2), (yc + ya) / 2) &&
+      // (not remembered: hardly a centre is asked for twice)
+      on(ground(mx, mz), (ya + yb + yc) / 3)
+    );
   };
   const emit = (a: XZ, b: XZ, c: XZ) => {
-    if (skip((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3)) {
-      return;
-    }
     const ya = yAt(a.x, a.z);
     const yb = yAt(b.x, b.z);
     const yc = yAt(c.x, c.z);
@@ -322,17 +324,21 @@ function* addDrapedArea(
       if (n % DRAPE_RUN === 0) {
         yield;
       }
-      const longest = Math.max(
-        Math.hypot(b.x - a.x, b.z - a.z),
-        Math.hypot(c.x - b.x, c.z - b.z),
-        Math.hypot(a.x - c.x, a.z - c.z)
-      );
-      const { step, tolerance } = limits(a, b, c);
+      const longest = Math.sqrt(Math.max(len2(a, b), len2(b, c), len2(c, a)));
+      const mx = (a.x + b.x + c.x) / 3;
+      const mz = (a.z + b.z + c.z) / 3;
+      // (one short enough for the fine step is so for either)
+      const { step, tolerance } =
+        how.fine && longest > how.fine.step && how.fineAt?.(mx, mz)
+          ? how.fine
+          : how;
       if (
         longest <= step ||
-        (longest <= DRAPE_PROBE_M && flat(a, b, c, tolerance))
+        (longest <= DRAPE_PROBE_M && flat(a, b, c, mx, mz, tolerance))
       ) {
-        emit(a, b, c);
+        if (!skip(mx, mz)) {
+          emit(a, b, c);
+        }
         continue;
       }
       const ab = mid(a, b);
@@ -725,19 +731,16 @@ const BED_MARGIN_M = 2;
  * it. Undefined when no line is baked (the ballast drapes the ground).
  */
 function ballastBeds(lines: readonly DrawnLine[]): BedIndex | undefined {
-  const beds: Bed[] = [];
+  const beds: Omit<Bed, "drop">[] = [];
   for (const l of lines) {
     if (!l.profiled || l.paved) {
       continue;
     }
-    const shape = {
-      half: RAIL_BED_HALF_M + ((l.tracks - 1) * TRACK_PITCH) / 2,
-      drop: 0,
-    };
+    const half = RAIL_BED_HALF_M + ((l.tracks - 1) * TRACK_PITCH) / 2;
     let run: { coords: Point2[]; z: number[] } = { coords: [], z: [] };
     const flush = () => {
       if (run.coords.length >= 2) {
-        beds.push({ ...run, ...shape });
+        beds.push({ ...run, half });
       }
       run = { coords: [], z: [] };
     };
@@ -973,7 +976,7 @@ function* buildRails(
   if (rails) {
     meshes.push(rails);
   }
-  const sleepers = sleeperMesh(out.sleepers);
+  const sleepers = yield* sleeperMesh(out.sleepers);
   if (sleepers) {
     meshes.push(sleepers);
   }
@@ -1159,6 +1162,7 @@ export function* railSteps(
   if (rails.length > 0) {
     group.add(...rails);
   }
+  yield;
   const ballast = yield* ballastSteps(
     features.ballast,
     ctx,
