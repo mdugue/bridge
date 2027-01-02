@@ -43,7 +43,8 @@ export function* weldSteps(
   columns: readonly WeldColumn[],
   count: number
 ): Steps<Welded> {
-  const bits = columns.map(([a, n]) => [bitsOf(a), n] as const);
+  const bits = columns.map(([a]) => bitsOf(a));
+  const widths = columns.map(([, n]) => n);
   let size = 4;
   while (size < 2 * count) {
     size *= 2;
@@ -52,8 +53,12 @@ export function* weldSteps(
   const slots = new Uint32Array(size);
   const kept = new Uint32Array(count);
   const indices = new Uint32Array(count);
+  // (the columns by index: taking a pair apart would leave an iterator
+  // per column and vertex to the garbage collector, gigabytes a yard)
   const same = (v: number, w: number): boolean => {
-    for (const [a, n] of bits) {
+    for (let k = 0; k < bits.length; k += 1) {
+      const a = bits[k];
+      const n = widths[k];
       for (let c = 0; c < n; c += 1) {
         if (a[n * v + c] !== a[n * w + c]) {
           return false;
@@ -65,7 +70,9 @@ export function* weldSteps(
   let unique = 0;
   for (let v = 0; v < count; v += 1) {
     let h = 0x9e_37_79_b9;
-    for (const [a, n] of bits) {
+    for (let k = 0; k < bits.length; k += 1) {
+      const a = bits[k];
+      const n = widths[k];
       for (let c = 0; c < n; c += 1) {
         h = Math.imul(h ^ a[n * v + c] ^ (h >>> 15), 0x85_eb_ca_6b);
       }
