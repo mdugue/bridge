@@ -69,9 +69,10 @@ just failed, in a loop, until a frozen canvas.
   short of memory; a level is a new page.
 - **Counting background reclaims as losses:** every phone left in a pocket
   would end up plain.
-- **Another lower bound for a desktop's cache:** at 900 MB half the saving
-  for a start view that is back at once, at 400 MB little more saved than
-  at 600 — what a view uses stays in any case.
+- **Another lower bound for a desktop's cache:** at 900 MB half the
+  saving for a start view that is back at once and no far trees missing
+  after a turn on the spot, at 400 MB little more saved than at 600 —
+  what a view uses stays in any case.
 - **Dropping every CPU copy:** collision, picking and the height samplers
   read them.
 - **Motion blur from a velocity buffer or a frame history (TAA):** a

@@ -397,8 +397,9 @@ change, not a re-bake
   from safety level 2, nor for two minutes after a memory emergency
   ([ADR 0047](./adr/0047-phone-memory-budget-in-true-bytes.md)).
   `displayActiveTiles` keeps every loaded tile drawn
-  (turning on the spot never blinks one); three's own frustum culling keeps
-  the off-screen ones out of the main pass.
+  (turning on the spot blinks none the cache still holds: "The tile
+  cache"); three's own frustum culling keeps the off-screen ones out of
+  the main pass.
 - **Lamps at night:** a `nightFactor = smoothstep(2°, −6°)` of sun altitude
   is one node, `sceneNight` (`scene-environment.ts`), which the lamp heads,
   halos and pools, the building dusk glow, the fountains, the lit columns,
@@ -1273,16 +1274,18 @@ stays their measure; the tile cache counts true bytes.
   wanted ~380 MiB at the old raster sizes) loads its farthest tiles late,
   or once the governor's coarser target has let fine levels go.
   On every tier the cache rests at `min`: the renderer unloads what no
-  view uses as soon as the cache is past it, and `max` only bounds a view
-  that wants more. A desktop's 600 MB (1.2 GB until 2027-01) follow from a
-  tour of Dresden on an M1 Max: the page's process held 1.3 GB on average
-  instead of 1.5, the GPU's 1.8 instead of 2.2. Flying back, the start view stood again after
-  1.2–1.4 s instead of at once, two other places after 1.3–1.9 s at either
-  size: unpacked and built anew from the browser's HTTP cache, no file
-  requested of the server twice. 900 MB cost no time and saved half as
-  much, 400 MB little more than 600. Chrome marks a tab as heavy from
-  800 MB of its page's process on, so a desktop's tab stays marked while
-  it flies.
+  view uses as soon as the cache is past it, and `max` only bounds a
+  view that wants more. A desktop's 600 MB (1.2 GB until 2027-01) follow
+  from a tour of Dresden on an M1 Max: the page's process held 1.3 GB on
+  average instead of 1.5, the GPU's 1.8 instead of 2.2. Flying back, the
+  start view stood again after 1.2–1.4 s instead of at once, two other
+  places after 1.3–1.9 s at either size: unpacked and built anew from
+  the browser's HTTP cache, no file requested of the server twice.
+  Turning round on the spot and back, far trees and a far bridge were
+  missing for up to 0.8 s at two of four places, nothing near; with 900
+  MB nothing was. 900 MB saved half as much, 400 MB little more than
+  600. Chrome marks a tab as heavy from 800 MB of its page's process on,
+  so a desktop's tab stays marked while it flies.
 - **The memory governor** (`lib/city/memory-governor.ts`) reads *held*
   once a second and, past each line, raises the tiles' error target (×2,
   ×4: coarser tiles in view) and lowers the cache's lower bound (tiles no
