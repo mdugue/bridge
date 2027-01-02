@@ -66,6 +66,11 @@ const settle = async () => {
 };
 for (const style of styles) {
   await page.evaluate((s) => window.__poc.look.set({ style: s }), style);
+  // a style shows once it is built, beside the frames (style-switch.ts)
+  for (let i = 0; i < 4000; i++) {
+    if (await page.evaluate(async () => { const h = window.__poc.handle; await h.sync(); return !h.streamBusy(); })) break;
+    await frames(1);
+  }
   await frames(8);
   const base = await settle();
   // the lens grows in after a stop or a style switch and racks focus

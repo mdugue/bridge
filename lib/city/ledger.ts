@@ -576,7 +576,8 @@ interface JsWeight {
   gzip: number;
 }
 
-/** The ledger's browser figures, gated exactly but for `readWith`. */
+/** The ledger's browser figures: the first load gated exactly, the phone's
+ *  cache within `CACHE_SLACK`, `readWith` not at all. */
 export interface BrowserFigures {
   /** the first load's JavaScript, each raw body gzipped at level 9 by the
    *  pinned Bun; `workerOnly`: the files the page did not fetch itself */
@@ -659,8 +660,25 @@ function leaves(value: unknown, path = ""): Map<string, string> {
   return out;
 }
 
+/**
+ * How far a figure of the phone's tile cache may lie from the committed one
+ * (a share of it). The same build does not read the same twice: a coarse
+ * level's bridges stand on the finest ground landed when they are built
+ * (tile-stream.ts `pinnedGround`), so their meshes differ by 3.5 KB of
+ * 22.9 MB with the order the files arrive in; and street trees lose their
+ * stakes with the calendar year (tree-age.ts). Measured from the committed
+ * figure, small growths add up until they show.
+ */
+const CACHE_SLACK = 0.0005;
+
+const holds = (path: string, was?: string, now?: string): boolean =>
+  was === now ||
+  (path.startsWith("browser.phoneLiteSpawnCache.") &&
+    Math.abs(Number(now) - Number(was)) <= Number(was) * CACHE_SLACK);
+
 /** Each gated figure that differs between the committed ledger and a fresh
- *  one, as `path: was → now`: one that grew, one that shrank, one that is
+ *  one (the phone's cache: by more than `CACHE_SLACK`), as
+ *  `path: was → now`: one that grew, one that shrank, one that is
  *  new and one that is gone. */
 export function ledgerDiff(was: unknown, now: unknown): string[] {
   const a = leaves(was);
@@ -668,7 +686,7 @@ export function ledgerDiff(was: unknown, now: unknown): string[] {
   return [...new Set([...a.keys(), ...b.keys()])]
     .toSorted(codeOrder)
     .flatMap((p) =>
-      a.get(p) === b.get(p)
+      holds(p, a.get(p), b.get(p))
         ? []
         : [`${p}: ${a.get(p) ?? "(none)"} → ${b.get(p) ?? "(none)"}`]
     );

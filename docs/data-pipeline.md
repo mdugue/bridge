@@ -1453,6 +1453,12 @@ figure commits the new file, and its diff is what the reviewer reads — a
 figure that shrank as much as one that grew. The shapes and the
 arithmetic are `lib/city/ledger.ts`, the script `scripts/ledger.ts`.
 
+One figure is not compared exactly: a phone's tile cache may lie 0.05 %
+from the committed number (`CACHE_SLACK`). Its weight depends on the order
+the files arrive in (a coarse level's bridges stand on the finest ground
+landed when they are built) and on the calendar year (a street tree loses
+its stakes at five).
+
 **Every published file is counted, in exactly one class** (`published`).
 The script lists the site's directory, not the manifest alone:
 
