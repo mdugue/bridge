@@ -1,7 +1,7 @@
 /**
  * Variants of a design (ADR 0054): several whole designs picked at once —
- * a .glb, an .ifc, a .3dm each — become variants the *Entwurf* panel
- * switches between, one in the scene at a time; a placement file
+ * a .glb, an .ifc, a .3dm each — become variants the bar over the picture
+ * switches between, one in the city at a time; a placement file
  * (`<name>.lage.json`) goes with the design of its name. Anything else
  * among the picked files (a .gltf's resources, a plan's companions) makes
  * them one design, as before. Also what their bar and their comparison say

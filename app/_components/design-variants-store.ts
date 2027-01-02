@@ -35,8 +35,9 @@ interface VariantsState {
   list: DesignVariant[];
   /** they are being worked with: a pick being loaded, a switch */
   busy: boolean;
-  /** the others are being read while the first is looked at */
-  reading: boolean;
+  /** the one being read while the first is looked at, for a switch to it
+   *  to wait for; null once all were */
+  ahead: { files: File[]; done: Promise<void> } | null;
   /** what the visitor last asked to see, until it is there */
   wanted: VariantPick | null;
   /** why the last switch failed, in words */
@@ -46,15 +47,13 @@ interface VariantsState {
 const EMPTY: VariantsState = {
   list: [],
   busy: false,
-  reading: false,
+  ahead: null,
   wanted: null,
   error: null,
 };
 let state = EMPTY;
 /** counts what the visitor asked to see (`leafThrough` ends at the next) */
 let asked = 0;
-/** the variant being read ahead, for a switch to it to wait for */
-let ahead: { files: File[]; done: Promise<void> } | null = null;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -96,6 +95,13 @@ function note(files: File[], patch: Partial<DesignVariant>): void {
   });
 }
 
+/** Reads a variant into the city, where it was left. */
+async function read(c: Controls, { files, kept }: DesignVariant) {
+  await c.load(files, kept);
+  const status = await c.status();
+  note(files, { brief: status?.brief ?? null, size: status?.size ?? null });
+}
+
 /** Puts variant `k` in the city: at once where the scene kept it, else
  *  read again and set where it was left. The one there keeps its place.
  *  The one design without variants comes back from *Heute*. */
@@ -107,20 +113,17 @@ async function put(c: Controls, k: number): Promise<void> {
   }
   const { files } = next;
   const status = await c.status();
-  const before = state.list.at(variantAt(state.list, status?.name));
-  if (status && before && before.files !== files) {
+  const before = state.list.find((v) => v.files[0].name === status?.name);
+  if (status && before && before !== next) {
     const { placement, scale, source } = status;
     note(before.files, { kept: { placement, scale, source } });
   }
-  if (ahead?.files === files) {
-    await ahead.done;
+  if (state.ahead?.files === files) {
+    await state.ahead.done;
   }
-  if (await c.show(files[0].name)) {
-    return;
+  if (!(await c.show(files[0].name))) {
+    await read(c, next);
   }
-  await c.load(files, next.kept);
-  const read = await c.status();
-  note(files, { brief: read?.brief ?? null, size: read?.size ?? null });
 }
 
 /** Says at the switch why it failed. */
@@ -147,53 +150,56 @@ export async function holdVariants<T>(
 /** Reads the others one after another while the first is looked at; one
  *  that does not read says so when it is switched to. */
 async function readAhead(c: Controls): Promise<void> {
-  const picked = state.list.map((v) => v.files);
-  const current = () => state.list.at(0)?.files === picked.at(0);
-  setState({ reading: picked.length > 1 });
-  for (const files of picked.slice(1)) {
-    if (!state.list.some((v) => v.files === files && v.size === null)) {
-      continue;
-    }
-    const read = async () => {
-      try {
-        const summary = await c.prepare(files);
-        if (summary) {
-          note(files, { brief: summary.brief, size: summary.size });
-        }
-      } catch {
-        // (said when it is asked for)
+  const prepare = async (files: File[]) => {
+    try {
+      const summary = await c.prepare(files);
+      if (summary) {
+        note(files, summary);
       }
-    };
-    const done = read();
-    ahead = { files, done };
-    await done;
-    ahead = null;
+    } catch {
+      // (said when it is asked for)
+    }
+  };
+  const picked = state.list.map((v) => v.files);
+  for (const files of picked.slice(1)) {
+    // (not one shown meanwhile, nor one of files picked before the last)
+    if (state.list.some((v) => v.files === files && v.size === null)) {
+      const done = prepare(files);
+      setState({ ahead: { files, done } });
+      await done;
+    }
   }
-  // (other files picked meanwhile are read by their own)
-  if (current()) {
-    setState({ reading: false });
+  if (state.list.at(0)?.files === picked.at(0)) {
+    setState({ ahead: null });
   }
 }
 
 /** Loads the picked files: several whole designs as variants, the first
- *  in the city; else the one design they are. */
+ *  in the city; else the one design they are. Rejects where the designs are
+ *  being worked with. */
 export async function loadPicked(c: Controls, files: File[]): Promise<void> {
-  const groups = variantGroups(files) ?? [];
-  await holdVariants(async () => {
-    setState({
-      list: groups.map((g) => ({
-        files: g,
-        kept: null,
-        brief: null,
-        size: null,
-      })),
-      wanted: null,
-    });
-    // (none of them is one of these, whatever its name)
+  const list = (variantGroups(files) ?? []).map((group): DesignVariant => ({
+    files: group,
+    kept: null,
+    brief: null,
+    size: null,
+  }));
+  const held = await holdVariants(async () => {
+    setState({ list, ahead: null, wanted: null });
+    // (none of them is one of these, whatever its name: they are read anew)
     await c.setFamily([]);
-    await (groups.length > 0 ? put(c, 0) : c.load(files));
-    await c.setFamily(groups.map(([file]) => file.name));
+    try {
+      await (list.length > 0 ? read(c, list[0]) : c.load(files));
+    } finally {
+      await c.setFamily(list.map((v) => v.files[0].name));
+    }
+    return true;
   });
+  if (!held) {
+    throw new Error(
+      "Gerade wird ein Entwurf geladen. Versuch es gleich noch einmal."
+    );
+  }
   void readAhead(c);
 }
 

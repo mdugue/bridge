@@ -3637,7 +3637,7 @@ async function bootApp(
   // where no ground is loaded: the framing's slopes
   const siteHeightAt = (x: number, y: number): number | null =>
     siteGround.heightAt(x, y) ?? groundPlate?.heightAt(x, y) ?? null;
-  // the *Entwurf*'s sight lines to the landmarks, at the visitor's word
+  // the *Entwurf*'s sight lines to the landmarks, while the page asks
   const designSight = createDesignSight({
     offset,
     heightAt: siteHeightAt,
@@ -4909,14 +4909,16 @@ async function bootApp(
             aspect: camera.aspect,
             headingDeg: pose.getCameraState().headingDeg,
           };
-          flyToViewpoint(
-            designOverlook(status.placement, status.size, from, status.name)
-          );
+          flyToViewpoint(designOverlook(status.placement, status.size, from));
         }
       },
       setFamily: (names) => design?.setFamily(names),
-      prepare: async (files, kept) =>
-        (await design?.prepare(files, kept)) ?? null,
+      prepare: async (files) => {
+        const read = (await design?.prepare(files)) ?? null;
+        // (one more for the sight lines to see past)
+        sightWatch.invalidate();
+        return read;
+      },
       show: async (name) => (await design?.show(name)) ?? false,
       setShown: (on) => design?.setShown(on),
     },

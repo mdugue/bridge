@@ -19,7 +19,6 @@ type Design = KeptPlace & { name: string };
 
 const facts = (name: string) => ({
   brief: { title: `Titel ${name}` },
-  name,
   size: [1, 2, 3],
 });
 
@@ -192,4 +191,25 @@ test("one design is no variant, and comes back after today's city", async () => 
   await showVariant(s.controls, "today");
   await showVariant(s.controls, 0);
   expect(s.shown).toEqual(["a.glb", null, "a.glb"]);
+});
+
+test("files of the same names picked again are read anew", async () => {
+  const s = scene({ keeps: true });
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
+  await settled();
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
+  await settled();
+  expect(s.read).toEqual(["a.glb", "b.glb", "a.glb", "b.glb"]);
+  expect(variantsState().ahead).toBeNull();
+});
+
+test("files picked while the designs are worked with are refused in words", async () => {
+  const s = scene({ keeps: true });
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
+  await holdVariants(async () => {
+    await expect(
+      loadPicked(s.controls, files("c.glb", "d.glb"))
+    ).rejects.toThrow("Gerade wird ein Entwurf geladen");
+  });
+  expect(variantsState().list).toHaveLength(2);
 });

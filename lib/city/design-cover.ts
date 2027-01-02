@@ -209,25 +209,14 @@ export function designMasks(
   return { plan, site };
 }
 
-/** Whether all eight neighbours of a marked cell are marked too: the
+/** Whether all eight neighbours of the marked cell `i` are marked too: the
  *  site's core, as against its rim. */
-export function inCore(mask: PlanMask, c: number, r: number): boolean {
-  for (let dr = -1; dr <= 1; dr += 1) {
-    for (let dc = -1; dc <= 1; dc += 1) {
-      const x = c + dc;
-      const y = r + dr;
-      if (
-        x < 0 ||
-        y < 0 ||
-        x >= mask.cols ||
-        y >= mask.rows ||
-        mask.cells[y * mask.cols + x] === 0
-      ) {
-        return false;
-      }
-    }
-  }
-  return true;
+export function inCore(mask: PlanMask, i: number): boolean {
+  let core = true;
+  eachBeside(mask, i, (beside) => {
+    core &&= beside >= 0 && mask.cells[beside] !== 0;
+  });
+  return core;
 }
 
 /** Calls `each` with every cell beside cell `i`, -1 for one off the mask. */

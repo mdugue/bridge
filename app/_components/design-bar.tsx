@@ -7,8 +7,9 @@
  * all of them (design-compare.tsx), a flight to the design, and the way to
  * its settings in the panel. It stands at the top, clear of the cards, the
  * panel and the question's bar, for as long as a design is loaded. The
- * scene works the sight lines out while the bar asks for them: on a
- * desktop as long as it stands, on a phone while the comparison is open.
+ * scene works the sight lines out while the bar says something of them: on
+ * a desktop while a design stands in the city, else while the comparison is
+ * open.
  */
 import { Button } from "@ui-sdk/react/button";
 import {
@@ -25,9 +26,9 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { useEffect, useEffectEvent, useState } from "react";
-import type { MouseEvent, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { sightSummary } from "@/lib/city/sight-words";
-import type { SightPlace, SightView } from "@/lib/city/design-sight";
+import type { SightView } from "@/lib/city/design-sight";
 import { shortTitles, variantMark } from "@/lib/city/design-variants";
 import { DesignCompare } from "./design-compare";
 import type { DesignEntry } from "./design-compare";
@@ -39,14 +40,14 @@ import {
   variantAt,
 } from "./design-variants-store";
 import type { DesignVariant, VariantPick } from "./design-variants-store";
-import { HUD_GLASS } from "./hud-glass";
-import { isTextEntry } from "./keyboard-controls";
+import { HUD_GLASS, HUD_PRESS, keepFocus } from "./hud-glass";
+import { isFreeKey } from "./keyboard-controls";
 import { settle } from "./settle";
 import type { CityWalkHandle } from "./scene-client";
 import { useSceneStatus, useSceneStatusStore } from "./scene-status";
 import type { SceneStatus } from "./scene-status";
 import { useSite } from "./site-context";
-import { wissenLandmarks } from "./wissen-landmarks";
+import { sightPlaces } from "./wissen-landmarks";
 
 /** Without its format. */
 const fileTitle = (name: string) => name.replace(/\.[^.]+$/u, "");
@@ -92,7 +93,8 @@ function standing(
 }
 
 const entryOf = (entries: readonly DesignEntry[], pick: VariantPick) =>
-  pick === "today" ? null : (entries.at(pick) ?? null);
+  // (-1: the design in the city is none of them)
+  pick === "today" || pick < 0 ? null : (entries.at(pick) ?? null);
 
 /** Has the scene work out the site's landmarks past the designs while
  *  `on`: each with the ground and the footprint's reach the twin knows for
@@ -108,12 +110,7 @@ function useSightWatch(
     const design = handleRef.current?.design;
     let wanted = on && design !== undefined;
     const ask = async () => {
-      const found = await wissenLandmarks(site.id);
-      const known = new Map(found.map((p) => [p.id, p]));
-      const places = (landmarks ?? []).map((l): SightPlace => {
-        const k = known.get(l.id);
-        return { name: l.name, x: l.x, y: l.y, h: l.h, z: k?.z, r: k?.r };
-      });
+      const places = await sightPlaces(site.id, landmarks ?? []);
       if (wanted) {
         await design?.watchSight(places);
       }
@@ -157,13 +154,7 @@ const sightsOf = (store: SceneStatus) => {
  *  typed, nor in a chord. */
 function useBarKeys(leaf: (by: 1 | -1) => void, close: () => void): void {
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (
-      e.repeat ||
-      e.metaKey ||
-      e.ctrlKey ||
-      e.altKey ||
-      isTextEntry(e.target)
-    ) {
+    if (!isFreeKey(e) || e.metaKey || e.ctrlKey || e.altKey) {
       return;
     }
     if (e.key === "," || e.key === ".") {
@@ -183,16 +174,12 @@ function useBarKeys(leaf: (by: 1 | -1) => void, close: () => void): void {
   }, []);
 }
 
-/** A click leaves the focus where it was: the keys stay the scene's. */
-const keepFocus = (event: MouseEvent) => event.preventDefault();
-
-const PRESS =
-  "flex h-9 touch-manipulation select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 font-medium text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-hud-foreground/60 pointer-coarse:h-11 pointer-coarse:min-w-11";
-const QUIET =
-  "text-hud-foreground/75 hover:bg-hud-foreground/8 hover:text-hud-foreground";
+const PRESS = cn(
+  HUD_PRESS,
+  "h-9 gap-1.5 whitespace-nowrap px-2.5 font-medium text-xs pointer-coarse:h-11 pointer-coarse:min-w-11"
+);
 const ITEM = cn(
   PRESS,
-  QUIET,
   "min-w-9 data-checked:bg-hud-foreground data-checked:text-hud data-disabled:opacity-60"
 );
 
@@ -212,7 +199,7 @@ const BarButton = ({
 }) => (
   <Button
     aria-label={label}
-    className={cn(PRESS, QUIET, "shrink-0", className)}
+    className={cn(PRESS, "shrink-0", className)}
     onClick={onPress}
     onMouseDown={keepFocus}
     title={title}
@@ -343,12 +330,13 @@ export const DesignBar = ({
   const status = useSceneStatus("design");
   const sight = useSceneStatus("designSight");
   const store = useSceneStatusStore();
-  const { busy, error, list, reading, wanted } = useVariants();
+  const { ahead, busy, error, list, wanted } = useVariants();
   const [comparing, setComparing] = useState(false);
-  useSightWatch(handleRef, !coarse || comparing);
 
   const entries = entriesOf(list, status);
   const pick = wanted ?? standing(list, status);
+  const shown = entryOf(entries, pick);
+  useSightWatch(handleRef, comparing || (!coarse && shown !== null));
   const show = (next: VariantPick) => {
     const c = handleRef.current?.design;
     settle(c && next !== pick ? showVariant(c, next) : undefined);
@@ -382,7 +370,6 @@ export const DesignBar = ({
     />
   );
 
-  const shown = entryOf(entries, pick);
   const summary = summaryOf(sight, shown);
   const compareWord = entries.length > 1 ? "Vergleichen" : "Steckbrief";
   return (
@@ -417,11 +404,7 @@ export const DesignBar = ({
         )}
         <Toggle
           aria-label={compareWord}
-          className={cn(
-            PRESS,
-            QUIET,
-            "shrink-0 data-pressed:bg-hud-foreground/12 data-pressed:text-hud-foreground"
-          )}
+          className={cn(PRESS, "shrink-0")}
           onMouseDown={keepFocus}
           onPressedChange={setComparing}
           pressed={comparing}
@@ -455,7 +438,7 @@ export const DesignBar = ({
       {comparing && (
         <DesignCompare
           entries={entries}
-          onAll={reading || waiting ? null : all}
+          onAll={ahead || waiting ? null : all}
           onShow={show}
           replaced={status?.hidden ?? 0}
           shown={pick === "today" ? -1 : pick}

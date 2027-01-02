@@ -78,10 +78,10 @@ export interface StandInsProps {
   prompting?: boolean;
 }
 
-/** The loaded design as a place to stand in for: its anchor, raised
+/** The design in the city as a place to stand in for: its anchor, raised
  *  over its base by its height. */
 function designPlace(design: DesignStatus | null): DesignPlace | null {
-  if (!design) {
+  if (!design?.shown) {
     return null;
   }
   const [width, depth, height] = design.size;

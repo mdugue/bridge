@@ -478,7 +478,7 @@ const StreamErrorLine = () => {
   return message ? (
     <output
       aria-live="polite"
-      className="pointer-events-none absolute top-15 left-1/2 z-20 peer-data-designs/designs:top-29 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-destructive/90 px-3 py-1 text-[11px] text-white dark:text-background"
+      className="pointer-events-none absolute top-15 left-1/2 z-20 peer-data-designs/designs:top-40 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-destructive/90 px-3 py-1 text-[11px] text-white dark:text-background"
     >
       {message}
     </output>

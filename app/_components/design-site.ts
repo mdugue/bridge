@@ -270,11 +270,11 @@ export function setDesignSite(
   }
   const data = raster.image.data as Float32Array;
   data.fill(0);
-  const flag = (c: number, r: number, cell: number) => {
-    if (cell === SITE_CUT) {
+  const flag = (i: number) => {
+    if (mask.cells[i] === SITE_CUT) {
       return CUT;
     }
-    return inCore(mask, c, r) ? CORE : EDGE;
+    return inCore(mask, i) ? CORE : EDGE;
   };
   for (let r = 0; r < mask.rows; r += 1) {
     for (let c = 0; c < mask.cols; c += 1) {
@@ -282,7 +282,7 @@ export function setDesignSite(
       if (mask.cells[i] !== 0) {
         const floor = mask.floors[i];
         data[i * 2] = Number.isNaN(floor) ? NO_FLOOR : floor;
-        data[i * 2 + 1] = flag(c, r, mask.cells[i]);
+        data[i * 2 + 1] = flag(i);
       }
     }
   }
