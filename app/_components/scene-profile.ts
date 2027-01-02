@@ -228,10 +228,10 @@ const TILE_CACHE_BYTES: Record<
   readonly { max: number; min: number }[]
 > = {
   desktop: [
-    { min: 1.2 * GB, max: 1.6 * GB },
-    { min: 1 * GB, max: 1.4 * GB },
-    { min: 0.8 * GB, max: 1.2 * GB },
-    { min: 0.6 * GB, max: 1 * GB },
+    { min: 600 * MB, max: 1.6 * GB },
+    { min: 500 * MB, max: 1.4 * GB },
+    { min: 400 * MB, max: 1.2 * GB },
+    { min: 300 * MB, max: 1 * GB },
   ],
   mobile: [
     { min: 150 * MB, max: 285 * MB },
@@ -285,7 +285,15 @@ const TILE_CACHE_BYTES: Record<
  * its coarse level stay wanted at every governor step) then loads its
  * farthest tiles late, or not until the governor's coarser error target
  * has let fine levels go — what the soft line would force a moment later.
- * The desktop keeps at level 0 what it always kept.
+ *
+ * A desktop sits at its `min`, not at its `max`: whatever it holds past
+ * `min` goes as soon as no view uses it. 1.2 GB until 2027-01, when Chrome
+ * called the page's tab heavy (past 800 MB) at 1.9 GB. At 600 MB the page
+ * and the GPU process hold some 0.6 GB less over a tour of Dresden (M1
+ * Max), and the price is paid on the way back: the start view stands again
+ * after 1.2–1.4 s instead of at once; two other places took 1.3–1.9 s at
+ * either size. The files come from the browser's cache. 400 MB saved
+ * little more: what a view uses (up to 690 MB there) stays in any case.
  *
  * `max − min` must exceed the largest tile (LARGEST_TILE_BYTES). The cache
  * never unloads a tile that would take it below `min`, and asks for no new

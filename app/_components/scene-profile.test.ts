@@ -108,8 +108,7 @@ test("tileCacheBytesFor keeps less out-of-view content on a phone", () => {
   expect(phone.min).toBeLessThan(phone.max);
   expect(desktop.min).toBeLessThan(desktop.max);
   expect(phone.max).toBeLessThan(desktop.min);
-  // the desktop's page as it always was
-  expect(desktop).toEqual({ min: 1.2 * GiB, max: 1.6 * GiB });
+  expect(desktop).toEqual({ min: 600 * MiB, max: 1.6 * GiB });
 });
 
 test("tileCacheBytesFor can always unload the largest tile", () => {
