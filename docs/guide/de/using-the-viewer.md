@@ -514,6 +514,43 @@ bleibt stehen, wo sie gerade ist.
 Bildmitte steht (im Modell: wo es ausgerichtet ist), und öffnet dessen
 Karte.
 
+### Einen Entwurf befragen
+
+Steht ein eigener Entwurf in der Stadt (*Erkunden* › *Mehr* › *Eigener
+Entwurf*), kannst du nach ihm fragen wie nach einem Gebäude. In der
+Entwurfsleiste über dem Bild (*Entwurf befragen*) und als erste
+Vorschläge im Gespräch stehen die naheliegenden Fragen:
+„Wem nimmt der Entwurf Sonne?“, „Wie hoch und wie groß ist der Entwurf?“,
+„Welche Wahrzeichen verdeckt der Entwurf von hier?“. Gemessen wird in
+deinem Browser, nicht geschätzt vom Sprachmodell:
+
+- **Maße und Abstände** — Höhe, Oberkante über NHN, Grundfläche von oben
+  gesehen, Länge und Breite, welche Gebäude er ersetzt, wie weit die
+  nächsten Nachbarn stehen, und auf Nachfrage der Abstand zu einem
+  bestimmten Ort („Wie weit ist es zur Kreuzkirche?“). Ein
+  Landschaftsplan ohne Baukörper hat hier nur seine Ausdehnung.
+- **Schatten** — wie viele Stunden direkte Sonne er welchem Nachbarn
+  nimmt: am 21. März, dem üblichen Tag für Besonnung, oder an dem Tag,
+  den du nennst; dazu, wie lang sein Schatten um eine Uhrzeit ist. Das
+  Modell stellt danach Tag und Uhrzeit ein, zu denen man es sieht.
+- **Sichtachsen** — welche Wahrzeichen von deinem Standort aus verdeckt
+  werden.
+- **Varianten** — hast du mehrere Entwürfe auf einmal gewählt, misst eine
+  Frage bis zu vier davon nacheinander und stellt sie nebeneinander
+  („Welche Variante nimmt den Nachbarn am wenigsten Sonne?“). Danach
+  zeigt das Bild wieder, was es vorher zeigte, auch *Heute*. Solange
+  gemessen wird, schaltet die Leiste nicht um. Eine Variante, deren Datei
+  sich nicht lesen lässt, bleibt außen vor, und die Leiste nennt den
+  Grund.
+
+Steht die Kamera weit weg, fliegt sie zuerst zum Entwurf: nur dort sind
+die Gebäude um ihn herum geladen. Gerechnet ist mit den Gebäuden des
+Stadtmodells, ohne Bäume und Hügel; es ist eine Einschätzung, kein
+Nachweis nach DIN EN 17037. Lärm und Wind rechnet das Stadtmodell nicht,
+und das sagt die Antwort auch. An deinen KI-Anbieter gehen Titel, Lage
+und Messwerte, nie die Datei oder ihre Geometrie
+([Datenschutz](/datenschutz#entwurf)).
+
 ## Erkunden
 
 *Erkunden* oben in der Leiste öffnet neben ihr ein Feld mit drei Reitern:
@@ -829,11 +866,10 @@ scharfen Linien.
   Gebäude und Bäume zählen nicht —, und wie viele Meter jeder Entwurf
   davon verdeckt. Das Handy hält nur einen Entwurf bereit und rechnet nur
   bei offener Tabelle; *Für alle rechnen* geht dort die Entwürfe einmal
-  durch. Auch das geschieht nur in deinem Browser. Die Karte
-  eines Bauteils bietet *Frag die Stadt* an („Wie fügt sich das in die
-  Umgebung ein?“): mit der Frage gehen Titel, Bauteilname, Maße und Höhe
-  an den KI-Anbieter, als geplant markiert, nie die Datei oder ihre
-  Geometrie.
+  durch. Auch das geschieht nur in deinem Browser. *Entwurf befragen*
+  (die Funken in der Leiste) legt die naheliegenden Fragen für
+  [*Frag die Stadt*](#einen-entwurf-befragen) bereit; die Karte eines
+  Bauteils bietet eigene an („Wie fügt sich das in die Umgebung ein?“).
 - **Werkzeuge** — *Gebäude abreißen* entfernt das Gebäude in der Bildmitte
   (`R` das unter dem Mauszeiger), auf jeder Kachel im Blick; das
   lässt sich nicht rückgängig machen. *Immersiver Modus* fängt den

@@ -1,7 +1,7 @@
 /**
  * POST /api/frag/pruefen — the Prüfstand of *Frag die Stadt* (ADR 0056,
  * lib/city/ask-qa.ts), for the card's panel behind `?pruefstand=1`.
- * Stateless, two kinds of request:
+ * Stateless, four kinds of request:
  *
  * - `{ art: "plan", site, orte }`: the places and every case of a run,
  *   from the site's Stadtwissen — no key, nothing spent.
@@ -14,6 +14,10 @@
  *   with the key: that answer judged by `model`. A request of its own,
  *   so a slow answer and a thorough judge each have the function's
  *   whole time.
+ * - `{ art: "norm", site, provider, model, token, norm }` with the key:
+ *   one question about a design of known measures (ask-norm.ts), asked
+ *   the same way, and what is wrong with the answer — no judge, nothing
+ *   spent beyond it.
  *
  * The key goes to the provider and nowhere else; nothing is kept or
  * logged but a refusal's reason code.
@@ -26,7 +30,14 @@ import {
   askReasoning,
   parseAskProps,
 } from "@/lib/city/ask-city";
+import type { AskVisitor } from "@/lib/city/ask-city";
 import { askPromptSite } from "@/lib/city/ask-prompt";
+import {
+  normCases,
+  normFaults,
+  normMeasured,
+  normVisitor,
+} from "@/lib/city/ask-norm";
 import {
   answerRecorder,
   judgeMessage,
@@ -39,7 +50,7 @@ import {
   qaPlaces,
   qaVisitor,
 } from "@/lib/city/ask-qa";
-import type { QaAnswer, QaCase, QaLayers } from "@/lib/city/ask-qa";
+import type { QaAnswer, QaCase, QaPlace } from "@/lib/city/ask-qa";
 import {
   keyRefusal,
   refuse,
@@ -49,7 +60,8 @@ import {
 } from "@/lib/city/ask-run";
 import { briefingText } from "@/lib/city/ask-briefing";
 import type { Briefing } from "@/lib/city/ask-briefing";
-import type { KeyGate } from "@/lib/city/ask-run";
+import type { AskRun, KeyGate } from "@/lib/city/ask-run";
+import type { Knowledge } from "@/lib/city/ask-knowledge";
 import { siteById } from "@/sites";
 import { askAdapter, fakeAskAdapter, fakeJudgeAdapter } from "../adapters";
 import { fakeModel } from "../env";
@@ -198,51 +210,91 @@ export async function POST(request: Request): Promise<Response> {
   if (refused) {
     return refused;
   }
+  const abortController = new AbortController();
+  request.signal.addEventListener("abort", () => abortController.abort());
+  const bench: Bench = {
+    abortController,
+    adapter: () => askAdapter(props.provider, props.model, key),
+    fake,
+    key,
+    knowledge,
+    reasoning: askReasoning(props.provider, props.model),
+    site: promptSite,
+  };
+  if (body.art === "norm") {
+    const done = await normAsked(bench, body.norm, site.fallbackLatLng);
+    return done ?? refuse(deps, "bad-request", key, "bad-case");
+  }
   const c = parseCase(body.fall);
   if (!c) {
     return refuse(deps, "bad-request", key, "bad-case");
   }
-  const abortController = new AbortController();
-  request.signal.addEventListener("abort", () => abortController.abort());
   if (body.art === "urteil") {
     const answer = parseAnswer(body.antwort);
-    if (!answer) {
-      return refuse(deps, "bad-request", key, "bad-answer");
-    }
-    return await judged(c, answer, {
-      adapter: fake
-        ? fakeJudgeAdapter()
-        : askAdapter(props.provider, props.model, key),
-      abortController,
-      key,
-      layers: promptSite.layers,
-    });
+    return answer
+      ? await judged(c, answer, bench)
+      : refuse(deps, "bad-request", key, "bad-answer");
   }
-  const record = answerRecorder();
-  const start = Date.now();
-  const messages = [{ role: "user" as const, content: c.question }];
-  const briefing = runBriefing({
-    knowledge,
-    messages,
-    site: promptSite,
+  const { answer, briefing } = await asked(bench, {
+    place: c.place,
+    question: c.question,
+    today: new Date(c.at),
     visitor: qaVisitor(c),
   });
   // the judge reads what the model had under the question too
-  Object.assign(record.answer, judgedBriefing(briefing));
+  return Response.json(
+    { antwort: { ...answer, ...judgedBriefing(briefing) } },
+    { headers: NO_STORE }
+  );
+}
+
+/** What a request asks with: the model, the key, the twin. */
+interface Bench {
+  abortController: AbortController;
+  adapter: () => ReturnType<typeof askAdapter>;
+  fake: boolean;
+  key: string;
+  knowledge: Knowledge;
+  reasoning: ReturnType<typeof askReasoning>;
+  site: ReturnType<typeof askPromptSite>;
+}
+
+/** One question asked as a visitor at `place` would ask it, recorded. */
+async function asked(
+  bench: Bench,
+  ask: {
+    place: QaPlace;
+    question: string;
+    today: Date;
+    visitor: AskVisitor;
+    /** a design's measures, in place of the browser's */
+    measureDesign?: AskRun["measureDesign"];
+  },
+  resultChars?: number
+): Promise<{ answer: QaAnswer; briefing: Briefing | null }> {
+  const { abortController, key, knowledge, site } = bench;
+  const messages = [{ role: "user" as const, content: ask.question }];
+  const briefing = runBriefing({
+    knowledge,
+    messages,
+    site,
+    visitor: ask.visitor,
+  });
+  const record = answerRecorder(resultChars);
+  const start = Date.now();
   const stream = runAsk({
     briefings: [briefing],
-    adapter: fake
-      ? fakeAskAdapter()
-      : askAdapter(props.provider, props.model, key),
+    adapter: bench.fake ? fakeAskAdapter() : bench.adapter(),
     abortController,
     knowledge,
-    look: () => qaLook(knowledge, c.place),
+    look: () => qaLook(knowledge, ask.place),
+    measureDesign: ask.measureDesign,
     messages,
-    reasoning: askReasoning(props.provider, props.model),
-    site: promptSite,
+    reasoning: bench.reasoning,
+    site,
     threadId: crypto.randomUUID(),
-    today: new Date(c.at),
-    visitor: qaVisitor(c),
+    today: ask.today,
+    visitor: ask.visitor,
   });
   // ended before the host's limit: the answer so far comes back, marked
   let late = false;
@@ -260,7 +312,44 @@ export async function POST(request: Request): Promise<Response> {
   if (late) {
     record.answer.error = "Die Antwort brauchte zu lange.";
   }
-  return Response.json({ antwort: record.answer }, { headers: NO_STORE });
+  return { answer: record.answer, briefing };
+}
+
+/** The question `id` about a design of known measures, and what is wrong
+ *  with its answer; null for an unknown one. */
+async function normAsked(
+  bench: Bench,
+  id: unknown,
+  latLng: { lat: number; lng: number }
+): Promise<Response | null> {
+  const today = new Date();
+  const c = normCases(today, latLng).find((n) => n.id === id);
+  const [place] = qaPlaces(bench.knowledge, 1);
+  if (!(c && place)) {
+    return null;
+  }
+  const { answer, briefing } = await asked(
+    bench,
+    {
+      measureDesign: (ask) => normMeasured(c, ask, { latLng, place, today }),
+      place,
+      question: c.question,
+      today,
+      visitor: normVisitor(c, place, today),
+    },
+    // the check reads the tools' whole results
+    Infinity
+  );
+  return Response.json(
+    {
+      norm: {
+        text: answer.text,
+        totalMs: answer.totalMs,
+        faults: normFaults(c, answer, briefing),
+      },
+    },
+    { headers: NO_STORE }
+  );
 }
 
 /** The briefing as the judge reads it, none when there was none. */
@@ -274,12 +363,7 @@ function judgedBriefing(briefing: Briefing | null): { vorab?: string } {
 async function judged(
   c: QaCase,
   answer: QaAnswer,
-  run: {
-    adapter: ReturnType<typeof askAdapter>;
-    abortController: AbortController;
-    key: string;
-    layers: QaLayers;
-  }
+  run: Bench
 ): Promise<Response> {
   // ended before the host's limit, as an answer is: Gemini's client
   // bounds no call (adapters.ts), and the host's end says nothing
@@ -290,9 +374,12 @@ async function judged(
   }, DEADLINE_MS);
   try {
     const verdict = await chat({
-      adapter: run.adapter,
+      adapter: run.fake ? fakeJudgeAdapter() : run.adapter(),
       messages: [
-        { role: "user", content: judgeMessage(c, answer, run.layers) },
+        {
+          role: "user",
+          content: judgeMessage(c, answer, run.site.layers),
+        },
       ],
       systemPrompts: [QA_JUDGE_PROMPT],
       outputSchema: QA_VERDICT,

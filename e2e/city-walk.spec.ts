@@ -1,12 +1,15 @@
 import { SHADOW_RINGS } from "../lib/city/shadow-rings";
 import { Document, WebIO } from "@gltf-transform/core";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { fromArrayBuffer } from "geotiff";
 import proj4 from "proj4";
+import { NORM_BODIES } from "../lib/city/design-norm";
+import type { NormBody } from "../lib/city/design-norm";
 import type { LookValues } from "../lib/city/look-controls";
 import { utmToLatLng } from "../lib/city/crs";
 import { readFootprints, unpackedFootprints } from "../lib/city/footprint-pack";
@@ -19,6 +22,7 @@ import {
 import { tfwToBounds } from "../lib/city/tfw";
 import type { Inquiry } from "../lib/city/inquiry";
 import type { WissenPlace } from "../lib/city/wissen-read";
+import { normDocument } from "../scripts/design-norm-glb";
 import { withFramesHeld } from "./held-frames";
 import { SWIFTSHADER_WEBGPU } from "./swiftshader-webgpu";
 
@@ -141,6 +145,29 @@ async function designBlockGlb(
     doc.getRoot().getAsset().copyright = said.copyright;
   }
   return await new WebIO().writeBinary(doc);
+}
+
+/** What the server answers a request of Frag die Stadt with the scripted
+ *  model (ask-answer.ts, which says why it is a process of its own). */
+function scriptedAnswer(request: Request) {
+  return execFileSync("bun", ["e2e/ask-answer.ts"], {
+    input: JSON.stringify({
+      body: request.postDataJSON() as unknown,
+      visitor: request.headers()["x-frag-ort"] ?? null,
+    }),
+    encoding: "utf-8",
+  });
+}
+
+/** A test body of known size as a .glb at its place (UTM, m NHN), or about
+ *  its own origin. */
+async function normGlb(
+  body: NormBody,
+  at: { east: number; north: number; base: number } | null
+) {
+  return await new WebIO().writeBinary(
+    normDocument(body, at ? [at.east, at.base, -at.north] : undefined)
+  );
 }
 
 /**
@@ -2513,6 +2540,166 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     );
     expect(hidden?.withDesign).toBeNull();
     await page.evaluate(async () => {
+      await window.__poc?.handle?.design.remove();
+    });
+    expectNoErrors(errors);
+  });
+
+  test("a body of known size measures what it is, and the sun it takes", async () => {
+    // (the units measure the same bodies without a scene)
+    const at = { east: 412_300, north: 5_657_420, base: 112 };
+    for (const body of NORM_BODIES) {
+      const glb = await normGlb(body, at);
+      // the sun for the two that stand in it longest: each a ray per
+      // facade point and ten minutes
+      const shade = body.file.startsWith("variante");
+      const figures = await page.evaluate(
+        async ([bytes, name, { east, north }, sun]) => {
+          const api = window.__poc?.handle;
+          api?.teleportTo(east, north - 120);
+          await api?.design.load([new File([new Uint8Array(bytes)], name)]);
+          return (await api?.design.measure({ sun, to: null })) ?? null;
+        },
+        [
+          [...glb],
+          `${body.file}.glb`,
+          at,
+          shade ? { day: "2027-03-21", minutes: 732 } : null,
+        ] as const
+      );
+      if (!figures) {
+        throw new Error(`${body.file} not measured`);
+      }
+      expect(figures.title).toBe(body.title);
+      expect(figures.height).toBeCloseTo(body.soll.height, 2);
+      expect(figures.top).toBeCloseTo(at.base + body.soll.height, 2);
+      expect(figures.length).toBeCloseTo(body.soll.length, 1);
+      expect(figures.width).toBeCloseTo(body.soll.width, 1);
+      expect((figures.area ?? 0) / body.soll.area).toBeCloseTo(1, 1);
+      expect(figures.near.length).toBeGreaterThan(0);
+      expect(figures.incomplete).toBe(false);
+      if (shade) {
+        expect(figures.shade?.losing).toBeGreaterThan(0);
+        // at Dresden's noon (12:12) the sun of 21 March stands 39° high
+        const falls = (figures.shadow?.length ?? 0) / body.soll.height;
+        expect(falls).toBeCloseTo(1.22, 1);
+        for (const b of figures.shade?.buildings ?? []) {
+          expect(b.sun.withDesign).toBeLessThan(b.sun.today);
+          expect(b.sun.today).toBeLessThan(13);
+        }
+      }
+    }
+    await page.evaluate(async () => {
+      await window.__poc?.handle?.design.remove();
+    });
+    expectNoErrors(errors);
+  });
+
+  test("a stopped measuring ends, and today's city has no design to measure", async () => {
+    const glb = await normGlb(NORM_BODIES[0], {
+      east: 412_300,
+      north: 5_657_420,
+      base: 112,
+    });
+    const seen = await page.evaluate(
+      async (bytes) => {
+        const design = window.__poc?.handle?.design;
+        if (!design) {
+          throw new Error("handle not published");
+        }
+        await design.load([new File([new Uint8Array(bytes)], "quader.glb")]);
+        // (once to its end: with every tile here, nothing is left to wait
+        // for that would let a stop in)
+        const ask = { sun: { day: "2027-03-21", minutes: 720 }, to: null };
+        await design.measure(ask);
+        const measuring = design.measure(ask).then(() => "measured", String);
+        await design.stopMeasuring();
+        const ended = await measuring;
+        await design.setShown(false);
+        const today = await design.measure(ask);
+        await design.remove();
+        return { ended, today };
+      },
+      [...glb]
+    );
+    expect(seen.ended).toContain("abgebrochen");
+    expect(seen.today).toBeNull();
+    expectNoErrors(errors);
+  });
+
+  test("a question about a design is measured here: its figures leave, its file does not", async () => {
+    // the server's own turn with the scripted model (ask-answer.ts): it
+    // asks for the sizes, the browser measures and resumes, and the answer
+    // reads them out
+    const sent: string[] = [];
+    await page.route(
+      "**/api/schluessel",
+      async (route) =>
+        await route.fulfill({
+          json: { ok: true, token: "", expires: Date.now() + 60_000 },
+        })
+    );
+    await page.route("**/api/frag", async (route) => {
+      sent.push(route.request().postData() ?? "");
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: scriptedAnswer(route.request()),
+      });
+    });
+    const [body] = NORM_BODIES;
+    const glb = await normGlb(body, {
+      east: 412_300,
+      north: 5_657_420,
+      base: 112,
+    });
+    await page.evaluate(
+      async (bytes) => {
+        const api = window.__poc?.handle;
+        api?.teleportTo(412_300, 5_657_420 - 120);
+        await api?.design.load([
+          new File([new Uint8Array(bytes)], "geheimer-name.glb"),
+        ]);
+      },
+      [...glb]
+    );
+    const card = page.getByTestId("ask-card");
+    await withFramesHeld(page, async () => {
+      await page.getByRole("button", { name: "Fragen", exact: true }).click();
+      await card
+        .getByTestId("ask-key")
+        .fill("sk-ant-api03-0123456789abcdefghij");
+      await card.getByRole("button", { name: "Prüfen und loslegen" }).click();
+      // what one asks of a design comes first
+      const question = card.getByTestId("ask-starter").nth(1);
+      await expect(question).toHaveText(
+        "Wie hoch und wie groß ist der Entwurf?"
+      );
+      // the designs' bar offers them too
+      const bar = page.getByTestId("design-bar");
+      await bar.getByRole("button", { name: "Entwurf befragen" }).click();
+      await expect(bar).toContainText("nie die Datei");
+      await bar.getByTestId("design-question").nth(1).click();
+      await expect(bar.getByTestId("design-question")).toHaveCount(0);
+    });
+    await expect(card).toContainText("30 m hoch", { timeout: slow(60_000) });
+    await withFramesHeld(page, async () => {
+      // the question stands as it was asked, without the server's notes
+      await expect(card).not.toContainText("[Vorab");
+      await expect(card.getByTestId("ask-sourced")).toHaveText("Entwurf");
+      await card
+        .getByRole("button", { name: "Frag die Stadt schließen" })
+        .click();
+    });
+    expect(sent).toHaveLength(2);
+    // the first request knows that a design is loaded, the second its size
+    expect(sent[0]).not.toContain("Normquader");
+    expect(sent[1]).toContain("hoehe_m");
+    expect(sent[1]).toContain("Normquader");
+    expect(sent.join("")).not.toContain("geheimer-name");
+    await page.unroute("**/api/schluessel");
+    await page.unroute("**/api/frag");
+    await page.evaluate(async () => {
+      sessionStorage.clear();
       await window.__poc?.handle?.design.remove();
     });
     expectNoErrors(errors);

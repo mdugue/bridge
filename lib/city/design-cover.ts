@@ -210,6 +210,102 @@ export function designMasks(
   return { plan, site };
 }
 
+/** The cell a plan is measured on (m), and the most of them: past that the
+ *  cell doubles. */
+const FINE_CELL_M = 0.05;
+const FINE_CELLS = 2_250_000;
+
+/** The plan a design is measured by: its cells, and the outline round its
+ *  corners themselves. */
+export interface FinePlan extends PlanMask {
+  /** convex, from the vertices (EPSG) */
+  hull: [number, number][];
+  /** nothing but upright faces, without roof or floor: the cells are
+   *  those the walls stand in, and cover no area */
+  walls: boolean;
+}
+
+/** The outermost vertices of a cloud, by the cells of a plan: the first
+ *  and the last of every row and column. A corner that stands out is one
+ *  of them, and a million vertices are down to a few thousand. */
+function outermost(mask: PlanMask) {
+  const { x0, y0, cell, cols, rows } = mask;
+  // per row its west and east, per column its south and north vertex
+  const far = [rows, rows, cols, cols].map((n) => ({
+    by: new Float64Array(n).fill(-Infinity),
+    at: new Float64Array(n * 2),
+  }));
+  const take = (
+    side: number,
+    bin: number,
+    by: number,
+    x: number,
+    y: number
+  ) => {
+    const f = far[side];
+    if (by > f.by[bin]) {
+      f.by[bin] = by;
+      f.at[bin * 2] = x;
+      f.at[bin * 2 + 1] = y;
+    }
+  };
+  return {
+    add: (x: number, y: number) => {
+      const c = Math.min(cols - 1, Math.max(0, Math.floor((x - x0) / cell)));
+      const r = Math.min(rows - 1, Math.max(0, Math.floor((y - y0) / cell)));
+      take(0, r, -x, x, y);
+      take(1, r, x, x, y);
+      take(2, c, -y, x, y);
+      take(3, c, y, x, y);
+    },
+    points: () =>
+      far.flatMap(({ by, at }) =>
+        [...by].flatMap((d, i): [number, number][] =>
+          d === -Infinity ? [] : [[at[i * 2], at[i * 2 + 1]]]
+        )
+      ),
+  };
+}
+
+/**
+ * The plan a design is measured by (lib/city/design-measure.ts): finer
+ * than `planMask`'s, and a cell counts only where a triangle covers its
+ * middle, so the marked cells' area is the plan's own and not a cell wider
+ * at every edge. Upright faces alone cover no middle: then the cells they
+ * cross count. Flat ground plates stay out as they do there; null where
+ * nothing else is there.
+ */
+export function finePlan(
+  positions: ArrayLike<number>,
+  index: ArrayLike<number> | null,
+  place: DesignPlacement,
+  ground: ArrayLike<number> | null = null
+): FinePlan | null {
+  if (positions.length < 9) {
+    return null;
+  }
+  const xy = placedVertices(positions, place);
+  const { mask, minZ } = emptyMask(xy, FINE_CELL_M, FINE_CELLS);
+  const outer = outermost(mask);
+  const mark = (edges: boolean) => {
+    eachTriangle(xy, index, (p, t) => {
+      if (!ground?.[t] && !isGround(p, minZ)) {
+        markTriangle(mask, p, undefined, undefined, edges);
+        outer.add(p[0], p[1]);
+        outer.add(p[3], p[4]);
+        outer.add(p[6], p[7]);
+      }
+    });
+  };
+  mark(false);
+  const walls = !mask.cells.includes(1);
+  if (walls) {
+    mark(true);
+  }
+  const hull = convexHull(outer.points());
+  return hull.length < 3 ? null : { ...mask, hull, walls };
+}
+
 /** Whether all eight neighbours of the marked cell `i` are marked too: the
  *  site's core, as against its rim. */
 export function inCore(mask: PlanMask, i: number): boolean {
@@ -321,16 +417,17 @@ function isGround(p: readonly number[], minZ: number): boolean {
 
 /**
  * Marks the cells a triangle laid flat touches: those whose middle it
- * covers, and those its edges cross (a wall laid flat is all edge). With
- * `floors`, each marked cell keeps the lowest height the triangle has
- * there (at the cell's middle, or where an edge crosses it), with `tops`
- * the highest.
+ * covers, and with `edges` those its edges cross (a wall laid flat is all
+ * edge). With `floors`, each marked cell keeps the lowest height the
+ * triangle has there (at the cell's middle, or where an edge crosses it),
+ * with `tops` the highest.
  */
 function markTriangle(
   mask: PlanMask,
   p: readonly number[],
   floors?: Float32Array,
-  tops?: Float32Array
+  tops?: Float32Array,
+  edges = true
 ): void {
   const { x0, y0, cell, cols, rows, cells } = mask;
   const cx = (x: number) => (x - x0) / cell;
@@ -371,9 +468,11 @@ function markTriangle(
       );
     }
   };
-  line(ax, ay, p[2], bx, by, p[5]);
-  line(bx, by, p[5], qx, qy, p[8]);
-  line(qx, qy, p[8], ax, ay, p[2]);
+  if (edges) {
+    line(ax, ay, p[2], bx, by, p[5]);
+    line(bx, by, p[5], qx, qy, p[8]);
+    line(qx, qy, p[8], ax, ay, p[2]);
+  }
   const area = (bx - ax) * (qy - ay) - (qx - ax) * (by - ay);
   if (Math.abs(area) < 1e-9) {
     return;
@@ -423,7 +522,11 @@ export function inPlan(mask: PlanMask, x: number, y: number): boolean {
 }
 
 /** Even-odd test of a point against one ring. */
-function inRing(ring: readonly [number, number][], x: number, y: number) {
+export function inRing(
+  ring: readonly (readonly [number, number])[],
+  x: number,
+  y: number
+): boolean {
   let inside = false;
   let j = ring.length - 1;
   for (let i = 0; i < ring.length; i += 1) {

@@ -5,6 +5,7 @@ import {
   briefingText,
   namedLandmarks,
   questionOnly,
+  withoutNotes,
   parseBriefings,
   withNotesOnQuestions,
 } from "./ask-briefing";
@@ -115,6 +116,15 @@ describe("the briefing under the question", () => {
     expect(note.startsWith(BRIEFING_MARK)).toBe(true);
     expect(questionOnly(`Was ist das?${note}`)).toBe("Was ist das?");
     expect(questionOnly("Was ist das?")).toBe("Was ist das?");
+    const asked = [
+      { role: "user", content: "Was ist das?" },
+      { role: "user", content: [{ type: "text", content: "Und das?" }] },
+      { role: "user", parts: [{ type: "text", content: "Und hier?" }] },
+      { role: "assistant", content: `Ein Haus.${note}` },
+    ];
+    expect(
+      withoutNotes(withNotesOnQuestions(asked, [note, note, note]))
+    ).toEqual(asked);
   });
 
   test("goes under its own question, whatever its shape, and nowhere else", () => {

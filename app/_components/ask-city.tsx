@@ -72,6 +72,7 @@ import { starterQuestions } from "@/lib/city/ask-starters";
 import { flyIntoLine } from "./prompt-flight";
 import {
   COUNT_LABELS,
+  DESIGN_LABELS,
   COUNT_RADIUS,
   NEAR_RADIUS,
   RANK_LABELS,
@@ -2087,6 +2088,9 @@ function toolLine(name: string, input: unknown, output?: unknown): string {
     case "was_ist_da": {
       return "Fragt, was dort steht, wohin die Ansicht zeigt";
     }
+    case "miss_entwurf": {
+      return designLine(args);
+    }
     case "zeige": {
       return showLine(args, output);
     }
@@ -2097,6 +2101,15 @@ function toolLine(name: string, input: unknown, output?: unknown): string {
       return countLine(name, args) ?? name;
     }
   }
+}
+
+/** What `miss_entwurf` measures: "Misst den Entwurf: Maße und Abstände". */
+function designLine(args: Record<string, unknown>): string {
+  const what = Array.isArray(args.was)
+    ? args.was.map((w) => labelOf(DESIGN_LABELS, w)).filter(Boolean)
+    : [];
+  const which = args.varianten === true ? "die Varianten" : "den Entwurf";
+  return `Misst ${which}${what.length > 0 ? `: ${what.join(", ")}` : ""}`;
 }
 
 /** The card's word for a tool's argument, "" for one it does not know. */
@@ -2346,6 +2359,7 @@ const LOOKUPS = new Set([
   "zaehle",
   "rangfolge",
   "miss",
+  "miss_entwurf",
   "verkehr",
 ]);
 

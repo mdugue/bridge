@@ -8,9 +8,10 @@
  * run here (the visitor's pose comes with the request), `zeige` and
  * `bediene` are acknowledged here — `bediene` checked against the
  * controls the card sent (ask-surface.ts) — and carried out by the card
- * from the stream (ask-effects.ts), and only `was_ist_da` is declared
- * without a body: the loop hands it to the browser and resumes with its
- * result on the next request. Most answers so take two model turns in one
+ * from the stream (ask-effects.ts), and only `was_ist_da` and, where the
+ * visitor has a design loaded, `miss_entwurf` are declared without a
+ * body: the loop hands them to the browser and resumes with their result
+ * on the next request. Most answers so take two model turns in one
  * request. Free of the file system, the environment and the providers,
  * so a test drives a whole turn with a scripted adapter
  * (`@tanstack/ai/testing`).
@@ -48,6 +49,7 @@ import {
   briefingText,
   parseBriefings,
   questionOnly,
+  withoutNotes,
   withNotesOnQuestions,
 } from "./ask-briefing";
 import { ASK_FAILURES, askRefusalStatus } from "./ask-failure";
@@ -72,8 +74,8 @@ import { trafficIn, trafficSources } from "./ask-traffic";
 import { cityStamp, instantAt, wallClock } from "./city-clock";
 import { timeProblem } from "./scene-clock";
 import {
-  BROWSER_TOOLS,
   countTool,
+  designTool,
   COUNT_RADIUS,
   COUNT_RADIUS_MIN,
   factsTool,
@@ -91,6 +93,7 @@ import {
   suggestTool,
   trafficTool,
 } from "./ask-tools";
+import type { DesignToolInput } from "./ask-tools";
 
 /** The site as the tools read it. */
 type ToolSite = Pick<AskPromptSite, "holds" | "layers">;
@@ -381,6 +384,8 @@ export interface AskRun {
   /** answers `was_ist_da` on the server (the Prüfstand, which has no
    *  browser); without, the browser does */
   look?: () => Record<string, unknown>;
+  /** the same for `miss_entwurf`: a body of known size measured */
+  measureDesign?: (ask: DesignToolInput) => Record<string, unknown>;
   /** the answers are read aloud */
   voice?: boolean;
   /** the briefing under each question, in order, when the caller has
@@ -626,7 +631,8 @@ export function requestBriefings(
 }
 
 /**
- * The stream with the briefing as a custom event after its start.
+ * The stream with the briefing as a custom event after its start, and the
+ * questions of a snapshot as the visitor asked them.
  *
  * @yields {StreamChunk} every chunk of `stream`, and the briefing's event
  */
@@ -636,7 +642,9 @@ export async function* withBriefingEvent(
 ): AsyncGenerator<StreamChunk> {
   let told = briefing === null;
   for await (const chunk of stream) {
-    yield chunk;
+    yield chunk.type === EventType.MESSAGES_SNAPSHOT
+      ? { ...chunk, messages: withoutNotes(chunk.messages) }
+      : chunk;
     if (!told && chunk.type === EventType.RUN_STARTED) {
       told = true;
       yield {
@@ -649,8 +657,35 @@ export async function* withBriefingEvent(
   }
 }
 
+/** Whether a conversation's rows hold a call of `miss_entwurf`: the
+ *  provider then needs the tool declared, whatever is loaded now. */
+function calledDesign(rows: readonly unknown[]): boolean {
+  return rows.some((row) => {
+    const { toolCalls, parts } = (row ?? {}) as {
+      toolCalls?: readonly { function?: { name?: unknown } }[];
+      parts?: readonly { name?: unknown }[];
+    };
+    return (
+      (toolCalls ?? []).some((c) => c.function?.name === designTool.name) ||
+      (parts ?? []).some((p) => p.name === designTool.name)
+    );
+  });
+}
+
+/** The tools answered where the visitor is: by the browser, or by what the
+ *  Prüfstand gives for it. `miss_entwurf` only with a design. */
+function visitorTools(run: AskRun, design: boolean) {
+  const look = run.look ? lookTool.server(run.look) : lookTool;
+  const measured = run.measureDesign
+    ? designTool.server(run.measureDesign)
+    : designTool;
+  return design ? [look, measured] : [look];
+}
+
 /** The answer as a stream of AG-UI events, for an SSE response. */
 export function runAsk(run: AskRun) {
+  const design =
+    run.visitor?.entwurf !== undefined || calledDesign(run.messages ?? []);
   return chat({
     adapter: run.adapter,
     messages: briefed(run),
@@ -658,7 +693,9 @@ export function runAsk(run: AskRun) {
     ...(run.runId ? { runId: run.runId } : {}),
     ...(run.resume ? { resume: run.resume } : {}),
     ...(run.parentRunId ? { parentRunId: run.parentRunId } : {}),
-    systemPrompts: [askSystemPrompt(run.site, run.today, run.voice)],
+    systemPrompts: [
+      askSystemPrompt(run.site, run.today, { voice: run.voice, design }),
+    ],
     tools: [
       ...knowledgeTools(run.knowledge, run.visitor ?? null, run.today),
       ...shownTools(
@@ -666,14 +703,15 @@ export function runAsk(run: AskRun) {
         run.visitor ?? null,
         run.surfaces?.at(-1) ?? null
       ),
-      ...(run.look ? [lookTool.server(run.look)] : BROWSER_TOOLS),
+      ...visitorTools(run, design),
     ],
     agentLoopStrategy: (run.loop ?? new AnswerLoop()).strategy,
     // no thinking summary streamed: the card shows the steps, not thoughts
     ...(run.reasoning
       ? { reasoning: { level: run.reasoning, summary: false } }
       : {}),
-    // the prompt and the tools are the same for every request of a site:
+    // the prompt and the tools are the same for every request of a site
+    // (and for every one with a design loaded):
     // the provider's cache holds them (Anthropic's cache_control, OpenAI's
     // automatic prefix cache), the conversation's thread is the key
     promptCache: "short",

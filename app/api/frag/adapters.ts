@@ -14,6 +14,7 @@ import { createOpenRouterText } from "@tanstack/ai-openrouter";
 import { lastQuestion } from "@/lib/city/ask-city";
 import { questionOnly } from "@/lib/city/ask-briefing";
 import type { AskProviderId } from "@/lib/city/ask-city";
+import type { DesignMeasure } from "@/lib/city/ask-tools";
 
 /** One retry of a failed call, and no answer waits longer than this. */
 const CLIENT = { maxRetries: 1, timeout: 60_000 } as const;
@@ -69,6 +70,47 @@ export function askAdapter(
   }
 }
 
+/** What the fake model has measured for a question about a design. */
+function fakeAsk(question: string) {
+  let was: DesignMeasure = "masse";
+  if (/sonne|schatten/iu.test(question)) {
+    was = "schatten";
+  } else if (/wahrzeichen/iu.test(question)) {
+    was = "sichtachsen";
+  }
+  return { was: [was], varianten: /variante/iu.test(question) };
+}
+
+const de = (n: number | undefined) => (n ?? 0).toLocaleString("de-DE");
+
+/** The sizes a `miss_entwurf` result holds, or the hours the hardest hit
+ *  neighbour loses, as the fake model says them. */
+function fakeMeasured(result: string): string {
+  const { entwuerfe } = JSON.parse(result) as {
+    entwuerfe: {
+      besonnung?: {
+        am_staerksten_betroffen: { name: string; verlust_stunden: number }[];
+      };
+      masse?: { grundflaeche_von_oben_m2?: number; hoehe_m: number };
+      wahrzeichen_schlechter_zu_sehen?: number;
+    }[];
+  };
+  const said = entwuerfe.map((e) => {
+    const { besonnung, masse, wahrzeichen_schlechter_zu_sehen: hidden } = e;
+    if (hidden !== undefined) {
+      return `${hidden} Wahrzeichen schlechter zu sehen.`;
+    }
+    if (masse) {
+      return `${de(masse.hoehe_m)} m hoch, ${de(masse.grundflaeche_von_oben_m2)} m² Grundfläche.`;
+    }
+    const [worst] = besonnung?.am_staerksten_betroffen ?? [];
+    return worst
+      ? `${worst.name}: ${de(worst.verlust_stunden)} Stunden weniger Sonne.`
+      : "Niemand verliert eine halbe Stunde Sonne.";
+  });
+  return ["Testantwort, gemessen am geladenen Entwurf:", ...said].join(" ");
+}
+
 /** One scripted turn of the fake model. */
 const fakeStep: FakeResponseStep = ({ request }) => {
   const { messages } = request;
@@ -77,6 +119,11 @@ const fakeStep: FakeResponseStep = ({ request }) => {
     const question = questionOnly(lastQuestion(messages));
     if (/was ist (?:das|da)|vor mir/iu.test(question)) {
       return { toolCalls: [{ name: "was_ist_da", input: {} }] };
+    }
+    if (/entwurf|variante/iu.test(question)) {
+      return {
+        toolCalls: [{ name: "miss_entwurf", input: fakeAsk(question) }],
+      };
     }
     return {
       toolCalls: [{ name: "suche_stadt", input: { anfrage: question } }],
@@ -108,6 +155,9 @@ const fakeStep: FakeResponseStep = ({ request }) => {
       ],
     };
   }
+  if (result.includes('"entwuerfe"')) {
+    return { text: fakeMeasured(result) };
+  }
   const seen = /"name":"(?<seen>[^"]+)"/u.exec(result)?.groups?.seen;
   const found = result.includes('"gefunden":true');
   return {
@@ -125,9 +175,9 @@ const fakeStep: FakeResponseStep = ({ request }) => {
  * A scripted model for local tests only (`FRAG_FAKE=1`, never set on a
  * deployment): it searches for the question, shows the hits (the first
  * alone, the others as chips), says so and offers two follow-ups; asked
- * "was ist das", it asks the view's centre — the whole
- * round trip through both kinds of tools, with no
- * key and no provider.
+ * "was ist das", it asks the view's centre, and about an *Entwurf* or a
+ * *Variante* it has the loaded design measured — the whole round trip
+ * through both kinds of tools, with no key and no provider.
  */
 export function fakeAskAdapter(): AnyTextAdapter {
   const adapter = fakeText({ model: "fake" });

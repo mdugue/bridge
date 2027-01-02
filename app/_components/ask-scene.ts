@@ -22,7 +22,8 @@ import { sunDirectionEnu } from "@/lib/city/sun";
 import type { Site } from "@/lib/city/site";
 import type { AskScene } from "./ask-scene-tools";
 import { withEvidence } from "@/lib/city/starter-evidence";
-import { wissenLandmarksNow } from "./wissen-landmarks";
+import type { askDesign } from "./design-ask";
+import { sightPlaces, wissenLandmarksNow } from "./wissen-landmarks";
 import type { CityWalkHandle, ScenePace } from "./scene-client";
 import { untilAborted } from "./fetch-optional";
 import { loadLandmarkFacts } from "./landmark-facts-load";
@@ -123,6 +124,20 @@ const MOVING = {
 
 const LOADING = { gefunden: false, hinweis: "Die Szene lädt noch." };
 
+const NO_SCENE = { ok: false, hinweis: "Die Szene lädt noch." };
+
+/** The design measured: its module comes with the first question. */
+async function measuredDesign(
+  ...args: Parameters<typeof askDesign>
+): Promise<Record<string, unknown>> {
+  const { askDesign: ask } = await import("./design-ask");
+  return await ask(...args);
+}
+
+/** How far from a design the camera may be for the buildings round it to
+ *  be loaded (m). */
+const DESIGN_NEAR_M = 500;
+
 export function useAskScene(
   handleRef: RefObject<CityWalkHandle | null>,
   look: LookState,
@@ -130,7 +145,9 @@ export function useAskScene(
   site: Site,
   pace: ScenePace,
   /** what the Detailansicht shows now, if it is open */
-  selected: () => Inquiry | null
+  selected: () => Inquiry | null,
+  /** how many variants of a design are loaded (design-variants-store.ts) */
+  designs: () => number
 ): AskScene {
   const { current, setInstant } = time;
   return useMemo(() => {
@@ -142,7 +159,7 @@ export function useAskScene(
     // the glide an answer started, while it flies: a flight that lands, is
     // cancelled or is replaced by another reports 1 (camera-flight.ts)
     const glides: { answer: object | null } = { answer: null };
-    return {
+    const scene: AskScene = {
       from: () => {
         const c = handleRef.current?.getCameraState();
         return c ? { x: c.epsg.x, y: c.epsg.y } : null;
@@ -157,6 +174,7 @@ export function useAskScene(
         const values = look.get();
         const open = selected();
         const auswahl = open ? askSelection(open) : null;
+        const entwurf = designs();
         return {
           x: Math.round(c.epsg.x),
           y: Math.round(c.epsg.y),
@@ -169,6 +187,8 @@ export function useAskScene(
           stil: values.style,
           ebenen: activeDataLayers(values).map((d) => d.key),
           ...(auswahl ? { auswahl } : {}),
+          // that a design is loaded, and how many variants: nothing of it
+          ...(entwurf > 0 ? { entwurf } : {}),
         };
       },
       look: async (signal) => {
@@ -238,6 +258,32 @@ export function useAskScene(
           quellen: card.sources.map((s) => s.text),
         };
       },
+      measureDesign: async (ask, signal) => {
+        const h = handleRef.current;
+        if (!h) {
+          return NO_SCENE;
+        }
+        const gone = () => handleRef.current !== h;
+        return await measuredDesign(ask, {
+          scene: h,
+          year: current().getFullYear(),
+          places: async () => await sightPlaces(site.id, h.landmarks),
+          goTo: async (place) => {
+            const { epsg } = h.getCameraState();
+            const off = Math.hypot(place.x - epsg.x, place.y - epsg.y);
+            const framed =
+              off > DESIGN_NEAR_M + (place.r ?? 0)
+                ? await scene.frameView([place], epsg)
+                : null;
+            if (framed && scene.show(framed.view, framed.ground)) {
+              // (the mirror is a frame stale, as in `look`)
+              await h.sync().catch(() => null);
+              await standing(h, gone, signal);
+            }
+          },
+          signal,
+        });
+      },
       moment: () => {
         const h = handleRef.current;
         const c = h?.getCameraState();
@@ -251,6 +297,7 @@ export function useAskScene(
             wissenLandmarksNow(site.id)
           ),
           layers: [...offered],
+          designs: designs(),
         };
       },
       setListening: (on) => pace.setListening(on),
@@ -321,6 +368,7 @@ export function useAskScene(
         return true;
       },
       layerOn: (key) => look.get()[key],
-    } satisfies AskScene;
-  }, [handleRef, look, current, setInstant, site, pace, selected]);
+    };
+    return scene;
+  }, [handleRef, look, current, setInstant, site, pace, selected, designs]);
 }

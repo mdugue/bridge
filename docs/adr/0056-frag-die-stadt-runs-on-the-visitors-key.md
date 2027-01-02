@@ -65,7 +65,11 @@ load into the browser.
    are answered on the server at once (`ask-shown.ts`) and carried out
    by the card when their result reaches the stream
    (`app/_components/ask-effects.ts`); only `was_ist_da`, a ray through
-   the crosshair, interrupts the run for the browser. An answer is one or
+   the crosshair, and `miss_entwurf`, the visitor's own design measured
+   on their device and offered only while one is loaded (ADR 0054),
+   interrupt the run for the browser. The library's snapshot at an
+   interrupt reaches the card without the notes under the questions
+   (`withoutNotes`): it shows and sends back what it gets. An answer is one or
    two model turns in one request as a rule, and it ends at a turn that only
    shows once it has its text (`endsWhenAnswered`) — unless the server
    refused a call of it (`ok: false`: a place off the tiles), which the
@@ -132,8 +136,11 @@ load into the browser.
   question of `starterPool` at the city's most notable landmarks and far
   from all of them, at every kind of hour, of every model the key reaches,
   has a thorough model judge each answer, and reports per question keep,
-  change or replace and per model the time to the first word. It runs on
-  the visitor's key like any question.
+  change or replace and per model the time to the first word. Its
+  questions about a design (`lib/city/ask-norm.ts`) need no judge: each
+  is asked of a test body of known measures, and an answer is right when
+  it measured, states the expected numbers with their units and holds
+  none without a source. It runs on the visitor's key like any question.
 - `FRAG_SECRET` must be set on a production server, or the routes answer
   501; every refusal logs a status and reason code, never the key or the
   conversation. How answers went reaches the page reports as numbers

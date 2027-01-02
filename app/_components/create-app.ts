@@ -161,6 +161,8 @@ import { compilesQueued } from "./compile-lanes";
 import { createDemolitions } from "./demolitions";
 import { createDesignLayer } from "./design-layer";
 import { createDesignSight } from "./design-sight-rays";
+import { createDesignStudy } from "./design-study";
+import type { DesignStudy } from "./design-study";
 import { createSightWatch } from "./design-sight-watch";
 import type { SightLine, SightPlace, SightView } from "@/lib/city/design-sight";
 import { designOverlook } from "@/lib/city/design-view";
@@ -703,6 +705,10 @@ export type DesignControls = Pick<
   /** where one stands: the walk or fly camera's eye, under Modell's too */
   standpoint: () => SitePoint;
   sightLines: (places: readonly SightPlace[], from?: SitePoint) => SightLine[];
+  /** the design and its neighbours measured (design-study.ts), null
+   *  without one; rejects where it changes meanwhile or is stopped */
+  measure: DesignStudy["measure"];
+  stopMeasuring: DesignStudy["stop"];
   /** the landmarks whose sight lines the scene keeps working out as the
    *  view moves (`onDesignSight`), null: none (design-sight-watch.ts) */
   watchSight: (places: readonly SightPlace[] | null) => void;
@@ -3286,8 +3292,12 @@ async function bootApp(
     } catch {
       // a footprint file that fails leaves its gaps out of the map
     }
+    if (!footprints.has(tile.id)) {
+      // and is asked for again by the next that wants it
+      footprintsAsked.delete(tile.id);
+    }
   };
-  /** Asks for a tile's footprints, once. */
+  /** Asks for a tile's footprints, unless they are here or on their way. */
   const askFootprints = (tile: (typeof extras.tiles)[number]): void => {
     if (!footprintsAsked.has(tile.id)) {
       footprintsAsked.add(tile.id);
@@ -3327,15 +3337,17 @@ async function bootApp(
     }
     return mapped;
   };
+  /** the site's tiles that reach into a box (EPSG) */
+  const tilesIn = (box: readonly [number, number, number, number]) =>
+    extras.tiles.filter(({ bounds: [x0, y0, x1, y1] }) => {
+      const apart = x1 < box[0] || x0 > box[2] || y1 < box[1] || y0 > box[3];
+      return !apart;
+    });
   const footprintsIn = (
     box: readonly [number, number, number, number]
   ): ReadonlyMap<string, FootprintPack> => {
     const out = new Map<string, FootprintPack>();
-    for (const tile of extras.tiles) {
-      const [x0, y0, x1, y1] = tile.bounds;
-      if (x1 < box[0] || x0 > box[2] || y1 < box[1] || y0 > box[3]) {
-        continue;
-      }
+    for (const tile of tilesIn(box)) {
       const pack = footprints.get(tile.id);
       if (pack) {
         out.set(tile.id, pack);
@@ -3664,6 +3676,19 @@ async function bootApp(
     cities: () => stream.cities,
     groundAlong: siteGround.along,
     designs: () => design?.designs() ?? [],
+  });
+  const designStudy = createDesignStudy({
+    offset,
+    latLng,
+    subject: () => design?.subject() ?? null,
+    cities: stream.visibleCities,
+    settled: () => sceneSettled,
+    footprintsIn,
+    footprintsLack: (box) =>
+      tilesIn(box).some((tile) => !footprints.has(tile.id)),
+    footprintsSettled: async () => {
+      await Promise.all(footprintLoads);
+    },
   });
   const sightWatch = createSightWatch({
     eye: () => cameraEye(),
@@ -4919,6 +4944,8 @@ async function bootApp(
       standpoint: cameraEye,
       sightLines: (places, from = cameraEye()) =>
         designSight.lines(places, from),
+      measure: designStudy.measure,
+      stopMeasuring: designStudy.stop,
       watchSight: sightWatch.setPlaces,
       visit: () => {
         const status = design?.status();

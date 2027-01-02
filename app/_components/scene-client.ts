@@ -863,6 +863,8 @@ function handleOf(
     status: designCall("status"),
     standpoint: designCall("standpoint"),
     sightLines: designCall("sightLines"),
+    measure: designCall("measure"),
+    stopMeasuring: designCall("stopMeasuring"),
     watchSight: designCall("watchSight"),
     visit: designCall("visit"),
     setFamily: designCall("setFamily"),

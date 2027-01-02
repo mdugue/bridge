@@ -5744,17 +5744,36 @@ GPU**.
   one drawn, the rest kept beside it on a desktop, the browser's file
   handles on a phone, switched and compared in the bar over the picture
   (`design-bar.tsx`, `design-compare.tsx`). **Sight lines**
-  `= computed` (`lib/city/design-sight.ts`, `design-sight-rays.ts`, at
-  again as one moves, while the bar shows them,
+  `= computed` (`lib/city/design-sight.ts`, `design-sight-rays.ts`, worked
+  out again as one moves, while the bar shows them,
   `design-sight-watch.ts`): from where one stands to the eight nearest of
   the site's landmarks within 4 km, up to 60 rays up each one's height to
   25 m short of its point, against the building tiles with a BVH (those
   near the camera, some 400 m), the ground and the design; the lowest
   height over its foot seen, without and with the design, and how much
   less of it is seen. Trees are not counted, nor a building farther off
-  or one the design stands in for.
-  **Fallback:** without coordinates, the player's place; without a
-  ground under it, the player's ground. **Not yet:** the tram's
+  or one the design stands in for. **Measured for a question**
+  `= computed` `≈ assumed` (*Frag die Stadt*'s `miss_entwurf`,
+  `design-study.ts`): the area its plan covers from above (cells
+  of 5 cm, larger where the design's bounds hold more than some
+  5600 m², whose middle a triangle covers; ground plates left out), its
+  sides (the narrowest rectangle round its corners), the gap over the
+  ground from the plan's edge to the nearest LoD2 footprints within
+  150 m (a building's objects taken together); and the sun it takes
+  (`lib/city/design-shade.ts`): on each facade within its shadow's reach
+  (at most 400 m), a point every few metres along and up to the eaves, every ten
+  minutes of the day with the sun 11° up or higher and before the wall, a
+  ray toward the sun against the building tiles' BVHs, without the
+  design (what it replaces standing) and with it. A building counts
+  from half an hour lost at a point on; the hours given are its hardest
+  hit point's. A wall inside the design, where the two overlap, is left
+  out. The shadow's length is on level ground.
+  A design of upright faces alone has gaps and no area, one without a
+  body (a landscape plan's surfaces) neither neighbours nor shadow.
+  **Fallback:** without coordinates, the player's place, or that of the
+  variant it replaces; without a
+  ground under it, the player's ground; tiles not all there after 20 s:
+  measured with what is, and the answer says so. **Not yet:** the tram's
   overhead wires and a river's mist over a site stay; sharing by link.
 
 ## 🧪 Experimental

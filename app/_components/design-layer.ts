@@ -14,9 +14,11 @@ import type { DesignBrief } from "@/lib/city/design-brief";
 import {
   coveredObjects,
   designMasks,
+  finePlan,
   planHull,
   siteFloor,
 } from "@/lib/city/design-cover";
+import type { FinePlan } from "@/lib/city/design-cover";
 import { ringsOf } from "@/lib/city/footprint-pack";
 import type { FootprintPack } from "@/lib/city/footprint-pack";
 import {
@@ -121,6 +123,25 @@ export type DesignSummary = Pick<DesignStatus, "brief" | "size"> & {
  *  is loaded again (design-variants-store.ts). */
 export type KeptPlace = Pick<DesignStatus, "placement" | "scale" | "source">;
 
+/** The loaded design as it is measured (design-study.ts). */
+export interface DesignSubject {
+  title: string | null;
+  parts: number;
+  /** its plan as it stands now; null for a landscape plan's surfaces
+   *  alone */
+  plan: () => FinePlan | null;
+  /** its size in its own frame (m): width, depth, height */
+  size: [number, number, number];
+  placement: DesignPlacement;
+  /** the lowest ground under it (m NHN), null where none is loaded */
+  ground: number | null;
+  /** the objects it stands in for, by tile */
+  hidden: ReadonlyMap<string, ReadonlySet<number>>;
+  mesh: Mesh;
+  /** whether it stands in the city as it did when asked */
+  still: () => boolean;
+}
+
 export interface DesignLayerDeps {
   /** the group it hangs in (the Y-up scene frame) */
   parent: Object3D;
@@ -214,6 +235,9 @@ export interface DesignLayer {
    *  another design came since it was asked (`file`) */
   partShape: (file: string, part: number) => Float32Array;
   status: () => DesignStatus | null;
+  /** what it is measured by, where it stands now; null without a design in
+   *  the city */
+  subject: () => DesignSubject | null;
   dispose: () => void;
 }
 
@@ -904,6 +928,34 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
     current.placeNote = null;
     edited();
   };
+
+  const subjectOf = (loaded: Loaded): DesignSubject => {
+    const { model, mesh, placement, scale, hidden } = loaded;
+    const replaces = replaceExisting;
+    const g = model.geometry;
+    return {
+      title: model.brief?.title ?? null,
+      parts: model.parts.info.length,
+      plan: () =>
+        finePlan(
+          g.getAttribute("position").array,
+          g.getIndex()?.array ?? null,
+          placement,
+          model.groundTriangles
+        ),
+      size: designSize(model.box),
+      placement,
+      ground: groundBase(placement, model.box, deps.heightAt),
+      hidden,
+      mesh,
+      still: () =>
+        standing() === loaded &&
+        loaded.placement === placement &&
+        loaded.scale === scale &&
+        replaceExisting === replaces,
+    };
+  };
+
   /** reads, builds and poses a design without showing it, and the reason
    *  its placement file was refused; null when it is not wanted any more:
    *  overtaken meanwhile, or not kept. A phone never holds two: the one in
@@ -1169,6 +1221,15 @@ export function createDesignLayer(deps: DesignLayerDeps): DesignLayer {
         ? partTriangles(current, part)
         : new Float32Array(),
     status,
+    subject: () => {
+      // a drag just ended: what it covers now, not before it
+      if (planTimer !== null) {
+        clearTimeout(planTimer);
+        replan();
+      }
+      const loaded = standing();
+      return loaded ? subjectOf(loaded) : null;
+    },
     dispose: () => {
       remove();
     },

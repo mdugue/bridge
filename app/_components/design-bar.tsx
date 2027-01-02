@@ -4,7 +4,8 @@
  * The loaded designs' bar over the picture (ADR 0054, 0071): the city as
  * it is today and each design, one press apart; what the one shown does to
  * the sight lines from where one stands, as one moves; the comparison of
- * all of them (design-compare.tsx), a flight to the design, and the way to
+ * all of them (design-compare.tsx), the questions *Frag die Stadt* answers
+ * about them (design-ask-card.tsx), a flight to the design, and the way to
  * its settings in the panel. It stands at the top, clear of the cards, the
  * panel and the question's bar, for as long as a design is loaded. The
  * scene works the sight lines out while the bar says something of them: on
@@ -21,6 +22,7 @@ import {
   EyeIcon,
   PlaneIcon,
   SlidersHorizontalIcon,
+  SparklesIcon,
   TableIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -30,6 +32,7 @@ import type { ReactNode, RefObject } from "react";
 import { sightSummary } from "@/lib/city/sight-words";
 import type { SightView } from "@/lib/city/design-sight";
 import { shortTitles, variantMark } from "@/lib/city/design-variants";
+import { DesignAskCard } from "./design-ask-card";
 import { DesignCompare } from "./design-compare";
 import type { DesignEntry } from "./design-compare";
 import type { DesignStatus } from "./design-layer";
@@ -214,6 +217,38 @@ const BarButton = ({
   </Button>
 );
 
+/** Opens one of the cards under the bar, and closes it. */
+const BarToggle = ({
+  children,
+  className,
+  icon: Icon,
+  label,
+  onToggle,
+  open,
+  title,
+}: {
+  /** its word, where the bar has the room */
+  children?: ReactNode;
+  className?: string;
+  icon: LucideIcon;
+  label: string;
+  onToggle: (open: boolean) => void;
+  open: boolean;
+  title: string;
+}) => (
+  <Toggle
+    aria-label={label}
+    className={cn(PRESS, "shrink-0", className)}
+    onMouseDown={keepFocus}
+    onPressedChange={onToggle}
+    pressed={open}
+    title={title}
+  >
+    <Icon aria-hidden className="size-4" strokeWidth={1.75} />
+    {children}
+  </Toggle>
+);
+
 /** Today and the designs, exactly one of them in the city. */
 const Switch = ({
   disabled,
@@ -288,7 +323,8 @@ const Sight = ({ children }: { children: ReactNode }) => (
 );
 
 /** Under a bar too short for it: the name the mark stands for, what the
- *  design does to the view, and on a phone the flight to it. */
+ *  design does to the view, and on a phone the questions about it and the
+ *  flight to it. */
 const Beneath = ({
   children,
   label,
@@ -324,12 +360,15 @@ export const DesignBar = ({
   beside,
   coarse,
   handleRef,
+  onAsk,
   onSettings,
 }: {
   /** a card stands in the column at the left */
   beside: boolean;
   coarse: boolean;
   handleRef: RefObject<CityWalkHandle | null>;
+  /** a question for *Frag die Stadt*: the chat opens and asks it */
+  onAsk: (question: string) => void;
   /** opens the panel where the design is placed */
   onSettings: () => void;
 }) => {
@@ -337,7 +376,8 @@ export const DesignBar = ({
   const sight = useSceneStatus("designSight");
   const store = useSceneStatusStore();
   const { ahead, busy, error, list, wanted } = useVariants();
-  const [comparing, setComparing] = useState(false);
+  const [card, setCard] = useState<"ask" | "compare" | null>(null);
+  const comparing = card === "compare";
 
   const entries = entriesOf(list, status);
   const pick = wanted ?? standing(list, status);
@@ -362,7 +402,7 @@ export const DesignBar = ({
         show(next);
       }
     },
-    () => setComparing(false)
+    () => setCard(null)
   );
   const fly = () => settle(handleRef.current?.design.visit());
 
@@ -373,6 +413,17 @@ export const DesignBar = ({
       label="Zum Entwurf fliegen"
       onPress={fly}
       title="Hinfliegen: der ganze Entwurf im Bild"
+    />
+  );
+
+  const questions = (className: string) => (
+    <BarToggle
+      className={className}
+      icon={SparklesIcon}
+      label="Entwurf befragen"
+      onToggle={(open) => setCard(open ? "ask" : null)}
+      open={card === "ask"}
+      title="Frag die Stadt: Maße, Schatten, Sichtachsen"
     />
   );
 
@@ -408,17 +459,16 @@ export const DesignBar = ({
             <Sight>{summary}</Sight>
           </span>
         )}
-        <Toggle
-          aria-label={compareWord}
-          className={cn(PRESS, "shrink-0")}
-          onMouseDown={keepFocus}
-          onPressedChange={setComparing}
-          pressed={comparing}
+        <BarToggle
+          icon={TableIcon}
+          label={compareWord}
+          onToggle={(open) => setCard(open ? "compare" : null)}
+          open={comparing}
           title="Maße, Steckbrief und Sichtachsen nebeneinander"
         >
-          <TableIcon aria-hidden className="size-4" strokeWidth={1.75} />
           <span className="hidden @lg:inline">{compareWord}</span>
-        </Toggle>
+        </BarToggle>
+        {questions("max-md:hidden")}
         {flight("max-md:hidden")}
         <BarButton
           className="max-md:hidden"
@@ -438,8 +488,20 @@ export const DesignBar = ({
       )}
       {!comparing && shown && (
         <Beneath label={shown.label} summary={summary}>
+          {questions("md:hidden")}
           {flight("md:hidden")}
         </Beneath>
+      )}
+      {card === "ask" && (
+        <DesignAskCard
+          // (a phone's button for it goes with the design's name)
+          className={cn(!shown && "max-md:hidden")}
+          designs={Math.max(1, list.length)}
+          onAsk={(question) => {
+            setCard(null);
+            onAsk(question);
+          }}
+        />
       )}
       {comparing && (
         <DesignCompare

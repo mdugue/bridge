@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import type { KeptPlace } from "./design-layer";
 import {
   clearVariants,
+  designsLoaded,
+  eachDesign,
   holdVariants,
   leafThrough,
   loadPicked,
@@ -36,6 +38,7 @@ function scene({ keeps }: { keeps: boolean }) {
   const held = new Map<string, Design>();
   let family: readonly string[] = [];
   let city: Design | null = null;
+  let today = false;
   const reads = async (files: File[], kept?: KeptPlace | null) => {
     const [{ name }] = files;
     await Promise.resolve();
@@ -51,6 +54,7 @@ function scene({ keeps }: { keeps: boolean }) {
     }
     held.delete(design.name);
     city = design;
+    today = false;
     shown.push(design.name);
   };
   const controls = {
@@ -79,6 +83,7 @@ function scene({ keeps }: { keeps: boolean }) {
       await Promise.resolve();
     },
     setShown: async (on: boolean) => {
+      today = !on;
       shown.push(on && city ? city.name : null);
       await Promise.resolve();
     },
@@ -91,7 +96,9 @@ function scene({ keeps }: { keeps: boolean }) {
       return design !== undefined;
     },
     status: async () =>
-      await Promise.resolve(city && { ...city, ...facts(city.name) }),
+      await Promise.resolve(
+        city && { ...city, ...facts(city.name), shown: !today }
+      ),
   };
   return {
     // reason: the store calls these of the handle's design controls
@@ -198,10 +205,79 @@ test("who holds the variants is not switched under", async () => {
   expect(variantsState().wanted).toBeNull();
 });
 
+/** `eachDesign` for one that holds them: what each visit saw. */
+const visits = async (c: CityWalkHandle["design"], most: number) => {
+  const seen: string[] = [];
+  const out = await holdVariants(
+    async () =>
+      await eachDesign(c, most, async (k, stood) => {
+        expect(variantsState().busy).toBe(true);
+        const status = await c.status();
+        seen.push(`${k} ${status?.name} ${stood}`);
+        return k;
+      })
+  );
+  return { out, seen };
+};
+
+test("a visit takes at most so many, the city's own first, and leaves the picture as it was", async () => {
+  const s = scene({ keeps: false });
+  await loadPicked(s.controls, files("a.glb", "b.glb", "c.glb"));
+  await showVariant(s.controls, 2);
+  expect(designsLoaded(true)).toBe(3);
+  expect(await visits(s.controls, 2)).toEqual({
+    // in the order of their letters
+    out: [0, 2],
+    seen: ["2 c.glb true", "0 a.glb false"],
+  });
+  expect(s.shown.at(-1)).toBe("c.glb");
+  // under *Heute* each is brought in, and today's city comes back
+  await showVariant(s.controls, "today");
+  expect(await visits(s.controls, 1)).toEqual({
+    out: [2],
+    seen: ["2 c.glb false"],
+  });
+  expect(s.shown.at(-1)).toBeNull();
+});
+
+test("a visit that fails is its caller's to say, and the picture comes back", async () => {
+  const s = scene({ keeps: true });
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
+  await settled();
+  const failing = holdVariants(
+    async () =>
+      await eachDesign(s.controls, 2, async (k) => {
+        await Promise.resolve();
+        if (k === 1) {
+          throw new Error("weg");
+        }
+      })
+  );
+  await expect(failing).rejects.toThrow("weg");
+  expect(variantsState()).toMatchObject({ busy: false, error: null });
+  expect(s.standing()?.name).toBe("a.glb");
+});
+
+test("while they are measured no other files come, and removed ones end it", async () => {
+  const s = scene({ keeps: true });
+  await loadPicked(s.controls, files("a.glb", "b.glb"));
+  const visit = holdVariants(
+    async () =>
+      await eachDesign(s.controls, 2, async () => {
+        const other = loadPicked(s.controls, files("c.glb"));
+        await expect(other).rejects.toThrow("gleich noch einmal");
+        clearVariants();
+      })
+  );
+  await expect(visit).rejects.toThrow("entfernt");
+  expect(s.read).not.toContain("c.glb");
+});
+
 test("one design is no variant, and comes back after today's city", async () => {
   const s = scene({ keeps: true });
   await loadPicked(s.controls, files("a.glb", "a.lage.json"));
   expect(variantsState().list).toEqual([]);
+  expect([designsLoaded(true), designsLoaded(false)]).toEqual([1, 0]);
   await showVariant(s.controls, "today");
   await showVariant(s.controls, 0);
   expect(s.shown).toEqual(["a.glb", null, "a.glb"]);

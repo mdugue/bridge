@@ -15,6 +15,10 @@ import {
   providerForKey,
 } from "./ask-city";
 
+/** A header's count of variants, as the server reads it. */
+const entwurf = (n: unknown) =>
+  parseAskVisitor(askVisitorHeader({ x: 1, y: 2, entwurf: n }))?.entwurf;
+
 describe("providers", () => {
   test("a key's prefix names its provider, the longest prefix first", () => {
     expect(providerForKey("sk-ant-api03-abc")).toBe("anthropic");
@@ -178,6 +182,17 @@ describe("the visitor header", () => {
       JSON.stringify({ x: 1, y: 2, modus: "a\nb" })
     );
     expect(parseAskVisitor(line)).toEqual({ x: 1, y: 2 });
+  });
+
+  test("a loaded design is the count of its variants, nothing else", () => {
+    expect(entwurf(3)).toBe(3);
+    expect([0, 1.5, 500, "Turm", { titel: "Turm" }].map(entwurf)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 });
 

@@ -53,6 +53,7 @@ bun run docs:diagrams   # render docs/ Mermaid blocks to docs/diagrams/*.svg
 bun run docs:matrix     # regenerate the guide's sources-by-city pages
 bun scripts/stadtwissen.ts <site> such|nah|…  # search what the twin knows
 bun scripts/walks.ts <site> check             # check a written walk (docs/walks.md)
+bun scripts/design-norm.ts <folder> [E N [H]] # test bodies of known size (.glb, ADR 0054)
 ```
 
 ## Skills

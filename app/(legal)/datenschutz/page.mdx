@@ -162,7 +162,7 @@ Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG: Diese Einträge sind für die
 Funktionen, die du nutzt, unbedingt erforderlich. Du kannst sie jederzeit in
 den Einstellungen deines Browsers löschen.
 
-## Eigene Entwürfe
+<h2 id="entwurf">Eigene Entwürfe</h2>
 
 Lädst du in der Seitenleiste einen eigenen Entwurf (*Entwurf*), liest der
 Viewer die Datei nur in deinem Browser. Sie wird nicht hochgeladen, nicht
@@ -171,12 +171,22 @@ sie aus dem Viewer verschwunden. Verweist eine `.gltf`-Datei auf weitere
 Dateien, liest der Viewer nur die, die du mit ausgewählt hast, und ruft
 keine Adresse ab, die in der Datei steht; auch eine Adresse im
 Steckbrief der Datei zeigt er nur als Text. Mehrere Dateien, als
-Varianten gewählt, bleiben ebenso nur in deinem Browser. Fragst du
-*Frag die Stadt* aus der Karte eines Bauteils, gehen der Titel des
-Entwurfs, der Name des Bauteils, seine Maße, die Höhe und die Stelle, die
-die Karte zeigt, mit der Frage an diese Seite und an den gewählten
-KI-Anbieter (siehe unten); nie die Datei, ihr Name, ihre Geometrie oder
-ihre Lage. Für eine IFC- oder
+Varianten gewählt, bleiben ebenso nur in deinem Browser.
+
+Stellst du *Frag die Stadt* eine Frage, während ein Entwurf geladen ist,
+geht an diese Seite und an den gewählten KI-Anbieter mit, dass einer
+geladen ist und wie viele Varianten. Fragst du nach dem Entwurf selbst,
+misst ihn dein Browser auf deinem Gerät, und an beide gehen die
+Messwerte: der Titel des Entwurfs, seine Lage auf den Meter, Höhe,
+Grundfläche, Länge und Breite, die Zahl seiner Bauteile, welche Gebäude
+er ersetzt, die Abstände zu den Nachbarn, wie viele Stunden Sonne er
+ihnen nimmt und welche Wahrzeichen er von deinem Standort aus verdeckt;
+bei einem Vergleich dasselbe für die Varianten. Fragst du aus der Karte
+eines Bauteils, gehen außerdem dessen Name, seine Maße, die Höhe und die
+Stelle mit, die die Karte zeigt. Die Datei, ihr Name und ihre Geometrie
+verlassen dein Gerät nie.
+
+Für eine IFC- oder
 Rhino-Datei und ein GeoPackage lädt der Viewer ein Leseprogramm
 (WebAssembly) nach, und zwar von dieser Seite selbst,
 nicht von einem fremden Server. *Lage sichern* legt die Lage des
@@ -250,7 +260,8 @@ Datenebenen, das Seitenverhältnis deines Bildschirms (damit die Ansicht
 passend gerahmt wird) und, solange eine Detailansicht offen ist, was sie
 zeigt (die Art, die Kennung des Gebäudes, den Namen und die Stelle; bei
 einem Bauteil deines Entwurfs dessen Namen, den Titel des Entwurfs, die
-Maße und die Höhe) – damit sie „hier“ ohne Umweg über deinen Browser beantworten
+Maße und die Höhe), und ob und mit wie vielen Varianten ein eigener
+Entwurf geladen ist ([was davon mitgeht](#entwurf)) – damit sie „hier“ ohne Umweg über deinen Browser beantworten
 kann. Die Seite reicht Gespräch und Schlüssel an den gewählten Anbieter
 weiter und schickt die Antwort zurück. Unter jede Frage setzt sie, was
 sie vorab im Stadtmodell nachgeschlagen hat, und das geht mit an den

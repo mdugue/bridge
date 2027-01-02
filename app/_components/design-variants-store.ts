@@ -74,6 +74,11 @@ function setState(patch: Partial<VariantsState>): void {
 
 export const variantsState = (): VariantsState => state;
 
+/** How many designs a question can ask about: the variants, or the one
+ *  that is loaded. */
+export const designsLoaded = (loaded: boolean): number =>
+  loaded ? Math.max(1, state.list.length) : 0;
+
 export function useVariants(): VariantsState {
   return useSyncExternalStore(subscribe, variantsState, () => EMPTY);
 }
@@ -156,6 +161,63 @@ export async function holdVariants<T>(
   }
 }
 
+/** Variant `k` put in the city; false, and said at the switch, where its
+ *  file cannot be read. */
+async function stands(c: Controls, k: number): Promise<boolean> {
+  try {
+    await put(c, k);
+    return true;
+  } catch (error) {
+    sayFailed(error);
+    return false;
+  }
+}
+
+/** `visit` with up to `most` of the designs in the city in turn, the one
+ *  there now (under *Heute*: there last) first; at the end the picture
+ *  shows what it did before, whatever came between. For one that holds them
+ *  (`holdVariants`). `k`: which of the variants, `stood`: it was in the
+ *  picture already. Another that cannot be read says so at the switch and
+ *  is passed over. What the visits gave comes in the variants' order. */
+export async function eachDesign<T>(
+  c: Controls,
+  most: number,
+  visit: (k: number, stood: boolean) => Promise<T>
+): Promise<T[]> {
+  const { list } = state;
+  const status = await c.status();
+  const shown = status?.shown === true;
+  const first = Math.max(0, variantAt(list, status?.name));
+  const others = [...list.keys()].filter((k) => k !== first);
+  // (held, they can only be removed)
+  const still = () => state.list.length === list.length;
+  const seen: { k: number; out: T }[] = [];
+  try {
+    for (const k of [first, ...others]) {
+      if (seen.length === most) {
+        break;
+      }
+      if (!still()) {
+        throw new Error("Die Entwürfe wurden entfernt.");
+      }
+      if (k === first) {
+        await put(c, k);
+      } else if (!(await stands(c, k))) {
+        continue;
+      }
+      seen.push({ k, out: await visit(k, shown && k === first) });
+    }
+  } finally {
+    if (still()) {
+      await put(c, first);
+      if (!shown) {
+        await c.setShown(false);
+      }
+    }
+  }
+  return seen.toSorted((a, b) => a.k - b.k).map(({ out }) => out);
+}
+
 /** Reads the others one after another while one is looked at; one that does
  *  not read says so when it is switched to. */
 async function readAhead(c: Controls): Promise<void> {
@@ -235,7 +297,7 @@ export async function loadPicked(c: Controls, files: File[]): Promise<void> {
   });
   if (!first) {
     throw new Error(
-      "Gerade wird ein Entwurf geladen. Versuch es gleich noch einmal."
+      "Gerade wird ein Entwurf geladen oder gemessen. Versuch es gleich noch einmal."
     );
   }
   void readAhead(c);

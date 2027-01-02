@@ -56,6 +56,10 @@ export interface CityLayer {
    * True when anything changed.
    */
   setHidden: (objects: ReadonlySet<number>) => boolean;
+  /** the triangles it keeps aside for those (over the mesh's positions),
+   *  null where a design stands in for none here: what stood there is
+   *  measured by them (design-study.ts) */
+  hiddenTriangles: () => Uint32Array | null;
   dispose: () => void;
   /** what the twin knows about one object (read from the table on demand) */
   facts: (objectIndex: number) => ObjectFacts;
@@ -410,6 +414,10 @@ export function dressCity(
       }
       return true;
     },
+    hiddenTriangles: () =>
+      stashed.size > 0
+        ? appendTriangles(new Uint32Array(), [...stashed.values()])
+        : null,
     dispose: () => {
       disposed = true;
       geometry.disposeBoundsTree();
@@ -463,7 +471,7 @@ export function dressCity(
 /** A mesh's world box, kept while its matrix stays. */
 const boxes = new WeakMap<Mesh, { box: Box3; matrix: Matrix4 }>();
 
-function worldBox(mesh: Mesh): Box3 {
+export function worldBox(mesh: Mesh): Box3 {
   let kept = boxes.get(mesh);
   if (!kept?.matrix.equals(mesh.matrixWorld)) {
     const { geometry } = mesh;

@@ -8,6 +8,7 @@ import {
   withArticle,
   withEvidence,
 } from "./ask-starters";
+import { designQuestions } from "./design-questions";
 
 /** A fixed draw: the same numbers every run. */
 function seeded(seed = 1): () => number {
@@ -81,6 +82,22 @@ test("a set holds four different questions, the first about the place", () => {
       expect(q.length).toBeLessThanOrEqual(72);
     }
   }
+});
+
+test("with a design loaded, what one asks of it comes first", () => {
+  const ctx = {
+    at: { x: 0, y: 0, headingDeg: 0 },
+    now: new Date(2026, 9, 30, 18, 0),
+    landmarks: LANDMARKS,
+    layers: [],
+  };
+  for (const designs of [1, 3]) {
+    const qs = starterQuestions({ ...ctx, designs }, seeded());
+    expect(qs).toHaveLength(STARTERS);
+    expect(qs.slice(0, 3)).toEqual(designQuestions(designs));
+    expect(qs.slice(0, 3).join(" ").includes("Variante")).toBe(designs > 1);
+  }
+  expect(designQuestions(0)).toEqual([]);
 });
 
 test("without a camera or landmarks the place question is the neighbourhood's", () => {

@@ -7,9 +7,11 @@
  * key (two at a time, through /api/frag/pruefen), has a thorough model
  * judge every answer and sums it up — per question keep, change or
  * replace, per model the time to the first word — with the report to
- * download. Its own chunk: nothing of it loads without the knob.
+ * download. Beside them the questions about a design of known measures
+ * (lib/city/ask-norm.ts), right or wrong without a judge. Its own chunk:
+ * nothing of it loads without the knob.
  */
-import { DownloadIcon, PlayIcon, SquareIcon } from "lucide-react";
+import { DownloadIcon, PlayIcon, RulerIcon, SquareIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ASK_KEY_HEADER,
@@ -17,11 +19,14 @@ import {
   askModel,
 } from "@/lib/city/ask-city";
 import type { QaAnswer, QaCase, QaPlace, QaVerdict } from "@/lib/city/ask-qa";
+import { NORM_QUESTIONS, normReport } from "@/lib/city/ask-norm-report";
+import type { NormResult } from "@/lib/city/ask-norm-report";
 import { modelSums, qaReport, questionSums } from "@/lib/city/ask-qa-report";
 import type { QaResult } from "@/lib/city/ask-qa-report";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import type { AskKey } from "./ask-key";
+import { NormResults } from "./ask-qa-norm";
 import { saveFile } from "./save-file";
 
 /** How many cases run at once: a provider's rate limit is the visitor's. */
@@ -40,7 +45,15 @@ interface CaseReply {
   /** why the judge gave no verdict (a failed or late call) */
   urteil_fehler?: string;
   message?: string;
+  /** a question about a design of known measures, checked (ask-norm.ts) */
+  norm?: Pick<NormResult, "faults" | "text" | "totalMs">;
 }
+
+/** The questions about a design. */
+const NORMS = Object.entries(NORM_QUESTIONS).map(([id, question]) => ({
+  id,
+  question,
+}));
 
 /** Runs `jobs` `AT_ONCE` at a time until done or stopped. */
 async function pool<T>(
@@ -87,6 +100,7 @@ const AskQa = ({ askKey, city, site }: Props) => {
     places: QaPlace[];
   } | null>(null);
   const [results, setResults] = useState<QaResult[]>([]);
+  const [norms, setNorms] = useState<NormResult[]>([]);
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // why verdicts are missing: an answer left unjudged says so
@@ -144,6 +158,21 @@ const AskQa = ({ askKey, city, site }: Props) => {
     return { body, status: res.status };
   };
 
+  /** Whether a refusal ends the run: the key or the request is wrong for
+   *  every case. */
+  const stops = (
+    controller: AbortController,
+    body: CaseReply,
+    status: number
+  ): boolean => {
+    if (status !== 401 && status !== 400) {
+      return false;
+    }
+    setProblem(body.message ?? `Abgelehnt (${status}).`);
+    controller.abort();
+    return true;
+  };
+
   /** Asks one case of one model, then has the judge read the answer;
    *  false where the run must stop (a refused key or request). */
   const runCase = async (
@@ -156,10 +185,7 @@ const AskQa = ({ askKey, city, site }: Props) => {
       model,
       fall: c,
     });
-    if (asked.status === 401 || asked.status === 400) {
-      // the key or the request is wrong for every case: stop them all
-      setProblem(asked.body.message ?? `Abgelehnt (${asked.status}).`);
-      controller.abort();
+    if (stops(controller, asked.body, asked.status)) {
       return false;
     }
     const answer: QaAnswer = asked.body.antwort ?? {
@@ -193,24 +219,41 @@ const AskQa = ({ askKey, city, site }: Props) => {
     return true;
   };
 
-  const start = async () => {
-    if (!plan) {
-      return;
+  /** One question about a design of known measures, asked of one model and
+   *  checked by the route; false where the run must stop. */
+  const runNorm = async (
+    controller: AbortController,
+    norm: (typeof NORMS)[number],
+    model: string
+  ): Promise<boolean> => {
+    const { body, status } = await call(controller.signal, {
+      art: "norm",
+      model,
+      norm: norm.id,
+    });
+    if (stops(controller, body, status)) {
+      return false;
     }
+    const why = body.message ?? `Antwort ${status}`;
+    const done = body.norm ?? { faults: [why], text: "", totalMs: 0 };
+    setNorms((list) => [...list, { ...norm, ...done, model }]);
+    return true;
+  };
+
+  /** `run` of each of `cases` by each chosen model, until stopped. */
+  const runAll = async <T,>(
+    cases: readonly T[],
+    run: (c: AbortController, one: T, model: string) => Promise<boolean>
+  ) => {
     const controller = new AbortController();
     stop.current = controller;
     setRunning(true);
     setProblem(null);
-    setResults([]);
-    setUnjudged([]);
-    const jobs = plan.cases.flatMap((c) =>
-      models.map((model) => ({ c, model }))
-    );
     await pool(
-      jobs,
-      async ({ c, model }) => {
+      cases.flatMap((one) => models.map((model) => ({ model, one }))),
+      async ({ model, one }) => {
         try {
-          return await runCase(controller, c, model);
+          return await run(controller, one, model);
         } catch {
           return !controller.signal.aborted;
         }
@@ -218,6 +261,16 @@ const AskQa = ({ askKey, city, site }: Props) => {
       () => controller.signal.aborted
     );
     setRunning(false);
+  };
+
+  const start = async () => {
+    setResults([]);
+    setUnjudged([]);
+    await runAll(plan?.cases ?? [], runCase);
+  };
+  const startNorm = async () => {
+    setNorms([]);
+    await runAll(NORMS, runNorm);
   };
 
   const label = (id: string) => askModel(def.id, id)?.label ?? id;
@@ -243,8 +296,9 @@ const AskQa = ({ askKey, city, site }: Props) => {
       <p className="leading-relaxed text-foreground/90">
         Der Prüfstand stellt jede Startfrage an den maßgeblichen Orten allen
         gewählten Modellen, lässt jede Antwort bewerten und sagt, welche Frage
-        bleibt, angepasst oder ersetzt werden sollte. Er läuft mit deinem
-        Schlüssel: jede Antwort und jede Bewertung kostet.
+        bleibt, angepasst oder ersetzt werden sollte. Die Fragen zum Entwurf
+        gelten Testkörpern mit bekannten Maßen und werden ohne KI geprüft. Er
+        läuft mit deinem Schlüssel: jede Antwort und jede Bewertung kostet.
       </p>
       <fieldset className="flex flex-col gap-1" disabled={running}>
         <legend className="text-[11px] text-muted-foreground">Modelle</legend>
@@ -334,6 +388,20 @@ const AskQa = ({ askKey, city, site }: Props) => {
             Fälle planen
           </Button>
         )}
+        {!running && (
+          <Button
+            data-testid="ask-qa-norm"
+            disabled={models.length === 0}
+            onClick={() => {
+              void startNorm();
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            <RulerIcon /> Entwurf: {NORMS.length * models.length} Antworten
+            prüfen
+          </Button>
+        )}
         {results.length > 0 && (
           <span className="text-muted-foreground">
             {results.length} / {total}
@@ -362,6 +430,22 @@ const AskQa = ({ askKey, city, site }: Props) => {
             : `${unjudged.length} Bewertungen schlugen fehl`}
           , zuletzt: {unjudged.at(-1)}
         </p>
+      )}
+      {norms.length > 0 && (
+        <NormResults
+          label={label}
+          onSave={() =>
+            download(
+              `pruefstand-entwurf-${site}.md`,
+              normReport(
+                norms.map((r) => ({ ...r, model: label(r.model) })),
+                { city, date: new Date().toISOString().slice(0, 10) }
+              ),
+              "text/markdown;charset=utf-8"
+            )
+          }
+          results={norms}
+        />
       )}
       {results.length > 0 && (
         <>

@@ -7,6 +7,7 @@ import {
 import type { UIMessage, ModelMessage, StreamChunk } from "@tanstack/ai";
 import { describe, expect, test } from "bun:test";
 import { fakeText } from "@tanstack/ai/testing";
+import type { AskVisitor } from "./ask-city";
 import { knowledgeOf } from "./ask-knowledge";
 import type { AskPromptSite } from "./ask-prompt";
 import {
@@ -82,6 +83,38 @@ async function collect(stream: AsyncIterable<unknown>): Promise<Chunk[]> {
   }
   return chunks;
 }
+
+/** Whether a request is offered `miss_entwurf`, and its prompt speaks of
+ *  the design. */
+const offered = async (
+  visitor: AskVisitor | null,
+  messages: ModelMessage[]
+) => {
+  const adapter = fakeText();
+  let tools: string[] = [];
+  let prompt = "";
+  adapter.setResponses([
+    ({ request }) => {
+      tools = (request.tools ?? []).map((t: { name: string }) => t.name);
+      prompt = JSON.stringify(request.systemPrompts);
+      return { text: "Gut." };
+    },
+  ]);
+  await collect(
+    runAsk({
+      adapter,
+      knowledge: knowledgeOf(INDEX, [TILE]),
+      messages,
+      site: SITE,
+      threadId: "t9",
+      today: new Date(2027, 0, 1),
+      visitor,
+    })
+  );
+  const named = prompt.includes("Entwurf des Besuchers");
+  expect(named).toBe(tools.includes("miss_entwurf"));
+  return named;
+};
 
 describe("runAsk", () => {
   test("runs the Stadtwissen tools and acknowledges the view's: one request, no browser round trip", async () => {
@@ -283,7 +316,7 @@ describe("runAsk", () => {
     expect(chunks.map((c) => c.type)).not.toContain("RUN_ERROR");
   });
 
-  test("only was_ist_da waits on the browser", async () => {
+  test("was_ist_da waits on the browser", async () => {
     const adapter = fakeText();
     adapter.setResponses([
       { toolCalls: [{ name: "was_ist_da", input: {} }] },
@@ -301,6 +334,33 @@ describe("runAsk", () => {
     );
     expect(adapter.state.callCount).toBe(1);
     expect(chunks.map((c) => c.type)).not.toContain("TOOL_CALL_RESULT");
+  });
+
+  test("miss_entwurf is offered with a design loaded, or once it was called", async () => {
+    const question: ModelMessage = {
+      role: "user",
+      content: "Wie hoch ist er?",
+    };
+    const called: ModelMessage[] = [
+      question,
+      {
+        role: "assistant",
+        content: null,
+        toolCalls: [
+          {
+            id: "m",
+            type: "function",
+            function: { name: "miss_entwurf", arguments: '{"was":["masse"]}' },
+          },
+        ],
+      },
+      { role: "tool", toolCallId: "m", content: "{}" },
+      { role: "user", content: "Und jetzt, ohne ihn?" },
+    ];
+    expect(await offered({ x: 1, y: 2 }, [question])).toBe(false);
+    expect(await offered({ x: 1, y: 2, entwurf: 2 }, [question])).toBe(true);
+    // the design gone since: the provider still needs the tool it called
+    expect(await offered({ x: 1, y: 2 }, called)).toBe(true);
   });
 
   test("a fast model is asked not to think", async () => {

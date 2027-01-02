@@ -76,8 +76,9 @@ unannounced (ADR 0043).
     the picture's top (ADR 0071) holds today and every design one press
     apart (`,` and `.` at a keyboard) and opens one table of all of
     them: the sight lines from here, and the facts of their briefs, what
-    all share said once. The panel keeps what is set: files, place,
-    scale, look.
+    all share said once. It also holds the questions for *Frag die
+    Stadt* and says what goes out with an answer. The panel keeps what
+    is set: files, place, scale, look.
 11. **Sight lines keep up with the visitor**: from where one stands
     (under Modell too) to the site's landmarks in reach, the lowest
     height over each one's foot seen past the buildings and the ground,
@@ -88,11 +89,37 @@ unannounced (ADR 0043).
     there fills in as each design is looked at. Of the buildings the rays
     meet only tiles that have a BVH, the ones near the camera; none is
     built for them (ADR 0047). Trees are not counted.
-12. **Frag die Stadt is told what a part's card shows, when asked from
-    it**: the design's title, the part's name, its size and the asked
-    point's place and height go with the question to the visitor's provider
-    (`askSelection`), marked as planned, not built; never the file, its
-    name, its geometry or its placement. The panel says so.
+12. **Frag die Stadt measures the design, on the device, and is told the
+    figures.** Every question says that a design is loaded and how many
+    variants; the rest goes out when the model asks for it. Its tool
+    `miss_entwurf` (offered only then) runs in the browser
+    (`design-ask.ts`): height, area seen from above, sides, the gaps to
+    the nearest buildings; the hours of direct sun each neighbour's
+    facade loses on a day, its shadow's length at an hour; the sight lines
+    of decision 11 — of one design, or of up to four variants in turn,
+    their differences subtracted there and not by the model. Meanwhile
+    the designs are held: no switch and no other file comes between; a
+    variant whose file cannot be read is passed over and counted. The
+    result, with the design's title and its place to the metre, goes to
+    the visitor's provider; never the file, its name or its geometry.
+    When it fails the model hears that it did, and the bar says why: a
+    file reader's words may name files. A question from a part's card
+    takes along what the card shows (`askSelection`), marked as planned,
+    not built.
+13. **The figures are the scene's own.** The plan is the design's
+    triangles laid flat; the sun is rays against the building tiles' BVHs
+    near the design (waited for, built as for a walker beside it), from
+    points a few metres apart on each facade, every ten minutes from 11°
+    of sun on, with what the design replaces standing in "today". They
+    run in slices between the frames and keep nothing. Trees and the
+    terrain do not shade; it is no proof under DIN EN 17037, and the
+    answer says both, and when tiles were missing. Noise and wind are
+    not computed: no honest figure comes out of this geometry alone.
+14. **Test bodies hold the figures to account.** Blocks whose measures
+    follow by hand (`lib/city/design-norm.ts`, written as .glb by
+    `scripts/design-norm.ts`) are measured by the units and in the
+    viewer; the Prüfstand asks about them and checks the answer without
+    a judge (ADR 0056).
 
 ## Consequences
 
@@ -105,10 +132,15 @@ unannounced (ADR 0043).
   farther off (some 400 m), one the design stands in for, or one of a
   tile whose buildings it just changed, is not counted as hiding
   anything, so "today" can be too free.
-- A design's title and part names reach the visitor's AI provider when
-  the visitor asks from a part's card; a competition entry's title is
-  the visitor's to share. The panel and the bar stay hidden from the
-  agent bridge, so the model cannot load, move or switch a design.
+- A design's title, measures and place reach the visitor's AI provider
+  when the visitor asks about it, a part's name when they ask from its
+  card; a competition entry's title is the visitor's to share. The panel
+  and the bar stay hidden from the agent bridge, so the model cannot
+  load, move or switch a design; a question brings in what it measures
+  (under *Heute* too) and leaves the picture as it was.
+- A question about a design's surroundings flies the camera to it where
+  it is more than some 500 m off: the buildings round it are loaded
+  only there.
 - A building hidden by a design and demolished meanwhile stays gone when
   the design leaves.
 
@@ -130,3 +162,5 @@ unannounced (ADR 0043).
   those of a place one had already left.
 - **Nothing of a design to the model**: no title or size could leave the
   device, but a question about a design would be answered blind.
+- **The geometry to the model, or to the server**: the model would
+  measure by eye, and the file would leave the device.
