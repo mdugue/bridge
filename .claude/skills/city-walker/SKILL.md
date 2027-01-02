@@ -169,7 +169,10 @@ disposes with the tile. Every tile change re-renders the shadow map. The layers:
   phone builds no DoF, antialiases with FXAA inside the last pass
   (`fxaa.ts`: a perceptual luma over the linear frame), draws `BeforeAA`
   only while a style is on; no tier warms more than the outline's programs
-  (a picture style builds on its first frame); the AO
+  (a picture style is built when chosen, beside the frames of the last
+  one, and then shows: `style-switch.ts`, `PostStack.prepareStyle` — what
+  a style newly draws with is prepared there, and the scene reads its
+  style from `shownLook`, never from the look store); the AO
   smoothing and the outline's mask and blur are one-byte targets, the
   outline drawn only while something is asked; the nameplate
   (`nameplate-layer.ts`, the asked thing's name in the scene) is an

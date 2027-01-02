@@ -631,8 +631,11 @@ on a phone it comes in from the right as a sheet over the picture.
   style back brings the time set back.
 
 A picture style draws the same city another way; switch it at any time,
-with a click or with `V`. The browser remembers the last style for your
-next visit:
+with a click or with `V`. The first time, a style takes a moment: until
+then the city stays in the last one, yours to move in, and the new
+style's swatch uncovers itself, on its card and at the top of the scene
+(*Papier wird gezeichnet*, "Papier is being drawn"). The browser
+remembers the last style for your next visit:
 
 | Style | What it looks like |
 |---|---|
