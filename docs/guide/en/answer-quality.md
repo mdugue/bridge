@@ -149,3 +149,7 @@ city knowledge, with repeats. Only then does a measurement decide whether
 and performance reports count, since 28 December, only how the answers
 went, never what they said
 ([privacy](/datenschutz#frag-die-stadt)).
+
+A first set of such questions exists for the database *Frag die Stadt* is to
+ask in future: 81 questions, compared with known rows instead of by a judge.
+What came of it is in [What the city knows](./city-database.md#does-it-work-the-measurement).

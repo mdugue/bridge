@@ -336,6 +336,13 @@ changes whenever the content changes, so caches never serve stale data.
 **Lite profile** — `?scene=lite` (`/dresden?scene=lite`): the spawn tile only, tiny shadow map,
 half resolution; for automated tests only.
 
+**SQL** — the language for putting questions to tables (*how many*, *which
+first*, *what belongs to what*). The model behind *Frag die Stadt* is to ask
+the city in it; see [what the city knows](./city-database.md).
+
+**SQLite** — a database that is a single file, with no server behind it. The
+planned city database is one.
+
 **Snapshot** — the JSON text that captures camera, date/time, the
 picture style, the fog and the data layers, used to
 reproduce a view; a view link (`?snap=`) carries one in its address.

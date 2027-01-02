@@ -359,6 +359,13 @@ veraltete Daten liefern.
 **Lite-Profil** — `?scene=lite` (`/dresden?scene=lite`): nur die Startkachel, winzige
 Schattenkarte, halbe Auflösung; nur für automatische Tests.
 
+**SQL** — die Sprache, mit der man Fragen an Tabellen stellt (*wie viele*,
+*welches zuerst*, *was gehört wozu*). In ihr soll das Modell hinter *Frag die
+Stadt* die Stadt befragen; siehe [Was die Stadt weiß](./city-database.md).
+
+**SQLite** — eine Datenbank, die aus einer einzigen Datei besteht, ohne
+Server dahinter. Die geplante Stadt-Datenbank ist eine.
+
 **Snapshot** — der JSON-Text, der Kamera, Datum/Uhrzeit, den Bildstil,
 den Nebel und die Datenebenen festhält, um eine
 Ansicht zu reproduzieren; ein Ansichts-Link (`?snap=`) trägt ihn in
