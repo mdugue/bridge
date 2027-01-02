@@ -51,7 +51,13 @@ the next run never looks at it.
 The first walks the site's 400 m cells in an order the ISO week draws
 (`--seed` to repeat one) and takes the newest usable Panoramax photo of
 each until it has N: a street (not MapComplete's point-of-interest
-close-ups), flat, aimed, placed within 6 m. It writes a
+close-ups), flat, aimed, placed within 6 m, and with a pose a render
+can stand at: not inside a LoD2 footprint, not within 2.5 m of a wall,
+not looking out of the site (80 m ahead still on a tile). Of the 49
+photos the reports W44–W51 named, that rule passes over 12 of the 13
+whose render showed a wall, the sky or the ground beyond the site, and
+one usable street; it prints how many it passed over. A wrong compass
+(Hedaja's photos, 2026-11) it does not catch. It writes a
 snapshot at each photo's pose to `shots/foto-<site>-<n>.json` and the
 photo to `street-photos/<site>/` with `pairs.json` (author, licence,
 link). The second renders the snapshots to `shots/foto-<site>-<n>.png`.
