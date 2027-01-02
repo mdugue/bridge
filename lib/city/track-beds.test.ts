@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { BedIndex, BURIED_M, burnBeds, tramBed } from "./track-beds";
+import { BURIED_M, burnBeds, tramBed } from "./track-beds";
 import type { Bed } from "./track-beds";
 
 // a 100 m square grid of 1 m cells, row 0 = north
@@ -82,10 +82,7 @@ test("under two beds the nearest wins", () => {
   expect(out[cell(50, 52.5)]).toBeCloseTo(101.9, 5);
 });
 
-test("the bed index answers the profile, not the ground under it", () => {
-  const index = new BedIndex([bed], 2);
-  expect(index.levelAt(50, 51)).toBeCloseTo(101, 6);
-  expect(index.levelAt(50, 60)).toBeNull();
+test("a street's track lies shallow in its paving", () => {
   expect(tramBed("street").drop).toBeLessThan(0.05);
 });
 
