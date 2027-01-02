@@ -17,13 +17,11 @@ import {
 } from "@/components/ui/tooltip";
 import type { EvidenceSource, WeighedSentence } from "@/lib/city/ask-evidence";
 
-/** What the card calls a tool's result when an entry names no source. */
-const TOOL_SOURCE: Readonly<Record<string, string>> = {
-  bediene: "Szene",
-};
+/** What the card calls a source that names none of its own. */
+const OWN_LABEL = "Stadtmodell";
 
-/** The times of day an answer set the scene to: a `bediene` result says
- *  only that it was done. None when it was refused. */
+/** The times of day an answer set the scene to, which a `bediene` result
+ *  does not repeat. None when it was refused. */
 function timesSet(input: unknown, output: unknown): unknown[] {
   if ((output as { ok?: unknown } | null)?.ok !== true) {
     return [];
@@ -46,10 +44,10 @@ export function evidenceSources(
     p.type === "tool-call" && p.name !== "vorschlaege" && p.output !== undefined
       ? [
           {
-            label: TOOL_SOURCE[p.name] ?? "Stadtmodell",
+            label: OWN_LABEL,
             data:
               p.name === "bediene"
-                ? { zeit: timesSet(p.input, p.output) }
+                ? [p.output, { zeit: timesSet(p.input, p.output) }]
                 : (p.output as unknown),
           },
         ]
@@ -57,7 +55,7 @@ export function evidenceSources(
   );
   return briefing === undefined || briefing === null
     ? results
-    : [...results, { label: "Stadtmodell", data: briefing }];
+    : [...results, { label: OWN_LABEL, data: briefing }];
 }
 
 /** The most finds a mark's hint lists. */

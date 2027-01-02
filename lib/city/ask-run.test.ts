@@ -75,6 +75,14 @@ const SITE: AskPromptSite = {
 
 type Chunk = { type: string } & Record<string, unknown>;
 
+/** A `bediene` call that sets the scene's time. */
+const setTime = (words: string) => ({
+  name: "bediene",
+  input: {
+    schritte: [{ ref: "Stadtansicht", action: "setTime", args: [words] }],
+  },
+});
+
 async function collect(stream: AsyncIterable<unknown>): Promise<Chunk[]> {
   const chunks: Chunk[] = [];
   for await (const c of stream) {
@@ -532,6 +540,33 @@ describe("runAsk", () => {
       .map((c) => JSON.parse(String(c.content)) as { ok: boolean });
     expect(results.map((r) => r.ok)).toEqual([false, true]);
     expect(JSON.stringify(results[0])).toContain("Kein Schritt lief");
+  });
+
+  test("bediene names the sun of the day it sets", async () => {
+    const adapter = fakeText();
+    adapter.setResponses([
+      { toolCalls: [setTime("2026-06-21"), setTime("20:15")] },
+      { text: "Erledigt." },
+    ]);
+    const chunks = await collect(
+      runAsk({
+        adapter,
+        knowledge: knowledgeOf(INDEX, [TILE]),
+        messages: [{ role: "user", content: "Sonnenuntergang im Juni" }],
+        site: SITE,
+        threadId: "t8",
+        today: new Date(2026, 9, 29),
+        visitor: { x: 411_500, y: 5_656_500 },
+      })
+    );
+    const results = chunks
+      .filter((c) => c.type === "TOOL_CALL_RESULT")
+      .map((c) => JSON.parse(String(c.content)) as unknown);
+    expect(results).toMatchObject([
+      { ok: true, sonne: { untergang: "21:23" } },
+      { ok: true },
+    ]);
+    expect(results[1]).not.toHaveProperty("sonne");
   });
 });
 

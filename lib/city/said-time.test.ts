@@ -18,6 +18,8 @@ describe("saidTimes", () => {
     ["Between 5 and 6 p.m. it gets dark.", [full(17), full(18)]],
     ["It opens at 10 am.", [full(10)]],
     ["Lunch at 12 pm.", [full(12)]],
+    ["Linie 4 – 17:05 Uhr nach Laubegast.", [exact(17, 5)]],
+    ["Linien 4 und 11 bis 21 Uhr.", [full(21)]],
   ])("%s", (text, times) => {
     expect(read(text)).toEqual(times);
   });
@@ -38,10 +40,11 @@ describe("saidTimes", () => {
   });
 });
 
-test("a time must match; a full hour holds half an hour either side", () => {
-  expect(timeGap(exact(20, 58), at(20, 58))).toBe(0);
-  expect(timeGap(exact(20, 58), at(20, 57))).toBeNull();
-  expect(timeGap(full(21), at(20, 58))).toBe(2);
-  expect(timeGap(full(20), at(20, 58))).toBeNull();
-  expect(timeGap(full(24), at(0, 10))).toBe(10);
+test("a time must match; roughly, a full hour holds half an hour either side", () => {
+  expect(timeGap(exact(20, 58), at(20, 58), true)).toBe(0);
+  expect(timeGap(exact(20, 58), at(20, 57), true)).toBeNull();
+  expect(timeGap(full(21), at(20, 58), true)).toBe(2);
+  expect(timeGap(full(21), at(20, 58), false)).toBeNull();
+  expect(timeGap(full(20), at(20, 58), true)).toBeNull();
+  expect(timeGap(full(24), at(0, 10), true)).toBe(10);
 });

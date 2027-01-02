@@ -60,14 +60,17 @@ export interface Briefing {
 const round = (n: number | undefined) =>
   n === undefined ? undefined : Math.round(n);
 
-/** When the sun rises and sets on the scene's day where the visitor
- *  stands, and when dusk ends, on the city's clock: a model guesses them
- *  by the season. Absent while the scene has not said its day. */
-function sunOf(
+/** When the sun rises and sets on a day (the scene's, unless named as
+ *  "2026-06-21") where the visitor stands, and when dusk ends, on the
+ *  city's clock: a model guesses them by the season. Absent while the
+ *  scene has not said its day. */
+export function sunOf(
   v: AskVisitor,
-  epsg: number
+  epsg: number,
+  datum?: string
 ): Record<string, string> | undefined {
-  const day = v.uhr === undefined ? null : wallClock(v.uhr);
+  const stamp = datum === undefined ? v.uhr : `${datum}T12:00`;
+  const day = stamp === undefined ? null : wallClock(stamp);
   const at = utmToLatLng(epsg, v.x, v.y);
   if (!day || !at) {
     return undefined;

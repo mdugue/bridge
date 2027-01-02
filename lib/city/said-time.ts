@@ -13,7 +13,7 @@ const HOUR_SLACK = 30;
 export interface SaidTime {
   /** minutes after midnight */
   at: number;
-  /** only the hour was said ("gegen 21 Uhr"): any time near it fits */
+  /** only the hour was said ("gegen 21 Uhr") */
   hourOnly: boolean;
 }
 
@@ -28,6 +28,9 @@ const SAID = new RegExp(
   String.raw`(?<![\p{L}\d.,:/])(?<h>\d{1,2})(?:(?<sep>[:.])(?<m>\d{2}))?(?![\d:])(?:${UNIT}|${RANGE}|)`,
   "gu"
 );
+/** A line's or a house's number, no range's start: "Linie 4 – 17:05 Uhr". */
+const NUMBER_BEFORE =
+  /(?:linien?|line|tram|bus|bahn|nr\.?|nummer|no\.?)\s*(?:\d+\s*(?:,|und|and)\s*)*$/iu;
 /** A ratio, not a time: "im Maßstab 1:50". */
 const RATIO_BEFORE = /(?:maßstab|verhältnis|scale|ratio)[\p{L}\s]*$/iu;
 
@@ -55,6 +58,10 @@ function timeOf(g: Said, before: string): SaidTime | null {
   if (bare && (g.sep !== ":" || RATIO_BEFORE.test(before))) {
     return null;
   }
+  const startsRange = g.uhrEnd !== undefined || g.pmEnd !== undefined;
+  if (startsRange && g.m === undefined && NUMBER_BEFORE.test(before)) {
+    return null;
+  }
   const minutes = g.m ?? g.late;
   const at = hourOf(g) * 60 + Number(minutes ?? 0);
   return Number(minutes ?? 0) < 60 && at <= DAY_MIN
@@ -79,10 +86,14 @@ export function saidTimes(text: string): { rest: string; times: SaidTime[] } {
 }
 
 /** How far a known time (minutes after midnight) lies from a stated one,
- *  round midnight too; null when it does not stand for it: a time with
- *  minutes must match, a full hour holds for half an hour either side. */
-export function timeGap(said: SaidTime, known: number): number | null {
+ *  round midnight too; null when it does not stand for it: it must match,
+ *  but where `roughly` a full hour holds for half an hour either side. */
+export function timeGap(
+  said: SaidTime,
+  known: number,
+  roughly: boolean
+): number | null {
   const apart = Math.abs(said.at - known) % DAY_MIN;
   const gap = Math.min(apart, DAY_MIN - apart);
-  return gap <= (said.hourOnly ? HOUR_SLACK : 0) ? gap : null;
+  return gap <= (roughly && said.hourOnly ? HOUR_SLACK : 0) ? gap : null;
 }

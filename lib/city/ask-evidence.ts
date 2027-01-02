@@ -42,6 +42,8 @@ interface Known {
   said?: boolean;
   /** a number, a name folded (`folded`), or a time of day (minutes) */
   value: number | string | { at: number };
+  /** a time of the scene, for which the data does not vouch as a fact */
+  of?: ClockKind;
 }
 
 /** The smallest number a sentence's claim is checked for: smaller ones
@@ -162,9 +164,17 @@ const NOT_FACTS = new Set([
 const LONE_NUMBER = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)?(?![\p{L}\d])/gu;
 /** A time of day in the data ("21:05", "Mittwoch, … um 14:30"). */
 const DATA_CLOCK = /(?<![\d:.,])(?<h>[01]?\d|2[0-4]):(?<m>[0-5]\d)(?![\d:])/gu;
-/** Keys that vouch for a time of day and for nothing else: a year or a
+/** What a time in the scene is: the sun's rise, set and dusk, or the clock
+ *  it is set to. */
+type ClockKind = "sonne" | "zeit";
+/** Keys that hold such times and nothing else to vouch for: a year or a
  *  height must not fit a minute or the scene's date by chance. */
-const CLOCK_KEYS = new Set(["zeit", "sonne"]);
+const isClockKey = (key: string): key is ClockKind =>
+  key === "sonne" || key === "zeit";
+/** A sentence about the sun: only such a one do its times bear out, or
+ *  "schließt um 18 Uhr" would rest on a sunset at 18:10. */
+const ABOUT_SUN =
+  /sonne|dämmer|blaue[nr]? stunde|dunkel|\bhell\b|\bsun|dusk|dawn|\bdark/iu;
 /** A German date's year ("15.2.1945" holds 1945), which `LONE_NUMBER`
  *  cannot take apart from the day. */
 const DATE_YEAR = /(?<![\d.])\d{1,2}\.\d{1,2}\.(?<year>\d{4})(?!\d)/gu;
@@ -191,12 +201,13 @@ const namesOf = (v: string): { fund: string; value: string }[] =>
 
 /** The times of day and, unless only those count, the numbers a string
  *  holds ("1726–1743"). */
-function figuresIn(v: string, clocksOnly: boolean): Omit<Known, "quelle">[] {
+function figuresIn(v: string, of?: ClockKind): Omit<Known, "quelle">[] {
   const clocks = [...v.matchAll(DATA_CLOCK)].map((m) => ({
     fund: m[0],
     value: { at: Number(m.groups?.h) * 60 + Number(m.groups?.m) },
+    of,
   }));
-  if (clocksOnly) {
+  if (of) {
     return clocks;
   }
   const numbers = [...v.matchAll(LONE_NUMBER)].map((m) => ({
@@ -217,11 +228,11 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
   const out: Known[] = [];
   const walk = (
     v: unknown,
-    at: { clocksOnly: boolean; key: string; quelle: string; said: boolean }
+    at: { key: string; of?: ClockKind; quelle: string; said: boolean }
   ) => {
-    const { clocksOnly, key, quelle, said } = at;
+    const { key, of, quelle, said } = at;
     if (typeof v === "number") {
-      if (!clocksOnly) {
+      if (!of) {
         out.push({ value: v, fund: NUMBER_DE.format(v), quelle });
       }
     } else if (typeof v === "string") {
@@ -229,7 +240,7 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
         out.push(...namesOf(v).map((name) => ({ ...name, quelle, said })));
       }
       if (!v.includes("://")) {
-        out.push(...figuresIn(v, clocksOnly).map((f) => ({ ...f, quelle })));
+        out.push(...figuresIn(v, of).map((f) => ({ ...f, quelle })));
       }
     } else if (Array.isArray(v)) {
       for (const x of v) {
@@ -240,8 +251,8 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
       for (const [k, x] of Object.entries(v)) {
         if (k !== "quelle" && !NOT_FACTS.has(k)) {
           walk(x, {
-            clocksOnly: clocksOnly || CLOCK_KEYS.has(k),
             key: k,
+            of: of ?? (isClockKey(k) ? k : undefined),
             quelle: typeof own === "string" ? own : quelle,
             said: said || key === "aussagen",
           });
@@ -251,7 +262,6 @@ function knownValues(sources: readonly EvidenceSource[]): Known[] {
   };
   for (const s of sources) {
     walk(typeof s.data === "string" ? parsed(s.data) : s.data, {
-      clocksOnly: false,
       key: "",
       quelle: s.label,
       said: false,
@@ -272,9 +282,11 @@ function parsed(text: string): unknown {
 /** How far a known value lies from a claim it stands for, null when it
  *  does not. A year (a whole number from 1000 to 2100) must match; a
  *  measure may stray a little. */
-function gapOf(claim: Claim, known: Known["value"]): number | null {
+function gapOf(claim: Claim, { of, value: known }: Known): number | null {
   if ("at" in claim) {
-    return typeof known === "object" ? timeGap(claim, known.at) : null;
+    return typeof known === "object"
+      ? timeGap(claim, known.at, of === "sonne")
+      : null;
   }
   if (typeof known !== "number") {
     return null;
@@ -300,7 +312,7 @@ function nearest(claim: Claim, known: readonly Known[]): Known | undefined {
   let best: Known | undefined;
   let least = Number.POSITIVE_INFINITY;
   for (const k of known) {
-    const gap = gapOf(claim, k.value);
+    const gap = gapOf(claim, k);
     if (gap !== null && gap < least) {
       best = k;
       least = gap;
@@ -341,13 +353,27 @@ function borneOut(
   };
 }
 
-/** One sentence weighed against what the data holds. */
+/** One sentence weighed against what the data holds. The time the scene is
+ *  set to excuses a claim and bears none out: the model may have set it. */
 function weigh(text: string, known: readonly Known[]): WeighedSentence {
   const claims = claimsOf(text);
   if (claims.length > 0) {
-    const found = claims.map((c) => nearest(c, known));
-    if (!found.every((k) => k !== undefined)) {
-      return { text, standing: "unbelegt", quellen: [], funde: [] };
+    const sunny = ABOUT_SUN.test(text);
+    const facts = known.filter(
+      (k) => k.of === undefined || (k.of === "sonne" && sunny)
+    );
+    const clock = known.filter((k) => k.of === "zeit");
+    const found: Known[] = [];
+    for (const claim of claims) {
+      const fact = nearest(claim, facts);
+      if (fact) {
+        found.push(fact);
+      } else if (!nearest(claim, clock)) {
+        return { text, standing: "unbelegt", quellen: [], funde: [] };
+      }
+    }
+    if (found.length === 0) {
+      return { text, standing: "frei", quellen: [], funde: [] };
     }
     // the statements the same sources hold of it are finds too
     const beside = namesIn(text, known).filter(

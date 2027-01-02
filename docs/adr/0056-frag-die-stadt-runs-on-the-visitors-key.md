@@ -89,8 +89,12 @@ load into the browser.
    operator pays for no answer.
 4. **The answer comes first and is marked.** The first sentence is the
    answer itself, one to three sentences in all unless the visitor asks
-   to be told more, and nothing unasked (time of day, method, further
-   places; `ask-prompt.ts`). The card (`app/_components/ask-city.tsx`, its
+   to be told more or why, and nothing unasked (time of day, method,
+   further places), in the words of someone standing beside the visitor;
+   what the model adds of its own it says so in the sentence ("soweit ich
+   weiß"), not as a notice. The prompt (`ask-prompt.ts`) holds each rule
+   once: what a tool takes and when it is meant stands in the tool's
+   description alone. The card (`app/_components/ask-city.tsx`, its
    own chunk) labels every answer *KI*, says it is generated and can be
    wrong, and lists the tools the model used (one line above the
    answer, each step a click away). A finished answer is checked
@@ -101,7 +105,10 @@ load into the browser.
    it (one for neighbours with the same source) lights the passage while
    it is pointed at, focused or tapped, and names the source and what it
    holds; one with a number no source holds is underlined with
-   dots as the model's own (`lib/city/ask-evidence.ts`). So the prompt
+   dots as the model's own (`lib/city/ask-evidence.ts`). The sun's times
+   bear out only what is said of the sun, and the clock the scene is set
+   to bears out nothing, for the model may have set it; where `bediene`
+   sets a day, its answer names that day's sun. So the prompt
    keeps sources out of the prose ("laut Wikidata"), except where the
    answer is read aloud and no mark is seen. A text match,
    no second model: a paraphrase of a year reads as unsourced, a

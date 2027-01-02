@@ -151,10 +151,10 @@ describe("weighAnswer", () => {
     expect(p?.map((s) => s.standing)).toEqual(["belegt", "unbelegt"]);
   });
 
-  test("the scene's clock vouches for a time of day and nothing else", () => {
+  test("the sun bears out what is said of it; the clock the scene is set to only excuses", () => {
     const [p] = weighAnswer(
       [
-        "Der Turm ist 30 Meter hoch. Er wurde 2026 gebaut. Es ist 14:30 Uhr. Die Sonne sinkt um 15.58 Uhr. Dunkel ist es um 17 Uhr.",
+        "Der Turm ist 30 Meter hoch. Er wurde 2026 gebaut. Es ist 14:30 Uhr. Die Sonne sinkt um 15.58 Uhr. Dunkel ist es um 17 Uhr. Das Museum schließt um 16 Uhr.",
       ],
       [
         {
@@ -171,8 +171,9 @@ describe("weighAnswer", () => {
     expect(p?.map((s) => s.standing)).toEqual([
       "unbelegt",
       "unbelegt",
+      "frei",
       "belegt",
-      "belegt",
+      "unbelegt",
       "unbelegt",
     ]);
   });
