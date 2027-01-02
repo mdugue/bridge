@@ -17,6 +17,8 @@ Deep reference: the `city-walker` skill, "Node materials" and "Tiles".
 - **Otherwise** build it at runtime in the dressing plugin
   (`tile-stream.ts`), as a builder of steps run in slices
   (`lib/city/build-steps.ts`) if it can take more than a few ms on a phone.
+  Its triangles go through `mesh3()` (`mesh-kit.ts`), not into a growing
+  `number[]`, and a loop per triangle leaves no object behind.
 
 ## Checklist
 
