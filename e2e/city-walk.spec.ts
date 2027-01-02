@@ -2576,7 +2576,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
       { timeout: 30_000 }
     );
     await bar.getByRole("button", { name: "Vergleichen" }).click();
-    const row = bar.getByRole("row", { name: /Frauenkirche/u });
+    const row = bar.getByRole("row", { name: /^Frauenkirche/u });
     await expect(row.getByRole("cell").nth(1)).toHaveText("ganz verdeckt", {
       timeout: 30_000,
     });
@@ -2597,7 +2597,8 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     await expect(bar.getByRole("radio", { name: "Heute" })).toBeChecked();
     // a walk aside: the tower no longer hides it
     await stand(eye[0] - 300, eye[1] + 300);
-    await expect(row).toContainText("mit allen wie heute", { timeout: 30_000 });
+    await expect(row).toBeHidden({ timeout: 30_000 });
+    await expect(bar).toContainText(/wie heute zu sehen: [^.]*Frauenkirche/u);
     await page.getByRole("button", { name: "Entfernen" }).click();
     await expect(bar).toBeHidden();
     await closeMenu(page);

@@ -46,6 +46,15 @@ export function sightWord(study: SightStudy, k: number): SightWord | null {
       };
 }
 
+/** Whether every design of `names` was worked out and takes nothing of
+ *  it: `known` are the designs in the order of `designs`. */
+export const leftAlone = (
+  study: SightStudy,
+  names: readonly string[],
+  known: readonly string[]
+): boolean =>
+  names.every((n) => sightWord(study, known.indexOf(n))?.loses === false);
+
 /** The landmark the design at `k` takes the most of, or that it takes
  *  none, in a few words; "" where the scene has not worked it out. */
 export function sightSummary(
