@@ -5,7 +5,7 @@
   "published": {
     "files": 773,
     "boot": {
-      "bytes": 43715,
+      "bytes": 43732,
       "files": 3
     },
     "tiles": {
@@ -13,7 +13,7 @@
       "files": 712
     },
     "site": {
-      "bytes": 3496890,
+      "bytes": 3496891,
       "files": 40
     },
     "server": {
@@ -33,7 +33,7 @@
       },
       "manifest": {
         "class": "boot",
-        "bytes": 9599,
+        "bytes": 9614,
         "files": 1
       },
       "minimap": {
@@ -78,12 +78,12 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13134,
+        "bytes": 13136,
         "files": 1
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2391,
+        "bytes": 2392,
         "files": 1
       },
       "tram-stops": {
@@ -405,11 +405,11 @@
   },
   "code": {
     "product": {
-      "total": 169278,
-      "app": 70420,
-      "lib": 47602,
+      "total": 169337,
+      "app": 70421,
+      "lib": 47659,
       "components": 1345,
-      "scripts": 14275,
+      "scripts": 14276,
       "pipeline/bake": 35636
     }
   },
@@ -417,10 +417,10 @@
     "readWith": "chromium 158.0.8127.88, google / swiftshader",
     "firstLoad": {
       "files": 51,
-      "gzip": 1154032,
+      "gzip": 1154070,
       "workerOnly": {
         "files": 9,
-        "gzip": 33956
+        "gzip": 33958
       }
     },
     "phoneLiteSpawnCache": {

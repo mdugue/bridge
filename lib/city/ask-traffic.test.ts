@@ -120,7 +120,12 @@ const NAMES: TramStopsFile = {
 
 const K = {
   ...knowledgeOf(INDEX, [TILE]),
-  traffic: trafficOf({ roads: [ROADS], tramStops: NAMES, trams: TRAMS }),
+  traffic: trafficOf({
+    roads: [ROADS],
+    site: "dresden",
+    tramStops: NAMES,
+    trams: TRAMS,
+  }),
 };
 const ask = (a: Partial<TrafficAsk>) =>
   trafficIn(K, {
@@ -263,7 +268,7 @@ test("a line by its number reaches past the radius; an unknown name is said to b
 });
 
 test("a city without counts or trams says so", () => {
-  const bare = { ...K, traffic: trafficOf({ roads: [] }) };
+  const bare = { ...K, traffic: trafficOf({ roads: [], site: "dresden" }) };
   const empty: TrafficAsk = {
     area: null,
     at: new Date(2026, 9, 5),
@@ -280,4 +285,101 @@ test("a city without counts or trams says so", () => {
     "Verkehrsmengen, Stadt",
     "Fahrplan: DELFI e.V.",
   ]);
+});
+
+test("nameless streets stay apart, a one-sided count says so, a road's number is found in any spelling", () => {
+  const roads = {
+    features: [
+      section(0, 5000, { t: 60_000 }),
+      section(0, 5200, { t: 50_000 }),
+      section(0, 5400, { f: 700, n: "B 101", t: 700 }),
+    ],
+  };
+  const k = { ...K, traffic: trafficOf({ roads: [roads], site: "meissen" }) };
+  const look = (a: Partial<TrafficAsk>) =>
+    trafficIn(k, {
+      area: { r: 1000, x: 0, y: 5200 },
+      at: new Date(2026, 9, 5, 8, 0),
+      count: 5,
+      kind: "kfz",
+      today: new Date(2026, 9, 5),
+      ...a,
+    });
+  expect(look({}).strassen_gezaehlt).toBe(3);
+  const byNumber = look({ name: "B101" });
+  expect(byNumber.strassen).toMatchObject([
+    {
+      name: "B 101",
+      richtungen: "nur eine gezählt (Einbahnstraße oder einseitige Zählung)",
+    },
+  ]);
+  // found by name in the whole model, so no radius is claimed
+  expect(byNumber).not.toHaveProperty("umkreis_m");
+});
+
+test("a stop is one whatever its platforms, and a trip of two lines runs as both", () => {
+  const tt: TramTimetable = {
+    ...TRAMS,
+    days: {
+      ...TRAMS.days,
+      weekday: { date: "2026-10-06", trips: [[0, 28_800]] },
+    },
+    patterns: [
+      {
+        at: [0, 200, 1000],
+        bridge: [],
+        coords: [
+          [0, 0],
+          [1000, 0],
+        ],
+        route: 0,
+      },
+    ],
+    profiles: [{ pattern: 0, t: [0, 0, 60, 80, 200, 200] }],
+    routes: ["20/29"],
+  };
+  const names: TramStopsFile = {
+    attribution: "",
+    patterns: [[0, 1, 2]],
+    stops: [
+      "Hauptbahnhof (Steig A)",
+      "Hauptbahnhof (Steig B)",
+      "Ullersdorfer Pl",
+    ],
+    towards: [2],
+  };
+  const k = {
+    ...K,
+    traffic: trafficOf({
+      roads: [],
+      site: "leipzig",
+      tramStops: names,
+      trams: tt,
+    }),
+  };
+  const look = (name: string) =>
+    trafficIn(k, {
+      area: { r: 300, x: 0, y: 2000 },
+      at: new Date(2026, 9, 5, 8, 0),
+      count: 5,
+      kind: "strassenbahn",
+      name,
+      today: new Date(2026, 9, 5),
+    });
+  // it leaves for good from the second platform
+  expect(look("Hauptbahnhof Leipzig")).toMatchObject({
+    bahnen: [{ haelt_an: "Hauptbahnhof", naechster_halt: "Ullersdorfer Pl" }],
+    haltestellen: [
+      {
+        abfahrten: [{ naechster_halt: "Ullersdorfer Pl", um: "08:01" }],
+        abstand_m: 0,
+        name: "Hauptbahnhof",
+      },
+    ],
+  });
+  expect(look("Ullersdorfer Platz").haltestellen).toMatchObject([
+    { name: "Ullersdorfer Pl" },
+  ]);
+  expect(look("Linie 29").bahnen).toMatchObject([{ linie: "20/29" }]);
+  expect(look("Leipzig")).toHaveProperty("fehler");
 });

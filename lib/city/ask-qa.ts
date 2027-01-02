@@ -291,7 +291,7 @@ export interface QaAnswer {
 }
 
 /** The most of a tool's result the judge reads (characters). */
-export const RESULT_CHARS = 1500;
+export const RESULT_CHARS = 4000;
 /** The most of the briefing the judge reads (characters). */
 export const VORAB_CHARS = 4000;
 
@@ -423,7 +423,7 @@ export type QaVerdict = z.infer<typeof QA_VERDICT>;
 /** The judge's standing instructions. */
 export const QA_JUDGE_PROMPT = [
   "Du prüfst die Startfragen von „Frag die Stadt“, einem KI-Stadtführer in einem digitalen 3D-Stadtmodell aus offenen Geodaten. Bevor ein Besucher selbst etwas fragt, bietet die Karte ihm vier Fragen zum Antippen an; sie sollen zum Ort, zur Uhrzeit und zu dem passen, was das Stadtmodell weiß, und sie sollen neugierig machen.",
-  "Was das Stadtmodell weiß: zu Wahrzeichen Wikidatas Aussagen (Architekt, Baustil, Entstehung, Ereignisse, benannt nach …) und Höhe; zu Gebäuden Name, Adresse, Nutzung, Höhe, Dachform, Geschosse, Denkmalschutz, ob ein Laden darin ist — kein Baujahr; zu Denkmalen Name, Art, Material. Was es tun kann: die Ansicht hinfliegen, Uhrzeit und Datum stellen (Sonne, Schatten, Nacht), den Bildstil wechseln, Datenebenen zeigen.",
+  "Was das Stadtmodell weiß: zu Wahrzeichen Wikidatas Aussagen (Architekt, Baustil, Entstehung, Ereignisse, benannt nach …) und Höhe; zu Gebäuden Name, Adresse, Nutzung, Höhe, Dachform, Geschosse, Denkmalschutz, ob ein Laden darin ist — kein Baujahr; zu Denkmalen Name, Art, Material; zum Verkehr gezählte Kfz am Tag je Straße mit einer Schätzung für die Stunde und, wo es einen gibt, den Straßenbahnfahrplan mit Haltestellen und Abfahrten — keine Live-Daten. Was es tun kann: die Ansicht hinfliegen, Uhrzeit und Datum stellen (Sonne, Schatten, Nacht), den Bildstil wechseln, Datenebenen zeigen.",
   "Du bekommst eine Frage, den Ort, an dem sie angeboten wurde, was der Server vorab unter die Frage gelegt hat, die Werkzeuge, die das Modell aufgerufen hat, mit ihren Ergebnissen, und die Antwort. Was vorab unter der Frage stand, zählt wie ein Werkzeugergebnis als Daten, und ebenso, was das Modell aus seiner Anweisung über Datenebenen und Bildstile weiß: Beschreibt die Antwort eine Ebene so, wie sie dort steht, ist das belegt. Auch was sich aus den Belegen ausrechnen lässt (Abstände, Höhenunterschiede), ist belegt, wenn es stimmt; rechne es nach. Bevor du etwas erfunden nennst, such die Stelle in der Antwort und prüf sie gegen alle Belege.",
   "Sei streng: Eine Frage, die das Modell nur aus allgemeinem Wissen, nur ungefähr oder gar nicht beantworten kann, oder die an diesem Ort oder zu dieser Zeit keinen Sinn ergibt, wird angepasst oder ersetzt — mit einem konkreten Vorschlag, der dieselbe Neugier weckt und sich aus den Daten beantworten lässt. Eine gute Frage mit einer schwachen Antwort bleibt; sag dann in der Begründung, was an der Antwort fehlte.",
 ].join("\n\n");

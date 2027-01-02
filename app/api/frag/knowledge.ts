@@ -44,6 +44,7 @@ async function load(site: string): Promise<Knowledge | null> {
       ...countingKnowledge(index, tiles),
       traffic: trafficOf({
         roads: roads.filter((r) => r !== undefined),
+        site,
         tramStops,
         trams,
       }),

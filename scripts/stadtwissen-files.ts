@@ -42,6 +42,7 @@ export function loadStadtwissen(siteId: string): {
           const file = optional(n) as TrafficFile | undefined;
           return file ? [file] : [];
         }),
+        site: siteId,
         tramStops: optional(names.tramStops) as TramStopsFile | undefined,
         trams: optional(names.trams) as TramTimetable | undefined,
       });

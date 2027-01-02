@@ -72,6 +72,8 @@ interface Road {
   heavy?: number;
   line: Point2[];
   method?: TrafficMethod;
+  /** only one direction was counted: a one-way street, or one side */
+  oneWay: boolean;
   /** the street, where the source names it */
   name?: string;
   year?: number;
@@ -99,29 +101,39 @@ interface Trams {
 export interface TrafficKnowledge {
   roads: Road[];
   roadsCredit?: string;
+  /** the site's id ("leipzig"): a visitor may name the town along with a
+   *  street or a stop */
+  site: string;
   trams?: Trams;
 }
 
-/** A stop's name without the town the feed writes before most of them
- *  ("Dresden Postplatz"; "DD Betriebshof …" where the name is long). */
-function withoutTown(names: readonly string[]): string[] {
+/** A platform at a stop's end: "Hauptbahnhof (Steig A)", "Hauptbahnhof,
+ *  Westseite (St.F)". */
+const PLATFORM = /\s*\((?:Steig|St\.)\s*[^()]*\)$/u;
+
+/** The stops' names as an answer says them: without the platform, and
+ *  without the town the feed writes before most of them ("Dresden
+ *  Postplatz"; "DD Betriebshof …" where the name is long). */
+function spoken(names: readonly string[]): string[] {
   const firsts = new Map<string, number>();
   for (const name of names) {
     const first = name.split(" ")[0];
     firsts.set(first, (firsts.get(first) ?? 0) + 1);
   }
   const town = [...firsts].find(([, n]) => n > names.length / 2)?.[0];
-  return town === undefined
-    ? [...names]
-    : names.map((name) => {
-        const [first, ...rest] = name.replace(`, ${town}`, "").split(" ");
-        const cut = first === town || /^\p{Lu}{2}$/u.test(first);
-        return (cut && rest.length > 0 ? rest : [first, ...rest]).join(" ");
-      });
+  return names.map((full) => {
+    const name = full.replace(PLATFORM, "");
+    if (town === undefined) {
+      return name;
+    }
+    const [first, ...rest] = name.replace(`, ${town}`, "").split(" ");
+    const cut = first === town || /^\p{Lu}{2}$/u.test(first);
+    return (cut && rest.length > 0 ? rest : [first, ...rest]).join(" ");
+  });
 }
 
 function tramsOf(tt: TramTimetable, names: TramStopsFile): Trams {
-  const called = withoutTown(names.stops);
+  const called = spoken(names.stops);
   const patterns = tt.patterns.map(measurePattern);
   const stopNames = names.patterns.map((stops) => stops.map((i) => called[i]));
   const byName = new Map<string, TramStop>();
@@ -166,11 +178,13 @@ function heavyShare(
  *  needs both of its files. */
 export function trafficOf(files: {
   roads: readonly TrafficFile[];
+  site: string;
   tramStops?: TramStopsFile;
   trams?: TramTimetable;
 }): TrafficKnowledge {
   const credit = files.roads.find((f) => f.attribution)?.attribution;
   return {
+    site: files.site,
     roads: files.roads.flatMap((file) =>
       (file.features ?? []).flatMap((f): Road[] => {
         const p = f.properties;
@@ -182,6 +196,7 @@ export function trafficOf(files: {
                 line: f.geometry.coordinates,
                 method: p.m,
                 name: p.n,
+                oneWay: (p.f === undefined) !== (p.b === undefined),
                 year: p.y,
               },
             ]
@@ -233,14 +248,17 @@ export function trafficSources(t: TrafficKnowledge): Record<string, string>[] {
   );
 }
 
-/** Where the answer looked, and when. */
-const askedLines = (ask: TrafficAsk): Result => ({
+/** Where the answer looked, and when; `everywhere`: a name was looked for
+ *  past the radius, the middle only measures the distances. */
+const askedLines = (ask: TrafficAsk, everywhere: boolean): Result => ({
   was: ask.kind,
   ...(ask.name ? { name_gesucht: ask.name } : {}),
   ...(ask.area
     ? {
         mitte: { x: Math.round(ask.area.x), y: Math.round(ask.area.y) },
-        umkreis_m: ask.area.r,
+        ...(everywhere
+          ? { gesucht_in: "das ganze Stadtmodell" }
+          : { umkreis_m: ask.area.r }),
       }
     : { gebiet: "das ganze Stadtmodell (nicht die ganze Stadt)" }),
   szenenzeit: `${WEEKDAY.format(ask.at)}, ${clock(secondsOfDay(ask.at))} Uhr`,
@@ -249,12 +267,33 @@ const askedLines = (ask: TrafficAsk): Result => ({
 const shown = (count: number) =>
   Math.min(Math.max(Math.round(count), 1), RANK_MAX);
 
-/** Whether every word of the query begins a word of the name ("Carola"
- *  finds "Carolabrücke"). */
-function named(name: string, query: string): boolean {
-  const hay = ` ${foldName(name)}`;
-  const words = foldName(query).split(" ").filter(Boolean);
-  return words.length > 0 && words.every((w) => hay.includes(` ${w}`));
+/** The feed's and the register's short forms, folded. */
+const SHORT: Record<string, string> = {
+  bf: "bahnhof",
+  krhs: "krankenhaus",
+  pl: "platz",
+  sankt: "st",
+};
+
+/** A name's words to compare by: folded, the short forms written out, a
+ *  road's number joined to its letter ("B 101" is "b101"). */
+const wordsOf = (name: string): string[] =>
+  foldName(name)
+    .replaceAll(/\b(?<road>[a-z]) (?<n>\d)/gu, "$<road>$<n>")
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => SHORT[w] ?? w.replace(/str$/u, "strasse"));
+
+/** Whether every word of the query begins a word of the name or of the
+ *  town's ("Carola" finds "Carolabrücke", "Hauptbahnhof Leipzig" the
+ *  Hauptbahnhof) — the town's alone finds nothing. */
+function named(name: string, query: string, site: string): boolean {
+  const hay = wordsOf(name);
+  const town = wordsOf(site);
+  const words = wordsOf(query).filter((w) => !town.includes(w));
+  return (
+    words.length > 0 && words.every((w) => hay.some((h) => h.startsWith(w)))
+  );
 }
 
 // --- motor traffic ------------------------------------------------------------
@@ -276,6 +315,9 @@ interface Street extends Road {
   d?: number;
   /** its name is the nearest address's, not the count's */
   guessed?: boolean;
+  /** what sections of one street share: its name, or its own number where
+   *  nothing names it */
+  key: string;
   label: string;
   x: number;
   y: number;
@@ -318,12 +360,13 @@ const STREETS = new WeakMap<Knowledge, Street[]>();
 function streetsOf(k: Knowledge, t: TrafficKnowledge): Street[] {
   let all = STREETS.get(k);
   if (!all) {
-    all = t.roads.map((road) => {
+    all = t.roads.map((road, i) => {
       const { x, y } = middle(road.line);
       const near = road.name ? undefined : streetAt(k, x, y);
       return {
         ...road,
         guessed: near !== undefined,
+        key: road.name ?? near ?? `#${i}`,
         label: road.name ?? near ?? "Straße ohne Namen",
         x,
         y,
@@ -338,9 +381,9 @@ function streetsOf(k: Knowledge, t: TrafficKnowledge): Street[] {
 function busiest(sections: readonly Street[]): Street[] {
   const byName = new Map<string, Street>();
   for (const s of sections) {
-    const had = byName.get(s.label);
+    const had = byName.get(s.key);
     if (!had || s.day > had.day) {
-      byName.set(s.label, s);
+      byName.set(s.key, s);
     }
   }
   return [...byName.values()].sort((a, b) => b.day - a.day);
@@ -353,8 +396,8 @@ const BEYOND = 3;
 function nearestStreets(sections: readonly Street[]): Street[] {
   const byName = new Map<string, Street>();
   for (const s of sections.toSorted((a, b) => (a.d ?? 0) - (b.d ?? 0))) {
-    if (!byName.has(s.label)) {
-      byName.set(s.label, s);
+    if (!byName.has(s.key)) {
+      byName.set(s.key, s);
     }
   }
   return [...byName.values()].slice(0, BEYOND);
@@ -372,6 +415,9 @@ const streetOut = (s: Street, { at, today }: TrafficAsk): Result => ({
     ? { name_nach: "nächste Adresse, die Zählung nennt keinen" }
     : {}),
   kfz_am_tag: s.day,
+  ...(s.oneWay
+    ? { richtungen: "nur eine gezählt (Einbahnstraße oder einseitige Zählung)" }
+    : {}),
   kfz_in_der_stunde_geschaetzt: roughly((s.day / 24) * trafficFactor(at)),
   ...(s.heavy === undefined
     ? {}
@@ -396,7 +442,7 @@ function roadTraffic(
     return { fehler: "Für diese Stadt hat das Stadtmodell keine Kfz-Zählung." };
   }
   const placed = streetsOf(k, t)
-    .filter((s) => !name || named(s.label, name))
+    .filter((s) => !name || named(s.label, name, t.site))
     .map((s) => (area ? { ...s, d: lineDistance(s.line, area.x, area.y) } : s));
   // a street asked by name is looked for everywhere
   const within = placed.filter(
@@ -404,11 +450,11 @@ function roadTraffic(
   );
   const streets = busiest(within);
   const common = {
-    ...askedLines(ask),
+    ...askedLines(ask, name !== undefined),
     strassen_gezaehlt: streets.length,
     quelle: sourceOf(t.roadsCredit ?? "Verkehrszählung der Stadt"),
     hinweis:
-      "Je Straße ihr stärkster gezählter Abschnitt, beide Richtungen zusammen. Die Stunde ist geschätzt: Tagesmenge mal typischer Tagesgang zur Szenenzeit, keine Messung von jetzt. Nicht jede Straße ist gezählt.",
+      "Je Straße ihr stärkster gezählter Abschnitt, beide Richtungen zusammen, wo nicht anders gesagt. Die Stunde ist geschätzt: Tagesmenge mal typischer Tagesgang zur Szenenzeit, keine Messung von jetzt. Nicht jede Straße ist gezählt.",
   };
   if (streets.length === 0) {
     const nearest = nearestStreets(placed);
@@ -452,6 +498,11 @@ function daysAround(at: Date): { kind: TramDayKind; seconds: number }[] {
   ];
 }
 
+/** The stop after the one at `i`: a trip may call at two platforms of one
+ *  stop in turn. */
+const onwardFrom = (names: readonly string[], i: number) =>
+  names.find((name, j) => j > i && name !== names[i]);
+
 interface Departure {
   in_min: number;
   linie: string;
@@ -466,10 +517,18 @@ function departures(
   t: Trams,
   stop: TramStop,
   at: Date,
-  line: string | undefined
+  lines: readonly string[] | undefined
 ): Departure[] {
   const calls = new Map<number, number[]>();
-  for (const { pattern, stop: i } of stop.calls) {
+  const lineOf = (pattern: number) =>
+    t.tt.routes[t.tt.patterns[pattern].route] ?? "";
+  // of two platforms in turn a trip leaves for good from the second
+  const leaving = stop.calls.filter(
+    (c) =>
+      t.stopNames[c.pattern][c.stop + 1] !== stop.name &&
+      (!lines || lines.includes(lineOf(c.pattern)))
+  );
+  for (const { pattern, stop: i } of leaving) {
     calls.set(pattern, [...(calls.get(pattern) ?? []), i]);
   }
   const first = new Map<string, Departure & { wait: number }>();
@@ -477,15 +536,15 @@ function departures(
     for (const [profile, start] of t.tt.days[kind]?.trips ?? []) {
       const { pattern, t: times } = t.tt.profiles[profile];
       const ziel = t.ends[profile];
-      const linie = t.tt.routes[t.tt.patterns[pattern].route] ?? "";
-      if (ziel === stop.name || (line !== undefined && linie !== line)) {
+      const linie = lineOf(pattern);
+      if (ziel === stop.name) {
         continue;
       }
       for (const i of calls.get(pattern) ?? []) {
         const wait = start + times[2 * i + 1] - seconds;
         const key = `${linie}→${ziel}`;
         const had = first.get(key);
-        const onward = t.stopNames[pattern][i + 1];
+        const onward = onwardFrom(t.stopNames[pattern], i);
         // a trip in two pieces leaves a stop twice: the piece that knows
         // where it goes on counts
         const sooner =
@@ -523,7 +582,11 @@ function placedStop(stop: TramStop, area: CountArea) {
 }
 
 /** The trams under way, nearest the middle first. */
-function trams(t: Trams, ask: TrafficAsk, line: string | undefined) {
+function trams(
+  t: Trams,
+  ask: TrafficAsk,
+  lines: readonly string[] | undefined
+) {
   const { area, at } = ask;
   return runningTrams(
     t.tt,
@@ -531,13 +594,14 @@ function trams(t: Trams, ask: TrafficAsk, line: string | undefined) {
     previousDayKind(at),
     secondsOfDay(at)
   )
-    .filter((r) => line === undefined || r.route === line)
+    .filter((r) => lines === undefined || lines.includes(r.route))
     .map((r) => {
       const p = t.patterns[r.pattern];
       const place = pointAlong(p, r.head);
       const names = t.stopNames[r.pattern];
       const stands = p.at.findIndex((d) => Math.abs(d - r.head) < AT_STOP_M);
-      const next = p.at.findIndex((d) => d >= r.head + AT_STOP_M);
+      const ahead = p.at.findIndex((d) => d >= r.head + AT_STOP_M);
+      const next = stands === -1 ? names[ahead] : onwardFrom(names, stands);
       const [east, north] = place.dir;
       return {
         d: area ? PMath.hypot(place.x - area.x, place.y - area.y) : 0,
@@ -546,7 +610,7 @@ function trams(t: Trams, ask: TrafficAsk, line: string | undefined) {
           name: `Linie ${r.route}`,
           ziel: t.ends[r.profile],
           ...(stands === -1 ? {} : { haelt_an: names[stands] }),
-          ...(next === -1 ? {} : { naechster_halt: names[next] }),
+          ...(next === undefined ? {} : { naechster_halt: next }),
           faehrt_nach: towardCompass(
             (PMath.atan2(east, north) * 180) / Math.PI
           ),
@@ -561,7 +625,11 @@ function trams(t: Trams, ask: TrafficAsk, line: string | undefined) {
 const TRAM_NOTE =
   "Nach Fahrplan, keine Live-Positionen: Verspätungen und Umleitungen stehen nicht darin, ein Feiertag fährt wie sein Wochentag.";
 
-function tramTraffic(t: Trams | undefined, ask: TrafficAsk): Result {
+function tramTraffic(
+  t: Trams | undefined,
+  ask: TrafficAsk,
+  site: string
+): Result {
   if (!t) {
     return {
       fehler: "Für diese Stadt hat das Stadtmodell keinen Straßenbahnfahrplan.",
@@ -571,17 +639,21 @@ function tramTraffic(t: Trams | undefined, ask: TrafficAsk): Result {
     /^\s*(?:Straßenbahn|Linie|Tram|Bahn)\s+/iu,
     ""
   );
-  const line = t.tt.routes.find(
-    (r) => wanted !== undefined && foldName(r) === foldName(wanted)
+  // a trip of two lines in one carries both: "20/29"
+  const asked = t.tt.routes.filter(
+    (r) =>
+      wanted !== undefined &&
+      [r, ...r.split("/")].some((part) => foldName(part) === foldName(wanted))
   );
-  const byName = wanted !== undefined && line === undefined;
+  const lines = asked.length > 0 ? asked : undefined;
+  const byName = wanted !== undefined && lines === undefined;
   const served = t.stops
     .filter(
       (s) =>
-        (!byName || named(s.name, wanted)) &&
-        (line === undefined ||
-          s.calls.some(
-            (c) => t.tt.routes[t.tt.patterns[c.pattern].route] === line
+        (!byName || named(s.name, wanted, site)) &&
+        (lines === undefined ||
+          s.calls.some((c) =>
+            lines.includes(t.tt.routes[t.tt.patterns[c.pattern].route])
           ))
     )
     .map((s) => placedStop(s, ask.area))
@@ -596,17 +668,21 @@ function tramTraffic(t: Trams | undefined, ask: TrafficAsk): Result {
     byName && served[0]
       ? { r: ask.area?.r ?? TRAFFIC_RADIUS, x: served[0].x, y: served[0].y }
       : ask.area;
-  const running = trams(t, { ...ask, area }, line);
+  const running = trams(t, { ...ask, area }, lines);
   const within = running.filter(
-    (r) => !area || line !== undefined || r.d <= area.r
+    (r) => !area || lines !== undefined || r.d <= area.r
   );
   const near = served.filter(
     (s) => area && (wanted !== undefined || s.d <= area.r)
   );
   // none within the radius: the nearest stop beyond it
-  const stops = (near.length > 0 ? near : served.slice(0, 1)).slice(0, STOPS);
+  const found = near.length > 0 ? near : served.slice(0, 1);
+  const stops = found
+    .slice(0, STOPS)
+    // from the middle the trams are measured from
+    .map(({ stop }) => placedStop(stop, area));
   return {
-    ...askedLines({ ...ask, area }),
+    ...askedLines({ ...ask, area }, lines !== undefined),
     bahnen_unterwegs: within.length,
     bahnen: within.slice(0, shown(ask.count)).map(({ d, out }) => ({
       ...out,
@@ -616,11 +692,14 @@ function tramTraffic(t: Trams | undefined, ask: TrafficAsk): Result {
       ? {
           haltestellen: stops.map(({ d, stop, x, y }) => ({
             name: stop.name,
-            ...(ask.area ? { abstand_m: Math.round(d) } : {}),
+            abstand_m: Math.round(d),
             x: Math.round(x),
             y: Math.round(y),
-            abfahrten: departures(t, stop, ask.at, line),
+            abfahrten: departures(t, stop, ask.at, lines),
           })),
+          ...(found.length > stops.length
+            ? { weitere_haltestellen: found.length - stops.length }
+            : {}),
         }
       : {}),
     quelle: sourceOf(t.credit),
@@ -639,5 +718,5 @@ export function trafficIn(k: Knowledge, ask: TrafficAsk): Result {
   }
   return ask.kind === "kfz"
     ? roadTraffic(k, t, ask)
-    : tramTraffic(t.trams, ask);
+    : tramTraffic(t.trams, ask, t.site);
 }
