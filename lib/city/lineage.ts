@@ -615,15 +615,22 @@ function designLineage(l: Lineage, d: DesignInquiry): void {
     source: `${d.file} (deine Datei)`,
     used: [
       { text: "die Form, der Name und die Art des Bauteils", method: "taken" },
+      ...(d.design
+        ? [{ text: "der Titel des Entwurfs", method: "taken" as const }]
+        : []),
       { text: "die Lage", method: PLACED[d.source][1] },
     ],
     stand: "",
-    credit: "",
+    credit: d.copyright ?? "",
   });
   l.viewer([
     ["das Weiß des Modells oder die Farben der Datei", "taken"],
     ["was der Entwurf an Häusern, Bäumen und Boden verdeckt", "computed"],
+    ["die Maße des Bauteils und die Höhe über Grund", "computed"],
   ]);
+  if (d.aboveGround !== null) {
+    l.source("dgm", ["der Boden unter dem gefragten Punkt"], "taken");
+  }
 }
 
 /** Where each OSM thing was read, and what the viewer gave it. */

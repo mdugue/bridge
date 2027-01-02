@@ -793,7 +793,8 @@ scharfen Linien.
   wird. Gebäude, deren Grundriss der Entwurf zu mehr als der Hälfte
   überdeckt, treten beiseite (*Bestand im Umriss ausblenden*); flache
   Bodenplatten am tiefsten Punkt des Entwurfs zählen dabei nicht. Der
-  Entwurf ist modellweiß, oder in den *Farben der Datei*; er wirft
+  Entwurf steht in den *Farben der Datei*, wenn sie welche mitbringt,
+  sonst modellweiß; er wirft
   Schatten, man läuft nicht durch ihn hindurch, und Modell und
   Verschattungsstudie zeigen ihn mit. Auf dem Handy darf er höchstens
   250 000 Dreiecke und 40 MB haben (am Rechner 3 Millionen und 400 MB);
@@ -804,8 +805,35 @@ scharfen Linien.
   seinem Boden (eine Strecke auf einer Brücke darüber bleibt). Ein Klick
   auf den Entwurf befragt ihn wie ein Gebäude: Die Karte nennt das
   Bauteil — ein IFC-Element mit Typ und GlobalId, eine Fläche des Plans
-  nach ihrer Art, ein Objekt aus glTF oder OBJ mit seinem Namen — und wo
-  der Entwurf steht.
+  nach ihrer Art, ein Objekt aus glTF oder OBJ mit seinem Namen —, seine
+  Maße, wie hoch der gefragte Punkt über Gelände oder Wasser liegt, und
+  wo der Entwurf steht. Bringt ein glTF einen *Steckbrief* mit (der Name
+  seiner Szene, ihre `extras` und die seines obersten Knotens, sein
+  Copyright), zeigt ihn das Feld unter dem Dateinamen, und die Karte
+  nennt den Titel; was eine Reihenfolge hat, steht dort als Liste, nicht
+  als Paare (JSON hält die Reihenfolge von Schlüsseln nicht). Mehrere
+  `.glb`-, `.ifc`- oder `.3dm`-Dateien auf einmal gewählt werden
+  *Varianten* für einen Platz, jede mit ihrer Lage (eine `….lage.json`
+  mit demselben Namen gehört zu ihrer Variante; nennt eine Datei keinen
+  Ort, steht sie dort, wo die vorige stand).
+  Sobald ein Entwurf geladen ist, steht oben über dem Bild die
+  *Entwurfsleiste*: *Heute* zeigt die Stadt ohne Entwurf, *A*, *B*, …
+  jeden Entwurf, einen Druck voneinander entfernt (an der Tastatur `,`
+  und `.`), das Flugzeug fliegt hin, der Regler öffnet das Feld hier.
+  *Vergleichen* (bei einem einzigen Entwurf: *Steckbrief*) stellt alle
+  in einer Tabelle nebeneinander; ein Druck auf den Kopf einer Spalte
+  stellt diesen Entwurf in die Stadt. *Sichtachsen von hier* rechnet
+  dabei ständig mit, während du dich bewegst: für die Wahrzeichen in
+  Reichweite, ab welcher Höhe über ihrem Fuß sie heute zu sehen sind —
+  an den Gebäuden in der Nähe der Kamera und dem Gelände vorbei; fernere
+  Gebäude und Bäume zählen nicht —, und wie viele Meter jeder Entwurf
+  davon verdeckt. Das Handy hält nur einen Entwurf bereit und rechnet nur
+  bei offener Tabelle; *Für alle rechnen* geht dort die Entwürfe einmal
+  durch. Auch das geschieht nur in deinem Browser. Die Karte
+  eines Bauteils bietet *Frag die Stadt* an („Wie fügt sich das in die
+  Umgebung ein?“): mit der Frage gehen Titel, Bauteilname, Maße und Höhe
+  an den KI-Anbieter, als geplant markiert, nie die Datei oder ihre
+  Geometrie.
 - **Werkzeuge** — *Gebäude abreißen* entfernt das Gebäude in der Bildmitte
   (`R` das unter dem Mauszeiger), auf jeder Kachel im Blick; das
   lässt sich nicht rückgängig machen. *Immersiver Modus* fängt den

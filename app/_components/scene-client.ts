@@ -57,19 +57,6 @@ import {
 } from "./scene-host";
 import type { ScenePointer } from "./touch-controls";
 
-/** A scene call the HUD does not wait on: a failure is reported as an
- *  uncaught one would be (crash trail, Sentry). */
-export function settle(call: Promise<unknown> | undefined): void {
-  const settled = async () => {
-    try {
-      await call;
-    } catch (error) {
-      reportError(error);
-    }
-  };
-  void settled();
-}
-
 /** Where the scene runs. */
 export type SceneThread = "main" | "worker";
 
@@ -874,6 +861,14 @@ function handleOf(
     setReplaceExisting: designCall("setReplaceExisting"),
     setScale: designCall("setScale"),
     status: designCall("status"),
+    standpoint: designCall("standpoint"),
+    sightLines: designCall("sightLines"),
+    watchSight: designCall("watchSight"),
+    visit: designCall("visit"),
+    setFamily: designCall("setFamily"),
+    prepare: designCall("prepare"),
+    show: designCall("show"),
+    setShown: designCall("setShown"),
   } as CityWalkHandle["design"];
   /** The page's part of an ending, once the scene's is done: the input
    *  first, then the channel, the worker and the canvas. */

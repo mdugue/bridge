@@ -17,6 +17,9 @@ import {
   snapshotHref,
 } from "../lib/city/snapshot";
 import { tfwToBounds } from "../lib/city/tfw";
+import type { Inquiry } from "../lib/city/inquiry";
+import type { WissenPlace } from "../lib/city/wissen-read";
+import { withFramesHeld } from "./held-frames";
 import { SWIFTSHADER_WEBGPU } from "./swiftshader-webgpu";
 
 /**
@@ -83,10 +86,19 @@ interface ErrorLog {
  * A design as a planner's export: a 40 × 30 m block, 20 m high (x east,
  * y up, z south), under a node at `at` — the Land's coordinates, NHN.
  */
-async function designBlockGlb(at: [number, number, number]) {
+async function designBlockGlb(
+  at: [number, number, number],
+  said: {
+    height?: number;
+    node?: string;
+    scene?: string;
+    extras?: Record<string, unknown>;
+    copyright?: string;
+  } = {}
+) {
   const doc = new Document();
   const buffer = doc.createBuffer();
-  const [x0, x1, y0, y1, z0, z1] = [-20, 20, 0, 20, -15, 15];
+  const [x0, x1, y0, y1, z0, z1] = [-20, 20, 0, said.height ?? 20, -15, 15];
   const c = [
     [x0, y0, z0],
     [x1, y0, z0],
@@ -116,9 +128,18 @@ async function designBlockGlb(at: [number, number, number]) {
   const mesh = doc
     .createMesh("block")
     .addPrimitive(doc.createPrimitive().setAttribute("POSITION", accessor));
-  doc
-    .createScene()
-    .addChild(doc.createNode("block").setTranslation(at).setMesh(mesh));
+  const scene = doc.createScene(said.scene ?? "").addChild(
+    doc
+      .createNode(said.node ?? "block")
+      .setTranslation(at)
+      .setMesh(mesh)
+  );
+  if (said.extras) {
+    scene.setExtras(said.extras);
+  }
+  if (said.copyright) {
+    doc.getRoot().getAsset().copyright = said.copyright;
+  }
   return await new WebIO().writeBinary(doc);
 }
 
@@ -415,30 +436,23 @@ async function waitForFrames(page: Page, count: number): Promise<void> {
   );
 }
 
-/**
- * Runs steps that only touch the HUD with the render loop held (poc-debug.ts
- * `hold`). Every Playwright action waits on animation frames — a click on
- * two, to see the target stand still — and under SwiftShader each scene frame
- * holds the main thread for half a second or more, so one click in the menu cost
- * several seconds (up to ten on a shared runner). Held, the same steps run
- * about three times faster. Nothing inside may wait on scene frames.
- */
-async function withFramesHeld(
-  target: Page,
-  steps: () => Promise<void>
-): Promise<void> {
-  const hold = async (on: boolean) =>
-    await target.evaluate((value) => {
-      if (window.__poc) {
-        window.__poc.hold = value;
-      }
-    }, on);
-  await hold(true);
-  try {
-    await steps();
-  } finally {
-    await hold(false);
-  }
+/** Asks the test design's block by the Albertplatz (`designBlockGlb`,
+ *  `designBlockIfc` at 412 300 / 5 657 420) from the air south of it. */
+async function askDesignBlock(page: Page): Promise<Inquiry | null | undefined> {
+  await page.evaluate(() => {
+    const api = window.__poc?.handle;
+    if (!api) {
+      throw new Error("scene handle not published");
+    }
+    api.teleportTo(412_300, 5_657_420 - 90);
+    const x = 412_300 - api.offset.cx;
+    const z = -(5_657_420 - api.offset.cy);
+    api.flyTo({ x, y: 140, z: z + 90 }, { x, y: 122, z });
+  });
+  await waitForFrames(page, 1);
+  return await page.evaluate(
+    async () => await window.__poc?.handle?.inquireAt()
+  );
 }
 
 /**
@@ -493,6 +507,13 @@ async function dragAcrossCanvas(
     { kind: pointerType, clientY: y }
   );
 }
+
+/** A file as the visitor picks it. */
+const pickedFile = (name: string, bytes: Uint8Array) => ({
+  name,
+  mimeType: "",
+  buffer: Buffer.from(bytes),
+});
 
 /**
  * Opens the menu if it is closed. It boots closed by design — the first
@@ -2388,20 +2409,7 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     expect(status?.triangles).toBe(12);
     expect(status?.hidden ?? 0).toBeGreaterThan(0);
     // asked like a building: its element's card, with its GlobalId
-    await page.evaluate(() => {
-      const api = window.__poc?.handle;
-      if (!api) {
-        throw new Error("scene handle not published");
-      }
-      api.teleportTo(412_300, 5_657_420 - 90);
-      const x = 412_300 - api.offset.cx;
-      const z = -(5_657_420 - api.offset.cy);
-      api.flyTo({ x, y: 140, z: z + 90 }, { x, y: 122, z });
-    });
-    await waitForFrames(page, 1);
-    const asked = await page.evaluate(
-      async () => await window.__poc?.handle?.inquireAt()
-    );
+    const asked = await askDesignBlock(page);
     expect(asked?.kind).toBe("design");
     await withFramesHeld(page, async () => {
       const card = page.getByTestId("inquiry-card");
@@ -2415,6 +2423,185 @@ test.describe("desktop viewer, rendering", { tag: "@desktop-render" }, () => {
     await page.evaluate(async () => {
       await window.__poc?.handle?.design.remove();
     });
+    expectNoErrors(errors);
+  });
+
+  test("a design says what it is, how big its parts are and what it hides from here", async () => {
+    // The block with a brief of its own: its scene's name and extras,
+    // a copyright, a part named with spaces and a dot (the loader's own
+    // names have neither).
+    const glb = await designBlockGlb([412_300, 112, -5_657_420], {
+      node: "Turm · Bauteil 2.1",
+      scene: "Wettbewerb 2027",
+      extras: { Team: "Büro A", "Höhe (m)": 20, Achsen: { A: 0, B: 40 } },
+      copyright: "© Büro A",
+    });
+    const status = await page.evaluate(
+      async (bytes) => {
+        const design = window.__poc?.handle?.design;
+        await design?.load([new File([new Uint8Array(bytes)], "turm.glb")]);
+        return (await design?.status()) ?? null;
+      },
+      [...glb]
+    );
+    expect(status?.brief?.title).toBe("Wettbewerb 2027");
+    expect(status?.brief?.facts).toEqual([
+      { label: "Team", value: "Büro A" },
+      { label: "Höhe (m)", value: "20" },
+      { label: "Achsen", value: "A 0 · B 40" },
+    ]);
+    expect(status?.brief?.copyright).toBe("© Büro A");
+    // asked: its part by the file's own name, its size, its height here
+    const asked = await askDesignBlock(page);
+    expect(asked?.kind).toBe("design");
+    if (asked?.kind === "design") {
+      expect(asked.part.name).toBe("Turm · Bauteil 2.1");
+      expect(asked.design).toBe("Wettbewerb 2027");
+      expect(asked.partSize[0]).toBeCloseTo(40, 3);
+      expect(asked.partSize[1]).toBeCloseTo(30, 3);
+      expect(asked.partSize[2]).toBeCloseTo(20, 3);
+      expect(asked.height).toBeGreaterThan(112);
+      expect(asked.aboveGround ?? -1).toBeGreaterThan(0);
+    }
+    await withFramesHeld(page, async () => {
+      const card = page.getByTestId("inquiry-card");
+      await expect(card).toBeVisible();
+      await expect(card).toContainText("Wettbewerb 2027");
+      await expect(card).toContainText("40 × 30 m, 20 m hoch");
+      await expect(card).toContainText("über Grund");
+      // Frag die Stadt is offered on the part's card (ADR 0054)
+      await expect(card.getByTestId("card-ask-chip").first()).toHaveText(
+        "Wie fügt sich das in die Umgebung ein?"
+      );
+      await page.keyboard.press("Escape");
+      await expect(card).toBeHidden();
+    });
+    // the sight lines from here, then a tower between here and the
+    // nearest landmark seen today: it hides that one
+    // (the landmarks with the ground the twin knows: `lite` loads one tile)
+    const places = await page.evaluate(async () => {
+      const r = await fetch("/api/wissen?site=dresden&was=wahrzeichen");
+      return (await r.json()) as WissenPlace[];
+    });
+    const lines = await page.evaluate(
+      async (known) =>
+        (await window.__poc?.handle?.design.sightLines(known)) ?? [],
+      places
+    );
+    expect(lines.length).toBeGreaterThan(0);
+    const line = lines.find((l) => l.today !== null && l.distance > 300);
+    const seen = places.find((p) => p.name === line?.name);
+    expect(seen).toBeDefined();
+    const eye = await page.evaluate(() =>
+      window.__poc?.handle?.getCameraState()
+    );
+    if (!(seen && eye?.epsg)) {
+      throw new Error("no landmark seen from here");
+    }
+    const mid = [(eye.epsg.x + seen.x) / 2, (eye.epsg.y + seen.y) / 2];
+    const tower = await designBlockGlb([mid[0], 60, -mid[1]], { height: 400 });
+    const hidden = await page.evaluate(
+      async ([bytes, name, known]) => {
+        const design = window.__poc?.handle?.design;
+        await design?.load([
+          new File([new Uint8Array(bytes)], "turm-hoch.glb"),
+        ]);
+        const after = (await design?.sightLines(known)) ?? [];
+        return after.find((l) => l.name === name) ?? null;
+      },
+      [[...tower], seen.name, places] as const
+    );
+    expect(hidden?.withDesign).toBeNull();
+    await page.evaluate(async () => {
+      await window.__poc?.handle?.design.remove();
+    });
+    expectNoErrors(errors);
+  });
+
+  test("designs picked together are a press apart, and their sight lines keep up with the camera", async () => {
+    const church = await page.evaluate(async () => {
+      const r = await fetch("/api/wissen?site=dresden&was=wahrzeichen");
+      const places = (await r.json()) as WissenPlace[];
+      return places.find((p) => p.name === "Frauenkirche");
+    });
+    if (!church) {
+      throw new Error("no Frauenkirche");
+    }
+    /** in the air over EPSG (x, y) */
+    const stand = async (x: number, y: number) => {
+      await page.evaluate(
+        ([e, n]) => {
+          const handle = window.__poc?.handle;
+          const now = handle?.getCameraState();
+          if (now) {
+            const pos = {
+              x: now.pos.x + e - now.epsg.x,
+              y: 148,
+              z: now.pos.z - n + now.epsg.y,
+            };
+            handle?.applyCameraState({ ...now, mode: "fly", pos });
+          }
+        },
+        [x, y] as const
+      );
+    };
+    const status = async () =>
+      await page.evaluate(
+        async () => (await window.__poc?.handle?.design.status()) ?? null
+      );
+    const eye = [church.x + 500, church.y + 300] as const;
+    await stand(...eye);
+    // a low block aside, a tower between here and the Frauenkirche, and one
+    // whose file names no place
+    const low = await designBlockGlb([412_300, 112, -5_657_420], {
+      scene: "Ufer: Riegel",
+    });
+    const tower = await designBlockGlb(
+      [(eye[0] + church.x) / 2, 60, -(eye[1] + church.y) / 2],
+      { height: 400, scene: "Ufer: Turm" }
+    );
+    await openMenu(page);
+    await page.getByRole("tab", { name: "Mehr" }).click();
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([
+        pickedFile("riegel.glb", low),
+        pickedFile("turm.glb", tower),
+        pickedFile("frei.glb", await designBlockGlb([0, 0, 0])),
+      ]);
+    const bar = page.getByTestId("design-bar");
+    await expect(bar.getByRole("radio")).toHaveCount(4);
+    // the others are read while the first is looked at
+    await expect(bar.getByRole("radio", { name: "B: Ufer: Turm" })).toBeVisible(
+      { timeout: 30_000 }
+    );
+    await bar.getByRole("button", { name: "Vergleichen" }).click();
+    const row = bar.getByRole("row", { name: /^Frauenkirche/u });
+    await expect(row.getByRole("cell").nth(1)).toHaveText("ganz verdeckt", {
+      timeout: 30_000,
+    });
+    await expect(row.getByRole("cell").nth(0)).toHaveText("wie heute");
+    expect(await status()).toMatchObject({ name: "riegel.glb", shown: true });
+    await bar.getByRole("button", { name: "Turm" }).click();
+    await expect.poll(status).toMatchObject({ name: "turm.glb", shown: true });
+    // by key to the next, which stands where this one stood, and on to today
+    await page.keyboard.press(".");
+    await expect.poll(status).toMatchObject({
+      name: "frei.glb",
+      source: "variant",
+    });
+    const free = await status();
+    expect(free?.placement.north).toBeCloseTo((eye[1] + church.y) / 2, 0);
+    await page.keyboard.press(".");
+    await expect.poll(status).toMatchObject({ shown: false });
+    await expect(bar.getByRole("radio", { name: "Heute" })).toBeChecked();
+    // a walk aside: the tower no longer hides it
+    await stand(eye[0] - 300, eye[1] + 300);
+    await expect(row).toBeHidden({ timeout: 30_000 });
+    await expect(bar).toContainText(/wie heute zu sehen: [^.]*Frauenkirche/u);
+    await page.getByRole("button", { name: "Entfernen" }).click();
+    await expect(bar).toBeHidden();
+    await closeMenu(page);
     expectNoErrors(errors);
   });
 

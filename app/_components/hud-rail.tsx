@@ -11,8 +11,8 @@ import { Toggle } from "@ui-sdk/react/toggle";
 import { LoaderCircleIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "cn";
-import type { MouseEvent, ReactNode } from "react";
-import { HUD_GLASS } from "./hud-glass";
+import type { ReactNode } from "react";
+import { HUD_GLASS, HUD_PRESS, keepFocus } from "./hud-glass";
 
 export interface RailButtonProps {
   /** a spinner instead of the icon while it works */
@@ -32,11 +32,10 @@ export interface RailButtonProps {
   title: string;
 }
 
-const LOOK =
-  "flex h-11 w-13 shrink-0 touch-manipulation select-none flex-col items-center justify-center gap-1 rounded-xl text-[10px] text-hud-foreground/75 leading-none outline-none transition-colors hover:bg-hud-foreground/8 hover:text-hud-foreground focus-visible:ring-2 focus-visible:ring-hud-foreground/60 data-pressed:bg-hud-foreground/12 data-pressed:text-hud-foreground pointer-coarse:w-11 pointer-coarse:rounded-full pointer-coarse:bg-clip-content pointer-coarse:p-1 [&_svg]:shrink-0";
-
-/** A click leaves the focus where it was: the keys stay the scene's. */
-const keepFocus = (event: MouseEvent) => event.preventDefault();
+const LOOK = cn(
+  HUD_PRESS,
+  "h-11 w-13 shrink-0 flex-col gap-1 text-[10px] leading-none pointer-coarse:w-11 pointer-coarse:rounded-full pointer-coarse:bg-clip-content pointer-coarse:p-1 [&_svg]:shrink-0"
+);
 
 export const RailButton = ({
   busy,

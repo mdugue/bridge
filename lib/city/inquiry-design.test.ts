@@ -16,6 +16,11 @@ const asked: DesignInquiry = {
   source: "file",
   triangles: 12_345,
   position: [412_301, 5_657_421],
+  height: 121.96,
+  aboveGround: 16.91,
+  partSize: [8.24, 429.26, 3.35],
+  design: null,
+  copyright: null,
 };
 
 describe("a design's card", () => {
@@ -49,6 +54,37 @@ describe("a design's card", () => {
     expect(facts.Fläche).toEqual(["Rasen", undefined]);
     expect(facts.Drehung).toBeUndefined();
     expect(facts.Platziert?.[1]).toBe("assumed");
+  });
+
+  test("a glTF's part: its design's title, its size, the asked point", () => {
+    const card = designCard({
+      ...asked,
+      file: "carola.glb",
+      part: {
+        name: "Stahlhohlkasten West",
+        type: null,
+        id: null,
+        material: "Stahl",
+      },
+      design: "Carolabrücke 3.0",
+      copyright: "© Stadt Dresden",
+    });
+    const facts = Object.fromEntries(card.facts.map((f) => [f.label, f.value]));
+    expect(facts.Entwurf).toBe("Carolabrücke 3.0");
+    expect(facts["Maße des Bauteils"]).toBe("8,2 × 429,3 m, 3,4 m hoch");
+    expect(facts.Hier).toBe("122 m ü. NHN, 16,9 m über Grund");
+    expect(card.sources.map((s) => s.text)).toContain("© Stadt Dresden");
+  });
+
+  test("the asked point without ground under it, a part without extent", () => {
+    const card = designCard({
+      ...asked,
+      aboveGround: null,
+      partSize: [0, 0, 0],
+    });
+    const facts = Object.fromEntries(card.facts.map((f) => [f.label, f.value]));
+    expect(facts.Hier).toBe("122 m ü. NHN");
+    expect(facts["Maße des Bauteils"]).toBeUndefined();
   });
 
   test("IFC entities by their word", () => {

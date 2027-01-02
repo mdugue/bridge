@@ -45,6 +45,18 @@ export function metres(value: number): string {
   return `${decimal.format(value)} m`;
 }
 
+/** "8,2 × 429,3 m, 3,4 m hoch": width, depth and height; "" for a thing
+ *  with no extent. */
+export function sizeLine([width, depth, height]: readonly [
+  number,
+  number,
+  number,
+]): string {
+  return width > 0 || depth > 0 || height > 0
+    ? `${decimal.format(width)} × ${metres(depth)}, ${metres(height)} hoch`
+    : "";
+}
+
 /** "1.234 m²" (areas to the square metre). */
 export function squareMetres(value: number): string {
   return `${whole.format(value)} m²`;

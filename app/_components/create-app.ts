@@ -160,6 +160,10 @@ import { createCityCollider } from "./collision";
 import { compilesQueued } from "./compile-lanes";
 import { createDemolitions } from "./demolitions";
 import { createDesignLayer } from "./design-layer";
+import { createDesignSight } from "./design-sight-rays";
+import { createSightWatch } from "./design-sight-watch";
+import type { SightLine, SightPlace, SightView } from "@/lib/city/design-sight";
+import { designOverlook } from "@/lib/city/design-view";
 import type { DesignLayer, DesignStatus } from "./design-layer";
 import { cutsGround, foldedThing, groundKeptUnderDesign } from "./design-site";
 import { graphOf, setGraph } from "./material-slots";
@@ -610,6 +614,9 @@ export interface CityWalkOptions {
   /** the stand-ins of the places the page named, where the settled view
    *  shows them (stand-in-watch.ts); `moving` once the camera moves */
   onStandIns?: (view: StandInView) => void;
+  /** the sight lines past the loaded designs while the page watches them
+   *  (`design.watchSight`), null: none */
+  onDesignSight?: (view: SightView | null) => void;
   /**
    * Modell's view for the HUD (the scale bar, the north arrow, the
    * projection cards, the minimap's footprint), throttled like the pose;
@@ -672,7 +679,8 @@ function heldIndexes(cities: Iterable<CityLayer>): Promise<void>[] {
   return held;
 }
 
-/** What the HUD drives of the design layer. */
+/** What the HUD drives of the design layer, and the sight lines to the
+ *  landmarks with and without it (design-sight-rays.ts). */
 export type DesignControls = Pick<
   DesignLayer,
   | "applyPlacementFile"
@@ -687,7 +695,20 @@ export type DesignControls = Pick<
   | "setReplaceExisting"
   | "setScale"
   | "status"
->;
+  | "setFamily"
+  | "prepare"
+  | "show"
+  | "setShown"
+> & {
+  /** where one stands: the walk or fly camera's eye, under Modell's too */
+  standpoint: () => SitePoint;
+  sightLines: (places: readonly SightPlace[], from?: SitePoint) => SightLine[];
+  /** the landmarks whose sight lines the scene keeps working out as the
+   *  view moves (`onDesignSight`), null: none (design-sight-watch.ts) */
+  watchSight: (places: readonly SightPlace[] | null) => void;
+  /** flies where all of the design is in the picture */
+  visit: () => void;
+};
 
 /** An HUD panel over the canvas, in NDC: [x0, y0, x1, y1]. */
 export type CoverBox = [number, number, number, number];
@@ -3379,6 +3400,24 @@ async function bootApp(
       }
     }
   };
+  // a part picked of a design that left the city is no pick any more
+  let designStood: Object3D | undefined;
+  const dropDesignPicks = () => {
+    const [stands] = design?.meshes() ?? [];
+    if (stands === designStood) {
+      return;
+    }
+    designStood = stands;
+    const parts = [...probe.picks().picks.entries()].filter(
+      ([, pick]) => pick.kind === "design"
+    );
+    for (const [i] of parts.toReversed()) {
+      probe.remove(i);
+    }
+    if (parts.length > 0) {
+      report();
+    }
+  };
   const hideReplaced = (): boolean => {
     cutGround();
     let changed = false;
@@ -3423,6 +3462,8 @@ async function bootApp(
       }
       hideReplaced();
       mapped = null;
+      sightWatch.restart();
+      dropDesignPicks();
       probe.refresh();
       postStack.sceneChanged();
       invalidateShadows();
@@ -3439,6 +3480,7 @@ async function bootApp(
         });
       }
     },
+    edited: () => sightWatch.forget(),
     reserve: tileMemory.reserve,
     report: (status) => opts.onDesign?.(status),
   });
@@ -3615,6 +3657,20 @@ async function bootApp(
   // where no ground is loaded: the framing's slopes
   const siteHeightAt = (x: number, y: number): number | null =>
     siteGround.heightAt(x, y) ?? groundPlate?.heightAt(x, y) ?? null;
+  // the *Entwurf*'s sight lines to the landmarks, while the page asks
+  const designSight = createDesignSight({
+    offset,
+    heightAt: siteHeightAt,
+    cities: () => stream.cities,
+    groundAlong: siteGround.along,
+    designs: () => design?.designs() ?? [],
+  });
+  const sightWatch = createSightWatch({
+    eye: () => cameraEye(),
+    study: designSight.study,
+    report: (view) => opts.onDesignSight?.(view),
+  });
+  streamHook.on(sightWatch.invalidate);
   // the first loaded building a sight line meets between two world points
   // (Y-up): of the tiles whose BVH is built only — a sight line never
   // builds one
@@ -3703,6 +3759,7 @@ async function bootApp(
           pickPending(false);
           // a stand-in that looked past this tile looks again
           standIns.invalidate();
+          sightWatch.invalidate();
         }
       });
   };
@@ -4366,7 +4423,9 @@ async function bootApp(
       }
       tickFocus(poseTick);
       if (poseTick) {
-        standIns.tick(viewMoving() || walkMovedNow);
+        const moving = viewMoving() || walkMovedNow;
+        standIns.tick(moving);
+        sightWatch.tick(moving);
       }
       // FPS at ~2 Hz on its own channel — must NOT churn the heavier stats
       // emit (a whole-scene walk; it also hands the HUD the footprints).
@@ -4844,9 +4903,7 @@ async function bootApp(
     design: {
       applyPlacementFile: (text) =>
         design?.applyPlacementFile(text) ?? "Keine Szene.",
-      load: async (files) => {
-        await design?.load(files);
-      },
+      load: async (files, kept) => (await design?.load(files, kept)) ?? null,
       placeHere: () => design?.placeHere(),
       placementText: () => design?.placementText() ?? null,
       remove: () => design?.remove(),
@@ -4859,6 +4916,32 @@ async function bootApp(
       setReplaceExisting: (on) => design?.setReplaceExisting(on),
       setScale: (scale) => design?.setScale(scale),
       status: () => design?.status() ?? null,
+      standpoint: cameraEye,
+      sightLines: (places, from = cameraEye()) =>
+        designSight.lines(places, from),
+      watchSight: sightWatch.setPlaces,
+      visit: () => {
+        const status = design?.status();
+        if (status) {
+          const from = {
+            aspect: camera.aspect,
+            headingDeg: pose.getCameraState().headingDeg,
+          };
+          flyToViewpoint(designOverlook(status.placement, status.size, from));
+        }
+      },
+      setFamily: (names) => {
+        design?.setFamily(names);
+        sightWatch.forget();
+      },
+      prepare: async (files) => {
+        const read = (await design?.prepare(files)) ?? null;
+        // (one more for the sight lines to see past)
+        sightWatch.invalidate();
+        return read;
+      },
+      show: async (name) => (await design?.show(name)) ?? false,
+      setShown: (on) => design?.setShown(on),
     },
     // (an inquiry the HUD asks for marks the scene: draw it now)
     inquireAt: (ndc) => {

@@ -749,9 +749,9 @@ styles and Modell keep their sharp lines.
   *Lage sichern* saves the placement, with its scale, as a small file (`….lage.json`) to
   load with the design next time. Buildings whose footprint the design
   covers for more than half step aside (*Bestand im Umriss ausblenden*);
-  flat plates at the design's lowest point do not count. The design is
-  model-maker's white, or in the file's own colours (*Farben der Datei*);
-  it casts shadows, you cannot walk through it, and Modell and the shading
+  flat plates at the design's lowest point do not count. The design has
+  the file's own colours (*Farben der Datei*) where it brings any, else it
+  is model-maker's white; it casts shadows, you cannot walk through it, and Modell and the shading
   study show it. On a phone it may have at most 250,000 triangles and
   40 MB (3 million and 400 MB on a computer); textures that do not fit
   are left out. With the buildings, the trees, hedges, lamps and street
@@ -760,7 +760,33 @@ styles and Modell keep their sharp lines.
   under its floor (a line on a bridge above it stays). A click on the
   design asks it like a building: the card names the part — an IFC
   element with its type and GlobalId, a plan's surface by its class, a
-  glTF's or OBJ's object by its name — and where the design stands.
+  glTF's or OBJ's object by its name —, its size, how high the asked
+  point stands over the ground or the water, and where the design
+  stands. A glTF that brings a brief of its own (*Steckbrief*: its
+  scene's name, its `extras` and its top node's, its copyright) shows it
+  under the file's name, and the card names the title; what has an
+  order goes there as a list, not as pairs (JSON keeps no order of
+  keys). Several `.glb`,
+  `.ifc` or `.3dm` files picked at once become *Varianten* (variants) for
+  one plot, each with its placement (a `….lage.json` of the same name
+  goes with its variant; one whose file names no place stands where the
+  one before it stood). As soon as a design is loaded, the designs' bar
+  stands over the picture: *Heute* (today) shows the city without one,
+  *A*, *B*, … each design, one press apart (`,` and `.` at a keyboard);
+  the plane flies there, the sliders open this panel. *Vergleichen*
+  (compare; *Steckbrief* with a single design) sets all of them side by
+  side in a table, and a press on a column's head puts that design in the
+  city. *Sichtachsen von hier* (sight lines from here) keeps up with you
+  as you move: for the landmarks in reach, from what height over their
+  foot they are seen today — past the buildings near the camera and the
+  ground; buildings farther off and trees are not counted — and how many
+  metres of that each design hides. A phone keeps only one design ready
+  and works the lines out only while the table is open; *Für alle
+  rechnen* (for all) goes through the designs once there. That too
+  happens in your browser alone. A part's card offers *Frag die Stadt* ("Wie fügt sich
+  das in die Umgebung ein?", how does it fit in): the title, the part's
+  name, its size and height go with the question to the AI provider,
+  marked as planned, never the file or its geometry.
 - **Werkzeuge** ("tools") — *Gebäude abreißen* demolishes the building at
   the centre of the picture (`R` the one under the pointer), on any tile in
   view; it is not undoable. *Immersiver Modus* locks the mouse pointer for a

@@ -60,6 +60,7 @@ const REPORTS: Record<ReportName, true> = {
   onSiteInfo: true,
   onStage: true,
   onStandIns: true,
+  onDesignSight: true,
   onStats: true,
   onStyleComing: true,
   onTrafficHour: true,

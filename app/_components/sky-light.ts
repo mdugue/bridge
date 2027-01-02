@@ -47,7 +47,7 @@ import {
   NEAR_BAND_FADE_FROM,
   NEAR_MAX_DEG,
 } from "@/lib/city/skyview";
-import { groundUnderDesign } from "./design-site";
+import { wallUnderDesign } from "./design-site";
 import { nightShadowFree } from "./lantern";
 import { setGraph, setSlots, slotTexture, slotUniform } from "./material-slots";
 import type { Slots } from "./material-slots";
@@ -330,7 +330,7 @@ export function groundLitMaterial(
   const material = new MeshStandardNodeMaterial(params);
   material.name = "ground-lit";
   // walls, kerbs, stairs, fences: under a loaded design with the ground
-  material.positionNode = groundUnderDesign;
+  material.positionNode = wallUnderDesign;
   applyGroundLight(material, light, skyView);
   setGraph(material, `${kind}|${groundLightKey(light, skyView)}`);
   return material;

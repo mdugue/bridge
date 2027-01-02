@@ -131,6 +131,11 @@ const FIXTURES: { [K in Kind]: Of<K> } = {
     source: "file",
     triangles: 12_345,
     position: at,
+    height: 121.3,
+    aboveGround: 9.1,
+    partSize: [12, 0.4, 9],
+    design: null,
+    copyright: null,
   },
   canopy: {
     kind: "canopy",

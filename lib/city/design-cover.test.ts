@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   designMasks,
+  SITE_CUT,
   siteFloor,
   convexHull,
   coveredObjects,
@@ -36,6 +37,12 @@ function box(
   return out;
 }
 
+/** A flat square's two triangles at height `z`. */
+const slab = (x0: number, y0: number, x1: number, y1: number, z: number) =>
+  [x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1].flatMap((v, i) =>
+    i % 2 === 0 ? [v] : [v, z]
+  );
+
 const square = (x0: number, y0: number, x1: number, y1: number) => [
   [
     [x0, y0],
@@ -70,7 +77,7 @@ describe("design cover", () => {
     expect(inPlan(mask, 5, 5)).toBe(false);
   });
 
-  test("the site takes the plate too, with the floor it lays, in at most maxSide cells a side", () => {
+  test("the site takes the plate too, with the floor it lays, in at most maxCells cells", () => {
     // a plate rising 0.4 m eastward over 50 m, a block on it
     const plate = [
       0, 0, 100, 50, 0, 100.4, 50, 50, 100.4, 0, 0, 100, 50, 50, 100.4, 0, 50,
@@ -80,7 +87,7 @@ describe("design cover", () => {
       [...plate, ...box(20, 20, 30, 30, 101, 110)],
       null,
       undefined,
-      { maxSide: 16 }
+      { maxCells: 256 }
     );
     if (!masks) {
       throw new Error("no masks");
@@ -89,11 +96,66 @@ describe("design cover", () => {
     expect(inPlan(plan, 5, 5)).toBe(false);
     expect(inPlan(site, 5, 5)).toBe(true);
     expect(site.cell).toBe(4);
-    expect(Math.max(site.cols, site.rows)).toBeLessThanOrEqual(16);
+    expect(site.cols * site.rows).toBeLessThanOrEqual(256);
     // the plate's own height under it, not its lowest corner's
     expect(siteFloor(site, 2, 10)).toBeCloseTo(100, 1);
     expect(siteFloor(site, 46, 10)).toBeCloseTo(100.38, 1);
     expect(siteFloor(site, 80, 10)).toBeNull();
+  });
+
+  test("a long site keeps its cell where a square one of its length would not", () => {
+    const masks = designMasks(box(0, 0, 600, 20, 100, 110), null, undefined, {
+      maxCells: 20_000,
+    });
+    expect(masks?.site.cell).toBe(1);
+  });
+
+  test("the ground stays where a pier goes through it, and goes under a floor", () => {
+    // a block from 95 to 110 m in ground at 100 m, with a cellar's floor
+    const block = [...slab(0, 0, 16, 16, 95), ...box(0, 0, 16, 16, 95, 110)];
+    const site = designMasks(block, null, undefined, {
+      heightAt: () => 100,
+    })?.site;
+    if (!site) {
+      throw new Error("no site");
+    }
+    // its edge: no trench around it; behind it the ground is cut, further
+    // in pressed down too
+    expect(siteFloor(site, 0.5, 8)).toBeNull();
+    expect(inPlan(site, 0.5, 8)).toBe(true);
+    const row = [...site.cells.subarray(8 * site.cols, 8 * site.cols + 8)];
+    expect(row).toEqual([1, ...[2, 2, 2, 2].map(() => SITE_CUT), 1, 1, 1]);
+    expect([1.5, 8].map((x) => siteFloor(site, x, 8))).toEqual([95, 95]);
+    // ground over the whole of it, or none known, is pressed at the edge too
+    for (const heightAt of [() => 120, () => null]) {
+      const sunk = designMasks(block, null, undefined, { heightAt })?.site;
+      expect(sunk && siteFloor(sunk, 0.5, 8)).toBe(95);
+      expect(sunk?.cells.includes(SITE_CUT)).toBe(false);
+    }
+  });
+
+  test("a pier under the deck it carries keeps its ground as well", () => {
+    const pier = [...slab(10, 4, 16, 10, 95), ...box(10, 4, 16, 10, 95, 108)];
+    const deck = [...slab(0, 0, 30, 14, 108), ...slab(0, 0, 30, 14, 110)];
+    const asked: number[] = [];
+    const site = designMasks([...pier, ...deck], null, undefined, {
+      heightAt: (x) => {
+        asked.push(x);
+        return 100;
+      },
+    })?.site;
+    if (!site) {
+      throw new Error("no site");
+    }
+    // beside the pier the deck's underside, at its edge the ground as it
+    // is, inside it the ground cut over its foot
+    expect([8.5, 10.5, 12.5].map((x) => siteFloor(site, x, 7.5))).toEqual([
+      108,
+      null,
+      95,
+    ]);
+    // the ground is asked for where the floor steps only
+    expect(asked.length).toBeLessThan(site.cells.length / 2);
   });
 
   test("walls alone mark their lines", () => {
@@ -184,6 +246,17 @@ describe("a placed plan", () => {
 const count = (cells: Uint8Array) => cells.reduce((s, c) => s + c, 0);
 
 describe("designMasks with ground triangles", () => {
+  test("a plan's surfaces on a slope press the ground under them", () => {
+    // 20 m of lawn 4 cm over ground that rises by a tenth
+    const lawn = [0, 0, 0.04, 20, 0, 2.04, 20, 20, 2.04];
+    const site = designMasks(lawn, null, undefined, {
+      ground: new Uint8Array([1]),
+      heightAt: (x) => x / 10,
+    })?.site;
+    expect(site?.cells.includes(SITE_CUT)).toBe(false);
+    expect(site && siteFloor(site, 15, 5)).not.toBeNull();
+  });
+
   test("a triangle marked ground is in the site but not the plan", () => {
     // a 10 m wall standing up: in the plan unless marked
     const positions = [0, 0, 0, 10, 0, 0, 10, 0, 5, 0, 0, 0, 10, 0, 5, 0, 0, 5];

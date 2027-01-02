@@ -25,14 +25,16 @@ import type {
   DesignUnit,
   PlacementSource,
 } from "@/lib/city/design-placement";
-import { decimal, metres } from "@/lib/city/card-lines";
+import { sizeLine } from "@/lib/city/card-lines";
 import { cn } from "cn";
-import { settle } from "./scene-client";
+import { settle } from "./settle";
 import type { CityWalkHandle } from "./scene-client";
 import type { DesignStatus } from "./design-layer";
-import { PanelNote, PanelSection } from "./panel-section";
+import { PanelFold, PanelNote, PanelSection } from "./panel-section";
 import { saveFile } from "./save-file";
 import { useSceneStatus } from "./scene-status";
+import { clearVariants, loadPicked } from "./design-variants-store";
+import { errorMessage } from "./scene-protocol";
 
 /** What the files a planner may pick end in: the glTF, a .gltf's
  *  resources, a placement file. */
@@ -47,8 +49,12 @@ const SOURCE_TEXT: Record<PlacementSource, string> = {
   "file-plan": "Lage aus der Datei, aufs Gelände gesetzt (Höhen relativ).",
   "placement-file": "Lage aus der Lagedatei.",
   here: "Die Datei nennt keine Lage: vor dir abgesetzt.",
+  variant: "Die Datei nennt keine Lage: steht, wo die vorige Variante stand.",
   manual: "Von Hand platziert.",
 };
+
+/** What the folded placement holds. */
+const PLACE_HINT = "Koordinaten, Drehung, Maßstab";
 
 const MB = 1024 * 1024;
 
@@ -60,14 +66,6 @@ const UNITS: readonly [DesignUnit, string][] = [
   ["in", "Zoll"],
   ["ft", "Fuß"],
 ];
-
-function sizeLabel([w, d, h]: [number, number, number]): string {
-  return `${decimal.format(w)} × ${metres(d)}, ${metres(h)} hoch`;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function weightLabel(status: DesignStatus): string {
   const triangles = status.triangles.toLocaleString("de-DE");
@@ -142,7 +140,9 @@ function savePlacement(text: string, design: string): void {
  * city on this device, where its coordinates put it or in front of the
  * player, then moved, turned, lifted, shown in white or its own colours,
  * with the buildings it replaces stepped aside. The placement can be kept
- * as a small file beside the design and loaded with it next time.
+ * as a small file beside the design and loaded with it next time. Several
+ * picked together are switched and compared in the bar over the picture
+ * (design-bar.tsx); this panel is the one's that is in the city.
  */
 export const DesignPanel = ({
   controls,
@@ -170,15 +170,15 @@ export const DesignPanel = ({
       try {
         setError(await c.applyPlacementFile(await files[0].text()));
       } catch (error_) {
-        setError(messageOf(error_));
+        setError(errorMessage(error_).message);
       }
       return;
     }
     setBusy(true);
     try {
-      await c.load(files);
+      await loadPicked(c, files);
     } catch (error_) {
-      setError(messageOf(error_));
+      setError(errorMessage(error_).message);
     }
     setBusy(false);
   };
@@ -266,12 +266,24 @@ const DesignControlsView = ({
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-col gap-0.5">
-        <span className="truncate font-medium text-xs">{status.name}</span>
+        {status.brief?.title && (
+          <span className="font-medium text-xs leading-snug">
+            {status.brief.title}
+          </span>
+        )}
+        <span
+          className={cn(
+            "truncate text-xs",
+            status.brief?.title ? "text-muted-foreground" : "font-medium"
+          )}
+        >
+          {status.name}
+        </span>
         <span className="text-[11px] text-muted-foreground">
           {weightLabel(status)}
         </span>
         <span className="text-[11px] text-muted-foreground">
-          {sizeLabel(status.size)}
+          {sizeLine(status.size)}
         </span>
         <span className="text-[11px] text-muted-foreground leading-snug">
           {SOURCE_TEXT[status.source]}
@@ -293,6 +305,12 @@ const DesignControlsView = ({
           </span>
         )}
       </div>
+      <p className="text-[11px] text-muted-foreground leading-snug">
+        Fragst du <em>Frag die Stadt</em> aus der Karte eines Bauteils, gehen
+        der Titel des Entwurfs, der Name des Bauteils, seine Maße und die Höhe
+        an der Stelle mit der Frage an den KI-Anbieter, nie die Datei oder ihre
+        Geometrie.
+      </p>
       <div className="grid grid-cols-2 gap-1.5">
         <Button
           onClick={() => settle(controls()?.placeHere())}
@@ -313,51 +331,55 @@ const DesignControlsView = ({
           Aufs Gelände
         </Button>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <NumberField
-          id={`${ids}-east`}
-          label="Ost"
-          onCommit={(east) => place({ east })}
-          step={0.5}
-          unit="m"
-          value={p.east}
-        />
-        <NumberField
-          id={`${ids}-north`}
-          label="Nord"
-          onCommit={(north) => place({ north })}
-          step={0.5}
-          unit="m"
-          value={p.north}
-        />
-        <NumberField
-          id={`${ids}-base`}
-          label="Höhe"
-          onCommit={(base) => place({ base })}
-          step={0.1}
-          unit="m NHN"
-          value={p.base}
-        />
-        <NumberField
-          id={`${ids}-rotation`}
-          label="Drehung"
-          onCommit={(rotation) => place({ rotation })}
-          step={1}
-          unit="°"
-          value={p.rotation}
-        />
+      <div className="-mx-4">
+        <PanelFold hint={PLACE_HINT} title="Lage genau">
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField
+              id={`${ids}-east`}
+              label="Ost"
+              onCommit={(east) => place({ east })}
+              step={0.5}
+              unit="m"
+              value={p.east}
+            />
+            <NumberField
+              id={`${ids}-north`}
+              label="Nord"
+              onCommit={(north) => place({ north })}
+              step={0.5}
+              unit="m"
+              value={p.north}
+            />
+            <NumberField
+              id={`${ids}-base`}
+              label="Höhe"
+              onCommit={(base) => place({ base })}
+              step={0.1}
+              unit="m NHN"
+              value={p.base}
+            />
+            <NumberField
+              id={`${ids}-rotation`}
+              label="Drehung"
+              onCommit={(rotation) => place({ rotation })}
+              step={1}
+              unit="°"
+              value={p.rotation}
+            />
+          </div>
+          <Slider
+            aria-label="Drehung"
+            max={180}
+            min={-180}
+            onValueChange={(rotation) => place({ rotation })}
+            step={1}
+            value={p.rotation}
+          />
+          {status.scalable && (
+            <ScaleControls controls={controls} ids={ids} status={status} />
+          )}
+        </PanelFold>
       </div>
-      <Slider
-        aria-label="Drehung"
-        max={180}
-        min={-180}
-        onValueChange={(rotation) => place({ rotation })}
-        step={1}
-        value={p.rotation}
-      />
-      {status.scalable && (
-        <ScaleControls controls={controls} ids={ids} status={status} />
-      )}
       <Field orientation="horizontal">
         <FieldLabel className="font-medium text-xs" htmlFor={`${ids}-replace`}>
           Bestand im Umriss ausblenden
@@ -411,7 +433,10 @@ const DesignControlsView = ({
           Lage sichern
         </Button>
         <Button
-          onClick={() => settle(controls()?.remove())}
+          onClick={() => {
+            clearVariants();
+            settle(controls()?.remove());
+          }}
           size="sm"
           type="button"
           variant="outline"

@@ -2,9 +2,11 @@
  * A planner's design asked (ADR 0042, 0054): the card for one of its parts
  * — an IFC element with its type, name and GlobalId, a landscape plan's
  * surface by its class, a glTF's or an OBJ's object by its name — and the
- * design's place. Everything on it comes from the file the planner picked
- * and the placement they gave it: no city data, so no city source line.
- * No THREE, no DOM.
+ * design's place, what the file says of itself (its brief's title and
+ * copyright), the part's size and the asked point's height. Everything on
+ * it comes from the file the planner picked and the placement they gave
+ * it, but the height over the ground, which the terrain gives (the
+ * *Detailansicht* names it, lineage.ts). No THREE, no DOM.
  */
 
 import {
@@ -12,6 +14,7 @@ import {
   firstText,
   metres,
   positionKey,
+  sizeLine,
   stated,
   whole,
 } from "./card-lines";
@@ -43,6 +46,17 @@ export interface DesignInquiry {
   triangles: number;
   /** where it was asked (EPSG) */
   position: [number, number];
+  /** the asked point's height (m a.s.l.) */
+  height: number;
+  /** its height over the ground or the water under it (m), null where
+   *  no ground is loaded there */
+  aboveGround: number | null;
+  /** the part's size in the design's own frame (m): along its east,
+   *  its north, and up */
+  partSize: [number, number, number];
+  /** the design's title and copyright, as its file says them (its brief) */
+  design: string | null;
+  copyright: string | null;
 }
 
 /** IFC entities by the word a planner says for them. */
@@ -94,6 +108,7 @@ export const PLACED: Readonly<Record<PlacementSource, [string, Method]>> = {
   "file-plan": ["Lage aus der Datei, auf das Gelände gesetzt", "detected"],
   "placement-file": ["aus der Lagedatei", "taken"],
   here: ["vor dem Standort abgesetzt", "assumed"],
+  variant: ["am Platz der vorigen Variante abgesetzt", "assumed"],
   manual: ["von Hand gesetzt", "taken"],
 };
 
@@ -108,6 +123,16 @@ function turnLine(degrees: number): string {
   return d === 0 ? "" : `${coordinate.format(d)}° im Uhrzeigersinn`;
 }
 
+/** "115,5 m ü. NHN, 10,4 m über Grund": the asked point's height, and
+ *  how far it stands over the ground or water under it. */
+function pointLine(d: Pick<DesignInquiry, "height" | "aboveGround">): string {
+  const over =
+    d.aboveGround === null
+      ? ""
+      : `, ${metres(Math.max(0, d.aboveGround))} über Grund`;
+  return `${metres(d.height)} ü. NHN${over}`;
+}
+
 /** A design part's heading: its own name, else what it is, else the file. */
 export function designHeading(d: DesignInquiry): CardHeading {
   const what = ifcTypeWord(d.part.type) ?? d.part.type;
@@ -120,9 +145,12 @@ export function designCard(d: DesignInquiry): InquiryCard {
   const word = ifcTypeWord(part.type);
   const [placed, method] = PLACED[d.source];
   const facts: CardFact[] = factLines([
+    ["Entwurf", d.design ?? ""],
     ["Bauteil", word && part.type ? `${word} (${part.type})` : ""],
     ["Fläche", word ? "" : (part.type ?? "")],
     ["Material", part.material ?? ""],
+    ["Maße des Bauteils", sizeLine(d.partSize)],
+    ["Hier", pointLine(d)],
     ["Datei", d.file],
     ["Rechtswert", `${coordinate.format(placement.east)} m`],
     ["Hochwert", `${coordinate.format(placement.north)} m`],
@@ -139,7 +167,8 @@ export function designCard(d: DesignInquiry): InquiryCard {
     idLabel: part.id ? "IFC-GlobalId" : "Lage",
     sources: stated(
       "taken",
-      `${d.file}: deine Datei, nur auf diesem Gerät gelesen`
+      `${d.file}: deine Datei, nur auf diesem Gerät gelesen`,
+      d.copyright ?? ""
     ),
   };
 }

@@ -187,4 +187,27 @@ describe("what the Detailansicht shows", () => {
     expect(tree).toMatchObject({ art: "Baum", x: 1010 });
     expect(tree?.hinweis).toBeString();
   });
+  test("a design's part is what its card says, marked as planned, never the Stadtwissen's", () => {
+    // it stands where the Stadtwissen has a building: the briefing does
+    // not take it for that building
+    const part = briefingFor(K, "Wie fügt sich das ein?", "Dresden", {
+      x: 2000,
+      y: 2000,
+      auswahl: {
+        art: "Entwurf",
+        name: "Pfeiler D",
+        entwurf: "Carolabrücke 3.0",
+        masse: [9.2, 3.5, 14.1],
+        x: 1000,
+        y: 1200,
+      },
+    })?.ausgewaehlt;
+    expect(part).toMatchObject({
+      art: "Entwurf",
+      entwurf: "Carolabrücke 3.0",
+      masse: [9.2, 3.5, 14.1],
+    });
+    expect(part?.hinweis).toContain("nicht gebaut");
+    expect(part?.wahrzeichen).toBeUndefined();
+  });
 });

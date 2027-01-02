@@ -5721,15 +5721,38 @@ GPU**.
   reaches in each cell (a sloping plate's slope, a house's lowest floor);
   on the tiles under it the ground is also cut
   where a triangle reaching out of the site lifts it through the plate.
+  Where the design goes into the ground, its edge cells keep the ground
+  and up to 4 m behind them it is only cut, so the ground closes up to a
+  pier or an abutment (`keepGroundAtWalls`, `lib/city/design-cover.ts`).
   Rails, ballast, platforms and tram tracks within 4 m over that floor go
   under it too (`lineUnderDesign`; a line on a bridge above it stays).
   The walked ground follows (`Ground.setCap`). A building's plinths,
   cornices, doors and parts go with it (`wholeTrees`). **Asked**, a
   design answers by the part its triangle belongs to (`DesignParts`, the
   merged triangles' runs): an IFC element's entity, Name and GlobalId, a
-  plan's class, a glTF's or OBJ's object and material names, and its
-  placement (`lib/city/inquiry-design.ts`); outlined by that part's own
-  triangles.
+  plan's class, a glTF's or OBJ's object and material names (the file's
+  own, not the loader's, which drop spaces and dots), and its placement
+  (`lib/city/inquiry-design.ts`); outlined by that part's own triangles.
+  The part's size along the design's own axes `= computed` (its
+  vertices' box) and the asked point's height over the ground or water
+  `= computed` (against the terrain). A glTF's **brief** `❝ taken`
+  (`lib/city/design-brief.ts`): its scene's name (else its one root
+  node's), the flat `extras` of both (texts, numbers, yes or no, lists,
+  one level of pairs; at most 16, each line cut at 240 characters) and
+  its asset's copyright, in the panel and on the card. Several whole
+  designs picked at once are **variants** (`lib/city/design-variants.ts`):
+  one drawn, the rest kept beside it on a desktop, the browser's file
+  handles on a phone, switched and compared in the bar over the picture
+  (`design-bar.tsx`, `design-compare.tsx`). **Sight lines**
+  `= computed` (`lib/city/design-sight.ts`, `design-sight-rays.ts`, at
+  again as one moves, while the bar shows them,
+  `design-sight-watch.ts`): from where one stands to the eight nearest of
+  the site's landmarks within 4 km, up to 60 rays up each one's height to
+  25 m short of its point, against the building tiles with a BVH (those
+  near the camera, some 400 m), the ground and the design; the lowest
+  height over its foot seen, without and with the design, and how much
+  less of it is seen. Trees are not counted, nor a building farther off
+  or one the design stands in for.
   **Fallback:** without coordinates, the player's place; without a
   ground under it, the player's ground. **Not yet:** the tram's
   overhead wires and a river's mist over a site stay; sharing by link.
