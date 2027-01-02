@@ -281,6 +281,25 @@ export const RESUME_AWAY_MS = 10_000;
 /** A GPU that fails this soon after such a return was reclaimed. */
 export const RESUME_WINDOW_MS = 5000;
 
+/**
+ * A loss the scene tells, as the page saw it. The scene hears of the
+ * page's visibility by message (in a worker, ADR 0061), and a frame that
+ * was under way when the page left fails before the scene reads that it
+ * was away at all: it then calls a reclaim a loss in use, and the next
+ * page a level lighter (Sentry CITY-WALK-6, 2026-12-16: a failed frame
+ * 15 ms after 17 s hidden). The page knows: hidden now, or back from a
+ * long absence within the window (`resumedS`, the crash trail's), the
+ * GPU was reclaimed.
+ */
+export function lossSeenByPage(
+  how: GpuLoss,
+  page: { hidden: boolean; resumedS: number | undefined }
+): GpuLoss {
+  const justBack =
+    page.resumedS !== undefined && page.resumedS * 1000 < RESUME_WINDOW_MS;
+  return page.hidden || justBack ? "reclaimed" : how;
+}
+
 /** What else is known when a frame throws in use (`frameLoss`). */
 export interface FrameSigns {
   /** the error is the GPU failing to give memory (gpu-allocation.ts) */

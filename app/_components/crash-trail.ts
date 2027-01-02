@@ -9,6 +9,7 @@ import {
   parseTrail,
   pushBeat,
   pushEvent,
+  resumedFor,
 } from "@/lib/city/crash-trail";
 import type {
   AnswerMeasure,
@@ -265,6 +266,11 @@ export interface CrashTrail {
     patch: Partial<Pick<Trail, "backend" | "pixelRatio" | "safety">>
   ) => void;
   /**
+   * How long ago (s) the page came back from a long stretch in the
+   * background, when that is recent (crash-trail.ts `resumedFor`).
+   */
+  resumedS: () => number | undefined;
+  /**
    * One answer of Frag die Stadt, in numbers only (AnswerMeasure): counted
    * for the page summary and noted as an event.
    */
@@ -391,6 +397,7 @@ export function startCrashTrail(listener?: TrailListener): CrashTrail {
       write();
       console.info(TAG, JSON.stringify(patch));
     },
+    resumedS: () => resumedFor(trail, seconds()),
     answer: (measure) => {
       countAnswer(trail, measure);
       note("answer", formatAnswer(measure));

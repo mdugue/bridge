@@ -3,6 +3,7 @@ import {
   clearedSafety,
   decayedSafety,
   frameLoss,
+  lossSeenByPage,
   parseStoredSafety,
   raisedSafety,
   resolveSafety,
@@ -205,6 +206,24 @@ test("a frame that throws on a GPU that still answers is a bug, not a loss", () 
   };
   expect(frameLoss("reclaimed", { ...signs, answers })).toBe("reclaimed");
   expect(probed).toBe(false);
+});
+
+test("a loss the scene tells just after a return is a reclaim by the page's word", () => {
+  const inUse = { hidden: false, resumedS: undefined };
+  expect(lossSeenByPage("lost", inUse)).toBe("lost");
+  expect(lossSeenByPage("failed", inUse)).toBe("failed");
+  // back from a long absence within the window, or hidden now
+  expect(lossSeenByPage("lost", { hidden: false, resumedS: 0 })).toBe(
+    "reclaimed"
+  );
+  expect(lossSeenByPage("failed", { hidden: false, resumedS: 4.9 })).toBe(
+    "reclaimed"
+  );
+  expect(lossSeenByPage("lost", { hidden: true, resumedS: undefined })).toBe(
+    "reclaimed"
+  );
+  // past the window the loss is the page's own
+  expect(lossSeenByPage("lost", { hidden: false, resumedS: 5 })).toBe("lost");
 });
 
 test("the shadow camera streams nothing on a phone, nor from level 2; the look starts plain from level 2", () => {
