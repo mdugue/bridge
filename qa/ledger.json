@@ -5,15 +5,15 @@
   "published": {
     "files": 772,
     "boot": {
-      "bytes": 43718,
+      "bytes": 43715,
       "files": 3
     },
     "tiles": {
-      "bytes": 142172793,
+      "bytes": 142046251,
       "files": 712
     },
     "site": {
-      "bytes": 3498514,
+      "bytes": 3498515,
       "files": 40
     },
     "server": {
@@ -78,12 +78,12 @@
       },
       "tileset": {
         "class": "boot",
-        "bytes": 13137,
+        "bytes": 13134,
         "files": 1
       },
       "tileset-spawn": {
         "class": "site",
-        "bytes": 2390,
+        "bytes": 2391,
         "files": 1
       },
       "trams": {
@@ -107,21 +107,21 @@
     "far": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 3120807,
+        "bytes": 3110135,
         "files": 14
       },
       "median": {
         "tile": "33410_5654_2_sn",
-        "bytes": 2829746,
+        "bytes": 2820359,
         "files": 14
       },
       "largest": {
         "tile": "33414_5654_2_sn",
-        "bytes": 3903156,
+        "bytes": 3890255,
         "files": 14
       },
       "site": {
-        "bytes": 41789485,
+        "bytes": 41662943,
         "files": 208
       }
     },
@@ -254,21 +254,21 @@
     "all": {
       "spawn": {
         "tile": "33412_5656_2_sn",
-        "bytes": 10241170,
+        "bytes": 10230498,
         "files": 48
       },
       "median": {
         "tile": "33410_5654_2_sn",
-        "bytes": 10040821,
+        "bytes": 10031434,
         "files": 48
       },
       "largest": {
         "tile": "33416_5656_2_sn",
-        "bytes": 13207061,
+        "bytes": 13191174,
         "files": 48
       },
       "site": {
-        "bytes": 142172793,
+        "bytes": 142046251,
         "files": 712
       }
     },
@@ -400,11 +400,11 @@
   },
   "code": {
     "product": {
-      "total": 168404,
+      "total": 168450,
       "app": 70379,
-      "lib": 46884,
+      "lib": 46909,
       "components": 1345,
-      "scripts": 14193,
+      "scripts": 14214,
       "pipeline/bake": 35603
     }
   },
@@ -419,11 +419,11 @@
       }
     },
     "phoneLiteSpawnCache": {
-      "bytes": 114375080,
+      "bytes": 114369256,
       "contents": {
         "city_33412_5656_2_sn_q0.glb.gz": 2266232,
         "city_33412_5656_2_sn_q0_far.glb.gz": 949079,
-        "terrain_33412_5656_2_sn_l0.glb.gz": 88277266,
+        "terrain_33412_5656_2_sn_l0.glb.gz": 88271442,
         "terrain_33412_5656_2_sn_l1.glb.gz": 22882503
       }
     }
