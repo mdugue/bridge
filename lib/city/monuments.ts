@@ -221,9 +221,10 @@ export interface MarkerPiece {
  * pillar on its pedestal, a bust a head-sized one on a slender plinth, a
  * free sculpture a broad mass without one, a stele an upright slab, a
  * memorial stone a low rounded block, an obelisk a needle on its base, a
- * column a round shaft on its pedestal under a capital slab.
+ * column a round shaft on its pedestal under a capital slab. A `plate` is
+ * no form OSM names: a free sculpture of sheet metal (`sheetMetal`).
  */
-const FORM_PIECES: Record<MonumentForm, readonly MarkerPiece[]> = {
+const FORM_PIECES: Record<MonumentForm | "plate", readonly MarkerPiece[]> = {
   statue: [
     { solid: "block", width: 1.1, depth: 1.1, height: 1.6, lift: 0 },
     { solid: "pillar", width: 0.62, depth: 0.5, height: 1.9, lift: 1.6 },
@@ -233,6 +234,7 @@ const FORM_PIECES: Record<MonumentForm, readonly MarkerPiece[]> = {
     { solid: "pillar", width: 0.5, depth: 0.42, height: 0.7, lift: 1.35 },
   ],
   sculpture: [{ solid: "pillar", width: 1.1, depth: 0.85, height: 2, lift: 0 }],
+  plate: [{ solid: "block", width: 1.1, depth: 0.15, height: 2, lift: 0 }],
   stele: [{ solid: "block", width: 0.75, depth: 0.25, height: 1.9, lift: 0 }],
   stone: [{ solid: "pillar", width: 1.3, depth: 0.9, height: 0.95, lift: 0 }],
   obelisk: [
@@ -245,6 +247,16 @@ const FORM_PIECES: Record<MonumentForm, readonly MarkerPiece[]> = {
     { solid: "block", width: 1.3, depth: 1.3, height: 0.6, lift: 10.4 },
   ],
 };
+
+/** Materials a sculptor cuts and welds from sheets. Bronze is not one: it
+ *  is cast, and a cast figure is a body. */
+const SHEET_METALS = new Set(["Metall", "Stahl", "Edelstahl", "Eisen"]);
+
+/** Whether a monument's `material` (German, comma-separated) is sheet
+ *  metal alone. */
+export function sheetMetal(material: string | undefined): boolean {
+  return material?.split(",").every((m) => SHEET_METALS.has(m.trim())) ?? false;
+}
 
 /** A tagged height scales a form by at most this much either way. */
 const HEIGHT_SCALE: readonly [number, number] = [0.4, 3];
@@ -266,7 +278,7 @@ const SLENDER_MAX_M: Partial<Record<MonumentForm, number>> = {
  */
 export function markerPieces(
   kind: Exclude<MonumentKind, "fountain">,
-  form?: MonumentForm,
+  form?: MonumentForm | "plate",
   height?: number
 ): MarkerPiece[] {
   const pieces: readonly MarkerPiece[] = (form ? FORM_PIECES[form] : null) ?? [
@@ -277,7 +289,7 @@ export function markerPieces(
     },
   ];
   const top = Math.max(...pieces.map((p) => p.lift + p.height));
-  const slender = form ? SLENDER_MAX_M[form] : undefined;
+  const slender = form && form !== "plate" ? SLENDER_MAX_M[form] : undefined;
   const most = slender
     ? Math.max(slender / top, HEIGHT_SCALE[1])
     : HEIGHT_SCALE[1];
@@ -750,7 +762,7 @@ export function measuredMarker(
  * A monument's solids where it stands: its measured relief composed
  * (`measuredMarker`), else the marker of its form or kind at its point —
  * at its tagged height, else the height measured in the open (`hm`) —,
- * facing the bearing the bake gave it (`a`: its square's centre or its
+ * a free sculpture of sheet metal as an upright plate, facing the bearing the bake gave it (`a`: its square's centre or its
  * nearest way), else turned by a stable hash.
  */
 export function monumentMarker(
@@ -765,15 +777,20 @@ export function monumentMarker(
     return measured;
   }
   const a = props?.a;
+  const form =
+    props?.form === "sculpture" && sheetMetal(props.material)
+      ? "plate"
+      : props?.form;
   return {
     centre: [x, y],
     yaw:
       typeof a === "number" && Number.isFinite(a)
         ? yawOfBearing(a)
         : yawOf(x, y),
-    pieces: markerPieces(kind, props?.form, props?.height ?? props?.hm).map(
-      (p) => ({ ...p, along: 0 })
-    ),
+    pieces: markerPieces(kind, form, props?.height ?? props?.hm).map((p) => ({
+      ...p,
+      along: 0,
+    })),
   };
 }
 
