@@ -396,7 +396,7 @@ export const QA_VERDICT = z.object({
     ),
   erfunden_stelle: z
     .string()
-    .max(200)
+    .max(500)
     .describe(
       "die erfundene Stelle, wörtlich aus der Antwort; leer, wenn nichts erfunden ist"
     ),
