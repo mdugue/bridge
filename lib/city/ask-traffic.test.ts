@@ -205,7 +205,7 @@ test("the trams under way, where they go and what stops next", () => {
   expect(r.bahnen_unterwegs).toBe(1);
   expect(r.bahnen).toMatchObject([
     {
-      faehrt_nach: "Osten",
+      fahrtrichtung: "Osten",
       linie: "11",
       naechster_halt: "Ostplatz",
       ziel: "Bühlau",
@@ -452,4 +452,14 @@ test("a street with a number in its name keeps it when an address names the sect
     today: new Date(2026, 9, 5),
   });
   expect(r.strassen).toMatchObject([{ name: "Straße des 17. Juni" }]);
+});
+
+test("a tram says where it is apart from where it runs, and the nearest beyond the radius is told", () => {
+  const r = ask({ area: { r: 300, x: 0, y: -1000 }, kind: "strassenbahn" });
+  expect(r.bahnen).toEqual([]);
+  expect(r.naechste_ausserhalb).toMatchObject({
+    abstand: 1000,
+    fahrtrichtung: "Osten",
+    liegt: "im Norden",
+  });
 });

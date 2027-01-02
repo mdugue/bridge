@@ -400,7 +400,7 @@ function roadTraffic(
     strassen_gezaehlt: streets.length,
     quelle: sourceOf(t.roadsCredit ?? "Verkehrszählung der Stadt"),
     hinweis:
-      "Je Straße ihr stärkster gezählter Abschnitt, beide Richtungen zusammen, wo nicht anders gesagt. Die Stunde ist geschätzt: Tagesmenge mal typischer Tagesgang zur Szenenzeit, keine Messung von jetzt. Nicht jede Straße ist gezählt.",
+      "Je Straße ihr stärkster gezählter Abschnitt, beide Richtungen zusammen, wo nicht anders gesagt. Die Stunde schätzt das Stadtmodell selbst, nicht das Amt: Tagesmenge mal typischer Tagesgang, keine Messung von jetzt. Nicht jede Straße ist gezählt.",
   };
   if (streets.length === 0) {
     const nearest = onePerStreet(
@@ -545,6 +545,28 @@ function placedStop(stop: TramStop, area: CountArea) {
   return { ...near, stop };
 }
 
+/** The compass point a direction on the ground names. */
+const compassOf = (east: number, north: number) =>
+  towardCompass((PMath.atan2(east, north) * 180) / Math.PI);
+
+/** Nearer than this (m) nothing lies in a direction: it is here. */
+const HERE_M = 10;
+
+/** Where a place lies from the middle, as an answer says it: apart from
+ *  the way a tram runs, which a model else takes for it. */
+const liesFrom = (
+  area: CountArea,
+  { d, x, y }: { d: number; x: number; y: number }
+): Result =>
+  area
+    ? {
+        abstand: Math.round(d),
+        ...(d < HERE_M
+          ? {}
+          : { liegt: `im ${compassOf(x - area.x, y - area.y)}` }),
+      }
+    : {};
+
 /** The trams under way, nearest the middle first. */
 function trams(
   t: Trams,
@@ -567,17 +589,17 @@ function trams(
       const ahead = p.at.findIndex((d) => d >= r.head + AT_STOP_M);
       const next = stands === -1 ? names[ahead] : onwardFrom(names, stands);
       const [east, north] = place.dir;
+      const d = area ? PMath.hypot(place.x - area.x, place.y - area.y) : 0;
       return {
-        d: area ? PMath.hypot(place.x - area.x, place.y - area.y) : 0,
+        d,
         out: {
           linie: r.route,
           name: `Linie ${r.route}`,
           ziel: t.ends[r.profile],
           ...(stands === -1 ? {} : { haelt_an: names[stands] }),
           ...(next === undefined ? {} : { naechster_halt: next }),
-          faehrt_nach: towardCompass(
-            (PMath.atan2(east, north) * 180) / Math.PI
-          ),
+          ...liesFrom(area, { d, x: place.x, y: place.y }),
+          fahrtrichtung: compassOf(east, north),
           x: Math.round(place.x),
           y: Math.round(place.y),
         },
@@ -587,7 +609,7 @@ function trams(
 }
 
 const TRAM_NOTE =
-  "Nach Fahrplan, keine Live-Positionen: Verspätungen und Umleitungen stehen nicht darin, ein Feiertag fährt wie sein Wochentag.";
+  "Nach Fahrplan, keine Live-Positionen: Verspätungen und Umleitungen stehen nicht darin, ein Feiertag fährt wie sein Wochentag. abstand und liegt gelten von der Mitte aus.";
 
 function tramTraffic(
   t: Trams | undefined,
@@ -651,15 +673,15 @@ function tramTraffic(
   return {
     ...askedLines({ ...ask, area }, lines !== undefined),
     bahnen_unterwegs: within.length,
-    bahnen: within.slice(0, ask.count).map(({ d, out }) => ({
-      ...out,
-      ...(area ? { abstand: Math.round(d) } : {}),
-    })),
+    bahnen: within.slice(0, ask.count).map((r) => r.out),
+    ...(within.length === 0 && running[0]
+      ? { naechste_ausserhalb: running[0].out }
+      : {}),
     ...(area
       ? {
           haltestellen: stops.map(({ d, stop, x, y }, i) => ({
             name: stop.name,
-            abstand: Math.round(d),
+            ...liesFrom(area, { d, x, y }),
             x: Math.round(x),
             y: Math.round(y),
             ...departures(
